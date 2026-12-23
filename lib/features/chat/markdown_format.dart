@@ -83,16 +83,32 @@ final _extensions = md.ExtensionSet(
 /// Whether something written after [before] would be inside code: a code
 /// block, or backticks that are open and may yet be closed.
 bool endsInMarkdownCode(String before) {
-  bool inCode(String closing) =>
-      _codeIn('$before$_codeMark$closing').contains(_codeMark);
-  if (['', '``', '```'].any(inCode)) return true;
-  // The last lone backtick is the one still open. In "geht`s" it stands for an
-  // apostrophe and starts nothing.
-  final open = _loneBacktick.allMatches(before).lastOrNull;
-  return open != null &&
-      _apostrophe.matchAsPrefix(before, open.start) == null &&
-      inCode('`');
+  if (_codeIn('$before$_codeMark').contains(_codeMark)) return true;
+
+  // Backticks pair up within a paragraph. One right after a letter opens
+  // nothing: in "geht`s" and "Jens` Auto" it stands for an apostrophe.
+  final paragraph = before
+      .substring(before.lastIndexOf(_blankLine) + 1)
+      .replaceAll(_fenceLine, '');
+  int? open;
+  for (final run in _backticks.allMatches(paragraph)) {
+    final length = run.end - run.start;
+    if (open == length) {
+      open = null;
+    } else if (open == null &&
+        _afterWord.matchAsPrefix(paragraph, run.start) == null) {
+      open = length;
+    }
+  }
+  return open != null;
 }
+
+final _blankLine = RegExp(r'\n[ \t]*\n');
+final _backticks = RegExp('`+');
+final _afterWord = RegExp(r'(?<=[\p{L}\p{N}])', unicode: true);
+
+/// The first or last line of a fenced block, quoted or in a list or not.
+final _fenceLine = RegExp(r'^[ \t>*+-]*`{3,}[^`\n]*$', multiLine: true);
 
 /// Which of [ranges] of [text], in order and apart, are not inside code.
 ///
@@ -116,8 +132,6 @@ List<TextRange> outsideMarkdownCode(String text, List<TextRange> ranges) {
 }
 
 const _codeMark = '\u{E010}';
-final _loneBacktick = RegExp('(?<!`)`(?!`)');
-final _apostrophe = RegExp(r'(?<=[\p{L}\p{N}])`(?=\p{L})', unicode: true);
 
 /// The text of all the code in [text].
 String _codeIn(String text) {

@@ -6,6 +6,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/chat/composer_target.dart';
+import 'package:hardline/features/chat/widgets/message_composer.dart';
+import 'package:hardline/features/chat/widgets/suggestion_card.dart';
 import 'package:hardline/features/search/search_card.dart';
 import 'package:hardline/features/search/search_index.dart';
 import 'package:hardline/features/search/search_indexer.dart';
@@ -13,6 +16,7 @@ import 'package:hardline/features/search/search_query.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
+import 'package:matrix/matrix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -74,16 +78,17 @@ void main() {
     WidgetTester tester, {
     SearchScope scope = SearchScope.everywhere,
     Size size = const Size(1300, 900),
+    Map<String, Object> prefs = const {},
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    SharedPreferences.setMockInitialValues({});
-    final prefs = await SharedPreferences.getInstance();
+    SharedPreferences.setMockInitialValues(prefs);
+    final stored = await SharedPreferences.getInstance();
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          prefsProvider.overrideWithValue(prefs),
+          prefsProvider.overrideWithValue(stored),
           clientProvider.overrideWithValue(client),
           searchIndexProvider.overrideWith((ref) async => index),
         ],
@@ -208,6 +213,55 @@ void main() {
     expect(find.byKey(const Key('search_result_room:$_lobby')), findsOneWidget);
     expect(find.text('Open ↵'), findsNothing);
   });
+
+  for (final (height, lines) in [(600.0, 3), (780.0, 9), (1080.0, 9)]) {
+    testWidgets('the emoji list fits above the composer at $height', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        size: Size(1300, height),
+        prefs: {'chat_prefs_v1': '{"showFormattingBar":true}'},
+      );
+      await type(tester, 'deploy finished');
+      final room = client.getRoomById(_builds)!;
+      ProviderScope.containerOf(tester.element(find.byType(SearchCard)))
+          .read(composerTargetsProvider.notifier)
+          .replyTo(
+            Event(
+              type: EventTypes.Message,
+              content: {'msgtype': 'm.text', 'body': 'The deploy finished'},
+              senderId: _lena,
+              eventId: r'$2',
+              room: room,
+              originServerTs: DateTime(2026),
+            ),
+          );
+      await tester.pump();
+      final field = find.descendant(
+        of: find.byType(MessageComposer),
+        matching: find.byType(EditableText),
+      );
+      await tester.showKeyboard(field);
+      tester.testTextInput.enterText('${'line\n' * lines}:sm');
+      await tester.pump();
+      await tester.pump();
+
+      // An overflow fails the test by itself. In the lowest window there is no
+      // room for a list at all.
+      if (height == 600) {
+        expect(find.byType(SuggestionCard), findsNothing);
+        return;
+      }
+      expect(find.byType(SuggestionCard), findsOneWidget);
+      expect(
+        tester.getRect(find.byType(SuggestionCard)).top,
+        greaterThan(
+          tester.getRect(find.byKey(const Key('search_preview_jump'))).bottom,
+        ),
+      );
+    });
+  }
 
   testWidgets('the room preview offers Open', (tester) async {
     await pump(tester);

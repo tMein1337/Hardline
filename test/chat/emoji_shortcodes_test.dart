@@ -101,6 +101,11 @@ void main() {
       text: '😄 b',
       cursor: 3,
     ));
+    // The caret inside a name.
+    expect(applyEmoji(text: ':smile: b', start: 0, cursor: 4, emoji: '😄'), (
+      text: '😄 b',
+      cursor: 3,
+    ));
   });
 
   test('names give the same emoji as the picker', () {
@@ -147,6 +152,20 @@ void main() {
     expect(
       withSentEmoji('hi :gb:', 'hi \u{1F1EC}\u{FE0F}\u{200D}\u{1F1E7}'),
       'hi 🇬🇧',
+    );
+  });
+
+  test('withSentEmoji goes by the order in the message', () {
+    expect(
+      withSentEmoji(
+        ':rocket: https://a.b/:rocket:',
+        '🚀 <a href="https://a.b/:rocket:">https://a.b/:rocket:</a>',
+      ),
+      '🚀 https://a.b/:rocket:',
+    );
+    expect(
+      withSentEmoji(r'🚀 \:rocket: :rocket:', '<b>🚀</b> :rocket: 🚀'),
+      r'🚀 \:rocket: 🚀',
     );
   });
 
@@ -211,9 +230,22 @@ void main() {
       expect(close('```\na\n```\n:smile').text, '```\na\n```\n😄');
       expect(close('geht`s gut :smile').text, 'geht`s gut 😄');
       expect(close('`Widget`s :smile').text, '`Widget`s 😄');
+      expect(close('Jens` Auto :smile').text, 'Jens` Auto 😄');
+      expect(close('it`s `code` :smile').text, 'it`s `code` 😄');
+      expect(close('it`s `code :smile').text, 'it`s `code :smile:');
+      expect(close('```\na\n\nb\n```\n:smile').text, '```\na\n\nb\n```\n😄');
       expect(close('すごい:smile').text, 'すごい😄');
       expect(close('some \$\$ :smile').text, 'some \$\$ 😄');
       expect(close('- a\n    - :smile').text, '- a\n    - 😄');
+    });
+
+    test('replaces a name completed in the middle', () {
+      controller.value = _at('a :smle:', 5);
+      expect(edit(_at('a :smile:', 6)), _at('a 😄'));
+      expect(edit(_at('a ')), _at('a :smile:', 6));
+
+      controller.value = _at('smile: b', 0);
+      expect(edit(_at(':smile: b', 1)), _at('😄 b', 2));
     });
 
     test('leaves pasted text alone', () {

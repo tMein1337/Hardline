@@ -9,6 +9,7 @@
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:html/parser.dart' as html_parser;
 import 'package:markdown/markdown.dart' as md show emojis;
 
 import 'emoji_data.dart';
@@ -193,7 +194,8 @@ List<EmojiSuggestion> suggestEmoji(String query, {int limit = 8}) {
   return [for (final entry in found.take(limit)) entry.suggestion];
 }
 
-/// The text after accepting [emoji] for the `:…` from [start] to [cursor].
+/// The text after accepting [emoji] for the `:…` from [start] to [cursor], and
+/// for what is left of the name behind the caret.
 ///
 /// Followed by a space, unless there is one already.
 ({String text, int cursor}) applyEmoji({
@@ -202,60 +204,87 @@ List<EmojiSuggestion> suggestEmoji(String query, {int limit = 8}) {
   required int cursor,
   required String emoji,
 }) {
-  final spaced = text.startsWith(' ', cursor);
+  final end = _nameRest.matchAsPrefix(text, cursor)!.end;
+  final spaced = text.startsWith(' ', end);
   return (
-    text: text.replaceRange(start, cursor, spaced ? emoji : '$emoji '),
+    text: text.replaceRange(start, end, spaced ? emoji : '$emoji '),
     cursor: start + emoji.length + 1,
   );
 }
+
+final _nameRest = RegExp('[a-z0-9_+-]*:?', caseSensitive: false);
 
 /// [body] as it was shown, when names were still turned into emoji on sending.
 ///
 /// Such a message has `:rocket:` in its body and the emoji only in [html].
 /// Loaded for an edit as it is, it would lose the emoji.
 String withSentEmoji(String body, String? html) {
-  if (html == null) return body;
-  final text = html.replaceAll(_quotedReply, '').replaceAll(_codeElement, '');
-  final shown = _letters(text);
+  if (html == null || !body.contains(':')) return body;
+  final shown = _textOutsideCode(html);
 
-  final found = <TextRange>[];
-  for (var at = body.indexOf(':'); at >= 0; at = body.indexOf(':', at)) {
-    final name = _name.matchAsPrefix(body, at + 1)?[0];
-    final end = at + 2 + (name?.length ?? 0);
-    final emoji = name != null && body.startsWith(':', end - 1)
-        ? _emojis[name]
-        : null;
-    if (emoji != null &&
-        shown.contains(_letters(emoji)) &&
-        !text.contains(':$name:')) {
-      found.add(TextRange(start: at, end: end));
-      at = end;
-    } else {
-      at++;
+  final restored = <TextRange, String>{};
+  for (final emoji in {for (final name in _namesIn(body)) _emojis[name]!}) {
+    // The emoji itself and any of its names, in the order they come: each in
+    // the body has its counterpart in the HTML.
+    final either = RegExp(
+      '${_anySpelling(emoji)}|:(?:${_names[_bare(emoji)]!.map(RegExp.escape).join('|')}):',
+      unicode: true,
+    );
+    final sent = outsideMarkdownCode(body, [
+      for (final match in either.allMatches(body))
+        TextRange(start: match.start, end: match.end),
+    ]);
+    final seen = [for (final match in either.allMatches(shown)) match[0]!];
+    if (sent.length != seen.length) continue;
+    for (final (index, range) in sent.indexed) {
+      if (body[range.start] == ':' && seen[index][0] != ':') {
+        restored[range] = emoji;
+      }
     }
   }
 
-  final restored = StringBuffer();
-  var cursor = 0;
-  for (final range in outsideMarkdownCode(body, found)) {
-    restored
-      ..write(body.substring(cursor, range.start))
-      ..write(_emojis[body.substring(range.start + 1, range.end - 1)]);
-    cursor = range.end;
+  var text = body;
+  final ranges = restored.keys.toList()
+    ..sort((a, b) => b.start.compareTo(a.start));
+  for (final range in ranges) {
+    text = text.replaceRange(range.start, range.end, restored[range]!);
   }
-  return '$restored${body.substring(cursor)}';
+  return text;
+}
+
+/// The known names between colons in [body].
+Iterable<String> _namesIn(String body) sync* {
+  for (var at = body.indexOf(':'); at >= 0; at = body.indexOf(':', at + 1)) {
+    final name = _name.matchAsPrefix(body, at + 1)?[0];
+    if (name != null &&
+        body.startsWith(':', at + 1 + name.length) &&
+        _emojis.containsKey(name)) {
+      yield name;
+    }
+  }
 }
 
 final _name = RegExp('[a-z0-9_+-]+');
-final _quotedReply = RegExp('<mx-reply>.*?</mx-reply>', dotAll: true);
-final _codeElement = RegExp('<code[^>]*>.*?</code>', dotAll: true);
 
-/// [text] without what joins and dresses emoji, which has been written in more
-/// than one way.
-String _letters(String text) => _bare(text).replaceAll('\u{200D}', '');
+/// What [html] says, without the message it quotes and without code.
+String _textOutsideCode(String html) {
+  final fragment = html_parser.parseFragment(html);
+  for (final element in fragment.querySelectorAll('mx-reply, code')) {
+    element.remove();
+  }
+  return fragment.text ?? '';
+}
 
-/// Turns `:name:` into its emoji as the second colon is typed, and back again
-/// when the very next thing is a Backspace.
+/// A pattern for [emoji] however it is joined and dressed, which has been done
+/// in more than one way.
+String _anySpelling(String emoji) => _bare(emoji)
+    .replaceAll('\u{200D}', '')
+    .runes
+    .map((rune) => RegExp.escape(String.fromCharCode(rune)))
+    .join('[\\u{FE0F}\\u{200D}\\u{1F3FB}-\\u{1F3FF}]*');
+
+/// Turns `:name:` into its emoji as the character that completes it is typed,
+/// mostly the second colon, and back again when the very next thing is a Backspace.
 ///
 /// Only typing does it. Text that is pasted, or put in by the app, stays as it
 /// is.
@@ -321,15 +350,15 @@ class EmojiShortcodeFormatter extends TextInputFormatter {
   ) {
     final caret = newValue.selection.baseOffset;
     if (!newValue.selection.isCollapsed || caret < 1) return null;
-    // Exactly one colon more than before, right before the caret.
+    // Exactly one character more than before, right before the caret.
     final text = newValue.text;
-    if (text.codeUnitAt(caret - 1) != 0x3A ||
-        oldValue.text != text.replaceRange(caret - 1, caret, '')) {
-      return null;
-    }
+    if (oldValue.text != text.replaceRange(caret - 1, caret, '')) return null;
 
-    final match = _closed.allMatches(text.substring(0, caret)).lastOrNull;
-    if (match == null || match.end != caret) return null;
+    final match = _closed
+        .allMatches(text)
+        .where((match) => match.start < caret && match.end >= caret)
+        .firstOrNull;
+    if (match == null) return null;
     final start = match.start;
     final emoji = emojiNamed(match[1]!);
     if (emoji == null || _isText(text, start)) {
@@ -338,7 +367,7 @@ class EmojiShortcodeFormatter extends TextInputFormatter {
 
     final shown = decorate(emoji);
     final end = start + shown.length;
-    final replaced = text.replaceRange(start, caret, shown);
+    final replaced = text.replaceRange(start, match.end, shown);
     _last = (
       typed: TextEditingValue(text: text, selection: newValue.selection),
       text: replaced,

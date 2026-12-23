@@ -131,72 +131,79 @@ class _MessagePreviewState extends ConsumerState<_MessagePreview> {
     final text = context.text;
     final r = widget.result;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 12, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '${r.isDirect ? 'DM with ${r.roomName}' : '#${r.roomName}'}'
-                  '  ·  ${searchDate(_message.timestamp)}',
-                  style: text.username,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+    return LayoutBuilder(
+      builder: (context, constraints) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 12, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '${r.isDirect ? 'DM with ${r.roomName}' : '#${r.roomName}'}'
+                    '  ·  ${searchDate(_message.timestamp)}',
+                    style: text.username,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-              ),
-              _SmallButton(
-                key: const Key('search_preview_jump'),
-                label: l10n.jump2,
-                onTap: () => widget.onAction(
-                  JumpAction(_message.roomId, _message.eventId),
+                _SmallButton(
+                  key: const Key('search_preview_jump'),
+                  label: l10n.jump2,
+                  onTap: () => widget.onAction(
+                    JumpAction(_message.roomId, _message.eventId),
+                  ),
                 ),
-              ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: FutureBuilder<List<IndexedMessage>>(
-            future: _context,
-            builder: (context, snapshot) {
-              final lines = snapshot.data ?? [_message];
-              return ListView(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                children: [
-                  for (final line in lines)
-                    _ContextLine(
-                      message: line,
-                      hit: line.eventId == _message.eventId,
-                      words: widget.words,
-                    ),
-                ],
-              );
-            },
-          ),
-        ),
-        Focus(
-          onFocusChange: (focused) => unawaited(_replyOnFocus(focused)),
-          skipTraversal: true,
-          canRequestFocus: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
-            child: MessageComposer(
-              key: ValueKey('search_composer_${_message.roomId}'),
-              roomId: _message.roomId,
-              roomName: r.roomName,
+              ],
             ),
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-          child: Text(
-            l10n.enterSendsHereSearch,
-            style: text.timestamp.copyWith(color: colors.textFaint),
+          Expanded(
+            child: FutureBuilder<List<IndexedMessage>>(
+              future: _context,
+              builder: (context, snapshot) {
+                final lines = snapshot.data ?? [_message];
+                return ListView(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                  children: [
+                    for (final line in lines)
+                      _ContextLine(
+                        message: line,
+                        hit: line.eventId == _message.eventId,
+                        words: widget.words,
+                      ),
+                  ],
+                );
+              },
+            ),
           ),
-        ),
-      ],
+          Focus(
+            onFocusChange: (focused) => unawaited(_replyOnFocus(focused)),
+            skipTraversal: true,
+            canRequestFocus: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
+              child: MessageComposer(
+                key: ValueKey('search_composer_${_message.roomId}'),
+                roomId: _message.roomId,
+                roomName: r.roomName,
+                // What is left beside a reply, the formatting bar and a
+                // composer that has grown to its full height.
+                maxSuggestions: ((constraints.maxHeight - 420) / 36)
+                    .floor()
+                    .clamp(0, 8),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+            child: Text(
+              l10n.enterSendsHereSearch,
+              style: text.timestamp.copyWith(color: colors.textFaint),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

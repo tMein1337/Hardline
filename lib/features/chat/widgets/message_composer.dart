@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -65,7 +66,11 @@ class MessageComposer extends ConsumerStatefulWidget {
     this.threadRootId,
     this.autofocus = false,
     this.tourTarget = false,
+    this.maxSuggestions = 8,
   });
+
+  /// How many people or emoji are offered at most while one is being typed.
+  final int maxSuggestions;
 
   /// Whether the box takes the focus as soon as it appears.
   final bool autofocus;
@@ -478,11 +483,12 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   });
 
   List<Suggestion> get _suggestions {
-    // A phone's keyboard leaves room for no more, and in a low window the
-    // search preview has little above its composer.
-    final limit = isPhoneLayout(context)
+    // A phone's keyboard leaves room for no more, and a low window has little
+    // above the composer.
+    final room = isPhoneLayout(context)
         ? 4
         : ((MediaQuery.sizeOf(context).height - 460) / 36).floor().clamp(3, 8);
+    final limit = math.min(room, widget.maxSuggestions);
     if (_mention case final mention?) {
       return [
         for (final person in rankMentions(
