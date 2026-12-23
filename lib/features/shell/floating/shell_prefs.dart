@@ -264,7 +264,25 @@ const _prefsKey = 'shell_prefs_v1';
 class ShellPrefsController extends Notifier<ShellPrefs> {
   @override
   ShellPrefs build() {
-    final raw = ref.watch(prefsProvider).getString(_prefsKey);
+    ref.watch(prefsProvider);
+    return _stored();
+  }
+
+  /// Takes in what another window or computer changed. What is open here and
+  /// how wide it is stays: that is about this window.
+  void takeIn() => state = _stored().copyWith(
+    fillHeight: () => state.fillHeight,
+    sideCardOpen: state.sideCardOpen,
+    sideCardOpenWide: state.sideCardOpenWide,
+    sideTab: state.sideTab,
+    secondTab: state.secondTab,
+    roomCardWidth: state.roomCardWidth,
+    sideCardWidth: state.sideCardWidth,
+    splitFraction: state.splitFraction,
+  );
+
+  ShellPrefs _stored() {
+    final raw = ref.read(prefsProvider).getString(_prefsKey);
     if (raw == null) return const ShellPrefs();
     try {
       final decoded = jsonDecode(raw);

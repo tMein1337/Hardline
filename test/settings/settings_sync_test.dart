@@ -24,6 +24,7 @@ import 'package:hardline/features/settings/sync/sync_items.dart';
 import 'package:hardline/features/settings/sync/sync_merge.dart';
 import 'package:hardline/features/settings/sync/sync_store.dart';
 import 'package:hardline/features/settings/transfer/settings_file.dart';
+import 'package:hardline/features/shell/floating/shell_prefs.dart';
 import 'package:hardline/features/voice/call_controller_provider.dart';
 import 'package:hardline/features/voice/livekit_call_controller.dart';
 import 'package:hardline/features/voice/voice_prefs_controller.dart';
@@ -2408,6 +2409,23 @@ void main() {
       await a.sync.takeInElsewhere();
     });
     expect(a.chatPrefs.notify, isFalse);
+  });
+
+  test('what is open in one window stays so in the other', () async {
+    final a = await computer();
+    final shell = a.container.listen(shellPrefsProvider, (_, _) {});
+    expect(shell.read().sideCardOpen, isFalse);
+    expect(shell.read().showForYou, isTrue);
+    await a.run(() async {
+      await SharedPreferencesStorePlatform.instance.setValue(
+        'String',
+        'flutter.shell_prefs_v1',
+        jsonEncode({'sideCardOpen': true, 'showForYou': false}),
+      );
+      await a.sync.takeInElsewhere();
+    });
+    expect(shell.read().sideCardOpen, isFalse);
+    expect(shell.read().showForYou, isFalse);
   });
 
   test('what joining adds elsewhere can be taken back', () async {

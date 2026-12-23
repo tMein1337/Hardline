@@ -34,6 +34,7 @@ import '../../../core/providers/login_state_provider.dart';
 import '../../accounts/account_registry.dart';
 import '../../accounts/account_settings_store.dart' show openBytes, sealBytes;
 import '../../accounts/account_windows.dart';
+import '../../shell/floating/shell_prefs.dart';
 import '../../voice/call_controller_provider.dart';
 import '../../voice/voice_prefs_state.dart';
 import '../../voice/voice_prefs_controller.dart';
@@ -473,9 +474,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       _retry?.cancel();
       _stopListening();
     });
-    final elsewhere = prefsChangedElsewhere.listen(
-      (keys) => reloadSettings(keys, ref.invalidate),
-    );
+    final elsewhere = prefsChangedElsewhere.listen(_readAgain);
     ref.onDispose(elsewhere.cancel);
     if (!ref.watch(isLoggedInProvider) || _client.userID == null) {
       return const SettingsSyncState();
@@ -966,7 +965,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   void _useWritten(Iterable<String> written) {
     final voice = written.any((key) => key.startsWith('voice_prefs_v1'));
     final waited = voice && waitsForKey;
-    reloadSettings(written, ref.invalidate);
+    _readAgain(written);
     if (!voice || waited == waitsForKey) return;
     _voiceChanges++;
     _voiceChangedAt = DateTime.now();
@@ -1324,10 +1323,20 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     } while (forgets != syncForgets ||
         changes != _changes ||
         writes != CountingPrefsStore.writes);
-    reloadSettings([
+    _readAgain([
       for (final MapEntry(:key, :value) in before.entries)
         if (fingerprint(_prefs.get(key)) != fingerprint(value)) key,
-    ], ref.invalidate);
+    ]);
+  }
+
+  /// Has the controllers read the preferences under [keys] again.
+  void _readAgain(Iterable<String> keys) {
+    final windows = keys.contains('shell_prefs_v1');
+    if (windows) ref.read(shellPrefsProvider.notifier).takeIn();
+    reloadSettings(
+      windows ? keys.where((key) => key != 'shell_prefs_v1') : keys,
+      ref.invalidate,
+    );
   }
 
   /// Stores when settings were changed here, for this account and for the
