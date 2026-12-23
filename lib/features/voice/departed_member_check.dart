@@ -65,7 +65,7 @@ class DepartedMemberCheck {
           if (retryAt != null && DateTime.now().isBefore(retryAt)) continue;
           // One after another, so a busy room does not send a burst.
           try {
-            await _ask(room, userId);
+            await _verify(room, userId);
             _asked[key] = known;
             _retryAt.remove(key);
           } catch (error) {
@@ -83,8 +83,6 @@ class DepartedMemberCheck {
 /// Asks the server whether [userId] is in [room], and takes over a yes.
 Future<void> _ask(Room room, String userId) async {
   final client = room.client;
-  // Member events only reach the memory of a room that is loaded.
-  await room.postLoad();
   final known = room.getState(EventTypes.RoomMember, userId);
   final Map<String, Object?> content;
   try {
@@ -151,18 +149,37 @@ Future<Set<String>> refreshCallMembers(
 
 /// Whether it is known now if [userId] is in [room].
 Future<bool> _refresh(Room room, String userId, Duration patience) async {
-  if (isInRoom(room, userId)) {
-    final stored = await room.client.database.getUser(userId, room);
-    if (stored == null || stored.membership == Membership.join) return true;
-    room.setState(stored);
-  }
   try {
-    await _ask(room, userId).timeout(patience);
+    await _verify(room, userId).timeout(patience);
     return true;
   } catch (error) {
     debugPrint('[voice] asking about a member failed: $error');
     return false;
   }
+}
+
+/// Goes by the database first, and by the server if that says gone as well.
+Future<void> _verify(Room room, String userId) async {
+  await _readStored(room, userId);
+  if (!isInRoom(room, userId)) await _ask(room, userId);
+}
+
+/// Takes what the database has on [userId] into the memory of [room].
+///
+/// Memory can be behind it, from the time before the room was loaded: an
+/// invitation stays there although it has been accepted since. In a
+/// transaction, because a sync updates memory first and the database after,
+/// and the one it is replacing must not come back.
+Future<void> _readStored(Room room, String userId) async {
+  await room.postLoad();
+  final database = room.client.database;
+  await database.transaction(() async {
+    final stored = await database.getUser(userId, room);
+    if (stored == null) return;
+    final known = room.getState(EventTypes.RoomMember, userId);
+    if (known?.content['membership'] == stored.content['membership']) return;
+    room.setState(stored);
+  });
 }
 
 final _departedMemberCheckProvider = Provider<DepartedMemberCheck>(

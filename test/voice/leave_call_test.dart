@@ -185,6 +185,14 @@ void main() {
       expect(client.asked, 1);
     });
 
+    test('is in it by an accepted invite only the store knows', () async {
+      member('invite');
+      client.storeUser(User(_bob, room: room, membership: 'join'));
+      await DepartedMemberCheck(client).check();
+      expect(liveMembershipsOf(room), hasLength(1));
+      expect(client.asked, 0);
+    });
+
     test('is asked about once, whatever the number of devices', () async {
       client.state(
         _a,

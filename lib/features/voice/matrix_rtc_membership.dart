@@ -521,6 +521,8 @@ List<MatrixRtcMembership> unexpiredMembershipsOf(Room room) {
 /// of anything, so they count as in it. A departure it wrongly still holds is
 /// put right by `DepartedMemberCheck`.
 bool isInRoom(Room room, String userId) {
+  // About ourselves the room itself knows best.
+  if (userId == room.client.userID) return room.membership == Membership.join;
   final membership = room
       .getState(EventTypes.RoomMember, userId)
       ?.content['membership'];
