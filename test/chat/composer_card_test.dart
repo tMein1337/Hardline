@@ -407,6 +407,23 @@ void main() {
         expect(tester.widget<SuggestionCard>(find.byKey(card)).selected, 6);
       });
 
+      testWidgets('a key held after picking does nothing more', (tester) async {
+        for (final key in [LogicalKeyboardKey.enter, LogicalKeyboardKey.tab]) {
+          await pump(tester);
+          await type(tester, 'nice :smile');
+          await tester.sendKeyDownEvent(key);
+          await tester.pump();
+          expect(await tester.sendKeyRepeatEvent(key), isTrue);
+          await tester.sendKeyUpEvent(key);
+          await tester.pump();
+          expect(text(tester), 'nice 😄 ');
+          expect(
+            tester.widget<TextField>(find.byKey(field)).focusNode!.hasFocus,
+            isTrue,
+          );
+        }
+      });
+
       testWidgets('picks by click and keeps the focus', (tester) async {
         await pump(tester);
         await type(tester, ':smi');

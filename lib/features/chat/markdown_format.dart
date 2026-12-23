@@ -83,9 +83,9 @@ final _extensions = md.ExtensionSet(
 bool endsInMarkdownCode(String before) {
   if (_codeIn('$before$_codeMark').contains(_codeMark)) return true;
 
-  // Backticks pair up within a paragraph. One between a letter and another, or
-  // a space, opens nothing: in "geht`s" and "Jens` Auto" it stands for an
-  // apostrophe. Nor does one behind a backslash.
+  // Backticks pair up within a paragraph. One after a letter opens nothing
+  // before another, or before a full stop: in "geht`s" it stands for an
+  // apostrophe. Nor does one before a space or behind a backslash.
   final text = before.replaceAll(_closedFence, '\n\n');
   final paragraph = text.substring(text.lastIndexOf(_blankLine) + 1);
   int? open;
@@ -104,7 +104,7 @@ bool endsInMarkdownCode(String before) {
 final _blankLine = RegExp(r'\n[ \t]*\n');
 final _backticks = RegExp('`+');
 final _notCode = RegExp(
-  r'(?<=[\p{L}\p{N}])`+(?=[\p{L}\s])|(?<=(?<!\\)\\)`(?!`)',
+  r'(?<=[\p{L}\p{N}])`+(?=[\p{L}.,;!?)])|`+(?=\s)|(?<=(?<!\\)\\)`(?!`)',
   unicode: true,
 );
 

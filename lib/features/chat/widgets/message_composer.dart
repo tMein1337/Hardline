@@ -607,7 +607,14 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     _focus.requestFocus();
   }
 
+  /// The key that picked from the list, for as long as it is held down.
+  LogicalKeyboardKey? _pickedWith;
+
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event is KeyRepeatEvent && event.logicalKey == _pickedWith) {
+      return KeyEventResult.handled;
+    }
+    if (event is! KeyRepeatEvent) _pickedWith = null;
     // A key held down goes on moving through the list, and must not reach the
     // text behind it.
     if (event is KeyRepeatEvent && _listInSight) {
@@ -655,6 +662,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
             when !keyboard.isShiftPressed &&
                 !keyboard.isControlPressed &&
                 !keyboard.isMetaPressed:
+          _pickedWith = event.logicalKey;
           suggestions[_suggestionIndex.clamp(0, suggestions.length - 1)]
               .onPick();
           return KeyEventResult.handled;
