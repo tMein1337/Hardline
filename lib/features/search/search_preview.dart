@@ -139,7 +139,7 @@ class _MessagePreviewState extends ConsumerState<_MessagePreview> {
     // Asked before the message is fetched: what is typed here meanwhile is
     // meant for it, and never for the one answered before. That one was only
     // a suggestion, so it is not put back if this hit cannot be answered.
-    if (before != null && unsentIn(ref, roomId, onTop: false)) return;
+    if (before != null && unsentIn(ref, roomId)) return;
     // `ref` may be gone by the time the message is there.
     final providers = ProviderScope.containerOf(context, listen: false);
     final live = _live;

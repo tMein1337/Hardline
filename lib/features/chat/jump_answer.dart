@@ -47,8 +47,8 @@ abstract interface class LiveComposer {
   /// Whether text or a recording is in it.
   bool get hasUnsent;
 
-  /// Whether nothing, such as a dialog, lies over the page it is on.
-  bool get onTop;
+  /// Whether the card or page it is on has been closed and is only fading.
+  bool get closing;
 }
 
 /// Every composer on screen, and how often something was typed or sent in
@@ -64,9 +64,8 @@ final liveComposersProvider = Provider<LiveComposers>((ref) => LiveComposers());
 /// as an answer to another message than it was written for.
 ///
 /// What the composers show decides; the stored draft only where there is
-/// none, since drafts can be switched off. With [onTop] only those count that nothing
-/// lies over, which leaves out a preview on its way out.
-bool unsentIn(WidgetRef ref, String scope, {required bool onTop}) {
+/// none, since drafts can be switched off.
+bool unsentIn(WidgetRef ref, String scope) {
   if (ref.read(composerTargetsProvider)[scope] is EditTarget ||
       ref.read(roomAttachmentsProvider(scope)).isNotEmpty ||
       ref.read(roomPollDraftProvider(scope)) != null) {
@@ -75,7 +74,7 @@ bool unsentIn(WidgetRef ref, String scope, {required bool onTop}) {
   final composers = ref
       .read(liveComposersProvider)
       .all
-      .where((c) => c.scope == scope && (c.onTop || !onTop));
+      .where((c) => c.scope == scope && !c.closing);
   if (composers.isEmpty) {
     return ref.read(roomDraftProvider(scope)).trim().isNotEmpty;
   }
@@ -88,7 +87,7 @@ bool unsentIn(WidgetRef ref, String scope, {required bool onTop}) {
 /// somebody chose stays then. Otherwise the jump wins over it, since asking
 /// for this message came later.
 void answerIn(WidgetRef ref, String scope, Event? event) {
-  if (unsentIn(ref, scope, onTop: true)) return;
+  if (unsentIn(ref, scope)) return;
   final targets = ref.read(composerTargetsProvider.notifier);
   if (event != null && canAnswer(event)) {
     targets.replyTo(event, scope: scope, automatic: true);

@@ -219,6 +219,9 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   }
 
   @override
+  bool get closing => !(_route?.isActive ?? true);
+
+  /// Whether nothing, such as a dialog, lies over the page this is on.
   bool get onTop => _route?.isCurrent ?? true;
 
   /// Kept, because [onTop] is also asked while this is being taken down.
@@ -287,6 +290,8 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     } else if (_controller.text == (previous ?? '') &&
         _controller.text != next) {
       _setText(next);
+      // It pointed into the old text.
+      if (_mention != null) setState(() => _mention = null);
     }
   }
 

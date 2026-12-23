@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/activity/activity_navigation.dart';
+import 'package:hardline/features/chat/chat_prefs.dart';
 import 'package:hardline/features/chat/composer_target.dart';
 import 'package:hardline/features/chat/highlight_provider.dart';
 import 'package:hardline/features/chat/jump_answer.dart';
@@ -911,6 +912,69 @@ void main() {
       expect(target(), r'$4990');
       await jump(tester, 4985);
       expect(target(), isNull);
+    });
+
+    testWidgets('opening a thread to write in it drops a suggested reply', (
+      tester,
+    ) async {
+      final controller = await pumpChat(tester);
+      final scope = composerScopeKey(_roomId, threadRootId: r'$4980');
+      container
+          .read(composerTargetsProvider.notifier)
+          .replyTo(
+            controller.knownOriginal(r'$4990')!,
+            scope: scope,
+            automatic: true,
+          );
+      final ref = tester.element(find.byType(MessageList)) as WidgetRef;
+      unawaited(
+        openThread(
+          tester.element(find.byType(MessageList)),
+          ref,
+          roomId: _roomId,
+          rootId: r'$4980',
+          focusComposer: true,
+        ),
+      );
+      await tester.pump();
+      expect(target(scope), isNull);
+    });
+
+    testWidgets('a jump not answered ends the suggestion before it', (
+      tester,
+    ) async {
+      await pumpChat(tester);
+      ask(4990);
+      await settle(tester);
+      expect(target(), r'$4990');
+      server.contextGate = Completer();
+      ask(700);
+      await settle(tester);
+      other.requestFocus();
+      await tester.pump();
+      server.contextGate!.complete();
+      await settle(tester);
+      expect(target(), isNull);
+      expect(other.hasPrimaryFocus, isTrue);
+    });
+
+    testWidgets('text under a dialog keeps its reply, drafts off', (
+      tester,
+    ) async {
+      await pumpChat(tester);
+      await container.read(chatPrefsProvider.notifier).setKeepDrafts(false);
+      ask(4990);
+      await settle(tester);
+      await tester.enterText(field, 'half');
+      unawaited(
+        showDialog<void>(
+          context: tester.element(field),
+          builder: (_) => const Dialog(child: Text('dialog')),
+        ),
+      );
+      await settle(tester, 10);
+      await jump(tester, 4985);
+      expect(target(), r'$4990');
     });
 
     testWidgets('leaves a reply picked meanwhile alone', (tester) async {

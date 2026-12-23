@@ -3,11 +3,14 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:matrix/matrix.dart' show Event;
 
 import '../../shell/chat_window_scope.dart';
 import '../../shell/floating/shell_prefs.dart';
 import '../../voice/call_controller_provider.dart';
 import '../../voice/floating/side_call.dart';
+import '../composer_target.dart';
+import '../jump_answer.dart';
 import 'thread_view.dart';
 import '../../phone/phone_layout.dart';
 
@@ -64,7 +67,8 @@ final openThreadsProvider =
 /// card — the thread opens as a card over the window instead. [focusComposer]
 /// is for "Reply in thread", which is a request to type. [overWindow] opens
 /// the card over the window in any case, for callers that need the side card
-/// to stay as it is.
+/// to stay as it is. With [answer] the thread's composer replies to that
+/// message; without, a reply suggested by an earlier jump ends.
 Future<void> openThread(
   BuildContext context,
   WidgetRef ref, {
@@ -72,7 +76,9 @@ Future<void> openThread(
   required String rootId,
   bool focusComposer = false,
   bool overWindow = false,
+  Event? answer,
 }) async {
+  answerIn(ref, composerScopeKey(roomId, threadRootId: rootId), answer);
   final callInSide =
       ref.read(callInSideCardProvider) &&
       ref.read(callControllerProvider).isInCall;
