@@ -22,7 +22,9 @@ void main() {
     const composer = Key('composer');
     Widget chat(double height) => MessagesAndComposer(
       messages: const SizedBox.expand(key: Key('messages')),
-      composer: SizedBox(key: composer, height: height),
+      composer: ShortSpaceScroll(
+        child: SizedBox(key: composer, height: height),
+      ),
     );
     await pump(tester, 200, chat(50));
     expect(tester.getSize(find.byKey(const Key('messages'))).height, 150);
@@ -32,112 +34,109 @@ void main() {
   });
 
   group('suggestions', () {
-    Widget chat(int? selected, {double field = 60, String prefix = 'a'}) =>
-        MessagesAndComposer(
-          messages: const SizedBox.expand(),
-          composer: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (selected != null)
-                ComposerSuggestions(
-                  ids: [for (var i = 0; i < 8; i++) '$prefix$i'],
-                  selected: selected,
-                  child: Column(
-                    children: [
-                      for (var i = 0; i < 8; i++)
-                        SizedBox(
-                          key: ValueKey(i),
-                          height: 36,
-                          width: 200,
-                          child: const ColoredBox(color: Color(0xFF000000)),
-                        ),
-                    ],
-                  ),
+    late TextEditingController draft;
+    setUp(() => draft = TextEditingController(text: 'line'));
+    tearDown(() => draft.dispose());
+
+    Widget chat(int? selected, {String prefix = 'a'}) => Material(
+      child: MessagesAndComposer(
+        messages: const SizedBox.expand(),
+        composer: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (selected != null)
+              ComposerSuggestions(
+                ids: [for (var i = 0; i < 8; i++) '$prefix$i'],
+                selected: selected,
+                child: Column(
+                  children: [
+                    for (var i = 0; i < 8; i++)
+                      SizedBox(key: ValueKey(i), height: 36, width: 200),
+                  ],
                 ),
-              SizedBox(key: const Key('field'), height: field),
-            ],
-          ),
-        );
-    Rect rect(WidgetTester tester, Key key) => tester.getRect(find.byKey(key));
+              ),
+            Flexible(
+              child: ShortSpaceScroll(
+                child: TextField(
+                  controller: draft,
+                  maxLines: 8,
+                  minLines: 1,
+                  autofocus: true,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    Rect row(WidgetTester tester, int index) =>
+        tester.getRect(find.byKey(ValueKey(index)));
+    Rect rows(WidgetTester tester) =>
+        tester.getRect(find.byType(ComposerSuggestions));
+    void expectShown(WidgetTester tester, int index) {
+      expect(row(tester, index).top, greaterThanOrEqualTo(-0.01));
+      expect(
+        row(tester, index).bottom,
+        lessThanOrEqualTo(rows(tester).bottom + 0.01),
+      );
+    }
+
+    double cursor(WidgetTester tester) {
+      final field = tester
+          .state<EditableTextState>(find.byType(EditableText))
+          .renderEditable;
+      final caret = field.getLocalRectForCaret(draft.selection.extent);
+      return field.localToGlobal(caret.center).dy;
+    }
 
     testWidgets('keep the selected one and the field in view', (tester) async {
       for (final selected in [0, 1, 4, 7, 0]) {
         await pump(tester, 116, chat(selected));
         await tester.pumpAndSettle();
-        final row = rect(tester, ValueKey(selected));
-        expect(row.top, greaterThanOrEqualTo(-0.01), reason: '$selected');
-        expect(row.bottom, lessThanOrEqualTo(56.01), reason: '$selected');
-        expect(rect(tester, const Key('field')).bottom, closeTo(116, 0.01));
+        expectShown(tester, selected);
+        expect(cursor(tester), inInclusiveRange(rows(tester).bottom, 116));
       }
     });
 
-    testWidgets('go before a tall field where both do not fit', (tester) async {
-      for (final selected in [0, 7]) {
-        await pump(tester, 116, chat(selected, field: 100));
-        await tester.pumpAndSettle();
-        final row = rect(tester, ValueKey(selected));
-        expect(row.top, greaterThanOrEqualTo(-0.01), reason: '$selected');
-        expect(row.bottom, lessThanOrEqualTo(44.01), reason: '$selected');
-      }
-    });
-
-    testWidgets('leave the bottom of a tall field in view', (tester) async {
-      await pump(tester, 116, chat(0, field: 150));
+    testWidgets('keep the selected one as the space shrinks', (tester) async {
+      await pump(tester, 400, chat(7));
       await tester.pumpAndSettle();
-      expect(rect(tester, const Key('field')).bottom, greaterThan(116));
-      await pump(tester, 116, chat(null, field: 150));
+      await pump(tester, 116, chat(7));
       await tester.pumpAndSettle();
-      expect(rect(tester, const Key('field')).bottom, closeTo(116, 0.01));
+      expectShown(tester, 7);
     });
 
-    testWidgets('leave the cursor in a tall draft in view', (tester) async {
-      final draft = TextEditingController(text: 'line\n' * 12);
-      addTearDown(draft.dispose);
-      Widget composer({required bool suggest}) => Material(
-        child: MessagesAndComposer(
-          messages: const SizedBox.expand(),
-          composer: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (suggest)
-                const ComposerSuggestions(
-                  ids: ['a'],
-                  selected: 0,
-                  child: SizedBox(height: 36),
-                ),
-              TextField(controller: draft, maxLines: null, autofocus: true),
-            ],
-          ),
-        ),
-      );
-      double cursor() {
-        final field = tester
-            .state<EditableTextState>(find.byType(EditableText))
-            .renderEditable;
-        final caret = field.getLocalRectForCaret(draft.selection.extent);
-        return field.localToGlobal(caret.center).dy;
+    testWidgets('stay as a tall draft is typed on', (tester) async {
+      draft.text = 'line\n' * 6;
+      await pump(tester, 116, chat(0));
+      await tester.pumpAndSettle();
+      for (final text in ['@', '@a', '@an']) {
+        await tester.enterText(find.byType(TextField), 'line\n' * 6 + text);
+        await tester.pumpAndSettle();
+        expectShown(tester, 0);
+        expect(cursor(tester), inInclusiveRange(rows(tester).bottom, 116));
       }
+      await pump(tester, 116, chat(null));
+      await tester.pumpAndSettle();
+      expect(cursor(tester), inInclusiveRange(0, 116));
+    });
 
-      for (final offset in [0, draft.text.length]) {
-        await pump(tester, 116, composer(suggest: true));
-        await tester.pumpAndSettle();
-        draft.selection = TextSelection.collapsed(offset: offset);
-        await tester.pumpAndSettle();
-        await pump(tester, 116, composer(suggest: false));
-        await tester.pumpAndSettle();
-        expect(cursor(), inInclusiveRange(0, 116), reason: '$offset');
-      }
+    testWidgets('are all there where they fit', (tester) async {
+      await pump(tester, 460, chat(0));
+      await tester.pumpAndSettle();
+      expect(rows(tester).height, 8 * 36);
     });
 
     testWidgets('scroll back for new ones', (tester) async {
       await pump(tester, 116, chat(0));
       await tester.pumpAndSettle();
+      final top = row(tester, 0).top;
       await tester.drag(find.byType(ComposerSuggestions), const Offset(0, -90));
       await tester.pumpAndSettle();
-      expect(rect(tester, const ValueKey(0)).top, lessThan(0));
+      expect(row(tester, 0).top, lessThan(top));
       await pump(tester, 116, chat(0, prefix: 'b'));
       await tester.pumpAndSettle();
-      expect(rect(tester, const ValueKey(0)).top, closeTo(0, 0.01));
+      expect(row(tester, 0).top, closeTo(top, 0.01));
     });
   });
 }

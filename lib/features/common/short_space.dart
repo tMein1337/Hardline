@@ -6,10 +6,9 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-/// A list ([messages]) with a [composer] or a question below. One taller than
-/// the space (a long draft, the people to mention) scrolls, with the field and
-/// its buttons in view, instead of being cut off.
-class MessagesAndComposer extends StatefulWidget {
+/// A list ([messages]) with a [composer] or a question below, which gets no
+/// more than the whole space: in a short card the messages go first.
+class MessagesAndComposer extends StatelessWidget {
   const MessagesAndComposer({
     super.key,
     required this.messages,
@@ -18,72 +17,60 @@ class MessagesAndComposer extends StatefulWidget {
   });
 
   final Widget messages;
+
+  /// Scrolls by itself where it is taller than the space, as with a
+  /// [ShortSpaceScroll].
   final Widget composer;
 
   /// Only as tall as [messages] needs, instead of filling the space.
   final bool shrink;
 
   @override
-  State<MessagesAndComposer> createState() => _MessagesAndComposerState();
-}
-
-class _MessagesAndComposerState extends State<MessagesAndComposer> {
-  final _scroll = ScrollController();
-
-  @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) => Column(
-      mainAxisSize: widget.shrink ? MainAxisSize.min : MainAxisSize.max,
+      mainAxisSize: shrink ? MainAxisSize.min : MainAxisSize.max,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Flexible(
-          fit: widget.shrink ? FlexFit.loose : FlexFit.tight,
-          child: widget.messages,
-        ),
+        Flexible(fit: shrink ? FlexFit.loose : FlexFit.tight, child: messages),
         ConstrainedBox(
           constraints: BoxConstraints(maxHeight: constraints.maxHeight),
-          child: SingleChildScrollView(
-            controller: _scroll,
-            primary: false,
-            reverse: true,
-            child: _ComposerRoom(
-              height: constraints.maxHeight,
-              scroll: _scroll,
-              child: widget.composer,
-            ),
-          ),
+          child: _ComposerRoom(height: constraints.maxHeight, child: composer),
         ),
       ],
     ),
   );
 }
 
-/// How much height the composer's [MessagesAndComposer] has, and how it
-/// scrolls.
+/// How much height the composer's [MessagesAndComposer] has.
 class _ComposerRoom extends InheritedWidget {
-  const _ComposerRoom({
-    required this.height,
-    required this.scroll,
-    required super.child,
-  });
+  const _ComposerRoom({required this.height, required super.child});
 
   final double height;
-  final ScrollController scroll;
+
+  static double? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_ComposerRoom>()?.height;
 
   @override
-  bool updateShouldNotify(_ComposerRoom old) =>
-      old.height != height || old.scroll != scroll;
+  bool updateShouldNotify(_ComposerRoom old) => old.height != height;
+}
+
+/// The part of a [MessagesAndComposer]'s composer that scrolls where it does
+/// not fit, from its bottom up: the field and its buttons, or a question.
+/// Anywhere else it is just the [child].
+class ShortSpaceScroll extends StatelessWidget {
+  const ShortSpaceScroll({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => _ComposerRoom.of(context) == null
+      ? child
+      : SingleChildScrollView(primary: false, reverse: true, child: child);
 }
 
 /// The rows a composer offers above its field. In a [MessagesAndComposer] too
 /// short for all of them they scroll by themselves, along with the selected
-/// one, and leave the rest of the composer in view where it fits.
+/// one, and leave room for the field.
 class ComposerSuggestions extends StatefulWidget {
   const ComposerSuggestions({
     super.key,
@@ -99,79 +86,44 @@ class ComposerSuggestions extends StatefulWidget {
   /// The rows, all of the same height.
   final Widget child;
 
-  /// The least height left for the rows: one of them.
-  static const _least = 44.0;
-
   @override
   State<ComposerSuggestions> createState() => _ComposerSuggestionsState();
 }
 
 class _ComposerSuggestionsState extends State<ComposerSuggestions> {
+  /// The least height left for the rows: one of them.
+  static const _least = 44.0;
+
+  /// What the field is left with, or half the space where that is less.
+  static const _forField = 160.0;
+
   final _scroll = ScrollController();
+  double? _room;
 
-  /// The scrolling of the whole composer, in a [MessagesAndComposer].
-  ScrollController? _composer;
-
-  /// How tall the rest of the composer is.
-  double _below = 0;
-
+  /// Also the first time, and whenever the space changes.
   @override
-  void initState() {
-    super.initState();
-    _fit(show: true);
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _room = _ComposerRoom.of(context);
+    _showSelected();
   }
 
   @override
   void didUpdateWidget(ComposerSuggestions old) {
     super.didUpdateWidget(old);
-    _fit(
-      show: old.selected != widget.selected || !listEquals(old.ids, widget.ids),
-    );
+    if (old.selected != widget.selected || !listEquals(old.ids, widget.ids)) {
+      _showSelected();
+    }
   }
 
-  /// Measures the rest of the composer, and with [show] brings the selected
-  /// row into view.
-  void _fit({required bool show}) {
+  void _showSelected() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final composer = _composer;
-      if (!mounted || composer == null) return;
-      if (!composer.hasClients || !_scroll.hasClients) return;
-      final outer = composer.position;
-      final whole = outer.viewportDimension + outer.maxScrollExtent;
-      final below = whole - context.size!.height;
-      if ((below - _below).abs() > 0.5) {
-        setState(() => _below = below);
-        // Laid out anew first.
-        _fit(show: show);
-        return;
-      }
-      if (!show) return;
+      if (!mounted || !_scroll.hasClients) return;
       // As far down the scrolling as the row is down the list, which keeps
       // every row in view when it is the selected one.
       final last = math.max(1, widget.ids.length - 1);
       _scroll.jumpTo(_scroll.position.maxScrollExtent * widget.selected / last);
-      // Not even one row fits above the rest: the rows go first.
-      outer.jumpTo(outer.maxScrollExtent);
     });
-  }
-
-  /// Once the rows are gone, the field is what counts again: its bottom, or
-  /// where in it someone is typing.
-  @override
-  void deactivate() {
-    final composer = _composer;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted || composer == null || !composer.hasClients) return;
-      composer.jumpTo(0);
-      final field = FocusManager.instance.primaryFocus?.context
-          ?.findAncestorStateOfType<EditableTextState>();
-      final room = field?.context
-          .getInheritedWidgetOfExactType<_ComposerRoom>();
-      if (field == null || room?.scroll != composer) return;
-      final caret = field.textEditingValue.selection;
-      if (caret.isValid) field.bringIntoView(caret.extent);
-    });
-    super.deactivate();
   }
 
   @override
@@ -182,12 +134,11 @@ class _ComposerSuggestionsState extends State<ComposerSuggestions> {
 
   @override
   Widget build(BuildContext context) {
-    final room = context.dependOnInheritedWidgetOfExactType<_ComposerRoom>();
-    _composer = room?.scroll;
+    final room = _room;
     if (room == null) return widget.child;
     return ConstrainedBox(
       constraints: BoxConstraints(
-        maxHeight: math.max(ComposerSuggestions._least, room.height - _below),
+        maxHeight: math.max(_least, room - math.min(room / 2, _forField)),
       ),
       child: SingleChildScrollView(
         controller: _scroll,

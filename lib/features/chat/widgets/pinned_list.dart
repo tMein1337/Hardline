@@ -567,10 +567,12 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
               ),
             ],
           ),
-          composer: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: footers,
+          composer: ShortSpaceScroll(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: footers,
+            ),
           ),
         );
       },
