@@ -23,7 +23,7 @@ class SettingsPane extends StatelessWidget {
     this.description,
     this.floatingDescription = true,
     this.aside,
-    this.pinAside = false,
+    this.pinAsideFrom,
     this.pinnedCard,
     required this.children,
   });
@@ -41,12 +41,12 @@ class SettingsPane extends StatelessWidget {
   /// window is too narrow for both.
   final Widget? aside;
 
-  /// Whether [aside] stays in view while the main column scrolls past it. For
-  /// a preview of something set far down the page.
+  /// The least height [aside] can shrink to. Where the pane has that, and the
+  /// two sit side by side, [aside] stays in view while the main column scrolls
+  /// past it. For a preview of something set far down the page.
   ///
-  /// It is then held to the height of the pane, so a part of it has to be
-  /// able to shrink. Only applies where the two sit side by side.
-  final bool pinAside;
+  /// Null: [aside] scrolls along.
+  final double? pinAsideFrom;
 
   /// What stands in for [aside] where the two columns do not fit: a card
   /// under the title that stays at the top while the page scrolls.
@@ -63,8 +63,8 @@ class SettingsPane extends StatelessWidget {
   static const floatingAsideWidth = 500.0;
   static const floatingColumnGap = 24.0;
 
-  /// Below this height a pinned aside would have to shrink past use, and a
-  /// pinned card would cover too much, so they scroll along instead.
+  /// Below this height a pinned card would cover too much of the page, so it
+  /// scrolls along instead.
   static const _minPinHeight = 420.0;
 
   /// The room a pinned aside or card keeps to the edges of the pane.
@@ -117,8 +117,8 @@ class SettingsPane extends StatelessWidget {
             ],
           ),
         );
-        if (side && pinAside) {
-          return _pinned(context, heading, main, constraints.maxHeight);
+        if (side && pinAsideFrom != null) {
+          return _pinned(heading, main, constraints.maxHeight);
         }
         if (!side) {
           if (pinnedCard case final card?) {
@@ -172,15 +172,8 @@ class SettingsPane extends StatelessWidget {
   }
 
   /// Two columns: [aside] stays, [main] scrolls.
-  Widget _pinned(
-    BuildContext context,
-    Widget heading,
-    Widget main,
-    double height,
-  ) {
-    // Of it, some 200 px are the preview, which does not grow with the text.
-    final pins =
-        height >= 200 + (_minPinHeight - 200) * settingsTextScale(context);
+  Widget _pinned(Widget heading, Widget main, double height) {
+    final pins = height - _headingGap - _pinMargin >= pinAsideFrom!;
     final aside = Padding(
       padding: const EdgeInsets.only(top: _headingGap, bottom: _pinMargin),
       child: Align(

@@ -178,6 +178,11 @@ void main() {
       await pump(tester, size: size);
       await ownTheme(tester);
       await scrollToFullColors(tester);
+      tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position
+          .jumpTo(0);
+      await tester.pump();
       final custom = find.byKey(const Key('slot_editor_custom'));
       var visits = 0;
       for (var i = 0; i < 80; i++) {
@@ -207,6 +212,23 @@ void main() {
     expect(tester.getSize(preview).height, greaterThan(80));
     expect(tester.getBottomLeft(editor).dy, lessThanOrEqualTo(560));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('an editor too tall to pin scrolls along whole', (tester) async {
+    await pump(tester, size: const Size(1041, 960), textScaler: 2.25);
+    container.read(themeControllerProvider.notifier).setTextScale(1.5);
+    await tester.pumpAndSettle();
+    // Rows of the page itself run out of room at this size.
+    while (tester.takeException() != null) {}
+    expect(tester.getSize(preview).height, greaterThan(100));
+    final before = tester.getTopLeft(editor).dy;
+    tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position
+        .jumpTo(300);
+    await tester.pump();
+    while (tester.takeException() != null) {}
+    expect(tester.getTopLeft(editor).dy, before - 300);
   });
 
   testWidgets('a mouse can drag to the last color on a phone', (tester) async {
@@ -298,7 +320,7 @@ void main() {
   });
 
   testWidgets('the preview scrolls along where it cannot fit', (tester) async {
-    await pump(tester, size: const Size(1240, 380));
+    await pump(tester, size: const Size(1240, 300));
     final before = tester.getTopLeft(preview).dy;
     await tester.drag(find.text('Layout'.toUpperCase()), const Offset(0, -200));
     await tester.pump();

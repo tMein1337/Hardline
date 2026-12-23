@@ -22,6 +22,12 @@ class _FloatingAppearanceState extends ConsumerState<_FloatingAppearance> {
   _ColorView _view = _ColorView.simple;
   String _query = '';
 
+  /// The side editor's height, which the text size and the language decide.
+  double? _editorHeight;
+
+  /// The smallest preview worth pinning.
+  static const _minPreviewHeight = 100.0;
+
   bool get _editsBase =>
       _view == _ColorView.simple && simpleColorSlots.containsKey(_slot);
 
@@ -79,7 +85,12 @@ class _FloatingAppearanceState extends ConsumerState<_FloatingAppearance> {
     return SettingsPane(
       title: l10n.appearance,
       floatingDescription: false,
-      pinAside: true,
+      pinAsideFrom: switch (_editorHeight) {
+        final height? =>
+          height + _minPreviewHeight + 20 + 32 * settingsTextScale(context),
+        // Measured in the first frame.
+        null => double.infinity,
+      },
       aside: active == null
           ? null
           : Column(
@@ -98,7 +109,13 @@ class _FloatingAppearanceState extends ConsumerState<_FloatingAppearance> {
                   ),
                 ),
                 const SizedBox(height: 14),
-                editor(compact: false),
+                MeasureSize(
+                  onChange: (size) {
+                    if (!mounted || size.height == _editorHeight) return;
+                    setState(() => _editorHeight = size.height);
+                  },
+                  child: editor(compact: false),
+                ),
               ],
             ),
       pinnedCard: active == null ? null : editor(compact: true),
