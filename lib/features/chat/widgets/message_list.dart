@@ -488,12 +488,14 @@ class _MessageListState extends ConsumerState<MessageList> {
     final live = ref.read(liveComposersProvider);
     final touches = live.touches;
     final targets = ref.read(composerTargetsProvider);
+    final active = ref.read(activeRoomIdProvider);
     // Whoever has gone on to something else by the time the message is there
     // is left alone. A click into the composer below is no such thing.
     bool answers(String scope) =>
         wanted &&
         ref.read(composerTargetsProvider)[scope] == targets[scope] &&
         touches == live.touches &&
+        {active, widget.roomId}.contains(ref.read(activeRoomIdProvider)) &&
         (!typing.movedOn || (composer?.focused ?? false)) &&
         (ModalRoute.isCurrentOf(context) ?? true);
 

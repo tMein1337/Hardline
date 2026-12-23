@@ -377,4 +377,18 @@ void main() {
     expect(await shownWithCaret(), isTrue);
     expect(await shownWithCaret(), isFalse);
   });
+
+  testWidgets('text left without a reply answers the hit it is seen under', (
+    tester,
+  ) async {
+    await pump(tester);
+    container.read(messageDraftsProvider.notifier).set(_builds, 'ok');
+    await search(tester);
+    await tester.tap(preview);
+    await settle(tester);
+    expect(
+      container.read(composerTargetsProvider)[_builds]?.event.eventId,
+      r'$hit',
+    );
+  });
 }

@@ -908,6 +908,36 @@ void main() {
       expect(target(), r'$4999');
     });
 
+    testWidgets('keeps a chosen reply when it cannot be answered', (
+      tester,
+    ) async {
+      final controller = await pumpChat(tester);
+      container
+          .read(composerTargetsProvider.notifier)
+          .replyTo(controller.knownOriginal(r'$4999')!);
+      ask(9999);
+      await settle(tester);
+      expect(target(), r'$4999');
+    });
+
+    testWidgets('leaves whoever goes to the other side of a split view', (
+      tester,
+    ) async {
+      await pumpChat(tester);
+      openRoomIn(container, _roomId);
+      final split = container.read(splitViewProvider.notifier)
+        ..openBeside('!other:x')
+        ..focus(second: false);
+      server.contextGate = Completer();
+      ask(700);
+      await settle(tester);
+      split.focus(second: true);
+      server.contextGate!.complete();
+      await settle(tester);
+      expect(target(), isNull);
+      expect(container.read(activeRoomIdProvider), '!other:x');
+    });
+
     testWidgets('gives its side of a split view the focus', (tester) async {
       await pumpChat(tester);
       openRoomIn(container, _roomId);

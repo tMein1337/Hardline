@@ -85,13 +85,16 @@ bool unsentIn(WidgetRef ref, String scope, {required bool onTop}) {
 
 /// Has the composer [scope] answer [event], unless something unsent is in
 /// there. An [event] that is unknown or cannot be answered leaves it
-/// answering nothing, rather than the message jumped to before.
+/// answering nothing, rather than the message jumped to before; a reply
+/// somebody chose stays then.
 void answerIn(WidgetRef ref, String scope, Event? event) {
   if (unsentIn(ref, scope, onTop: true)) return;
   final targets = ref.read(composerTargetsProvider.notifier);
   if (event != null && canAnswer(event)) {
     targets.replyTo(event, scope: scope, automatic: true);
-  } else {
+  } else if (ref.read(composerTargetsProvider)[scope] case ReplyTarget(
+    automatic: true,
+  )) {
     targets.clear(scope);
   }
 }

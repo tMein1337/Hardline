@@ -196,7 +196,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   String get scope => _scope;
 
   @override
-  bool get hasUnsent => _controller.text.trim().isNotEmpty || _recordingVoice;
+  bool get hasUnsent => _controller.text.trim().isNotEmpty || _voice.isActive;
 
   @override
   bool get focused => _focus.hasFocus;
@@ -204,6 +204,8 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   @override
   void answer(Event? event) {
     if (!onTop) return;
+    // The text field comes back from behind the note that recording failed.
+    if (_voice.phase == VoiceRecordingPhase.failed) unawaited(_voice.cancel());
     answerIn(ref, _scope, event);
     _focus.requestFocus();
   }

@@ -109,8 +109,8 @@ class _MessagePreviewState extends ConsumerState<_MessagePreview> {
   }
 
   /// Replying is the default: the first time the composer is used, it answers
-  /// the hit, unless a reply somebody chose, an edit or something unsent is
-  /// already in there.
+  /// the hit, unless a reply somebody chose, an edit or something written for
+  /// another message is already in there.
   Future<void> _replyOnFocus(bool focused) async {
     if (!focused) return;
     final roomId = _message.roomId;
@@ -119,7 +119,7 @@ class _MessagePreviewState extends ConsumerState<_MessagePreview> {
     if (before != null && !(before is ReplyTarget && before.automatic)) return;
     // Asked before the message is fetched: what is typed here meanwhile is
     // meant for it, and never for the one answered before.
-    if (unsentIn(ref, roomId, onTop: false)) return;
+    if (before != null && unsentIn(ref, roomId, onTop: false)) return;
     final targets = ref.read(composerTargetsProvider.notifier)..clear(roomId);
     final jumps = ref.read(highlightedEventProvider.notifier);
     final jumpsBefore = jumps.count;
