@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -81,9 +80,7 @@ JoinFailure describeJoinFailure(Object error) {
 
   // The homeserver or the JWT service, before LiveKit is reached at all. Both
   // arrive as ordinary HTTP failures because both are plain requests.
-  if (error is SocketException ||
-      error is http.ClientException ||
-      error is TimeoutException) {
+  if (error is SocketException || error is http.ClientException) {
     return JoinFailure(
       l10n.serverUnreachable,
       l10n.couldNotReachHomeserverCall,

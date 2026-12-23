@@ -603,7 +603,13 @@ class LiveKitCallController extends ChangeNotifier {
         // before or after their SFU connection drops.
         _membershipSubscription = client.onRoomState.stream
             .where((update) => update.roomId == matrixRoomId)
-            .where((update) => affectsCallMemberships(room, update.state))
+            .where(
+              (update) => affectsCallMemberships(
+                // The SDK may have replaced the one this join began with.
+                client.getRoomById(matrixRoomId) ?? room,
+                update.state,
+              ),
+            )
             .listen((_) {
               final current = client.getRoomById(matrixRoomId);
               if (current == null) return;

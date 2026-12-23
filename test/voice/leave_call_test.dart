@@ -10,6 +10,7 @@ import 'package:hardline/features/voice/livekit_call_controller.dart';
 import 'package:hardline/features/voice/livekit_token_service.dart';
 import 'package:hardline/features/voice/matrix_rtc_membership.dart';
 import 'package:hardline/features/voice/voice_prefs_state.dart';
+import 'package:http/http.dart' show ClientException;
 import 'package:matrix/matrix.dart';
 
 import '../support/fake_matrix.dart';
@@ -217,34 +218,21 @@ void main() {
     });
 
     for (final (answer, shown) in [('ban', 0), ('join', 1)]) {
-      test('only the store knows, the server says $answer', () async {
-        client.storeUser(User(_bob, room: room, membership: 'leave'));
+      test('is up to the server for a join, which says $answer', () async {
         client.answer = answer;
         await refreshCallMembers(room);
         expect(liveMembershipsOf(room), hasLength(shown));
       });
     }
 
-    test('stops a join while nobody can say if they are there', () async {
-      member('leave');
+    test('stops a join while the server does not say if they are there', () {
       client.answer = null;
-      await expectLater(refreshCallMembers(room), throwsA(anything));
-
-      // Somebody else is there, so the call and its server are known.
-      const eve = '@eve:example.org';
-      client.state(
-        _a,
-        kCallMemberEventType,
-        {
-          'application': kCallApplication,
-          'device_id': 'E',
-          'created_ts': DateTime.now().millisecondsSinceEpoch,
-        },
-        stateKey: MatrixRtcMembership.stateKeyFor(userId: eve, deviceId: 'E'),
-        sender: eve,
+      expect(refreshCallMembers(room), throwsA(anything));
+      client.silent = true;
+      expect(
+        refreshCallMembers(room, patience: Duration.zero),
+        throwsA(isA<ClientException>()),
       );
-      await refreshCallMembers(room);
-      expect(liveMembershipsOf(room).map((call) => call.userId), [eve]);
     });
 
     test('is asked about by a join, however they are known as gone', () async {

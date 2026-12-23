@@ -71,7 +71,16 @@ class DelayedLeave {
   ///
   /// Returns normally whether or not it managed to arm anything; callers get
   /// the answer from [isArmed] if they care.
-  Future<void> arm() async {
+  Future<void> arm() => _arming = _arm();
+
+  /// The latest [arm], which [disarm] waits for: until it has ended, the server
+  /// may still be told to schedule a withdrawal.
+  Future<void>? _arming;
+
+  /// Whether a withdrawal may be scheduled that this no longer has a hold of.
+  bool _lost = false;
+
+  Future<void> _arm() async {
     if (_disposed || _delayId != null) return;
 
     try {
@@ -107,13 +116,14 @@ class DelayedLeave {
         const {},
       );
       if (_disposed) {
-        await disarm();
+        _lost = !await _cancel();
         return;
       }
 
       _timer = Timer.periodic(kDelayedLeaveHeartbeat, (_) => _heartbeat());
       debugPrint('[voice] delayed leave armed for $roomId ($_delayId)');
     } catch (error, stack) {
+      _lost = true;
       debugPrint('[voice] arming the delayed leave failed: $error\n$stack');
     }
   }
@@ -135,7 +145,11 @@ class DelayedLeave {
     _disposed = true;
     _timer?.cancel();
     _timer = null;
+    await _arming;
+    return await _cancel() && !_lost;
+  }
 
+  Future<bool> _cancel() async {
     final delayId = _delayId;
     _delayId = null;
     if (delayId == null) return true;

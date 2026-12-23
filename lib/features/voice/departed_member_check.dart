@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 import 'package:matrix/matrix.dart';
 
 import '../../core/providers/injected_providers.dart';
@@ -84,51 +85,27 @@ class DepartedMemberCheck {
   }
 }
 
-/// Brings up to date who of [room]'s call is in the room, before a join.
+/// Asks the server which of the people in [room]'s call are in the room.
 ///
-/// The SDK does not put member events into the memory of a room that has not
-/// been loaded yet, and loading it leaves them out. Somebody banned meanwhile
-/// would still count as in the call, be sent the media key, and have a say in
-/// the call server, which is handed a token.
+/// For a join, which sends them the media key, goes by the call server they
+/// name and hands it a token. What this client knows is not enough for that:
+/// members are loaded lazily, and the SDK keeps member events out of the memory
+/// of a room that has not been loaded yet.
 ///
-/// Throws when it stays open whether somebody is in the call: joining without
-/// them could start a second call on another server. Somebody last known as
-/// gone does not stop a join while others are there. In any case the server
-/// has been silent for [patience] then, and a join needs it to answer.
+/// Throws if the server does not answer. A join needs it to in any case, and
+/// one that goes ahead without knowing could share the key with somebody
+/// banned, or start a second call beside the one that is running.
 Future<void> refreshCallMembers(
   Room room, {
   Duration patience = const Duration(seconds: 10),
 }) async {
-  final userIds = {
-    for (final call in unexpiredMembershipsOf(room)) call.userId,
-  };
-  (Object, StackTrace)? open;
-  await Future.wait([
-    for (final userId in userIds)
-      () async {
-        var stored = true;
-        try {
-          await _readStored(room, userId).timeout(patience ~/ 4);
-        } catch (error) {
-          stored = false;
-          debugPrint('[voice] reading a stored member failed: $error');
-        }
-        if (stored && isInRoom(room, userId)) return;
-        try {
-          await _ask(room, userId).timeout(patience);
-        } catch (error, stack) {
-          debugPrint('[voice] asking about a member failed: $error');
-          if (!stored) rethrow;
-          open = (error, stack);
-        }
-      }(),
-  ]);
-  if (open case (
-    final error,
-    final stack,
-  ) when liveMembershipsOf(room).isEmpty) {
-    Error.throwWithStackTrace(error, stack);
-  }
+  final userIds = {for (final call in unexpiredMembershipsOf(room)) call.userId}
+    ..remove(room.client.userID);
+  await Future.wait([for (final userId in userIds) _ask(room, userId)]).timeout(
+    patience,
+    // Said to be the homeserver's doing by `describeJoinFailure`.
+    onTimeout: () => throw http.ClientException('no answer about a member'),
+  );
 }
 
 /// Goes by the database first, and by the server if that says gone as well.
@@ -146,10 +123,12 @@ Future<void> _verify(Room room, String userId) async {
 Future<void> _readStored(Room room, String userId) async {
   await room.postLoad();
   final database = room.client.database;
+  final known = room.getState(EventTypes.RoomMember, userId);
   await database.transaction(() async {
     final stored = await database.getUser(userId, room);
     if (stored == null) return;
-    final known = room.getState(EventTypes.RoomMember, userId);
+    // News that came while this waited its turn stand.
+    if (!identical(room.getState(EventTypes.RoomMember, userId), known)) return;
     if (known?.content['membership'] == stored.content['membership']) return;
     room.setState(stored);
   });
@@ -186,16 +165,23 @@ Future<void> _ask(Room room, String userId) async {
   );
   // Announces itself, so the call and the lists pick it up.
   room.setState(user);
-  await client.database.transaction(() async {
-    // A sync may have brought a ban while this waited its turn.
-    if (!holds(user)) return;
-    await client.database.storeEventUpdate(
-      room.id,
-      user,
-      EventUpdateType.state,
-      client,
-    );
-  });
+  // Not waited for: during a large sync the database is busy for long.
+  unawaited(
+    client.database
+        .transaction(() async {
+          // A sync may have brought a ban while this waited its turn.
+          if (!holds(user)) return;
+          await client.database.storeEventUpdate(
+            room.id,
+            user,
+            EventUpdateType.state,
+            client,
+          );
+        })
+        .catchError((Object error) {
+          debugPrint('[voice] storing a member failed: $error');
+        }),
+  );
 }
 
 final _departedMemberCheckProvider = Provider<DepartedMemberCheck>(
