@@ -109,7 +109,11 @@ class _CallStageState extends ConsumerState<CallStage> {
             ? null
             : entries.whereType<LiveEntry>().where((e) => e.key == fullscreen);
         if (full != null && full.isNotEmpty) {
-          return _Fullscreen(entry: full.first, roomId: widget.roomId);
+          return _Fullscreen(
+            entry: full.first,
+            roomId: widget.roomId,
+            card: controller.showMicBlocked ? _micBlocked(controller) : null,
+          );
         }
 
         final layout = effectiveLayout(
@@ -166,22 +170,7 @@ class _CallStageState extends ConsumerState<CallStage> {
                       onPin: () => setState(() => _pinTop = !_pinTop),
                     ),
                   ),
-                  if (controller.showMicBlocked)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: kControlBarSpace + 8,
-                      child: Center(
-                        child: SizedBox(
-                          width: 380,
-                          child: MicBlockedCard(
-                            onTryAgain: controller.retryMicrophone,
-                            onListenOnly: controller.listenOnly,
-                            problem: controller.micProblem,
-                          ),
-                        ),
-                      ),
-                    ),
+                  if (controller.showMicBlocked) _micBlocked(controller),
                   _Bar(
                     visible: bars.controls,
                     top: false,
@@ -201,6 +190,22 @@ class _CallStageState extends ConsumerState<CallStage> {
       },
     );
   }
+
+  Widget _micBlocked(LiveKitCallController controller) => Positioned(
+    left: 0,
+    right: 0,
+    bottom: kControlBarSpace + 8,
+    child: Center(
+      child: SizedBox(
+        width: 380,
+        child: MicBlockedCard(
+          onTryAgain: controller.retryMicrophone,
+          onListenOnly: controller.listenOnly,
+          problem: controller.micProblem,
+        ),
+      ),
+    ),
+  );
 }
 
 class _Bar extends StatelessWidget {
@@ -783,10 +788,14 @@ class _TileButton extends StatelessWidget {
 
 /// One stream over the whole call view. Esc or a double click leaves.
 class _Fullscreen extends ConsumerStatefulWidget {
-  const _Fullscreen({required this.entry, required this.roomId});
+  const _Fullscreen({required this.entry, required this.roomId, this.card});
 
   final LiveEntry entry;
   final String roomId;
+
+  /// Laid over the stream. The keys that leave work from inside it too, but
+  /// a double click on it does not leave.
+  final Widget? card;
 
   @override
   ConsumerState<_Fullscreen> createState() => _FullscreenState();
@@ -813,64 +822,73 @@ class _FullscreenState extends ConsumerState<_Fullscreen> {
         const SingleActivator(LogicalKeyboardKey.escape): _leave,
         const SingleActivator(LogicalKeyboardKey.keyF): _leave,
       },
-      child: Focus(
-        focusNode: _focus,
-        autofocus: true,
-        child: Listener(
-          onPointerUp: (_) {
-            final now = DateTime.now();
-            final window = Duration(
-              milliseconds: ref.read(callViewPrefsProvider).doubleClickMs,
-            );
-            if (_lastClick != null && now.difference(_lastClick!) <= window) {
-              _leave();
-            }
-            _lastClick = now;
-          },
-          child: Stack(
-            key: const Key('call_fullscreen'),
-            fit: StackFit.expand,
-            children: [
-              ColoredBox(color: colors.videoTileBackground),
-              lk.VideoTrackRenderer(
-                tile.feed!.track,
-                fit: lk.VideoViewFit.contain,
-                mirrorMode: tile.feed!.isLocal && !tile.feed!.isScreenShare
-                    ? lk.VideoViewMirrorMode.mirror
-                    : lk.VideoViewMirrorMode.off,
-              ),
-              Positioned(
-                top: 12,
-                left: 0,
-                right: 0,
-                child: Center(
-                  child: DecoratedBox(
-                    decoration: ShapeDecoration(
-                      color: colors.scrim.withValues(alpha: 0.7),
-                      shape: context.shapes.row(),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      child: Text(
-                        l10n.fullscreenLeaveHint(
-                          tile.feed!.isScreenShare
-                              ? l10n.displaynameSScreen(tile.person.displayName)
-                              : tile.person.displayName,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Focus(
+            focusNode: _focus,
+            autofocus: true,
+            child: Listener(
+              onPointerUp: (_) {
+                final now = DateTime.now();
+                final window = Duration(
+                  milliseconds: ref.read(callViewPrefsProvider).doubleClickMs,
+                );
+                if (_lastClick != null &&
+                    now.difference(_lastClick!) <= window) {
+                  _leave();
+                }
+                _lastClick = now;
+              },
+              child: Stack(
+                key: const Key('call_fullscreen'),
+                fit: StackFit.expand,
+                children: [
+                  ColoredBox(color: colors.videoTileBackground),
+                  lk.VideoTrackRenderer(
+                    tile.feed!.track,
+                    fit: lk.VideoViewFit.contain,
+                    mirrorMode: tile.feed!.isLocal && !tile.feed!.isScreenShare
+                        ? lk.VideoViewMirrorMode.mirror
+                        : lk.VideoViewMirrorMode.off,
+                  ),
+                  Positioned(
+                    top: 12,
+                    left: 0,
+                    right: 0,
+                    child: Center(
+                      child: DecoratedBox(
+                        decoration: ShapeDecoration(
+                          color: colors.scrim.withValues(alpha: 0.7),
+                          shape: context.shapes.row(),
                         ),
-                        style: context.text.timestamp.copyWith(
-                          color: colors.textPrimary,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          child: Text(
+                            l10n.fullscreenLeaveHint(
+                              tile.feed!.isScreenShare
+                                  ? l10n.displaynameSScreen(
+                                      tile.person.displayName,
+                                    )
+                                  : tile.person.displayName,
+                            ),
+                            style: context.text.timestamp.copyWith(
+                              color: colors.textPrimary,
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
-        ),
+          ?widget.card,
+        ],
       ),
     );
   }

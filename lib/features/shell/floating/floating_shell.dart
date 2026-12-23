@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -12,7 +13,9 @@ import '../../../theme/app_layout.dart';
 import '../../../theme/theme_context.dart';
 import '../../accounts/account_windows.dart';
 import '../split_chat_area.dart';
+import '../../voice/call_controller_provider.dart';
 import '../../voice/floating/pip_card.dart';
+import '../../voice/livekit_call_controller.dart' show CallStatus;
 import 'fill_cards.dart';
 import 'first_start_tour.dart';
 import '../../chat/backgrounds/chat_background.dart';
@@ -28,6 +31,12 @@ import 'user_card.dart';
 /// The room card never gets shorter than this to make room for the cards
 /// below it.
 const kMinRoomCardHeight = 180.0;
+
+/// What the call tile adds to that while a call runs.
+const kCallTileHeight = 90.0;
+
+/// The account card and the gaps above it. The call tile never takes this.
+const kMinFillHeight = 90.0;
 
 /// How long the pointer rests on the left edge before the dock comes out.
 const kDockOpenDelay = Duration(milliseconds: 300);
@@ -442,6 +451,9 @@ class _LeftGroup extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(callStatusTickProvider);
+    final inCall = ref.watch(callControllerProvider).status != CallStatus.idle;
+    final textScale = math.max(1.0, context.text.scale);
     final dock = IgnorePointer(
       ignoring: dockT < 0.5,
       child: Opacity(
@@ -468,6 +480,9 @@ class _LeftGroup extends ConsumerWidget {
         roomWidth: roomWidth,
         wideFill: wideFill,
         rich: rich,
+        minRoomHeight:
+            kMinRoomCardHeight + (inCall ? kCallTileHeight * textScale : 0),
+        minFillHeight: kMinFillHeight * textScale,
       ),
       children: [
         LayoutId(
@@ -495,12 +510,16 @@ class _LeftLayout extends MultiChildLayoutDelegate {
     required this.roomWidth,
     required this.wideFill,
     required this.rich,
+    required this.minRoomHeight,
+    required this.minFillHeight,
   });
 
   final double dockT;
   final double roomWidth;
   final bool wideFill;
   final bool rich;
+  final double minRoomHeight;
+  final double minFillHeight;
 
   @override
   void performLayout(Size size) {
@@ -510,12 +529,16 @@ class _LeftLayout extends MultiChildLayoutDelegate {
     var fillHeight = 0.0;
     if (hasChild(_Slot.fill)) {
       final width = wideFill ? fullWidth : roomWidth;
+      final minRoom = math.min(
+        minRoomHeight,
+        math.max(kMinRoomCardHeight, size.height - minFillHeight),
+      );
       final fill = layoutChild(
         _Slot.fill,
         BoxConstraints(
           minWidth: width,
           maxWidth: width,
-          maxHeight: (size.height - kMinRoomCardHeight).clamp(0, size.height),
+          maxHeight: (size.height - minRoom).clamp(0, size.height),
         ),
       );
       fillHeight = fill.height;
@@ -549,7 +572,9 @@ class _LeftLayout extends MultiChildLayoutDelegate {
       old.dockT != dockT ||
       old.roomWidth != roomWidth ||
       old.wideFill != wideFill ||
-      old.rich != rich;
+      old.rich != rich ||
+      old.minRoomHeight != minRoomHeight ||
+      old.minFillHeight != minFillHeight;
 }
 
 /// Information-rich: the edge to drag, "Live now", "For you", then the

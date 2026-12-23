@@ -9,8 +9,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/theme/app_theme_state.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/activity/activity_navigation.dart';
+import 'package:hardline/core/util/snapshot_list.dart';
+import 'package:hardline/features/rooms/room_list_item.dart';
 import 'package:hardline/features/common/hoverable.dart';
 import 'package:hardline/features/shell/app_shortcuts.dart';
 import 'package:hardline/features/shell/floating/dock_entries_provider.dart';
@@ -18,13 +21,16 @@ import 'package:hardline/features/shell/floating/floating_card.dart';
 import 'package:hardline/features/shell/floating/floating_shell.dart';
 import 'package:hardline/features/shell/floating/dm_drag.dart';
 import 'package:hardline/features/shell/floating/pinned_dms.dart';
+import 'package:hardline/features/shell/floating/room_card.dart';
 import 'package:hardline/features/shell/floating/shell_prefs.dart';
 import 'package:hardline/features/shell/floating/space_dock.dart';
 import 'package:hardline/features/shell/room_navigation.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
 import 'package:hardline/features/spaces/space_summary.dart';
+import 'package:hardline/features/shell/floating/fill_cards.dart';
 import 'package:hardline/features/voice/call_controller_provider.dart';
 import 'package:hardline/features/voice/livekit_call_controller.dart';
+import 'package:hardline/features/voice/speaking_participants.dart';
 import 'package:hardline/features/voice/livekit_token_service.dart';
 import 'package:hardline/features/voice/matrix_rtc_membership.dart';
 import 'package:hardline/features/voice/voice_prefs_controller.dart';
@@ -42,6 +48,53 @@ const _inSpace = '!inspace:example.org';
 const _loose = '!loose:example.org';
 const _dm = '!dm:example.org';
 const _friend = '@friend:example.org';
+
+class _Call extends ChangeNotifier implements LiveKitCallController {
+  @override
+  CallStatus get status => CallStatus.connected;
+
+  @override
+  bool get isInCall => true;
+
+  @override
+  String? get roomId => _loose;
+
+  @override
+  bool isInCallFor(String roomId) => roomId == _loose;
+
+  @override
+  String? get error => null;
+
+  @override
+  String? get errorDetail => null;
+
+  @override
+  bool get micMuted => false;
+
+  @override
+  bool get deafened => false;
+
+  @override
+  bool get micBlocked => false;
+
+  @override
+  bool get showMicBlocked => false;
+
+  @override
+  bool get cameraOn => false;
+
+  @override
+  bool get screenSharing => false;
+
+  @override
+  List<LocalShare> get shares => const [];
+
+  @override
+  final speaking = ValueNotifier(const SpeakingParticipants.silent());
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 /// A call controller that only notes which rooms it was told to join.
 class _JoinLog extends LiveKitCallController {
@@ -242,6 +295,9 @@ void main() {
       Size size = const Size(1440, 900),
       AppLayout layout = AppLayout.simple,
       Map<String, Object> values = const {},
+      LiveKitCallController? call,
+      List<Room> live = const [],
+      double textScale = kDefaultTextScale,
     }) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
@@ -249,17 +305,28 @@ void main() {
 
       SharedPreferences.setMockInitialValues(values);
       final prefs = await SharedPreferences.getInstance();
-      final theme = buildThemeData(AppPalettes.dark, AppMetrics.standard);
+      final theme = buildThemeData(
+        AppPalettes.dark,
+        AppMetrics.standard,
+        textScale: textScale,
+      );
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             prefsProvider.overrideWithValue(prefs),
             clientProvider.overrideWithValue(client),
             callControllerProvider.overrideWith((ref) {
+              if (call != null) return call;
               final log = _JoinLog(client, ref);
               ref.onDispose(log.dispose);
               return log;
             }),
+            if (live.isNotEmpty)
+              liveCallRoomsProvider.overrideWithValue(
+                ListSnapshot([
+                  for (final room in live) RoomListItem.from(room),
+                ]),
+              ),
           ],
           child: MaterialApp(
             theme: theme,
@@ -1199,6 +1266,67 @@ void main() {
       expect(find.byKey(const Key('fill_live_now')), findsNothing);
       expect(find.byKey(const Key('fill_for_you')), findsNothing);
     });
+
+    testWidgets('a call keeps room for its tile in a low window', (
+      tester,
+    ) async {
+      client.addRoom('!other:example.org', name: 'Second call');
+      final calls = [
+        client.getRoomById(_loose)!,
+        client.getRoomById('!other:example.org')!,
+      ];
+      const size = Size(1440, 400);
+      double card(WidgetTester tester) =>
+          tester.getSize(find.byType(RoomCard)).height;
+
+      await pump(
+        tester,
+        size: size,
+        layout: AppLayout.informationRich,
+        live: calls,
+      );
+      expect(card(tester), kMinRoomCardHeight);
+
+      await tester.pumpWidget(const SizedBox());
+      await pump(
+        tester,
+        size: size,
+        layout: AppLayout.informationRich,
+        call: _Call(),
+        live: calls,
+      );
+      expect(
+        card(tester),
+        kMinRoomCardHeight + kCallTileHeight * kDefaultTextScale,
+      );
+      final tile = tester.getRect(find.byKey(const Key('call_tile')));
+      expect(
+        tile.height,
+        lessThanOrEqualTo(kCallTileHeight * kDefaultTextScale),
+      );
+      expect(tester.getRect(find.byType(RoomCard)).bottom, tile.bottom);
+    });
+
+    for (final (scale, height) in [(kDefaultTextScale, 340.0), (1.5, 380.0)]) {
+      testWidgets('a call leaves the account card whole at text size $scale', (
+        tester,
+      ) async {
+        final size = Size(1440, height);
+        await pump(
+          tester,
+          size: size,
+          layout: AppLayout.informationRich,
+          textScale: scale,
+          call: _Call(),
+          live: [client.getRoomById(_loose)!],
+        );
+        expect(tester.takeException(), isNull);
+        expect(
+          tester.getRect(find.byKey(const Key('user_card'))).bottom,
+          lessThanOrEqualTo(size.height - kCardMargin),
+        );
+      });
+    }
   });
 
   group('card widths', () {
