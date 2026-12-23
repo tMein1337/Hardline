@@ -8,7 +8,9 @@ enum _AboutDoc { notice, license, source, thirdParty, privacy, security }
 
 /// The floating layouts' About page, after the design board: the rows under
 /// Legal select, and the aside shows a short card for the selected one with
-/// a way to read it in full.
+/// a way to read it in full. Without room for an aside the same text opens
+/// right under its row instead, on one surface with it, where the click that
+/// opened it can be seen to have done something.
 ///
 /// The copyright and no-warranty notice are the first Legal row. The AGPL's
 /// "Appropriate Legal Notices" are met by a prominent item in a list of
@@ -21,7 +23,52 @@ class _FloatingAbout extends StatefulWidget {
 }
 
 class _FloatingAboutState extends State<_FloatingAbout> {
-  _AboutDoc _doc = _AboutDoc.privacy;
+  /// The row that was picked, or null for none: the aside then shows
+  /// [_AboutDoc.privacy], and without an aside every row is closed.
+  _AboutDoc? _picked;
+
+  /// Around each row and the text open under it, to scroll both into view.
+  final _rowKeys = {for (final doc in _AboutDoc.values) doc: GlobalKey()};
+
+  void _pick(_AboutDoc doc, {required bool side}) {
+    // Next to the page there is always a card; under its row the text can be closed.
+    setState(() => _picked = !side && _picked == doc ? null : doc);
+    if (side || _picked == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _reveal(doc));
+  }
+
+  /// Kept free above and below what [_reveal] scrolls to. Above, the settings
+  /// screen's Esc pill reaches 48 px down over the pane, and in a narrow window
+  /// over the row's arrow; a phone has no pill.
+  static const _revealMargin = 12.0;
+  static const _revealBelowEsc = 56.0;
+
+  /// Scrolls just far enough to show the open text, but never so far that its
+  /// row leaves the top.
+  void _reveal(_AboutDoc doc) {
+    final open = _rowKeys[doc]!.currentContext;
+    final box = open?.findRenderObject();
+    if (open == null || box == null) return;
+    final position = Scrollable.of(open).position;
+    final viewport = RenderAbstractViewport.of(box);
+    final top =
+        viewport.getOffsetToReveal(box, 0).offset -
+        (isPhoneLayout(context) ? _revealMargin : _revealBelowEsc);
+    final bottom = viewport.getOffsetToReveal(box, 1).offset + _revealMargin;
+    final target = math
+        .min(math.max(position.pixels, bottom), top)
+        .clamp(position.minScrollExtent, position.maxScrollExtent);
+    if (target == position.pixels) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      position.jumpTo(target);
+    } else {
+      position.animateTo(
+        target,
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+      );
+    }
+  }
 
   static String get _shortCommit =>
       kBuildCommit.length >= 7 ? kBuildCommit.substring(0, 7) : kBuildCommit;
@@ -35,24 +82,63 @@ class _FloatingAboutState extends State<_FloatingAbout> {
 
   @override
   Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) =>
+          _page(context, side: SettingsPane.fitsAside(constraints.maxWidth)),
+    );
+  }
+
+  Widget _page(BuildContext context, {required bool side}) {
     final colors = context.colors;
     final text = context.text;
     final note = text.timestamp.copyWith(color: colors.textMuted, height: 1.6);
 
-    Widget row(_AboutDoc doc, String badge, String title, String sub) =>
-        _LegalRow(
-          key: Key('about_${doc.name}'),
-          badge: badge,
-          title: title,
-          subtitle: sub,
-          selected: _doc == doc,
-          onTap: () => setState(() => _doc = doc),
-        );
+    final shown = side ? _picked ?? _AboutDoc.privacy : _picked;
+
+    Widget row(_AboutDoc doc, String badge, String title, String sub) {
+      final open = !side && shown == doc;
+      return Padding(
+        key: _rowKeys[doc],
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            color: colors.textHeader.withValues(alpha: open ? 0.06 : 0),
+            shape: context.shapes.rounded(open ? 14 : 10),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _LegalRow(
+                key: Key('about_${doc.name}'),
+                badge: badge,
+                title: title,
+                subtitle: sub,
+                selected: side && shown == doc,
+                expanded: side ? null : open,
+                margin: EdgeInsets.zero,
+                onTap: () => _pick(doc, side: side),
+              ),
+              if (open)
+                Padding(
+                  // In line with the row's title; a phone needs the width.
+                  padding: EdgeInsets.fromLTRB(
+                    isPhoneLayout(context) ? 14 : 54,
+                    4,
+                    14,
+                    14,
+                  ),
+                  child: _DocCard(doc: doc, underRow: true),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
 
     return SettingsPane(
       title: l10n.about,
       description: l10n.versionLicencesWhereFind,
-      aside: _DocAside(doc: _doc),
+      aside: side ? _DocCard(doc: shown!) : null,
       children: [
         SettingsAsideCard(
           padding: const EdgeInsets.all(14),
@@ -229,6 +315,8 @@ class _LegalRow extends StatefulWidget {
     required this.title,
     required this.subtitle,
     required this.selected,
+    this.expanded,
+    this.margin = const EdgeInsets.symmetric(vertical: 2),
     required this.onTap,
   });
 
@@ -236,6 +324,11 @@ class _LegalRow extends StatefulWidget {
   final String title;
   final String subtitle;
   final bool selected;
+
+  /// Whether the row's text is open under it, or null for a row whose content
+  /// opens elsewhere.
+  final bool? expanded;
+  final EdgeInsets margin;
   final VoidCallback onTap;
 
   @override
@@ -263,7 +356,7 @@ class _LegalRowState extends State<_LegalRow> {
         onTap: widget.onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 120),
-          margin: const EdgeInsets.symmetric(vertical: 2),
+          margin: widget.margin,
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
           decoration: ShapeDecoration(
             color: colors.textHeader.withValues(alpha: fill),
@@ -309,7 +402,15 @@ class _LegalRowState extends State<_LegalRow> {
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right, size: 18, color: colors.textMuted),
+              Icon(
+                switch (widget.expanded) {
+                  null => Icons.chevron_right,
+                  true => Icons.expand_less,
+                  false => Icons.expand_more,
+                },
+                size: 18,
+                color: colors.textMuted,
+              ),
             ],
           ),
         ),
@@ -318,12 +419,15 @@ class _LegalRowState extends State<_LegalRow> {
   }
 }
 
-/// The aside: a short card for the selected document, and the way to all of
-/// it.
-class _DocAside extends StatelessWidget {
-  const _DocAside({required this.doc});
+/// A short text for the selected document, and the way to all of it: a card in
+/// the aside, or what opens under the document's row.
+class _DocCard extends StatelessWidget {
+  const _DocCard({required this.doc, this.underRow = false});
 
   final _AboutDoc doc;
+
+  /// Right under the row, which already says the title and draws the surface.
+  final bool underRow;
 
   @override
   Widget build(BuildContext context) {
@@ -369,9 +473,9 @@ class _DocAside extends StatelessWidget {
         l10n.privacyInformation,
         'PRIVACY.md',
         [
-          l10n.whatStoredComputer,
+          if (!underRow) l10n.whatStoredComputer,
           l10n.everythingHardlineKeepsStays,
-          l10n.whatSentWhere,
+          if (!underRow) l10n.whatSentWhere,
           l10n.homeserverCallServerGitHub,
         ],
       ),
@@ -470,6 +574,49 @@ class _DocAside extends StatelessWidget {
       ],
     };
 
+    final body = [
+      for (final line in lines)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: SelectableText(
+            line,
+            style: line.startsWith('git ')
+                ? text.timestamp.copyWith(
+                    fontFamily: AppTypography.monoFamily,
+                    fontFamilyFallback: AppTypography.monoFamilyFallback,
+                    color: colors.textHeader,
+                  )
+                : text.messageBody.copyWith(color: colors.textPrimary),
+          ),
+        ),
+    ];
+    final actions = Wrap(
+      alignment: WrapAlignment.end,
+      spacing: 8,
+      runSpacing: 8,
+      children: buttons,
+    );
+    final hint = switch (doc) {
+      _AboutDoc.source => l10n.opensExactCommitGitHub,
+      _AboutDoc.security => l10n.includeVersionBuildBelow,
+      _AboutDoc.notice => l10n.licenceSaysWhatMay,
+      _ => l10n.readFullShowsText,
+    };
+
+    if (underRow) {
+      return Column(
+        key: const Key('about_open_text'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ...body,
+          const SizedBox(height: 3),
+          // Set apart by its place here, so without the aside's bullet.
+          Text(hint.replaceFirst('• ', ''), style: note),
+          const SizedBox(height: 12),
+          actions,
+        ],
+      );
+    }
     return Column(
       key: const Key('about_aside'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -499,38 +646,14 @@ class _DocAside extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 6),
-              for (final line in lines)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 3),
-                  child: SelectableText(
-                    line,
-                    style: line.startsWith('git ')
-                        ? text.timestamp.copyWith(
-                            fontFamily: AppTypography.monoFamily,
-                            fontFamilyFallback:
-                                AppTypography.monoFamilyFallback,
-                            color: colors.textHeader,
-                          )
-                        : text.messageBody.copyWith(color: colors.textPrimary),
-                  ),
-                ),
+              ...body,
               const SizedBox(height: 10),
-              Wrap(
-                alignment: WrapAlignment.end,
-                spacing: 8,
-                runSpacing: 8,
-                children: buttons,
-              ),
+              actions,
             ],
           ),
         ),
         const SizedBox(height: 10),
-        Text(switch (doc) {
-          _AboutDoc.source => l10n.opensExactCommitGitHub,
-          _AboutDoc.security => l10n.includeVersionBuildBelow,
-          _AboutDoc.notice => l10n.licenceSaysWhatMay,
-          _ => l10n.readFullShowsText,
-        }, style: note),
+        Text(hint, style: note),
       ],
     );
   }
