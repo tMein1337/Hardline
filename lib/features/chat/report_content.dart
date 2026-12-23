@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:matrix/matrix.dart';
 
+import '../common/notices.dart';
 import '../settings/widgets/text_prompt.dart';
 import '../../l10n/l10n.dart';
 
@@ -32,12 +33,10 @@ Future<void> reportContent(
   );
   if (reason == null || !context.mounted) return;
   if (reason.isEmpty && target != ReportTarget.message) {
-    ScaffoldMessenger.maybeOf(
-      context,
-    )?.showSnackBar(SnackBar(content: Text(l10n.reportNeedsReason)));
+    Notices.of(context).show(l10n.reportNeedsReason);
     return;
   }
-  final messenger = ScaffoldMessenger.maybeOf(context);
+  final notices = Notices.of(context);
   try {
     switch (target) {
       case ReportTarget.message:
@@ -51,10 +50,8 @@ Future<void> reportContent(
       case ReportTarget.person:
         await client.reportUser(userId!, reason);
     }
-    messenger?.showSnackBar(SnackBar(content: Text(l10n.reported)));
+    notices.show(l10n.reported);
   } catch (error) {
-    messenger?.showSnackBar(
-      SnackBar(content: Text(l10n.couldNotReportError(error))),
-    );
+    notices.show(l10n.couldNotReportError(error));
   }
 }

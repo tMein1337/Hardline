@@ -10,8 +10,12 @@ import 'package:mime/mime.dart';
 
 import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
+import '../../common/hoverable.dart';
 import '../../common/mxc_image.dart';
 import '../../notifications/push_routes.dart';
+import '../../phone/phone_layout.dart';
+import '../../settings/widgets/settings_dialog.dart';
+import '../../settings/widgets/settings_layout.dart';
 import 'pack_store.dart';
 import '../../../l10n/l10n.dart';
 
@@ -136,88 +140,86 @@ class _PackEditorState extends ConsumerState<_PackEditor> {
     final packInfo = _pack['pack'];
     final name = packInfo is Map ? packInfo['display_name'] as String? : null;
 
-    return AlertDialog(
-      backgroundColor: colors.floatingSurface,
-      title: Text(name ?? widget.title, style: context.text.title),
-      content: SizedBox(
-        width: 520,
-        height: 480,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // The images being uploaded go into the pack at the end.
-            UnsavedInput(unsaved: () => _busy, child: const SizedBox.shrink()),
-            if (!widget.pack.isUser)
-              SwitchListTile(
-                key: const Key('pack_everywhere'),
-                contentPadding: EdgeInsets.zero,
-                value: isPackEverywhere(client, widget.pack),
-                title: Text(l10n.useTheseEveryRoom),
-                subtitle: Text(l10n.otherwiseTheyOfferedOnly),
-                onChanged: (on) async {
-                  await setPackEverywhere(client, widget.pack, on);
-                  if (mounted) setState(() {});
-                },
-              ),
-            if (editable)
-              Row(
+    final isSpace =
+        !widget.pack.isUser &&
+        (client.getRoomById(widget.pack.roomId!)?.isSpace ?? false);
+
+    return SettingsDialog(
+      width: 560,
+      scrolls: false,
+      title: name ?? widget.title,
+      trailing: editable
+          // The images being uploaded go into the pack at the end.
+          ? UnsavedInput(
+              unsaved: () => _busy,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 12,
                 children: [
-                  FilledButton.icon(
-                    key: const Key('pack_add'),
-                    onPressed: _busy ? null : _add,
-                    icon: const Icon(Icons.add_photo_alternate_outlined),
-                    label: Text(l10n.addImages),
-                  ),
-                  const SizedBox(width: 12),
                   if (_busy)
                     const SizedBox.square(
                       dimension: 16,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     ),
+                  TextButton(
+                    key: const Key('pack_add'),
+                    onPressed: _busy ? null : _add,
+                    child: Text(l10n.addImages),
+                  ),
                 ],
-              )
-            else
-              Text(l10n.cannotChangeRoomS, style: context.text.subtitle),
-            if (_error != null) ...[
-              const SizedBox(height: 8),
-              Text(_error!, style: TextStyle(color: colors.danger)),
-            ],
-            const SizedBox(height: 8),
-            Expanded(
-              child: images.isEmpty
-                  ? Center(
-                      child: Text(
-                        l10n.noImagesYet,
-                        style: context.text.subtitle,
-                      ),
-                    )
-                  : ListView(
-                      children: [
-                        for (final MapEntry(key: code, value: image)
-                            in images.entries)
-                          _ImageRow(
-                            key: ValueKey(code),
-                            shortcode: code,
-                            url: image['url'] as String? ?? '',
-                            usage: usageOf(image, _pack),
-                            enabled: editable && !_busy,
-                            onRename: (to) =>
-                                _save(withRenamedImage(_pack, code, to)),
-                            onUsage: (usage) =>
-                                _save(withUsage(_pack, code, usage)),
-                            onRemove: () => _save(withoutImage(_pack, code)),
-                          ),
-                      ],
-                    ),
-            ),
-          ],
-        ),
-      ),
+              ),
+            )
+          : null,
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           child: Text(l10n.done),
         ),
+      ],
+      children: [
+        if (!widget.pack.isUser)
+          SettingsToggleRow(
+            key: const Key('pack_everywhere'),
+            value: isPackEverywhere(client, widget.pack),
+            title: l10n.useTheseEveryRoom,
+            subtitle: l10n.otherwiseTheyOfferedOnly(isSpace ? 'space' : 'chat'),
+            onChanged: (on) async {
+              await setPackEverywhere(client, widget.pack, on);
+              if (mounted) setState(() {});
+            },
+          ),
+        if (!editable) SettingsDialogText(l10n.cannotChangeRoomS, small: true),
+        if (_error case final message?)
+          Text(
+            message,
+            style: settingsNoteStyle(context).copyWith(color: colors.danger),
+          ),
+        if (images.isEmpty)
+          SettingsDialogText(l10n.noImagesYet)
+        else
+          Flexible(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 420),
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final MapEntry(key: code, value: image)
+                      in images.entries)
+                    _ImageRow(
+                      key: ValueKey(code),
+                      shortcode: code,
+                      url: image['url'] as String? ?? '',
+                      usage: usageOf(image, _pack),
+                      enabled: editable && !_busy,
+                      onRename: (to) =>
+                          _save(withRenamedImage(_pack, code, to)),
+                      onUsage: (usage) => _save(withUsage(_pack, code, usage)),
+                      onRemove: () => _save(withoutImage(_pack, code)),
+                    ),
+                ],
+              ),
+            ),
+          ),
       ],
     );
   }
@@ -268,52 +270,115 @@ class _ImageRowState extends State<_ImageRow> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    Widget chip(PackUsage usage, String label) => FilterChip(
-      label: Text(label),
-      visualDensity: VisualDensity.compact,
-      selected: widget.usage.contains(usage),
-      onSelected: !widget.enabled
-          ? null
-          : (on) {
-              final next = {...widget.usage};
-              on ? next.add(usage) : next.remove(usage);
-              // Neither would mean "both" on the wire; keep at least one.
-              if (next.isNotEmpty) widget.onUsage(next);
-            },
-    );
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          MxcThumbnail(mxc: widget.url, size: 36),
-          const SizedBox(width: 10),
-          Expanded(
-            child: UnsavedInput(
-              unsaved: () => _name.text != widget.shortcode,
-              child: TextField(
-                controller: _name,
-                enabled: widget.enabled,
-                decoration: const InputDecoration(
-                  isDense: true,
-                  prefixText: ':',
-                  suffixText: ':',
-                ),
-                onSubmitted: (_) => _commit(),
-                onTapOutside: (_) => _commit(),
+    Widget chip(PackUsage usage, String label) {
+      final on = widget.usage.contains(usage);
+      return Semantics(
+        toggled: on,
+        child: Hoverable(
+          focusable: true,
+          onTap: !widget.enabled
+              ? null
+              : () {
+                  final next = {...widget.usage};
+                  on ? next.remove(usage) : next.add(usage);
+                  // Neither would mean "both" on the wire; keep at least one.
+                  if (next.isNotEmpty) widget.onUsage(next);
+                },
+          builder: (context, hovered) => AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            height: 28,
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: ShapeDecoration(
+              color: on
+                  ? colors.switchOn
+                  : Color.alphaBlend(
+                      colors.textHeader.withValues(alpha: hovered ? 0.1 : 0),
+                      colors.inputBackgroundAlt,
+                    ),
+              shape: context.shapes.row(),
+            ),
+            child: Text(
+              label,
+              style: context.text.buttonLabel.copyWith(
+                fontSize: context.text.sized(12.5),
+                fontWeight: FontWeight.w600,
+                color: on
+                    ? onSwitchColor(context)
+                    : hovered
+                    ? colors.textHeader
+                    : colors.textMuted,
               ),
             ),
           ),
-          const SizedBox(width: 8),
-          chip(PackUsage.emoticon, l10n.emoji),
-          const SizedBox(width: 4),
-          chip(PackUsage.sticker, l10n.sticker),
-          IconButton(
-            tooltip: l10n.remove,
-            icon: Icon(Icons.delete_outline, color: colors.textMuted),
-            onPressed: widget.enabled ? widget.onRemove : null,
-          ),
-        ],
+        ),
+      );
+    }
+
+    final picture = Container(
+      width: 40,
+      height: 40,
+      alignment: Alignment.center,
+      decoration: ShapeDecoration(
+        color: colors.textHeader.withValues(alpha: 0.06),
+        shape: context.shapes.rounded(11),
       ),
+      child: MxcThumbnail(mxc: widget.url, size: 30),
+    );
+    final name = UnsavedInput(
+      unsaved: () => _name.text != widget.shortcode,
+      child: TextField(
+        controller: _name,
+        enabled: widget.enabled,
+        style: context.text.timestamp.copyWith(
+          fontSize: context.text.sized(13),
+          color: colors.textHeader,
+        ),
+        decoration: settingsFieldDecoration(context),
+        onSubmitted: (_) => _commit(),
+        onTapOutside: (_) => _commit(),
+      ),
+    );
+    final uses = Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 4,
+      children: [
+        chip(PackUsage.emoticon, l10n.emoji),
+        chip(PackUsage.sticker, l10n.sticker),
+        IconButton(
+          tooltip: l10n.remove,
+          iconSize: 18,
+          icon: Icon(Icons.delete_outline, color: colors.textMuted),
+          onPressed: widget.enabled ? widget.onRemove : null,
+        ),
+      ],
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      // A phone has no room for the name beside everything else.
+      child: isPhoneLayout(context)
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              spacing: 6,
+              children: [
+                Row(
+                  spacing: 12,
+                  children: [
+                    picture,
+                    Expanded(child: name),
+                  ],
+                ),
+                uses,
+              ],
+            )
+          : Row(
+              spacing: 12,
+              children: [
+                picture,
+                Expanded(child: name),
+                uses,
+              ],
+            ),
     );
   }
 }

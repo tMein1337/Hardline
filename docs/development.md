@@ -106,6 +106,10 @@ individual rule below.
   for one row. Other menus are a `ContextMenuCard` in `showContextCard`.
   A card about somebody in a call starts with `CallPersonHeader` and uses
   `CallVolumeRow` for volumes.
+- **Settings dialogs share their parts.** A small dialog is a `SettingsDialog`;
+  its rows, fields and radio lists come from
+  `features/settings/widgets/settings_dialog.dart`. Use `Notices` for a message
+  that arrives after a wait, so that a page over the whole window shows it too.
 - **A right-click inside a message goes through `RightClickRegion`**
   (`chat/widgets/message_menu.dart`). A plain `onSecondaryTap` there loses to
   the message's own menu. What the hover bar offers belongs in that menu too.

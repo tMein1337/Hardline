@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
@@ -8,6 +10,10 @@ import 'package:matrix/matrix.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../theme/theme_context.dart';
 import '../activity/activity_navigation.dart';
+import '../common/notices.dart';
+import '../settings/widgets/settings_dialog.dart';
+import '../settings/widgets/settings_layout.dart';
+import '../settings/widgets/settings_menu_button.dart';
 import '../../l10n/l10n.dart';
 
 /// Joins the room that replaced [room] (its tombstone names it) when this
@@ -19,24 +25,35 @@ import '../../l10n/l10n.dart';
 /// Takes no WidgetRef: the join waits for the homeserver and a sync, and the
 /// tile or dialog it was started from may be gone by then — a disposed ref
 /// would throw and report a failure for a join that worked.
-Future<void> followTombstone(BuildContext context, Room room) async {
+///
+/// False when it did not get there, which it has said by then: to
+/// [onProblem], or in a notice.
+Future<bool> followTombstone(
+  BuildContext context,
+  Room room, {
+  void Function(String problem)? onProblem,
+}) async {
   final tombstone = room.getState(EventTypes.RoomTombstone);
   final target = tombstone?.content.tryGet<String>('replacement_room');
-  if (tombstone == null || target == null) return;
+  if (tombstone == null || target == null) return false;
   final providers = ProviderScope.containerOf(context, listen: false);
   final client = providers.read(clientProvider);
-  final messenger = ScaffoldMessenger.maybeOf(context);
+  final notices = Notices.of(context);
   try {
     if (client.getRoomById(target)?.membership != Membership.join) {
       final server = tombstone.senderId.domain;
       await client.joinRoom(target, via: [?server]);
-      await client.waitForRoomInSync(target, join: true);
+      // It is joined all the same, and turns up in the list with sync.
+      if (!await _waitUntilJoined(client, target)) {
+        notices.show(l10n.joinedShowsUpSoon, closing: true);
+        return true;
+      }
     }
     openRoomIn(providers, target);
+    return true;
   } catch (error) {
-    messenger?.showSnackBar(
-      SnackBar(content: Text(l10n.couldNotJoinNew(error))),
-    );
+    (onProblem ?? notices.show)(l10n.couldNotJoinNew(error));
+    return false;
   }
 }
 
@@ -60,19 +77,22 @@ Future<({String preferred, List<String> stable})> serverRoomVersions(
 ///
 /// Takes no WidgetRef, for the same reason as [followTombstone]: the upgrade
 /// and the invites take long enough for the dialog it came from to close.
-Future<bool> upgradeRoomFlow(BuildContext context, String roomId) async {
+/// What goes wrong is told to [onProblem].
+Future<bool> upgradeRoomFlow(
+  BuildContext context,
+  String roomId, {
+  required void Function(String problem) onProblem,
+}) async {
   final providers = ProviderScope.containerOf(context, listen: false);
   final client = providers.read(clientProvider);
   final room = client.getRoomById(roomId);
   if (room == null) return false;
-  final messenger = ScaffoldMessenger.maybeOf(context);
+  final notices = Notices.of(context);
   final ({String preferred, List<String> stable}) versions;
   try {
     versions = await serverRoomVersions(client);
   } catch (error) {
-    messenger?.showSnackBar(
-      SnackBar(content: Text(l10n.couldNotAskServer(error))),
-    );
+    onProblem(l10n.couldNotAskServer(error));
     return false;
   }
   if (!context.mounted) return false;
@@ -83,12 +103,17 @@ Future<bool> upgradeRoomFlow(BuildContext context, String roomId) async {
       preferred: versions.preferred,
       stable: versions.stable,
       isPublic: room.joinRules == JoinRules.public,
+      isSpace: room.isSpace,
+      others: switch (room.summary.mJoinedMemberCount) {
+        final joined? => joined - 1,
+        null => null,
+      },
     ),
   );
   if (choice == null) return false;
   try {
     final newId = await client.upgradeRoom(roomId, choice.version);
-    await client.waitForRoomInSync(newId, join: true);
+    await _waitUntilJoined(client, newId);
     if (choice.invite) {
       final me = client.userID;
       final members = room.getParticipants(const [Membership.join]);
@@ -102,18 +127,39 @@ Future<bool> upgradeRoomFlow(BuildContext context, String roomId) async {
         }
       }
     }
-    openRoomIn(providers, newId);
-    messenger?.showSnackBar(
-      SnackBar(content: Text(l10n.upgradedRoomVersionVersion(choice.version))),
+    // It may have come while the invitations went out.
+    final arrived = client.getRoomById(newId)?.membership == Membership.join;
+    if (arrived) openRoomIn(providers, newId);
+    notices.show(
+      arrived
+          ? l10n.upgradedRoomVersionVersion(choice.version)
+          : l10n.joinedShowsUpSoon,
+      closing: true,
     );
     return true;
   } catch (error) {
-    messenger?.showSnackBar(
-      SnackBar(content: Text(l10n.couldNotUpgradeError(error))),
-    );
+    onProblem(l10n.couldNotUpgradeError(error));
     return false;
   }
 }
+
+/// Waits for sync to bring a room just joined, unless it was faster than the
+/// answer to the join: it may not name the room again for a long time.
+///
+/// False when sync did not bring it in [_joinPatience]. Waiting on would keep
+/// a dialog locked for as long as the connection is down.
+Future<bool> _waitUntilJoined(Client client, String roomId) async {
+  bool joined() => client.getRoomById(roomId)?.membership == Membership.join;
+  if (joined()) return true;
+  try {
+    await client.waitForRoomInSync(roomId, join: true).timeout(_joinPatience);
+    return true;
+  } on TimeoutException {
+    return joined();
+  }
+}
+
+const _joinPatience = Duration(seconds: 20);
 
 class _UpgradeDialog extends StatefulWidget {
   const _UpgradeDialog({
@@ -121,12 +167,19 @@ class _UpgradeDialog extends StatefulWidget {
     required this.preferred,
     required this.stable,
     required this.isPublic,
+    required this.isSpace,
+    required this.others,
   });
 
   final String current;
   final String preferred;
   final List<String> stable;
   final bool isPublic;
+  final bool isSpace;
+
+  /// How many people are in it besides this account. Null when the server has
+  /// not said.
+  final int? others;
 
   @override
   State<_UpgradeDialog> createState() => _UpgradeDialogState();
@@ -140,65 +193,67 @@ class _UpgradeDialogState extends State<_UpgradeDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
+    final kind = widget.isSpace ? 'space' : 'chat';
     final versions = {...widget.stable, widget.preferred}.toList();
-    return AlertDialog(
-      backgroundColor: colors.floatingSurface,
-      title: Text(l10n.upgradeRoom, style: context.text.title),
-      content: SizedBox(
-        width: 420,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(l10n.upgradeMakesNewRoom, style: context.text.messageBody),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Text(
-                  l10n.versionCurrent(widget.current),
-                  style: context.text.subtitle,
-                ),
-                DropdownButton<String>(
-                  key: const Key('room_upgrade_version'),
-                  value: _version,
-                  items: [
-                    for (final version in versions)
-                      DropdownMenuItem(
-                        value: version,
-                        child: Text(
-                          version == widget.preferred
-                              ? '$version (recommended)'
-                              : version,
-                        ),
-                      ),
-                  ],
-                  onChanged: (value) =>
-                      setState(() => _version = value ?? _version),
-                ),
-              ],
-            ),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _invite,
-              title: Text(l10n.inviteEverybodyNewRoom),
-              subtitle: Text(l10n.usefulWhenNewRoom),
-              onChanged: (value) => setState(() => _invite = value ?? false),
-            ),
-          ],
-        ),
-      ),
+    return SettingsDialog(
+      title: l10n.upgradeRoom(kind),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: Text(l10n.cancel, style: TextStyle(color: colors.textMuted)),
+          child: Text(l10n.cancel),
         ),
-        TextButton(
+        FilledButton(
           key: const Key('room_upgrade_confirm'),
-          onPressed: () =>
-              Navigator.of(context).pop((version: _version, invite: _invite)),
-          child: Text(l10n.upgrade, style: TextStyle(color: colors.danger)),
+          style: dangerButtonStyle(context),
+          onPressed: () => Navigator.of(
+            context,
+          ).pop((version: _version, invite: _invite && widget.others != 0)),
+          child: Text(l10n.upgrade),
         ),
+      ],
+      children: [
+        SettingsDialogText(l10n.upgradeMakesNewRoom(kind)),
+        SettingsActionRow(
+          title: l10n.version,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 8,
+            children: [
+              SettingsValue(widget.current),
+              Icon(
+                Icons.chevron_right,
+                size: 16,
+                color: context.colors.textMuted,
+              ),
+              SizedBox(
+                width: 88,
+                child: SettingsMenuButton<String>(
+                  key: const Key('room_upgrade_version'),
+                  expanded: true,
+                  menuWidth: 200,
+                  values: versions,
+                  selected: _version,
+                  labelOf: (version) => version,
+                  menuLabelOf: (version) => version == widget.preferred
+                      ? l10n.recommendedVersion(version)
+                      : version,
+                  onChanged: (version) => setState(() => _version = version),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (widget.others != 0)
+          SettingsToggleRow(
+            key: const Key('room_upgrade_invite'),
+            title: switch (widget.others) {
+              final others? => l10n.inviteOtherMembers(others),
+              null => l10n.inviteEverybodyElse,
+            },
+            subtitle: l10n.usefulWhenNewRoom,
+            value: _invite,
+            onChanged: (value) => setState(() => _invite = value),
+          ),
       ],
     );
   }

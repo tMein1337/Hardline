@@ -5,8 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/matrix/room_permissions.dart';
-import '../../../theme/theme_context.dart';
-import '../../settings/widgets/settings_layout.dart';
+import '../../settings/widgets/settings_dialog.dart';
+import '../../settings/widgets/settings_menu_button.dart';
 import '../room_admin.dart';
 import 'room_manage_dialog.dart';
 import '../../../l10n/l10n.dart';
@@ -46,13 +46,14 @@ class RoomPermissionsSection extends ConsumerWidget {
     // permissions needs to above your own role is refused by the server;
     // lowering it to Member is accepted, and hands the whole page to everybody.
     if (permission == RoomPermission.permissions && role == RoomRole.member) {
+      if (!context.mounted) return;
       final confirmed = await confirmRoomChange(
         context,
         title: l10n.letEveryMemberChange,
         body: l10n.anybodyHereCouldThen,
         action: l10n.letThem,
       );
-      if (!confirmed) return;
+      if (!confirmed || !context.mounted) return;
     }
 
     await run(
@@ -62,40 +63,49 @@ class RoomPermissionsSection extends ConsumerWidget {
     );
   }
 
+  /// The ones about people, which come first. The rest are about the room.
+  static const _people = {
+    RoomPermission.invite,
+    RoomPermission.kick,
+    RoomPermission.ban,
+  };
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colors = context.colors;
+    Widget row(RoomPermission permission, int level) => _PermissionRow(
+      permission: permission,
+      level: level,
+      // The roles this account could set this row to. Empty means the row is
+      // out of reach altogether.
+      settable: [
+        for (final role in RoomRole.values)
+          if (info.canSetPermission(permission, role.level)) role,
+      ],
+      busy: busy,
+      onChanged: (role) => _set(context, ref, permission, role),
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 22,
       children: [
-        Text(
-          info.canChangePermissions
-              ? l10n.roleHereOwnLevelCan(roleLabel(info.ownLevel))
-              : l10n.roleHereOwnLevelThese(
-                  roleLabel(info.ownLevel),
-                  roleLabel(
-                    info.permissions[RoomPermission.permissions] ?? 100,
-                  ),
-                ),
-          style: context.text.subtitle,
+        SettingsDialogText(
+          l10n.lowestRoleNeeded(roleLabel(info.ownLevel)),
+          small: true,
         ),
-        const SizedBox(height: 12),
-        for (final entry in info.permissions.entries) ...[
-          _PermissionRow(
-            permission: entry.key,
-            level: entry.value,
-            // The roles this account could set this row to. Empty means the
-            // row is out of reach altogether.
-            settable: [
-              for (final role in RoomRole.values)
-                if (info.canSetPermission(entry.key, role.level)) role,
+        for (final (title, people) in [
+          (l10n.people, true),
+          (info.isSpace ? l10n.space : l10n.chat, false),
+        ])
+          SettingsSection(
+            title: title,
+            children: [
+              for (final MapEntry(key: permission, value: level)
+                  in info.permissions.entries)
+                if (_people.contains(permission) == people)
+                  row(permission, level),
             ],
-            busy: busy,
-            onChanged: (role) => _set(context, ref, entry.key, role),
           ),
-          Divider(height: 20, color: colors.divider),
-        ],
       ],
     );
   }
@@ -119,42 +129,29 @@ class _PermissionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final current = RoomRole.at(level);
-
-    return Column(
+    return SettingsActionRow(
       key: Key('room_permission_${permission.name}'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(permission.label, style: context.text.username),
+      title: permission.label,
+      subtitle: permission.detail,
+      trailing: settable.isEmpty
+          ? SettingsValue(roleLabel(level))
+          : IgnorePointer(
+              ignoring: busy,
+              child: SizedBox(
+                width: 132,
+                child: SettingsMenuButton<RoomRole?>(
+                  expanded: true,
+                  menuWidth: 160,
+                  values: settable,
+                  selected: current,
+                  // A level between the named ones is said as what it is.
+                  labelOf: (role) => role?.label ?? roleLabel(level),
+                  onChanged: (role) {
+                    if (role != null && role != current) onChanged(role);
+                  },
+                ),
+              ),
             ),
-            // Always in words as well, so a row that cannot be changed still
-            // says what it is set to, and a level between the named ones is
-            // not shown as a control with nothing selected and no reason.
-            if (settable.isEmpty || current == null)
-              Text(roleLabel(level), style: context.text.subtitle),
-          ],
-        ),
-        if (permission.detail case final detail?) ...[
-          const SizedBox(height: 2),
-          Text(detail, style: context.text.timestamp),
-        ],
-        if (settable.isNotEmpty) ...[
-          const SizedBox(height: 6),
-          IgnorePointer(
-            ignoring: busy,
-            child: SettingsChoice<RoomRole?>(
-              values: settable,
-              selected: current,
-              labelOf: (role) => role!.label,
-              onChanged: (role) {
-                if (role != null && role != current) onChanged(role);
-              },
-            ),
-          ),
-        ],
-      ],
     );
   }
 }
