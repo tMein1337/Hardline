@@ -231,6 +231,11 @@ class _Account {
   /// The pushkey of the pusher the homeserver has, or may have.
   String? pushkey;
 
+  /// Those of pushers for earlier subscriptions, which it may have still.
+  final replaced = <String>{};
+
+  bool get hasPusher => pushkey != null || replaced.isNotEmpty;
+
   /// Whether the homeserver may have something else than this says: a pusher
   /// was sent, and no answer came. Sent again once a sync gets through.
   bool unsure = false;
@@ -288,6 +293,9 @@ class _Account {
     sender = json['sender'] != false;
     text = json['text'] != false;
     pushkey = json['pushkey'] as String?;
+    replaced
+      ..clear()
+      ..addAll([...?json['replaced'] as List?].whereType<String>());
   }
 
   Future<void> save() async {
@@ -302,12 +310,25 @@ class _Account {
         'sender': sender,
         'text': text,
         'pushkey': ?pushkey,
+        if (replaced.isNotEmpty) 'replaced': [...replaced],
       }),
     );
   }
 
+  /// Takes those of earlier subscriptions back from the homeserver.
+  Future<void> removeReplaced() async {
+    for (final pushkey in [...replaced]) {
+      await client.deletePusher(
+        PusherId(appId: kWebPushAppId, pushkey: pushkey),
+      );
+      replaced.remove(pushkey);
+      await save();
+    }
+  }
+
   /// Takes the pusher back from the homeserver.
   Future<void> removePusher() async {
+    await removeReplaced();
     final pushkey = this.pushkey;
     if (pushkey == null) return;
     await client.deletePusher(PusherId(appId: kWebPushAppId, pushkey: pushkey));
@@ -425,7 +446,7 @@ class WebPushController extends Notifier<WebPushState> {
     if (config == null) {
       // Given up for good, not just missing for a while: nothing is to reach
       // the old gateway. The choice stays, should there be one again.
-      if (server.givenUp && account.pushkey != null) {
+      if (server.givenUp && account.hasPusher) {
         await _withdraw(browser, account);
       }
       if (server.givenUp && !_gone(account)) {
@@ -442,7 +463,7 @@ class WebPushController extends Notifier<WebPushState> {
           showText: account.text,
         );
       }
-      if (account.pushkey != null) await _settle(browser, account);
+      if (account.hasPusher) await _settle(browser, account);
       return;
     }
     if (_gone(account)) return;
@@ -485,7 +506,7 @@ class WebPushController extends Notifier<WebPushState> {
             // Left behind: it could not be taken back before. Or blocked:
             // nothing could be shown, so nothing is to be sent; it stays
             // chosen, and comes back once the person allows it again.
-            if (account.pushkey != null) return _withdraw(browser, account);
+            if (account.hasPusher) return _withdraw(browser, account);
             // The page closed before the browser heard of it.
             try {
               await browser.setAccount(account.key, on: false);
@@ -535,7 +556,7 @@ class WebPushController extends Notifier<WebPushState> {
       debugPrint('Could not end push in the browser: $error');
     }
     // Before asking: the page may close before the answer is here.
-    if (account.pushkey != null) browser.setLeftBehind(account.key, true);
+    if (account.hasPusher) browser.setLeftBehind(account.key, true);
     try {
       await account.removePusher();
       browser.setLeftBehind(account.key, false);
@@ -593,7 +614,7 @@ class WebPushController extends Notifier<WebPushState> {
       return ref.invalidate(pushConfigProvider);
     }
     // What the homeserver was not reached for then.
-    if (_givenUp && account.pushkey != null) {
+    if (_givenUp && account.hasPusher) {
       unawaited(_start(browser, account, (config: null, givenUp: true)));
       return;
     }
@@ -815,6 +836,11 @@ class WebPushController extends Notifier<WebPushState> {
     PushConfig? leftWith,
   }) async {
     final config = leftWith ?? _config!;
+    // The last account here under this key ran out rather than signed out: its
+    // homeserver goes on sending under a name that would be this one's.
+    if (!account.hasPusher && browser.isLeftBehind(account.key)) {
+      await browser.unsubscribe();
+    }
     final previous = account.pushkey;
     final subscription = await browser.subscribe(config.key);
     if (_gone(account) && (leftWith == null || account.signedOut)) {
@@ -823,6 +849,8 @@ class WebPushController extends Notifier<WebPushState> {
     // Known before the homeserver has it: should its answer get lost, the
     // pusher can still be taken back.
     account.pushkey = subscription.p256dh;
+    if (previous != null) account.replaced.add(previous);
+    account.replaced.remove(subscription.p256dh);
     await account.save();
     await browser.setAccount(account.key, on: true);
     // Meanwhile: what was noted has been cleared away already.
@@ -844,12 +872,8 @@ class WebPushController extends Notifier<WebPushState> {
       // the homeserver drops the other accounts' pushers.
       append: true,
     );
-    if (previous == null || previous == subscription.p256dh) return;
-    // The subscription before this one is dead; the gateway would find out
-    // with the next message, too.
-    account.client
-        .deletePusher(PusherId(appId: kWebPushAppId, pushkey: previous))
-        .ignore();
+    // Should it fail, the next renewal tries again.
+    account.removeReplaced().ignore();
   }
 }
 

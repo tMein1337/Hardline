@@ -1072,6 +1072,42 @@ void main() {
     expect(client.pushers.keys, ['p256dh-2']);
   });
 
+  test('a pusher that was replaced goes, if only later', () async {
+    final (first, before) = await start();
+    await before.turnOn();
+    browser.p256dh = 'p256dh-2';
+    client.fails = Exception('down');
+    browser.waking.add(null);
+    await pumpEventQueue();
+    client.fails = null;
+    first.dispose();
+    final (_, push) = await start();
+    expect(client.pushers.keys, ['p256dh-2']);
+    browser.p256dh = 'p256dh-3';
+    client.deleteFails = true;
+    browser.waking.add(null);
+    await pumpEventQueue();
+    expect(client.pushers, hasLength(2));
+    client.deleteFails = false;
+    await push.turnOff();
+    expect(client.pushers, isEmpty);
+  });
+
+  test('an account does not get what one that ran out left behind', () async {
+    final (_, push) = await start();
+    browser.leftBehind.add('acc');
+    await push.turnOn();
+    expect(client.pushers.keys, ['p256dh-new']);
+    // Its own is no reason.
+    browser.p256dh = 'p256dh-1';
+    client.deleteFails = true;
+    await push.stop();
+    expect(browser.leftBehind, {'acc'});
+    client.deleteFails = false;
+    await push.turnOn();
+    expect(browser.p256dh, 'p256dh-1');
+  });
+
   test('push given up stays away when the page comes back', () async {
     final (first, push) = await start();
     await push.turnOn();
