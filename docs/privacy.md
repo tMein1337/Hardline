@@ -189,7 +189,7 @@ is a JSON file inside the same application data directory:
 | `quiet_hours_claim_v1:<user id>` | While quiet hours run: when they started, and the status to go back to afterwards |
 | `quiet_hours_v1` | Whether quiet hours are on, their times and days |
 | `chat_backgrounds_v1` | Chat backgrounds, globally and per room or space, including the **path of a picture on this computer** if you chose one. The picture itself is not copied, uploaded or put in a theme file |
-| `emoji_skin_tone_v1` | The skin tone chosen in the emoji picker |
+| `emoji_skin_tone_v1` | The skin tone chosen in the emoji and reaction picker |
 | `link_previews_v1` | Where link previews come from in normal and in encrypted rooms, your site lists (including any you imported), and which previews you closed |
 | `preview_templates_v1` | Which preview templates are on, their order, and the text of templates you imported |
 | `media_prefs_v1` | Whether files show a preview, how large a file may be to load on its own, and the folder `Keep opened files` saves to, if you turned it on |
@@ -308,6 +308,10 @@ traffic. Also, when you use the matching feature:
   while, also the time the mute ends and the level to go back to, as room
   account data of type `org.hardline.timed_mute`, so any Hardline signed in to
   the account can end it on time.
+- **Emoji and reactions:** how often you picked each emoji, in a message or as
+  a reaction, for "Recent" in the picker. It is account data of type
+  `io.element.recent_emoji`, shared with Element and readable by the
+  homeserver operator.
 - **Room directory:** in "Explore public rooms", the words you search for and,
   when you browse another server, that server's name. Your homeserver then asks
   that server for its directory itself, from its own address.
