@@ -1790,9 +1790,14 @@ class SettingsSync extends Notifier<SettingsSyncState> {
 /// Compares when the window comes to the front, before anything can be
 /// changed in it: another window may have changed settings meanwhile.
 final settingsSyncOnResumeProvider = Provider<void>((ref) {
+  final severalAccounts = ref.watch(
+    accountRegistryProvider.select((accounts) => accounts.entries.length > 1),
+  );
   final listener = AppLifecycleListener(
     onResume: () {
-      if (ref.read(isAccountWindowProvider) ||
+      // Whether an account leads by now may be news as well.
+      if (severalAccounts ||
+          ref.read(isAccountWindowProvider) ||
           readSyncOwner(ref.read(prefsProvider)) != null) {
         unawaited(ref.read(settingsSyncProvider.notifier).refresh());
       }
@@ -1811,14 +1816,11 @@ final settingsSyncOnResumeProvider = Provider<void>((ref) {
   ref.onDispose(listener.dispose);
   // Two windows side by side: what the one with the synced account takes over
   // from other computers has to reach the one in front as well.
-  final severalAccounts = ref.watch(
-    accountRegistryProvider.select((accounts) => accounts.entries.length > 1),
-  );
   if (!severalAccounts) return;
-  final timer = Timer.periodic(const Duration(seconds: 5), (_) {
-    if (readSyncOwner(ref.read(prefsProvider)) == null) return;
-    unawaited(ref.read(settingsSyncProvider.notifier).takeInElsewhere());
-  });
+  final timer = Timer.periodic(
+    const Duration(seconds: 5),
+    (_) => unawaited(ref.read(settingsSyncProvider.notifier).takeInElsewhere()),
+  );
   ref.onDispose(timer.cancel);
 });
 

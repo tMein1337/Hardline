@@ -24,6 +24,7 @@ import '../../voice/widgets/screen_source_picker.dart';
 import '../../search/search_indexer.dart';
 import '../../home/for_you.dart';
 import '../../chat/viewer/open_copies.dart';
+import '../../accounts/account_actions.dart';
 import '../../accounts/account_settings_store.dart';
 import '../../accounts/account_windows.dart';
 import '../../settings/sync/settings_sync.dart';
@@ -81,6 +82,8 @@ class _SyncQuestionState extends ConsumerState<_SyncQuestion> {
     final free =
         // It would hide the way to mute.
         !_inCall &&
+        // Signing out, or another account is on its way.
+        !ref.watch(accountActionsProvider.select((s) => s.busy)) &&
         // On a phone the tour is not on screen, not even one that has begun.
         (ref.watch(tourProvider) == null || isPhoneLayout(context)) &&
         (ModalRoute.isCurrentOf(context) ?? true);
@@ -98,7 +101,13 @@ class _SyncQuestionState extends ConsumerState<_SyncQuestion> {
     if (ask && free && _asked != session) {
       _asked = session;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(askAboutSyncedSettings(context, ref));
+        if (!mounted) return;
+        if (ref.read(accountActionsProvider).busy) {
+          // Asked once that is done, if there is still something to ask.
+          _asked = null;
+          return;
+        }
+        unawaited(askAboutSyncedSettings(context, ref));
       });
     }
     return const SizedBox.shrink();
