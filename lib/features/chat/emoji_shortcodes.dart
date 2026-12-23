@@ -201,7 +201,8 @@ List<EmojiSuggestion> suggestEmoji(String query, {int limit = 8}) {
 /// The text after accepting [emoji] for the `:…` from [start] to [cursor], and
 /// for what is left of the name behind the caret.
 ///
-/// Followed by a space, unless there is one already.
+/// Followed by a space at the end and before a word. Not inside Markdown marks
+/// or brackets, as in `**:smi**`: marks after a space close nothing.
 ({String text, int cursor}) applyEmoji({
   required String text,
   required int start,
@@ -210,16 +211,22 @@ List<EmojiSuggestion> suggestEmoji(String query, {int limit = 8}) {
 }) {
   // Only what makes a name with the part before the caret. Anything else is a
   // word that was there already.
-  final rest = _nameRest.matchAsPrefix(text, cursor)!;
-  final whole = text.substring(start + 1, cursor) + rest[1]!;
-  final end = emojiNamed(whole) == null ? cursor : rest.end;
-  final spaced = text.startsWith(' ', end);
+  final tail = _nameRest.matchAsPrefix(text, cursor)!;
+  final whole = text.substring(start + 1, cursor) + tail[1]!;
+  final end = emojiNamed(whole) == null ? cursor : tail.end;
+  final rest = text.substring(end);
+  final spaced = rest.startsWith(' ');
+  final add =
+      _wordAhead.hasMatch(rest) ||
+      rest.isEmpty && !_openMark.hasMatch(text.substring(0, start));
   return (
-    text: text.replaceRange(start, end, spaced ? emoji : '$emoji '),
-    cursor: start + emoji.length + 1,
+    text: text.replaceRange(start, end, add ? '$emoji ' : emoji),
+    cursor: start + emoji.length + (spaced || add ? 1 : 0),
   );
 }
 
+final _wordAhead = RegExp(r'^[\p{L}\p{N}]', unicode: true);
+final _openMark = RegExp(r'[(\[{*_~|]$');
 final _nameRest = RegExp('([a-z0-9_+-]*):?', caseSensitive: false);
 
 /// Turns `:name:` into its emoji as the character that completes it is typed,

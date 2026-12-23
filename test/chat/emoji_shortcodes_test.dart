@@ -101,6 +101,13 @@ void main() {
       text: '😄 b',
       cursor: 3,
     ));
+    // Inside marks, which a space would keep from closing.
+    for (final (before, after) in [('**', '**'), ('||', '||'), ('||', '')]) {
+      expect(
+        applyEmoji(text: '$before:smi$after', start: 2, cursor: 6, emoji: '😄'),
+        (text: '$before😄$after', cursor: 4),
+      );
+    }
     // The caret before a word.
     expect(applyEmoji(text: ':tadworld', start: 0, cursor: 4, emoji: '🎉'), (
       text: '🎉 world',
