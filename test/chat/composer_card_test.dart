@@ -268,18 +268,18 @@ void main() {
         await tester.pump();
       }
 
-      testWidgets('the list scrolls in a low panel', (tester) async {
+      Future<void> pumpLow(WidgetTester tester, double height) async {
         await pump(tester);
         await tester.pumpWidget(
           UncontrolledProviderScope(
             container: container,
             child: MaterialApp(
               theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
-              home: const Scaffold(
+              home: Scaffold(
                 body: Center(
                   child: SizedBox(
-                    height: 260,
-                    child: ComposerBelow(
+                    height: height,
+                    child: const ComposerBelow(
                       messages: SizedBox(),
                       composer: MessageComposer(
                         roomId: _room,
@@ -292,6 +292,43 @@ void main() {
             ),
           ),
         );
+      }
+
+      testWidgets('the text field stays in sight below a long poll', (
+        tester,
+      ) async {
+        await pumpLow(tester, 260);
+        container
+            .read(pollDraftsProvider.notifier)
+            .set(
+              _room,
+              PollDraft(options: [for (var i = 0; i < 15; i++) 'Answer $i']),
+            );
+        await tester.pump();
+        final panel = tester.getRect(find.byType(ComposerBelow));
+        final send = find.byKey(const Key('composer_send'));
+        expect(tester.getRect(send).bottom, lessThan(panel.bottom));
+        await type(tester, ':smi');
+        await tester.pump();
+        expect(find.byKey(card).hitTestable(), findsOneWidget);
+        expect(tester.getRect(send).bottom, lessThan(panel.bottom));
+      });
+
+      testWidgets('Enter sends when there is no room for the list', (
+        tester,
+      ) async {
+        await pumpLow(tester, 100);
+        final controller = tester
+            .widget<TextField>(find.byKey(field))
+            .controller!;
+        await type(tester, 'one :smi');
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        expect(controller.text, 'one :smi');
+      });
+
+      testWidgets('the list scrolls in a low panel', (tester) async {
+        await pumpLow(tester, 260);
         final field = find.byType(EditableText);
         await tester.showKeyboard(field);
         tester.testTextInput.enterText('one\ntwo\nthree\n:sm');

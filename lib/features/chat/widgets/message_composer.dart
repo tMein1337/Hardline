@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -472,6 +473,17 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     setState(() => _suggestionIndex = (_suggestionIndex + by) % count);
   }
 
+  final _listKey = GlobalKey();
+
+  /// Whether the list is open and has room for a row at least. Without one,
+  /// Enter would pick something nobody sees.
+  bool get _listInSight {
+    if (_suggestions.isEmpty) return false;
+    final list = _listKey.currentContext?.findRenderObject();
+    if (list is! RenderBox || !list.hasSize) return true;
+    return list.size.height >= (_emoji == null ? 44 : 70);
+  }
+
   void _closeSuggestions() => setState(() {
     _mention = null;
     _emoji = null;
@@ -598,7 +610,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     // A key held down goes on moving through the list, and must not reach the
     // text behind it.
-    if (event is KeyRepeatEvent && _suggestions.isNotEmpty) {
+    if (event is KeyRepeatEvent && _listInSight) {
       switch (event.logicalKey) {
         case LogicalKeyboardKey.arrowDown:
           _moveSuggestion(1);
@@ -630,7 +642,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     // The completion owns these keys while it is open, and only then — Enter
     // must still send when it is closed, and Escape must still do nothing.
     final suggestions = _suggestions;
-    if (suggestions.isNotEmpty) {
+    if (_listInSight) {
       switch (event.logicalKey) {
         case LogicalKeyboardKey.tab:
         // Shift+Enter is a new line and Ctrl+Enter sends, list or no list.
@@ -806,137 +818,170 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
         !pollUnfinished &&
         (hasText || attachments.isNotEmpty || poll != null);
 
-    return Column(
-      // From the bottom up: what does not fit is cut off at the top, and the
-      // text field stays.
-      verticalDirection: VerticalDirection.up,
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        FloatingCard(
-          key: const Key('composer_card'),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (target != null)
-                ComposerTargetBlock(
-                  target: target,
-                  onCancel: () =>
-                      ref.read(composerTargetsProvider.notifier).clear(_scope),
-                ),
-              if (poll != null && target is! EditTarget)
-                PollBlock(roomId: _scope),
-              if (attachments.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
-                  child: AttachmentTray(roomId: _scope, bare: true),
-                ),
-              if (note != null) ComposerSendNote(text: note),
-              if (showBar)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 4, 10, 0),
-                  child: FormattingBar(onFormat: _format),
-                ),
-              ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 54),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: _recordingVoice
-                      ? VoiceRecorderBar(
-                          recording: _voice,
-                          onSend: () => unawaited(_stopAndSendVoice()),
-                          sendButton: (onPressed) => ComposerSendButton(
-                            tooltip: l10n.sendVoiceMessage,
-                            onPressed: onPressed,
-                          ),
-                        )
-                      : Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          spacing: 6,
-                          children: [
-                            Builder(
-                              builder: (buttonContext) {
-                                final add = ComposerIconButton(
-                                  key: const Key('composer_add'),
-                                  icon: Icons.add,
-                                  tooltip: l10n.add,
-                                  selected: _addMenuOpen,
-                                  turns: _addMenuOpen ? 0.125 : 0,
-                                  onPressed: _sending || target is EditTarget
-                                      ? null
-                                      : () => _openAddMenu(buttonContext),
-                                );
-                                return widget.tourTarget
-                                    ? TourTarget(
-                                        step: TourStep.attach,
-                                        child: add,
-                                      )
-                                    : add;
-                              },
-                            ),
-                            Expanded(child: _textField(context, colors, hint)),
-                            ComposerIconButton(
-                              key: const Key('composer_formatting'),
-                              icon: Icons.text_format,
-                              tooltip: showBar
-                                  ? l10n.hideFormatting
-                                  : l10n.showFormatting,
-                              selected: showBar,
-                              onPressed: _toggleFormattingBar,
-                            ),
-                            Builder(
-                              builder: (buttonContext) => ComposerIconButton(
-                                key: const Key('composer_emoji'),
-                                icon: Icons.sentiment_satisfied_alt_outlined,
-                                tooltip: l10n.emojiStickers,
-                                selected: _emojiOpen,
-                                onPressed: () => _openEmoji(buttonContext),
-                              ),
-                            ),
-                            // Instead of a send button with nothing to send, as in
-                            // most chat clients: the microphone is offered only
-                            // while the box is empty.
-                            if (canRecordVoiceMessages &&
-                                !hasText &&
-                                attachments.isEmpty &&
-                                poll == null &&
-                                target is! EditTarget)
-                              ComposerIconButton(
-                                key: const Key('composer_voice'),
-                                icon: Icons.mic_none_rounded,
-                                tooltip: l10n.recordVoiceMessage,
-                                onPressed: _sending
-                                    ? null
-                                    : () => unawaited(_startVoice()),
-                              ),
-                            ComposerSendButton(
-                              sending: _sending,
-                              tooltip: blocked
-                                  ? l10n.removeFilesServerWill
-                                  : pollUnfinished
-                                  ? l10n.pollNeedsQuestionTwo
-                                  : l10n.send,
-                              onPressed: canSend ? _send : null,
-                            ),
-                          ],
-                        ),
+    final above = [
+      if (target != null)
+        ComposerTargetBlock(
+          target: target,
+          onCancel: () =>
+              ref.read(composerTargetsProvider.notifier).clear(_scope),
+        ),
+      if (poll != null && target is! EditTarget) PollBlock(roomId: _scope),
+      if (attachments.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
+          child: AttachmentTray(roomId: _scope, bare: true),
+        ),
+    ];
+    final field = _textField(context, colors, hint);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final height = constraints.maxHeight;
+        // Leaves the list some room beside a text of full height.
+        final maxAbove = suggestions.isEmpty
+            ? double.infinity
+            : math.max(96.0, height - 360);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (suggestions.isNotEmpty)
+              // Gives way, and scrolls, where the composer's height is limited.
+              Flexible(
+                key: _listKey,
+                child: SuggestionCard(
+                  key: const Key('composer_suggestions'),
+                  header: _emoji == null ? null : l10n.emoji,
+                  suggestions: suggestions,
+                  selected: _suggestionIndex.clamp(0, suggestions.length - 1),
                 ),
               ),
-            ],
-          ),
-        ),
-        if (suggestions.isNotEmpty)
-          // Gives way, and scrolls, where the composer's height is limited.
-          Flexible(
-            child: SuggestionCard(
-              key: const Key('composer_suggestions'),
-              header: _emoji == null ? null : l10n.emoji,
-              suggestions: suggestions,
-              selected: _suggestionIndex.clamp(0, suggestions.length - 1),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: height),
+              child: FloatingCard(
+                key: const Key('composer_card'),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Scrolls where the card would outgrow its room, so that the text
+                    // field stays in sight.
+                    if (above.isNotEmpty)
+                      Flexible(
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(maxHeight: maxAbove),
+                          child: SingleChildScrollView(
+                            primary: false,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: above,
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (note != null) ComposerSendNote(text: note),
+                    if (showBar)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(10, 4, 10, 0),
+                        child: FormattingBar(onFormat: _format),
+                      ),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 54),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: _recordingVoice
+                            ? VoiceRecorderBar(
+                                recording: _voice,
+                                onSend: () => unawaited(_stopAndSendVoice()),
+                                sendButton: (onPressed) => ComposerSendButton(
+                                  tooltip: l10n.sendVoiceMessage,
+                                  onPressed: onPressed,
+                                ),
+                              )
+                            : Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                spacing: 6,
+                                children: [
+                                  Builder(
+                                    builder: (buttonContext) {
+                                      final add = ComposerIconButton(
+                                        key: const Key('composer_add'),
+                                        icon: Icons.add,
+                                        tooltip: l10n.add,
+                                        selected: _addMenuOpen,
+                                        turns: _addMenuOpen ? 0.125 : 0,
+                                        onPressed:
+                                            _sending || target is EditTarget
+                                            ? null
+                                            : () => _openAddMenu(buttonContext),
+                                      );
+                                      return widget.tourTarget
+                                          ? TourTarget(
+                                              step: TourStep.attach,
+                                              child: add,
+                                            )
+                                          : add;
+                                    },
+                                  ),
+                                  Expanded(child: field),
+                                  ComposerIconButton(
+                                    key: const Key('composer_formatting'),
+                                    icon: Icons.text_format,
+                                    tooltip: showBar
+                                        ? l10n.hideFormatting
+                                        : l10n.showFormatting,
+                                    selected: showBar,
+                                    onPressed: _toggleFormattingBar,
+                                  ),
+                                  Builder(
+                                    builder: (buttonContext) =>
+                                        ComposerIconButton(
+                                          key: const Key('composer_emoji'),
+                                          icon: Icons
+                                              .sentiment_satisfied_alt_outlined,
+                                          tooltip: l10n.emojiStickers,
+                                          selected: _emojiOpen,
+                                          onPressed: () =>
+                                              _openEmoji(buttonContext),
+                                        ),
+                                  ),
+                                  // Instead of a send button with nothing to send, as in
+                                  // most chat clients: the microphone is offered only
+                                  // while the box is empty.
+                                  if (canRecordVoiceMessages &&
+                                      !hasText &&
+                                      attachments.isEmpty &&
+                                      poll == null &&
+                                      target is! EditTarget)
+                                    ComposerIconButton(
+                                      key: const Key('composer_voice'),
+                                      icon: Icons.mic_none_rounded,
+                                      tooltip: l10n.recordVoiceMessage,
+                                      onPressed: _sending
+                                          ? null
+                                          : () => unawaited(_startVoice()),
+                                    ),
+                                  ComposerSendButton(
+                                    sending: _sending,
+                                    tooltip: blocked
+                                        ? l10n.removeFilesServerWill
+                                        : pollUnfinished
+                                        ? l10n.pollNeedsQuestionTwo
+                                        : l10n.send,
+                                    onPressed: canSend ? _send : null,
+                                  ),
+                                ],
+                              ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
-          ),
-      ],
+          ],
+        );
+      },
     );
   }
 
