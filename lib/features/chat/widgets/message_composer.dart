@@ -124,9 +124,8 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     candidates: () => ref.read(mentionCandidatesProvider(widget.roomId)),
   );
 
-  /// The emoji names kept as text in the draft, as opposed to those in an edit.
-  Set<String> get _draftNames =>
-      ref.read(keptEmojiNamesProvider).putIfAbsent(_scope, () => {});
+  /// The emoji names kept as text in [_stashedDraft].
+  Set<String> _stashedNames = {};
 
   /// What was in the box before an edit replaced it, given back when the edit
   /// is sent or abandoned. Starting an edit must not cost a half-written
@@ -178,16 +177,16 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     // `State` being reused across them — which is what used to carry one
     // room's draft into the next.
     final draft = ref.read(roomDraftProvider(_scope));
+    final names = ref.read(keptEmojiNamesProvider)[_scope];
     final target = ref.read(composerTargetProvider(_scope));
     if (target is EditTarget) {
       // Came back mid-edit: the box holds the message being edited, and the
       // draft waits until the edit is done.
       _stashedDraft = draft;
+      _stashedNames = {...?names};
       _setText(target.text);
-    } else if (draft.isEmpty) {
-      _shortcodes.kept = _draftNames..clear();
-    } else {
-      _shortcodes.kept = _draftNames;
+    } else if (draft.isNotEmpty) {
+      _shortcodes.kept = {...?names};
       _controller.text = draft;
       _controller.selection = TextSelection.collapsed(offset: draft.length);
     }
@@ -206,13 +205,16 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   /// Swaps the box's contents as an edit starts or ends.
   void _onTargetChanged(ComposerTarget? previous, ComposerTarget? next) {
     if (next is EditTarget && next != previous) {
-      if (previous is! EditTarget) _stashedDraft = _controller.text;
+      if (previous is! EditTarget) {
+        _stashedDraft = _controller.text;
+        _stashedNames = _shortcodes.kept;
+      }
       _shortcodes.kept = {};
       _setText(next.text);
     } else if (previous is EditTarget && next is! EditTarget) {
       final draft = _stashedDraft ?? '';
       _stashedDraft = null;
-      _shortcodes.kept = _draftNames;
+      _shortcodes.kept = _stashedNames;
       _setText(draft);
       if (ref.read(chatPrefsProvider).keepDrafts) {
         ref.read(messageDraftsProvider.notifier).set(_scope, draft);
@@ -253,6 +255,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     if (_editing) return;
     if (!ref.read(chatPrefsProvider).keepDrafts) return;
     ref.read(messageDraftsProvider.notifier).set(_scope, text);
+    ref.read(keptEmojiNamesProvider)[_scope] = {..._shortcodes.kept};
   }
 
   /// Puts [text] in at the cursor (or the end), with a space on either side

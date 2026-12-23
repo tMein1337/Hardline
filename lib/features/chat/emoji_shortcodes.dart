@@ -99,8 +99,9 @@ String? emojiShortcode(String emoji) {
 /// The `:…` being typed at [cursor], or null if the caret is not in one.
 ///
 /// It takes two characters, so that `:)` and `:D` open nothing, and the colon
-/// has to stand where a word can begin, so that `12:30`, `std::map` and
-/// `"a":true` do not either: Enter would pick an emoji instead of sending.
+/// has to stand where a word can begin, with more than digits behind it, so
+/// that `12:30`, `14 :10`, `std::map` and `"a":true` do not either: Enter would
+/// pick an emoji instead of sending.
 ({String query, int start})? emojiQuery(String text, int cursor) {
   if (cursor < 0 || cursor > text.length) return null;
   final match = _open.firstMatch(text.substring(0, cursor));
@@ -110,11 +111,20 @@ String? emojiShortcode(String emoji) {
   return (query: match[1]!.toLowerCase(), start: match.start);
 }
 
-/// Whether the colon at [at] is in an address or in code.
+/// Whether the colon at [at] is in an address, in code or in a command that
+/// takes its text literally.
 bool _isText(String text, int at) {
   final before = text.substring(0, at);
-  return _address.hasMatch(before) || endsInMarkdownCode(before);
+  return _literalCommand.hasMatch(before) ||
+      _address.hasMatch(before) ||
+      endsInMarkdownCode(before);
 }
+
+/// The commands that send what follows as it is.
+final _literalCommand = RegExp(
+  r'^\s*/(plain|html|sendraw)\s',
+  caseSensitive: false,
+);
 
 final _address = RegExp(
   r'(://|(?<![\p{L}\p{N}])www\.)[^\s)\]}>]*$',
@@ -123,7 +133,7 @@ final _address = RegExp(
 );
 
 final _open = RegExp(
-  '$_wordStart:([a-z0-9_+-]{2,})\$',
+  '$_wordStart:(?![0-9]+\$)([a-z0-9_+-]{2,})\$',
   caseSensitive: false,
   unicode: true,
 );
@@ -293,9 +303,7 @@ class EmojiShortcodeFormatter extends TextInputFormatter {
   /// [text] with the names that are left turned into emoji, for sending. Names
   /// that were in [before], the message being edited, stay.
   String finish(String text, {String before = ''}) {
-    // The SDK reads commands itself, and `/plain` means what it says.
-    final start = text.trimLeft();
-    if (start.startsWith('/') && !start.startsWith('//')) return text;
+    if (_literalCommand.hasMatch(text)) return text;
 
     final mentioned = _mentioned(text);
     final names = [

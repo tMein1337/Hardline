@@ -208,6 +208,12 @@ void main() {
       expect(close('@Al :rocket').text, '@Al :rocket:');
       expect(close('비율:100').text, '비율:100:');
       expect(emojiQuery('시간:10', 5), isNull);
+      expect(emojiQuery('14 :10', 6), isNull);
+      expect(close('14 :100').text, '14 💯');
+      expect(close('/plain :smile').text, '/plain :smile:');
+      expect(emojiQuery('/plain :smi', 11), isNull);
+      expect(close('/me :smile').text, '/me 😄');
+      expect(formatter.finish('/home :tada:'), '/home 🎉');
       expect(emojiQuery('시간:sm', 5), isNotNull);
       expect(close('a <code>x :smile').text, 'a <code>x :smile:');
       expect(close('<code>x</code> :smile').text, '<code>x</code> 😄');
