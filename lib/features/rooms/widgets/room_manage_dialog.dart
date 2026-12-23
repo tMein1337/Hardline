@@ -161,10 +161,16 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
       // rewriting a topic nobody touched would put a pointless entry in
       // everybody's timeline.
       if (renamed) {
-        await _name.send(() => admin.rename(widget.roomId, name));
+        await _name.send(
+          () => admin.rename(widget.roomId, name),
+          ask: () => admin.nameOnServer(widget.roomId),
+        );
       }
       if (described) {
-        await _topic.send(() => admin.setTopic(widget.roomId, topic));
+        await _topic.send(
+          () => admin.setTopic(widget.roomId, topic),
+          ask: () => admin.topicOnServer(widget.roomId),
+        );
       }
     }, done: l10n.saved);
   }
@@ -814,6 +820,9 @@ class _FollowedField {
   /// being sent.
   bool _sending = false;
 
+  /// How often the room has said something since the dialog opened.
+  int _heard = 0;
+
   // Trimmed on both sides: a topic from another client may end in a newline.
   String get text => controller.text.trim();
   bool get edited => text != _saved.trim();
@@ -823,6 +832,7 @@ class _FollowedField {
   void discard() => _show(_saved);
 
   void follow(String value) {
+    _heard++;
     // Not trimmed here: a space just typed is the start of the next word.
     final untouched = controller.text == _saved || controller.text == _sent;
     _saved = value;
@@ -831,18 +841,34 @@ class _FollowedField {
     _sent = null;
   }
 
-  Future<void> send(Future<void> Function() request) async {
+  /// Sends the field with [request]. [ask] is what the server has afterwards,
+  /// needed when the room said something meanwhile: that may be from before
+  /// this change or from after it.
+  Future<void> send(
+    Future<void> Function() request, {
+    required Future<String> Function() ask,
+  }) async {
     final value = text;
     final sent = controller.text;
+    var heard = _heard;
+    var current = value;
     _sending = true;
     try {
       await request();
+      while (heard != _heard) {
+        heard = _heard;
+        try {
+          current = await ask();
+        } catch (_) {
+          // It was saved all the same, and the next change is heard again.
+          current = value;
+        }
+      }
     } finally {
       _sending = false;
     }
-    // Also when sync said something meanwhile: that may be older than this,
-    // and what comes after it replaces the field.
-    _saved = value;
+    if (current != value && controller.text == sent) _show(current);
+    _saved = current;
     _sent = sent;
   }
 

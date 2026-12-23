@@ -130,6 +130,22 @@ class RoomAdmin {
     });
   }
 
+  Future<String> nameOnServer(String roomId) async =>
+      (await _client.getRoomStateWithKey(
+        roomId,
+        EventTypes.RoomName,
+        '',
+      )).tryGet<String>('name') ??
+      '';
+
+  Future<String> topicOnServer(String roomId) async =>
+      (await _client.getRoomStateWithKey(
+        roomId,
+        EventTypes.RoomTopic,
+        '',
+      )).tryGet<String>('topic') ??
+      '';
+
   /// Uploads [bytes] and makes them the room's picture.
   Future<void> setAvatar(
     String roomId, {

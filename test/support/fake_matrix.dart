@@ -245,6 +245,17 @@ class FakeMatrixClient extends Client {
   final heldState = <void Function()>[];
 
   @override
+  Future<Map<String, Object?>> getRoomStateWithKey(
+    String roomId,
+    String eventType,
+    String stateKey, {
+    Format? format,
+  }) async {
+    _request('read $roomId $eventType');
+    return getRoomById(roomId)!.getState(eventType, stateKey)!.content;
+  }
+
+  @override
   Future<String> setRoomStateWithKey(
     String roomId,
     String eventType,
