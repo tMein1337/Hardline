@@ -139,6 +139,10 @@ individual rule below.
   `pinAsideFrom` keeps the second column still while the first one scrolls;
   `pinnedCard` is its stand-in at the top where there is one column. Without
   them the aside scrolls along. Appearance is the example.
+- **A click shows its result where it happened.** A `SettingsPane` puts its
+  `aside` at the end of the page when the window is narrow. If a row decides
+  what the aside shows, open that content under the row instead, as About does
+  (`SettingsPane.fitsAside`).
 - Prefer a **small, focused pull request** with a message that says why.
 
 ## Interface design changes
