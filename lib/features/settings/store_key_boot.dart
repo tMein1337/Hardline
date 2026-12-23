@@ -4,11 +4,13 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../../bootstrap/matrix_bootstrap.dart';
 import '../../core/storage/store_cipher.dart';
 import '../../core/storage/system_key.dart';
+import '../accounts/account_registry.dart';
 
 // What `main()` settles about the store key before there is a client: whether
 // the system's key opens the stores, and moving plain stores over to it. See
@@ -41,6 +43,29 @@ Future<bool> storeOpensWith(String path, String key) async {
   } on StoreCipherUnavailable {
     return false;
   }
+}
+
+/// The storage keys of replaced sessions (`readReplacedSessions`) whose store
+/// opens with [key], or without one when it is null. A damaged one is left
+/// out: no other store has to wait for it.
+Future<List<String>> replacedStores(
+  SharedPreferences prefs,
+  String? key,
+) async {
+  final open = <String>[];
+  for (final storageKey in readReplacedSessions(prefs).keys) {
+    try {
+      final path = await accountStorePath(storageKey);
+      if (!await File(path).exists()) continue;
+      sqfliteFfiInit();
+      final database = await openStore(path: path, passphrase: key);
+      await database.close();
+      open.add(storageKey);
+    } catch (error) {
+      debugPrint('Leaving out the replaced store $storageKey: $error');
+    }
+  }
+  return open;
 }
 
 /// Encrypts every plain store among [paths] with [key]. Files that do not

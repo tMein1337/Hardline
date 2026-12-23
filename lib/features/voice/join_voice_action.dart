@@ -6,8 +6,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/injected_providers.dart';
 import '../../theme/theme_context.dart';
+import '../rooms/room_list_item.dart';
 import 'call_controller_provider.dart';
 import 'voice_joinability.dart';
+import 'voice_participants_provider.dart';
+import 'voice_prefs_controller.dart';
 import '../../l10n/l10n.dart';
 
 /// Joins the call in [roomId], asking first when that would change the room.
@@ -52,6 +55,24 @@ Future<void> joinVoiceCall(
   }
 
   await providers.read(callControllerProvider).join(roomId);
+}
+
+/// What a double click on [room] in a list does: joins the call running
+/// there, when the setting for it is on.
+///
+/// Null without a running call, so that a stray double click never starts one.
+VoidCallback? joinOnDoubleClick(
+  BuildContext context,
+  WidgetRef ref,
+  RoomListItem room,
+) {
+  final enabled = ref.watch(
+    voicePrefsProvider.select((prefs) => prefs.doubleClickToJoin),
+  );
+  if (!enabled || ref.watch(voiceParticipantsProvider(room.id)).isEmpty) {
+    return null;
+  }
+  return () => joinVoiceCall(context, room.id, room.voiceJoinability);
 }
 
 Future<void> _explainForbidden(BuildContext context) async {

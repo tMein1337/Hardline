@@ -120,9 +120,9 @@ class DelayedLeave {
 
   /// Cancels the scheduled withdrawal, because we are leaving properly.
   ///
-  /// Must run **before** the membership is cleared by hand: a withdrawal left
-  /// pending would fire against whatever the state looks like later, which
-  /// after an immediate rejoin is a membership we want to keep.
+  /// Runs after the membership was cleared by hand, and only if that worked:
+  /// otherwise the pending withdrawal is what still removes us. Before a
+  /// rejoin, though: it would clear that membership (see [_cancelOrphans]).
   ///
   /// Terminal — an instance belongs to one call and is never re-armed. Marking
   /// it disposed here is what closes the race where a `leave()` arrives while
