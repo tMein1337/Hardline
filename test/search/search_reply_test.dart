@@ -12,7 +12,6 @@ import 'package:hardline/features/activity/activity_navigation.dart';
 import 'package:hardline/features/chat/chat_prefs.dart';
 import 'package:hardline/features/chat/composer_target.dart';
 import 'package:hardline/features/chat/highlight_provider.dart';
-import 'package:hardline/features/chat/jump_answer.dart';
 import 'package:hardline/features/chat/message_drafts.dart';
 import 'package:hardline/features/chat/threads/open_thread.dart';
 import 'package:hardline/features/chat/threads/threads_tab.dart';
@@ -20,6 +19,7 @@ import 'package:hardline/features/chat/widgets/message_composer.dart';
 import 'package:hardline/features/search/search_card.dart';
 import 'package:hardline/features/search/search_index.dart';
 import 'package:hardline/features/search/search_indexer.dart';
+import 'package:hardline/features/shell/app_shortcuts.dart';
 import 'package:hardline/features/shell/split_view.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
@@ -436,90 +436,37 @@ void main() {
 
   testWidgets('a suggested reply ends with leaving the room', (tester) async {
     await pump(tester);
-    final targets = container.read(composerTargetsProvider.notifier);
-    final event = Event.fromMatrixEvent(
-      message(r'$other'),
-      client.getRoomById(_builds)!,
-    );
-    Future<void> reopen({String? thread}) async {
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: MaterialApp(
-            key: UniqueKey(),
-            theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
-            home: Scaffold(
-              body: MessageComposer(
-                roomId: _builds,
-                roomName: 'room',
-                threadRootId: thread,
-                jumpAnswers: thread == null ? JumpAnswerLink() : null,
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-    }
-
-    targets.replyTo(event, automatic: true);
-    await reopen();
-    expect(container.read(composerTargetsProvider), isEmpty);
-    targets.replyTo(
-      event,
-      scope: composerScopeKey(_builds, threadRootId: r'$root'),
-      automatic: true,
-    );
-    await reopen(thread: r'$root');
-    expect(container.read(composerTargetsProvider), isEmpty);
-    targets.replyTo(event);
-    await reopen();
-    expect(container.read(composerTargetsProvider), isNotEmpty);
-  });
-
-  testWidgets('opening the thread already shown keeps what is typed in it', (
-    tester,
-  ) async {
-    await pump(tester);
-    await container.read(chatPrefsProvider.notifier).setKeepDrafts(false);
+    openRoomIn(container, _builds);
     container.read(openThreadsProvider.notifier).open(_builds, r'$root');
-    final before = container.read(openThreadsProvider)[_builds]!.serial;
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
           theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
-          home: Scaffold(
-            body: Consumer(
-              builder: (context, ref, _) => Column(
-                children: [
-                  TextButton(
-                    onPressed: () => openThread(
-                      context,
-                      ref,
-                      roomId: _builds,
-                      rootId: r'$root',
-                      focusComposer: true,
-                    ),
-                    child: const Text('reply in thread'),
-                  ),
-                  const Expanded(child: ThreadsTab(roomId: _builds)),
-                ],
-              ),
-            ),
-          ),
+          home: const AppShortcuts(child: SizedBox()),
         ),
       ),
     );
-    await settle(tester);
-    await tester.enterText(find.byType(EditableText), 'half');
-    FocusManager.instance.primaryFocus?.unfocus();
     await tester.pump();
-    await tester.tap(find.text('reply in thread'));
-    await settle(tester);
-    final field = tester.widget<EditableText>(find.byType(EditableText));
-    expect(field.controller.text, 'half');
-    expect(field.focusNode.hasPrimaryFocus, isTrue);
-    expect(container.read(openThreadsProvider)[_builds]!.serial, before);
+    final targets = container.read(composerTargetsProvider.notifier);
+    final event = Event.fromMatrixEvent(
+      message(r'$other'),
+      client.getRoomById(_builds)!,
+    );
+    final thread = composerScopeKey(_builds, threadRootId: r'$root');
+    targets.replyTo(event, automatic: true);
+    targets.replyTo(event, scope: thread, automatic: true);
+    await tester.pump();
+    expect(container.read(composerTargetsProvider), hasLength(2));
+    openRoomIn(container, _lobby);
+    await tester.pump();
+    expect(container.read(composerTargetsProvider), isEmpty);
+
+    openRoomIn(container, _builds);
+    await tester.pump();
+    targets.replyTo(event);
+    openRoomIn(container, _lobby);
+    await tester.pump();
+    expect(container.read(composerTargetsProvider), hasLength(1));
   });
 }

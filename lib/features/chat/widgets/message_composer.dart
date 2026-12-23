@@ -174,14 +174,6 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
         widget.onAutofocus?.call();
       });
     }
-    // A reply only a jump suggested ends with leaving the room, or the thread
-    // unless it has just been opened to answer in.
-    if (widget.jumpAnswers != null ||
-        (widget.threadRootId != null && !widget.autofocus)) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) answerIn(ref, _scope, null);
-      });
-    }
     // Restores what was typed here before. `ChatPanel` gives this widget a
     // `ValueKey(roomId)`, so `initState` runs once per room rather than the
     // `State` being reused across them — which is what used to carry one
@@ -222,9 +214,6 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
 
   @override
   late final int? windowViewId = ChatWindowScope.viewIdOf(context);
-
-  @override
-  void takeCaret() => _focus.requestFocus();
 
   @override
   bool get closing => !(_route?.isActive ?? true);

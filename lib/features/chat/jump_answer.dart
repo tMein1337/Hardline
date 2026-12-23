@@ -52,8 +52,6 @@ abstract interface class LiveComposer {
 
   /// The chat window it is in, or null for the main window.
   int? get windowViewId;
-
-  void takeCaret();
 }
 
 /// Every composer on screen, and how often something was typed or sent in
@@ -69,8 +67,9 @@ final liveComposersProvider = Provider<LiveComposers>((ref) => LiveComposers());
 /// as an answer to another message than it was written for.
 ///
 /// What the composers show decides; the stored draft only where there is
-/// none, since drafts can be switched off.
-bool unsentIn(WidgetRef ref, String scope) {
+/// none, since drafts can be switched off. The same goes for a composer about
+/// to be [rebuilt].
+bool unsentIn(WidgetRef ref, String scope, {bool rebuilt = false}) {
   if (ref.read(composerTargetsProvider)[scope] is EditTarget ||
       ref.read(roomAttachmentsProvider(scope)).isNotEmpty ||
       ref.read(roomPollDraftProvider(scope)) != null) {
@@ -80,7 +79,7 @@ bool unsentIn(WidgetRef ref, String scope) {
       .read(liveComposersProvider)
       .all
       .where((c) => c.scope == scope && !c.closing);
-  if (composers.isEmpty) {
+  if (rebuilt || composers.isEmpty) {
     return ref.read(roomDraftProvider(scope)).trim().isNotEmpty;
   }
   return composers.any((c) => c.hasUnsent);
@@ -91,8 +90,13 @@ bool unsentIn(WidgetRef ref, String scope) {
 /// answering nothing, rather than the message jumped to before; a reply
 /// somebody chose stays then. Otherwise the jump wins over it, since asking
 /// for this message came later.
-void answerIn(WidgetRef ref, String scope, Event? event) {
-  if (unsentIn(ref, scope)) return;
+void answerIn(
+  WidgetRef ref,
+  String scope,
+  Event? event, {
+  bool rebuilt = false,
+}) {
+  if (unsentIn(ref, scope, rebuilt: rebuilt)) return;
   final targets = ref.read(composerTargetsProvider.notifier);
   if (event != null && canAnswer(event)) {
     targets.replyTo(event, scope: scope, automatic: true);

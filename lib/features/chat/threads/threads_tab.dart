@@ -13,6 +13,8 @@ import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
 import '../message_item.dart';
 import '../timeline_provider.dart';
+import '../composer_target.dart';
+import '../jump_answer.dart';
 import 'open_thread.dart';
 import 'thread_summary.dart';
 import 'thread_summary_row.dart';
@@ -160,9 +162,14 @@ class _ThreadRow extends ConsumerWidget {
 
     return Hoverable(
       key: Key('thread_row_${root.eventId}'),
-      onTap: () => ref
-          .read(openThreadsProvider.notifier)
-          .open(root.roomId!, root.eventId),
+      onTap: () {
+        answerIn(
+          ref,
+          composerScopeKey(root.roomId!, threadRootId: root.eventId),
+          null,
+        );
+        ref.read(openThreadsProvider.notifier).open(root.roomId!, root.eventId);
+      },
       builder: (context, hovered) => AnimatedContainer(
         duration: const Duration(milliseconds: 140),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),

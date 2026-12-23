@@ -146,7 +146,8 @@ class _SideChatViewState extends ConsumerState<SideChatView> {
           child: MessageList(
             roomId: roomId,
             roomName: name,
-            jumpAnswers: _jumpAnswers,
+            // A closed side card stays built, unseen: no caret into that.
+            jumpAnswers: ref.watch(sideCardShownProvider) ? _jumpAnswers : null,
             padding: const EdgeInsets.only(bottom: 8),
           ),
         ),

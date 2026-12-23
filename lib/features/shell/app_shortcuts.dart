@@ -13,7 +13,11 @@ import '../search/search_query.dart';
 import 'recent_rooms.dart';
 import 'room_navigation.dart';
 import 'chat_windows.dart';
+import '../chat/composer_target.dart';
+import '../chat/jump_answer.dart';
+import '../chat/threads/open_thread.dart';
 import 'selection_providers.dart';
+import 'split_view.dart';
 import 'shortcuts_overview.dart';
 
 /// The app's own chords (Settings › Hotkeys › In the app), in both layouts.
@@ -99,6 +103,19 @@ class _AppShortcutsState extends ConsumerState<AppShortcuts> {
 
   @override
   Widget build(BuildContext context) {
+    // A reply only a jump suggested ends with leaving the room.
+    ref.listen(visibleRoomIdsProvider, (before, now) {
+      for (final roomId in (before ?? const <String>{}).difference(now)) {
+        answerIn(ref, roomId, null);
+        if (ref.read(openThreadsProvider)[roomId] case final thread?) {
+          answerIn(
+            ref,
+            composerScopeKey(roomId, threadRootId: thread.rootId),
+            null,
+          );
+        }
+      }
+    });
     ref.listen(selectedRoomIdProvider, (_, roomId) {
       if (roomId != null) ref.read(recentRoomsProvider.notifier).visit(roomId);
     });

@@ -79,7 +79,8 @@ Future<void> openThread(
   Event? answer,
 }) async {
   final scope = composerScopeKey(roomId, threadRootId: rootId);
-  answerIn(ref, scope, answer);
+  // Opening builds a new composer, which starts with the stored draft.
+  answerIn(ref, scope, answer, rebuilt: true);
   final callInSide =
       ref.read(callInSideCardProvider) &&
       ref.read(callControllerProvider).isInCall;
@@ -89,23 +90,9 @@ Future<void> openThread(
       !callInSide &&
       !isPhoneLayout(context) &&
       !ChatWindowScope.of(context)) {
-    // Already there: opening it anew would throw away what is typed in it.
-    final shown = ref.read(openThreadsProvider)[roomId]?.rootId == rootId
-        ? ref
-              .read(liveComposersProvider)
-              .all
-              .where(
-                (c) => c.scope == scope && c.windowViewId == null && !c.closing,
-              )
-              .firstOrNull
-        : null;
-    if (shown == null) {
-      ref
-          .read(openThreadsProvider.notifier)
-          .open(roomId, rootId, focus: focusComposer);
-    } else if (focusComposer) {
-      shown.takeCaret();
-    }
+    ref
+        .read(openThreadsProvider.notifier)
+        .open(roomId, rootId, focus: focusComposer);
     ref.read(sideChatShownProvider.notifier).set(false);
     final prefs = ref.read(shellPrefsProvider.notifier);
     await prefs.showTab(SideTab.threads);
