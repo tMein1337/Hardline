@@ -135,6 +135,7 @@ Future<void> exportSettingsFile(BuildContext context) async {
       suggestedName: 'hardline-$today$kSettingsFileExtension',
     );
     if (path == null) return;
+    await providers.read(chatBackgroundsProvider.notifier).store();
     final text = encodeSettingsFile(
       providers.read(prefsProvider),
       accountUserId: options.withAccount ? userId : null,
@@ -192,6 +193,8 @@ Future<void> importSettingsFile(BuildContext context) async {
   if (go != true) return;
 
   try {
+    // It writes and shows what differs from the loaded preferences.
+    await providers.read(chatBackgroundsProvider.notifier).store();
     final result = await applySettingsFile(
       providers.read(prefsProvider),
       file,

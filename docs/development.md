@@ -113,6 +113,10 @@ individual rule below.
   for one row. Other menus are a `ContextMenuCard` in `showContextCard`.
   A card about somebody in a call starts with `CallPersonHeader` and uses
   `CallVolumeRow` for volumes.
+- **Settings dialogs share their parts.** A small dialog is a `SettingsDialog`;
+  its rows, fields and radio lists come from
+  `features/settings/widgets/settings_dialog.dart`. Use `Notices` for a message
+  that arrives after a wait, so that a page over the whole window shows it too.
 - **A right-click inside a message goes through `RightClickRegion`**
   (`chat/widgets/message_menu.dart`). A plain `onSecondaryTap` there loses to
   the message's own menu. What the hover bar offers belongs in that menu too.
@@ -132,6 +136,10 @@ individual rule below.
   `pinAsideFrom` keeps the second column still while the first one scrolls;
   `pinnedCard` is its stand-in at the top where there is one column. Without
   them the aside scrolls along. Appearance is the example.
+- **A click shows its result where it happened.** A `SettingsPane` puts its
+  `aside` at the end of the page when the window is narrow. If a row decides
+  what the aside shows, open that content under the row instead, as About does
+  (`SettingsPane.fitsAside`).
 - Prefer a **small, focused pull request** with a message that says why.
 
 ## Interface design changes

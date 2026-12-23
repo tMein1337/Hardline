@@ -931,22 +931,16 @@ class _FloatingChatBackground extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final global = ref.watch(chatBackgroundsProvider.select((b) => b.global));
-    final controller = ref.read(chatBackgroundsProvider.notifier);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ChatBackgroundPicker(
-          value: global,
-          fallback: global,
-          showDim: false,
-          onChanged: controller.setGlobal,
-        ),
+        ChatBackgroundPicker(value: global, fallback: global, showDim: false),
         const SizedBox(height: 4),
         SettingsMore(
           key: const Key('more_chat_background'),
           label: l10n.dimPerRoomBackgrounds,
           children: [
-            ChatBackgroundDim(value: global, onChanged: controller.setGlobal),
+            ChatBackgroundDim(value: global),
             const SizedBox(height: 4),
             Text(
               l10n.appliesEveryRoomRoom,

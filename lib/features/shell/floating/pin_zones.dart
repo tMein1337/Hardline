@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../l10n/l10n.dart';
 import '../../../theme/theme_context.dart';
 import '../../activity/widgets/user_context_menu.dart';
+import '../../chat/backgrounds/background_picker.dart';
 import '../../rooms/widgets/avatar_unread_mark.dart';
 import '../../rooms/widgets/room_menu.dart';
 import '../../common/app_tooltip.dart';
@@ -306,6 +307,9 @@ class PinnedDmButton extends ConsumerWidget {
               .select(spaceId: kHomeSpaceId, roomId: room.id);
         },
         onSecondaryTap: () => _openPersonMenu(context, room),
+        held: ref.watch(
+          backgroundCardRoomProvider.select((id) => id == room.id),
+        ),
         builder: (context, hovered) => SizedBox(
           height: _kDockStep,
           child: Center(
@@ -584,6 +588,9 @@ class _PinnedTile extends ConsumerWidget {
             pickRoomFromList(ref, spaceId: kHomeSpaceId, roomId: room.id),
         onDoubleTap: joinOnDoubleClick(context, ref, room),
         onSecondaryTap: () => _openPersonMenu(context, room),
+        held: ref.watch(
+          backgroundCardRoomProvider.select((id) => id == room.id),
+        ),
         builder: (context, hovered) => AnimatedContainer(
           duration: const Duration(milliseconds: 140),
           height: _kTileHeight,

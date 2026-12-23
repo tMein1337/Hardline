@@ -29,6 +29,7 @@ class Hoverable extends StatefulWidget {
     this.focusable = false,
     this.autofocus = false,
     this.hoverFocuses = false,
+    this.held = false,
   });
 
   final Widget Function(BuildContext context, bool isHovered) builder;
@@ -61,6 +62,10 @@ class Hoverable extends StatefulWidget {
   /// gets the focus alone. For the rows of a menu, where the mouse and the
   /// arrow keys move one and the same highlight.
   final bool hoverFocuses;
+
+  /// Drawn as hovered whatever the pointer does: for a row while something
+  /// that belongs to it is open.
+  final bool held;
 
   @override
   State<Hoverable> createState() => _HoverableState();
@@ -110,7 +115,7 @@ class _HoverableState extends State<Hoverable> {
   Widget build(BuildContext context) {
     final child = widget.builder(
       context,
-      _focused || (_hovered && !widget.hoverFocuses),
+      widget.held || _focused || (_hovered && !widget.hoverFocuses),
     );
     final region = _region(child);
     if (!widget.focusable) return region;

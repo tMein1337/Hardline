@@ -273,7 +273,7 @@ void main() {
 
       container
           .read(chatBackgroundsProvider.notifier)
-          .setFor(_room, const ChatBackground(kind: ChatBackdrop.dots));
+          .choose(_room, ChatBackdrop.dots);
       await tester.pump();
       expect(shown(), ChatBackdrop.dots);
     });

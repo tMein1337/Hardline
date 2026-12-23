@@ -25,8 +25,10 @@ class SelectedRoomIds extends Notifier<Map<String, String>> {
   @override
   Map<String, String> build() => const {};
 
-  void select({required String spaceId, required String roomId}) =>
-      state = {...state, spaceId: roomId};
+  void select({required String spaceId, required String roomId}) {
+    state = {...state, spaceId: roomId};
+    ref.read(roomsOpenedProvider.notifier).add();
+  }
 
   /// Called when a room disappears (left, or removed from the space).
   void clear(String spaceId) => state = {...state}..remove(spaceId);
@@ -49,4 +51,17 @@ String placeOfRoom(Client client, String roomId) {
   final room = client.getRoomById(roomId);
   if (room != null && room.isDirectChat) return kHomeSpaceId;
   return spaceIdOfRoom(client, roomId) ?? kOtherRoomsId;
+}
+
+/// How often a room was selected, also when it already was.
+///
+/// For a page over the whole window, which has to make way for the room even
+/// when no selection changes.
+final roomsOpenedProvider = NotifierProvider<RoomsOpened, int>(RoomsOpened.new);
+
+class RoomsOpened extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void add() => state++;
 }

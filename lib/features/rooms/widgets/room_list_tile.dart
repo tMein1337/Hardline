@@ -8,6 +8,7 @@ import '../../phone/phone_layout.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../theme/theme_context.dart';
+import '../../chat/backgrounds/background_picker.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
 import '../../common/unread_badge.dart';
@@ -27,7 +28,7 @@ import '../../../l10n/l10n.dart';
 ///
 /// Group rooms get a `#` prefix, which is what a Matrix room alias literally
 /// starts with; direct chats get the other person's avatar instead.
-class RoomListTile extends StatelessWidget {
+class RoomListTile extends ConsumerWidget {
   const RoomListTile({
     super.key,
     required this.room,
@@ -51,7 +52,7 @@ class RoomListTile extends StatelessWidget {
   final bool pinnedToDock;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     final shapes = context.shapes;
     // Rows a finger can hit, with the pictures to match.
@@ -61,6 +62,7 @@ class RoomListTile extends StatelessWidget {
       key: Key('room_tile_${room.id}'),
       onTap: onTap,
       onDoubleTap: onDoubleTap,
+      held: ref.watch(backgroundCardRoomProvider.select((id) => id == room.id)),
       // A channel manages itself; a direct chat is really a person, so it
       // opens the person. Both are right-click, because both are "tell me
       // about this row" — it is the row that differs, not the gesture.

@@ -9,9 +9,12 @@ import '../../../theme/theme_context.dart';
 import '../../activity/widgets/user_context_menu.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
+import '../../notifications/push_routes.dart';
+import '../../settings/widgets/settings_dialog.dart';
 import '../../settings/widgets/settings_layout.dart';
 import '../room_admin.dart';
 import '../room_members.dart';
+import 'room_general_section.dart' show DangerTextButton;
 import 'room_manage_dialog.dart';
 import '../../../l10n/l10n.dart';
 
@@ -33,12 +36,20 @@ class RoomMembersSection extends ConsumerStatefulWidget {
     required this.isSpace,
     required this.busy,
     required this.run,
+    required this.side,
+    required this.onInvite,
   });
 
   final String roomId;
   final bool isSpace;
   final bool busy;
   final RunChange run;
+
+  /// The room left at both sides, inside which the list scrolls.
+  final double side;
+
+  /// Null when this account may not invite.
+  final VoidCallback? onInvite;
 
   @override
   ConsumerState<RoomMembersSection> createState() => _RoomMembersSectionState();
@@ -57,7 +68,7 @@ class _RoomMembersSectionState extends ConsumerState<RoomMembersSection> {
     super.dispose();
   }
 
-  String get _noun => widget.isSpace ? 'space' : 'room';
+  String get _noun => widget.isSpace ? 'space' : 'chat';
 
   Future<void> _kick(RoomMember member) async {
     final confirmed = await confirmRoomChange(
@@ -115,7 +126,7 @@ class _RoomMembersSectionState extends ConsumerState<RoomMembersSection> {
         context,
         title: l10n.makeRoleQuestion(member.name, role.name),
         body: l10n.sameRoleYoursNobody,
-        action: l10n.makeLabel(role.label),
+        action: l10n.makeRole(role.name),
       );
       if (!confirmed || !mounted) return;
     }
@@ -137,37 +148,56 @@ class _RoomMembersSectionState extends ConsumerState<RoomMembersSection> {
     final ownLevel =
         ref.watch(roomAdminInfoProvider(widget.roomId))?.ownLevel ?? 0;
 
+    final note = settingsNoteStyle(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TextField(
-          key: const Key('room_members_search'),
-          controller: _search,
-          style: context.text.inputText,
-          decoration: InputDecoration(
-            isDense: true,
-            hintText: l10n.findSomebodyNameUser,
-            prefixIcon: Icon(Icons.search, size: 16, color: colors.textFaint),
+        Padding(
+          padding: EdgeInsets.fromLTRB(widget.side, 4, widget.side, 10),
+          child: Row(
+            spacing: 8,
+            children: [
+              Expanded(
+                // Only a filter, nothing that could be lost.
+                child: UnsavedInput(
+                  unsaved: () => false,
+                  child: TextField(
+                    key: const Key('room_members_search'),
+                    controller: _search,
+                    style: context.text.inputText,
+                    decoration: settingsFieldDecoration(
+                      context,
+                      hint: l10n.nameUserID,
+                    ),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
+              ),
+              if (widget.onInvite != null)
+                TextButton(
+                  key: const Key('room_manage_invite'),
+                  onPressed: widget.busy ? null : widget.onInvite,
+                  child: Text(l10n.inviteEllipsis),
+                ),
+            ],
           ),
-          onChanged: (_) => setState(() {}),
         ),
-        const SizedBox(height: 8),
 
         // The list is already showing whoever sync has delivered. This says
-        // whether that is everybody yet, because the difference is exactly
-        // the people a member list is for: the ones who never speak.
-        switch (load) {
-          AsyncLoading() => Text(
-            l10n.showingWhoHasBeen,
-            style: context.text.timestamp,
+        // while that is not everybody, because the difference is exactly the
+        // people a member list is for: the ones who never speak.
+        if (load.isLoading || load.hasError)
+          Padding(
+            padding: EdgeInsets.fromLTRB(widget.side, 0, widget.side, 8),
+            child: Text(
+              load.hasError
+                  ? l10n.onlyPeopleWhoHave(load.error!)
+                  : l10n.showingWhoHasBeen,
+              style: load.hasError
+                  ? note.copyWith(color: colors.warning)
+                  : note,
+            ),
           ),
-          AsyncError(:final error) => Text(
-            l10n.onlyPeopleWhoHave(error),
-            style: context.text.timestamp.copyWith(color: colors.warning),
-          ),
-          _ => Text(_count(everybody, shown), style: context.text.timestamp),
-        },
-        const SizedBox(height: 8),
 
         Expanded(
           child: shown.members.isEmpty
@@ -180,6 +210,12 @@ class _RoomMembersSectionState extends ConsumerState<RoomMembersSection> {
                   ),
                 )
               : ListView(
+                  padding: EdgeInsets.fromLTRB(
+                    widget.side - 10,
+                    0,
+                    widget.side - 10,
+                    16,
+                  ),
                   children: [
                     for (final standing in MemberStanding.values)
                       if (shown.standing(standing) case final group
@@ -190,11 +226,15 @@ class _RoomMembersSectionState extends ConsumerState<RoomMembersSection> {
                         if (standing != MemberStanding.joined ||
                             shown.members.length != group.length)
                           Padding(
-                            padding: const EdgeInsets.only(top: 8, bottom: 4),
+                            padding: const EdgeInsets.fromLTRB(10, 14, 10, 4),
                             child: Text(
                               '${standing.heading.toUpperCase()} · '
                               '${group.length}',
-                              style: context.text.fieldLabel,
+                              style: context.text.fieldLabel.copyWith(
+                                fontSize: context.text.sized(12),
+                                letterSpacing: 0.72,
+                                color: colors.textMuted,
+                              ),
                             ),
                           ),
                         for (final member in group)
@@ -220,17 +260,6 @@ class _RoomMembersSectionState extends ConsumerState<RoomMembersSection> {
         ),
       ],
     );
-  }
-
-  static String _count(RoomMemberList everybody, RoomMemberList shown) {
-    final total = everybody.standing(MemberStanding.joined).length;
-    final people = '$total ${total == 1 ? "person" : "people"}';
-    return shown.members.length == everybody.members.length
-        ? l10n.peopleHere(people)
-        : l10n.memberscountMembersCount2Shown(
-            shown.members.length,
-            everybody.members.length,
-          );
   }
 }
 
@@ -262,176 +291,171 @@ class _MemberRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Hoverable(
-          onTap: onToggle,
-          builder: (context, hovered) => Container(
-            key: Key('room_member_${member.userId}'),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            decoration: BoxDecoration(
-              color: open || hovered ? colors.listItemHover : null,
-              borderRadius: BorderRadius.circular(context.shapes.rowRadius),
-            ),
-            child: Row(
-              children: [
-                MxAvatar(
-                  name: member.name,
-                  seed: member.userId,
-                  mxcUri: member.avatarMxc,
-                  size: 28,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        member.isSelf ? '${member.name} (you)' : member.name,
-                        style: context.text.username,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      // The id, always. Two people can share a display name
-                      // and this is the list somebody removes people from.
-                      Text(
-                        member.userId,
-                        style: context.text.timestamp,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 160),
+      margin: const EdgeInsets.only(bottom: 2),
+      decoration: ShapeDecoration(
+        color: colors.textHeader.withValues(alpha: open ? 0.05 : 0),
+        shape: context.shapes.rounded(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Hoverable(
+            focusable: true,
+            onTap: onToggle,
+            builder: (context, hovered) => Container(
+              key: Key('room_member_${member.userId}'),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: ShapeDecoration(
+                color: colors.textHeader.withValues(alpha: hovered ? 0.06 : 0),
+                shape: context.shapes.rounded(12),
+              ),
+              child: Row(
+                spacing: 12,
+                children: [
+                  MxAvatar(
+                    name: member.name,
+                    seed: member.userId,
+                    mxcUri: member.avatarMxc,
+                    size: 32,
                   ),
-                ),
-                const SizedBox(width: 8),
-                // Only said when it is not the ordinary one. A column of
-                // "Member" down the side of a list is noise that hides the
-                // two rows where it says something else.
-                if (member.level != RoomRole.member.level &&
-                    member.standing == MemberStanding.joined)
-                  Text(
-                    member.role,
-                    style: context.text.timestamp.copyWith(
-                      color: colors.accent,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          member.isSelf
+                              ? l10n.nameYou(member.name)
+                              : member.name,
+                          style: context.text.messageBody.copyWith(
+                            fontWeight: FontWeight.w500,
+                            color: colors.textHeader,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        // The id, always. Two people can share a display name
+                        // and this is the list somebody removes people from.
+                        Text(
+                          member.userId,
+                          style: context.text.timestamp.copyWith(
+                            color: colors.textMuted,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
                     ),
                   ),
-              ],
+                  // Only said when it is not the ordinary one. A column of
+                  // "Member" down the side of a list is noise that hides the
+                  // two rows where it says something else.
+                  if (member.level != RoomRole.member.level &&
+                      member.standing == MemberStanding.joined)
+                    Text(
+                      member.role,
+                      style: context.text.subtitle.copyWith(
+                        fontSize: context.text.sized(12.5),
+                        color: colors.textMuted,
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
-        ),
-        if (open)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(46, 4, 8, 10),
-            child: _actions(context),
-          ),
-      ],
+          if (open)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(54, 4, 10, 12),
+              child: _actions(context),
+            ),
+        ],
+      ),
     );
   }
 
-  Widget _actions(BuildContext context) {
-    final colors = context.colors;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (member.grantable.isNotEmpty) ...[
-          Text(l10n.role, style: context.text.fieldLabel),
-          const SizedBox(height: 6),
-          IgnorePointer(
-            ignoring: busy,
-            child: SettingsChoice<RoomRole?>(
-              // Their current role among the ones on offer, so the row reads
-              // as "this, and it could be that" rather than as a list of
-              // things they are not.
-              values: [
-                for (final role in RoomRole.values)
-                  if (role.level == member.level ||
-                      member.grantable.contains(role))
-                    role,
-              ],
-              selected: RoomRole.at(member.level),
-              labelOf: (role) => role!.label,
-              onChanged: (role) {
-                if (role != null && role.level != member.level) onRole(role);
+  Widget _actions(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 10,
+    children: [
+      if (member.grantable.isNotEmpty) ...[
+        IgnorePointer(
+          ignoring: busy,
+          child: SettingsChoice<RoomRole?>(
+            // Their current role among the ones on offer, so the row reads
+            // as "this, and it could be that" rather than as a list of
+            // things they are not.
+            values: [
+              for (final role in RoomRole.values)
+                if (role.level == member.level ||
+                    member.grantable.contains(role))
+                  role,
+            ],
+            selected: RoomRole.at(member.level),
+            labelOf: (role) => role!.label,
+            onChanged: (role) {
+              if (role != null && role.level != member.level) onRole(role);
+            },
+          ),
+        ),
+        if (RoomRole.at(member.level) == null)
+          Text(
+            l10n.currentlyRoleLevelAnother(member.role),
+            style: settingsNoteStyle(context),
+          ),
+      ],
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          TextButton(
+            onPressed: () => UserContextMenu.show(
+              context,
+              userId: member.userId,
+              displayName: member.name,
+              avatarMxc: member.avatarMxc,
+            ),
+            child: Text(l10n.profile),
+          ),
+          if (member.canAdmit)
+            TextButton(
+              key: Key('room_member_admit_${member.userId}'),
+              onPressed: busy ? null : onAdmit,
+              child: Text(l10n.let),
+            ),
+          if (member.canKick)
+            DangerTextButton(
+              key: Key('room_member_kick_${member.userId}'),
+              onPressed: busy ? null : onKick,
+              label: switch (member.standing) {
+                MemberStanding.invited => l10n.withdrawInvitation,
+                MemberStanding.knocking => l10n.decline,
+                _ => l10n.removeEllipsis,
               },
             ),
-          ),
-          if (RoomRole.at(member.level) == null)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                l10n.currentlyRoleLevelAnother(member.role),
-                style: context.text.timestamp,
-              ),
+          if (member.canBan)
+            DangerTextButton(
+              key: Key('room_member_ban_${member.userId}'),
+              onPressed: busy ? null : onBan,
+              label: l10n.banEllipsis,
             ),
-          const SizedBox(height: 10),
+          if (member.canUnban)
+            TextButton(
+              key: Key('room_member_unban_${member.userId}'),
+              onPressed: busy ? null : onUnban,
+              child: Text(l10n.liftBan2),
+            ),
         ],
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          children: [
-            OutlinedButton.icon(
-              onPressed: () => UserContextMenu.show(
-                context,
-                userId: member.userId,
-                displayName: member.name,
-                avatarMxc: member.avatarMxc,
-              ),
-              icon: const Icon(Icons.person_outline, size: 16),
-              label: Text(l10n.profile),
-            ),
-            if (member.canAdmit)
-              FilledButton.icon(
-                key: Key('room_member_admit_${member.userId}'),
-                onPressed: busy ? null : onAdmit,
-                icon: const Icon(Icons.how_to_reg_outlined, size: 16),
-                label: Text(l10n.let),
-              ),
-            if (member.canKick)
-              OutlinedButton.icon(
-                key: Key('room_member_kick_${member.userId}'),
-                onPressed: busy ? null : onKick,
-                icon: Icon(
-                  Icons.person_remove_outlined,
-                  size: 16,
-                  color: colors.danger,
-                ),
-                label: Text(switch (member.standing) {
-                  MemberStanding.invited => l10n.withdrawInvitation,
-                  MemberStanding.knocking => l10n.decline,
-                  _ => l10n.remove,
-                }, style: TextStyle(color: colors.danger)),
-              ),
-            if (member.canBan)
-              OutlinedButton.icon(
-                key: Key('room_member_ban_${member.userId}'),
-                onPressed: busy ? null : onBan,
-                icon: Icon(Icons.block, size: 16, color: colors.danger),
-                label: Text(l10n.ban, style: TextStyle(color: colors.danger)),
-              ),
-            if (member.canUnban)
-              OutlinedButton.icon(
-                key: Key('room_member_unban_${member.userId}'),
-                onPressed: busy ? null : onUnban,
-                icon: const Icon(Icons.lock_open, size: 16),
-                label: Text(l10n.liftBan2),
-              ),
-          ],
+      ),
+      // Said rather than left as an absence, for the person who opened a
+      // row expecting to be able to do something.
+      if (!member.hasActions && !member.isSelf)
+        Text(
+          member.standing == MemberStanding.joined
+              ? l10n.cannotRemoveThemChange
+              : l10n.thereNothingCanChange,
+          style: settingsNoteStyle(context),
         ),
-        // Said rather than left as an absence, for the person who opened a
-        // row expecting to be able to do something.
-        if (!member.hasActions && !member.isSelf)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text(
-              member.standing == MemberStanding.joined
-                  ? l10n.cannotRemoveThemChange
-                  : l10n.thereNothingCanChange,
-              style: context.text.timestamp,
-            ),
-          ),
-      ],
-    );
-  }
+    ],
+  );
 }

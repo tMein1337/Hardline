@@ -1,12 +1,6 @@
 {
   "@@locale": "en",
   "about": "About",
-  "aboutName": "About {name}",
-  "@aboutName": {
-    "placeholders": {
-      "name": {}
-    }
-  },
   "aboutPublicRooms": "About {number} public {count, plural, =1{room} other{rooms}} on {server}",
   "@aboutPublicRooms": {
     "placeholders": {
@@ -40,7 +34,6 @@
   "addCard": "Add card",
   "addEmail": "Add email…",
   "addEmail2": "Add email",
-  "addExistingRooms": "Add existing rooms",
   "addExistingRooms2": "Add existing rooms…",
   "addFavourites": "Add to favourites",
   "addGame": "Add game…",
@@ -52,15 +45,18 @@
   "addMessageOptional": "Add a message (optional)…",
   "addOption": "+ Add option",
   "addPeople": "Add people",
-  "addPickedCount": "Add {pickedCount}",
+  "addPickedCount": "{count, plural, =0{Add} =1{Add} other{Add {count} rooms}}",
   "@addPickedCount": {
     "placeholders": {
-      "pickedCount": {}
+      "count": {
+        "type": "int"
+      }
     }
   },
-  "addPicture": "Add a picture",
   "addReaction": "Add reaction",
   "addRemoveRooms": "Add and remove rooms",
+  "addressStopsWorking": "The address stops working.",
+  "addRoomsEllipsis": "Add rooms…",
   "addRoomsSpace": "Add rooms to {space}",
   "@addRoomsSpace": {
     "placeholders": {
@@ -135,9 +131,8 @@
   "allThreads": "All threads",
   "allTypes": "All types",
   "allow": "Allow",
-  "alreadyHereAlreadyInvited": "already here, or already invited",
+  "alreadyHereAlreadyInvited": "Already here or invited.",
   "alreadyOpenTitle": "Already open",
-  "alreadyRoom": "already in the room",
   "alsoBoundLabelOnly": "Also bound to \"{label}\". Only one of the two will fire.",
   "@alsoBoundLabelOnly": {
     "placeholders": {
@@ -161,11 +156,11 @@
   "anotherSessions": "Another of your sessions",
   "answer": "Answer",
   "answeredAnotherDevice": "Answered on another device.",
-  "anybodyBrowsingDirectoryCan": "Anybody browsing the directory can find it. Who can then join is the setting above.",
-  "anybodyCanAskJoin": "Anybody can ask to join. Somebody who can invite lets them in from the member list.",
-  "anybodyCanReadIncluding": "Anybody can read it, including people who are not in the room. Meaningless in an encrypted room, where they could not decrypt it anyway.",
-  "anybodyHereCouldThen": "Anybody in here could then change every setting on this page, and give themselves any role up to their own. That is rarely what is meant.",
-  "anybodyWhoHasAddress": "Anybody who has the address, on any homeserver.",
+  "anybodyBrowsingDirectoryCan": "Anyone can find it there, also from other servers.",
+  "anybodyCanAskJoin": "Anyone can ask, someone here lets them in.",
+  "anybodyCanReadIncluding": "Anyone can read it without joining, unless it is encrypted.",
+  "anybodyHereCouldThen": "Anyone here could then give themselves any role.",
+  "anybodyWhoHasAddress": "Everyone who has the address.",
   "anybodyWhoHasAlready": "Anybody who has already read it, or got a notification for it, may still have a copy.",
   "anyone": "Anyone",
   "anyoneCanFindJoin": "Anyone can find and join",
@@ -240,7 +235,7 @@
     }
   },
   "ban": "Ban",
-  "banBody": "{kind, select, space{They are taken out of this space and cannot come back, by invitation or otherwise, until somebody lifts the ban. Rooms inside it are not affected — a ban in a space is not a ban in its rooms.} other{They are taken out of this room and cannot come back, by invitation or otherwise, until somebody lifts the ban.}}",
+  "banBody": "{kind, select, space{They leave the space and cannot come back until the ban is lifted.} other{They leave the chat and cannot come back until the ban is lifted.}}",
   "@banBody": {
     "placeholders": {
       "kind": {
@@ -248,6 +243,7 @@
       }
     }
   },
+  "banEllipsis": "Ban…",
   "banLifted": "The ban on {name} was lifted. They are not back in the {kind, select, space{space} other{room}} until they rejoin or are invited.",
   "@banLifted": {
     "placeholders": {
@@ -263,11 +259,11 @@
       "name": {}
     }
   },
+  "bannedLiftFirst": "They are banned here. Lift the ban first.",
   "banPeople": "Ban people",
   "banned": "Banned",
   "barsHiddenVideoVideo": "Bars, hidden video, video quality, double-click",
   "beginningConversation": "This is the beginning of this conversation.",
-  "beingCallChangeRoom": "Being in a call is a change to the room, so it needs permission of its own or it inherits the one for settings.",
   "belowSideCardOwn": "Below the side card, own tabs",
   "besideHint": "{key}↵ beside",
   "@besideHint": {
@@ -370,22 +366,13 @@
   "camera": "Camera on",
   "cameraLabel": "Camera",
   "cancelReplyOrEdit": "Cancel reply or edit",
-  "canOnlyReachedAddress": "It can only be reached by address, or by invitation.",
   "canUseHardlineNormal": "You can use Hardline as normal.",
   "cancel": "Cancel",
   "cancelEsc": "Cancel (Esc)",
   "cancelUpload": "Cancel upload",
   "cancelled": "Cancelled",
   "cancelled2": "Cancelled.",
-  "cannotChangeNameTopic": "You cannot change this {kind, select, space{space} other{room}}'s name or topic.",
-  "@cannotChangeNameTopic": {
-    "placeholders": {
-      "kind": {
-        "type": "String"
-      }
-    }
-  },
-  "cannotChangeRoomS": "You cannot change this room's pack.",
+  "cannotChangeRoomS": "You may not change these.",
   "cannotCreateKind": "This homeserver does not let this account create {kind, select, space{spaces} other{rooms}}.",
   "@cannotCreateKind": {
     "placeholders": {
@@ -427,15 +414,14 @@
   "change2": "Change",
   "changeInSettingsHotkeys": "Change them in Settings › Hotkeys.",
   "changeKey": "Change key",
-  "changeNameTopicPicture": "Change the name, topic and picture",
+  "changeNameTopicPicture": "Change name, topic and picture",
   "changeOtherSettings": "Change other settings",
   "changePassphrase": "Change the passphrase",
   "changePassword": "Change password",
   "changePicture": "Change picture",
   "changeRecoveryKey": "Change recovery key",
   "changeStatusMessage": "Change status message…",
-  "changeThesePermissions": "Change these permissions",
-  "changeWhatRoleSomebody": "And change what role somebody has.",
+  "changeThesePermissions": "Change permissions and roles",
   "changingKey": "Changing the key…",
   "changingKeyFailed": "Changing the key failed",
   "changingOneSetsOther": "• Changing one sets the other colors from these four\n• Advanced and Full change single colors",
@@ -447,6 +433,7 @@
   "chatMessagesMore": "Drafts, deleted and pinned messages, spelling, opened files",
   "chatMessagesMoreNoSpelling": "Drafts, deleted and pinned messages, opened files",
   "chatMessagesMoreWeb": "Drafts, deleted and pinned messages",
+  "chatOpenBehind": "The chat is open behind this page. Save or discard your changes to get there.",
   "chatPrivacyMore": "Typing and online status",
   "chats": "Chats",
   "chatSettings2": "Chat settings…",
@@ -625,7 +612,7 @@
   },
   "continueSingleSign": "Continue with single sign-on",
   "continueWithout": "Continue without it",
-  "conversationStaysThemThey": "The conversation stays with them, and they can message you again. In an encrypted chat you may not be able to read the history if you come back.",
+  "conversationStaysThemThey": "They keep the chat and can write to you again. If you come back, old encrypted messages may stay unreadable.",
   "conversationStaysThemTheyCan": "The conversation stays with them, and they can message you again.",
   "copied": "Copied",
   "copiedUrl": "Copied: {url}",
@@ -773,6 +760,7 @@
   "couldNotLoadPicture": "Could not load this picture at full size. It can still be downloaded.",
   "couldNotLoadThem": "Could not load them.",
   "couldNotLoadThreads": "Could not load the threads of this room.",
+  "couldNotLoadWhoCanJoin": "Could not load who can join.",
   "couldNotOpen": "Could not open",
   "couldNotOpenBrowser": "Could not open a browser. Copied: {url}",
   "@couldNotOpenBrowser": {
@@ -1045,7 +1033,7 @@
   "defaultSpacesDockRoom": "Default. Full-height spaces dock and room card, one side card.",
   "delete": "Delete",
   "deleteAll": "Delete all",
-  "deleteDoesNotErase": "It will not erase the {kind, select, space{space} other{room}} from the servers that have seen it, and it will not delete the messages in it. Matrix has no way for any client to do either — what this does is make it unreachable and empty.",
+  "deleteDoesNotErase": "{kind, select, space{This cannot be undone. Servers that know the space keep their copy.} other{This cannot be undone. Servers that know the chat keep their copy.}}",
   "@deleteDoesNotErase": {
     "placeholders": {
       "kind": {
@@ -1053,9 +1041,26 @@
       }
     }
   },
+  "deleteEllipsis": "Delete…",
+  "deleteForEveryone": "{kind, select, space{For everyone. The rooms stay.} other{For everyone.}}",
+  "@deleteForEveryone": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
   "deleteIndex": "Delete index…",
-  "deleteKind": "Delete {kind, select, space{space} other{room}}",
+  "deleteKind": "{kind, select, space{Delete space} other{Delete chat}}",
   "@deleteKind": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteKindEllipsis": "{kind, select, space{Delete space…} other{Delete chat…}}",
+  "@deleteKindEllipsis": {
     "placeholders": {
       "kind": {
         "type": "String"
@@ -1187,12 +1192,6 @@
   "emoji": "Emoji",
   "emojiStickers": "Emoji and stickers",
   "emojiStickers2": "Your emoji and stickers",
-  "emojiStickersName": "Emoji and stickers of {name}",
-  "@emojiStickersName": {
-    "placeholders": {
-      "name": {}
-    }
-  },
   "emptyKey": "(empty key)",
   "emptyMostRoomSettings": "Empty for most room settings",
   "enableCallsChannelThen": "Enable calls in this channel, then join",
@@ -1253,15 +1252,13 @@
   "everyComponentBuildOwn": "Every component in this build, with its own licence",
   "everyGameWithoutOwn": "• Every game without its own layout uses this one.",
   "everyMessageNotifies": "Every message notifies you.",
-  "everybodyCanAlwaysRemove": "Everybody can always remove their own.",
   "everyoneRoomCanJoin": "Everyone in the room can join it from here or from Element. The server sees who joins.",
   "everythingAccountCanRead": "Everything this account can read",
-  "everythingBackStart": "Everything, back to the start",
+  "everythingBackStart": "Everything",
   "everythingHardlineKeepsStays": "Everything Hardline keeps stays in your own user profile.",
-  "everythingNotChangeRoom": "Everything that is not a change to the room itself.",
   "everythingRoomHoldsDeleted": "Everything the room holds, deleted messages and call bookkeeping included. For looking into a room.",
   "everythingSpaceJoinedNot": "Everything in this space, joined or not",
-  "everythingWithoutJoining": "Everything, without joining",
+  "everythingWithoutJoining": "Everything, even outside",
   "everythingWithoutOwnLayout": "Everything without its own layout",
   "everywhere": "Everywhere",
   "executable": "Executable",
@@ -1339,7 +1336,6 @@
   "filesPicturesNotIncluded": "Files and pictures are not included.",
   "filesSendEncryptedRooms": "Files sent to encrypted rooms are encrypted before upload, thumbnails too.",
   "filledLastProgramWere": "• Filled in: the last program you were in",
-  "filter": "Filter",
   "filter2": "+ FILTER",
   "filterKeys": "Filter keys",
   "filterOutRumble": "Filter out rumble",
@@ -1352,7 +1348,8 @@
   },
   "findFile": "Find in file",
   "findFileCtrlF": "Find in file (Ctrl+F)",
-  "findSomebodyNameUser": "Find somebody by name or user ID",
+  "findingIt": "Finding it",
+  "findRoom": "Find a room",
   "findSomeone": "Find someone",
   "findText": "Find in text",
   "finishSigningPageOpened": "Finish signing in on the page that opened in your browser. This window continues on its own once you are done.",
@@ -1430,6 +1427,7 @@
     }
   },
   "gaming": "Gaming",
+  "general": "General",
   "getsLayoutLayout": "• Gets the layout \"{layout}\"",
   "@getsLayoutLayout": {
     "placeholders": {
@@ -1460,7 +1458,7 @@
   "groupMadeNewerHardline": "That group was made by a newer Hardline.",
   "groupNamesNoSites": "That group names no sites.",
   "guestAccess": "Guest access",
-  "guestAccountsWhichSome": "Guest accounts, which some homeservers hand out without a password. They still need the room to let them in.",
+  "guestAccountsWhichSome": "Temporary accounts without a password.",
   "guestsCanJoin": "Guests can join",
   "halfWrittenMessageStays": "A half-written message stays in the box when you open settings, join a call or switch channels and come back. Closing the app loses it.",
   "hangUp": "Hang up",
@@ -1601,6 +1599,17 @@
       "userId": {}
     }
   },
+  "invitedShort": "Invited",
+  "inviteEllipsis": "Invite…",
+  "inviteEverybodyElse": "Invite everybody else",
+  "inviteOtherMembers": "{count, plural, =1{Invite the other member} other{Invite the {count} members}}",
+  "@inviteOtherMembers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "issueTitle": "Title",
   "iUnderstandCannotUndone": "I understand that this cannot be undone",
   "iUnderstandPermanent": "I understand this is permanent",
@@ -1636,8 +1645,10 @@
   },
   "ignoredPeople": "Ignored people",
   "image": "Image",
-  "image2": "Image…",
+  "fileMissing": "File missing",
+  "image2": "Add image…",
   "imageViewerTextSize": "An image viewer and a text size setting",
+  "imageRemoved": "Removed",
   "images": "Images",
   "imagesVideosFirstLines": "Images, videos, first lines of text files",
   "importExportEditThemes": "Import, export and edit themes",
@@ -1755,20 +1766,11 @@
   "invitationNoLongerValid": "That invitation is no longer valid — it may have been withdrawn.",
   "invitationsArriveRailTheir": "Invitations arrive on the rail on their own — there is nothing to do here for one of those.",
   "invite": "Invite",
-  "inviteEverybodyNewRoom": "Invite everybody in it to the new room",
   "invitePeople": "Invite people",
   "inviteRoomName": "Invite to {roomName}",
   "@inviteRoomName": {
     "placeholders": {
       "roomName": {}
-    }
-  },
-  "inviteToThisKind": "Invite to this {kind, select, space{space} other{room}}",
-  "@inviteToThisKind": {
-    "placeholders": {
-      "kind": {
-        "type": "String"
-      }
     }
   },
   "invited": "Invited",
@@ -1802,6 +1804,7 @@
   "joinCall": "Join call",
   "joinCallProgress": "Join the call in progress",
   "joinCallSeeMicrophone": "Join a call to see your microphone level. The breakpoint is where you start counting as speaking.",
+  "joinedShowsUpSoon": "You have joined. The new one shows up in the list as soon as the connection allows.",
   "joinRoomFirst": "Join the room first",
   "joinRule": "Join rule",
   "joinSpace": "Join space",
@@ -1850,8 +1853,16 @@
   },
   "keyboardNoiseFanBreathing": "Keyboard noise, a fan and breathing never reach the call. You cannot notice from this end that you are cut off, so watch the meter while you talk before turning it on.",
   "keywords": "Keywords",
-  "kickBody": "They are taken out of this {kind, select, space{space} other{room}}. They can come back if it lets them — by invitation, or straight away if anyone can join.",
+  "kickBody": "{kind, select, space{They can come back if the space lets them.} other{They can come back if the chat lets them.}}",
   "@kickBody": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "kindSettings": "{kind, select, space{Space settings} other{Chat settings}}",
+  "@kindSettings": {
     "placeholders": {
       "kind": {
         "type": "String"
@@ -1915,11 +1926,11 @@
   },
   "layouts": "Layouts",
   "leave": "Leave",
-  "leaveBodyInviteOnly": "It stays where it is for everybody else, and you can come back if somebody invites you.",
-  "leaveBodyWithAddress": "It stays where it is for everybody else, and you can come back if somebody invites you or through its address.",
+  "leaveBodyInviteOnly": "You can come back with an invite.",
+  "leaveBodyWithAddress": "You can come back through its address or with an invite.",
   "leaveCall": "Leave call",
   "leaveChat": "Leave this chat?",
-  "leaveChat2": "Leave chat",
+  "leaveEllipsis": "Leave…",
   "leaveEveryRoomCan": "You leave every room and can never sign in again.",
   "leaveFocus": "Leave focus",
   "leaveKind": "Leave {kind, select, space{space} chat{chat} other{room}}",
@@ -1936,6 +1947,12 @@
       "kind": {
         "type": "String"
       }
+    }
+  },
+  "leaveNameQuestion": "Leave {name}?",
+  "@leaveNameQuestion": {
+    "placeholders": {
+      "name": {}
     }
   },
   "leaveThisKind": "Leave this {kind, select, space{space} chat{chat} other{room}}?",
@@ -1956,7 +1973,6 @@
   "letsOthersPick720p": "Lets others pick 720p or 360p, at the cost of more upload. From the next share.",
   "letterDigitOwnWould": "Add Ctrl, Alt or Shift, or use a function key: a single key would be taken from every other program.",
   "licenceSaysWhatMay": "• The licence says what you may do with Hardline and its source.",
-  "liftBan": "And lift a ban.",
   "liftBan2": "Lift ban",
   "lineSayingMessageDeleted": "On, a line saying \"Message deleted\", or who removed it and why, stays where the message was.",
   "linescountLines": "{linesCount} lines",
@@ -1981,7 +1997,7 @@
   "linuxPackage": "Linux package",
   "list": "In your list",
   "listSeparator": ", ",
-  "listedHomeserverSDirectory": "Listed in this homeserver's directory",
+  "listedHomeserverSDirectory": "Listed in the directory",
   "listening": "Listening",
   "listenOnly": "Listen only",
   "listsComeQuickPatch": "• Lists come from each release's “Quick patch notes”\n• “Release notes” opens the full text on GitHub",
@@ -2012,12 +2028,44 @@
   "lockfile": "Lockfile",
   "logOutAnyway": "Log out anyway",
   "logOutLosesMessages": "If you log out now, you may not be able to read some encrypted messages again.",
+  "lowestRoleNeeded": "The lowest role that may do it. You are {role}.",
+  "@lowestRoleNeeded": {
+    "placeholders": {
+      "role": {}
+    }
+  },
+  "makeRole": "{role, select, admin{Make admin} moderator{Make moderator} other{Make member}}",
+  "@makeRole": {
+    "placeholders": {
+      "role": {
+        "type": "String"
+      }
+    }
+  },
+  "nameUserID": "Name or user ID",
+  "nameUserIDEmail": "Name, user ID or email",
+  "nameYou": "{name} (you)",
+  "@nameYou": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "no": "No",
   "notAllKeysBackedUp": "Not all keys are backed up",
+  "onlyForYou": "Only for you",
   "onlyOnYourOwnDevice": "Only on your own device.",
+  "onRequest": "On request",
+  "openEllipsis": "Open…",
   "openInRoom": "Open in {room}",
   "@openInRoom": {
     "placeholders": {
       "room": {}
+    }
+  },
+  "partOfSpace": "Part of {name}",
+  "@partOfSpace": {
+    "placeholders": {
+      "name": {}
     }
   },
   "optionalNote": "optional",
@@ -2034,6 +2082,14 @@
       "ms": {}
     }
   },
+  "recommendedVersion": "{version} (recommended)",
+  "@recommendedVersion": {
+    "placeholders": {
+      "version": {}
+    }
+  },
+  "removeEllipsis": "Remove…",
+  "removeEverybodyElse": "Everybody else here is removed.",
   "readLogBeforeSharing": "May contain server addresses. Read it first.",
   "replyDirectly": "Reply directly",
   "enterSendsEscCloses": "Enter sends · Esc closes",
@@ -2044,6 +2100,29 @@
     }
   },
   "resume": "Resume",
+  "roomCount": "{count, plural, =1{1 room} other{{count} rooms}}",
+  "@roomCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "roomsInSpace": "{count} in this space",
+  "@roomsInSpace": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "roomVersion2": "Room version",
+  "roomVersionReplaced": "{version}, replaced by a newer one",
+  "@roomVersionReplaced": {
+    "placeholders": {
+      "version": {}
+    }
+  },
   "saveToFile": "Save…",
   "signIn": "Sign in",
   "log2": "Log",
@@ -2067,16 +2146,10 @@
   "looksUpWhichMatrix": "It looks up which Matrix account an email address belongs to, and sends email invitations. It learns the addresses you look up.",
   "lostRecoveryKeyNew": "For a lost recovery key: new identity, key and backup",
   "lowPriority": "Low priority",
-  "loweringOwnRoleWill": "You are lowering your own role. You will not be able to raise it again yourself — somebody who still outranks you would have to.",
+  "loweringOwnRoleWill": "You cannot raise yourself again.",
   "macosApp": "macOS app",
   "macosDiskImageOpens": "• macOS: the disk image opens, then drag Hardline into Applications.",
   "makeDefault": "Make default",
-  "makeLabel": "Make {label}",
-  "@makeLabel": {
-    "placeholders": {
-      "label": {}
-    }
-  },
   "makeRoleQuestion": "Make {name} {role, select, admin{an admin} moderator{a moderator} other{a member}}?",
   "@makeRoleQuestion": {
     "placeholders": {
@@ -2118,14 +2191,7 @@
   "membersInvited": "Members (invited)",
   "membersJoined": "Members (joined)",
   "membersSpaceCanJoin": "Members of its space can join; anybody else asks to",
-  "membersSpaceFiledUnder": "Members of the space it is filed under can join without being asked.",
-  "memberscountMembersCount2Shown": "{membersCount} of {membersCount2} shown.",
-  "@memberscountMembersCount2Shown": {
-    "placeholders": {
-      "membersCount": {},
-      "membersCount2": {}
-    }
-  },
+  "membersSpaceFiledUnder": "Members of its space, without an invite.",
   "mention": "Mention",
   "mentioned": "mentioned you",
   "mentions": "Mentions",
@@ -2627,12 +2693,6 @@
   "myServer": "My server",
   "mySites": "My sites",
   "name": "Name",
-  "name2": "In {name}",
-  "@name2": {
-    "placeholders": {
-      "name": {}
-    }
-  },
   "nameBanned": "{name} was banned.",
   "@nameBanned": {
     "placeholders": {
@@ -2719,7 +2779,7 @@
   "narrowerThanFirstCards": "• Narrower than the first, cards only float over the chat\n• Wider than the second, the chat stops growing and the side card stays open",
   "nature": "Nature",
   "neededSearchEncryptedRooms": "• Needed to search encrypted rooms\n• Kept in the account database, encrypted with it",
-  "needsAName": "A {kind, select, space{space} other{room}} needs a name.",
+  "needsAName": "{kind, select, space{A space needs a name.} other{A chat needs a name.}}",
   "@needsAName": {
     "placeholders": {
       "kind": {
@@ -2738,9 +2798,9 @@
   "newKeyStoredBut": "The new key was stored but could not be shown.",
   "newLayout": "+ New layout",
   "newLine": "New line",
-  "newMembersCanRead": "New members can read what was said before they arrived.",
-  "newMembersSeeNothing": "New members see nothing from before their invitation.",
-  "newMembersSeeNothingBefore": "New members see nothing from before the moment they joined.",
+  "newMembersCanRead": "They see what was said before they arrived.",
+  "newMembersSeeNothing": "They see nothing from before their invite.",
+  "newMembersSeeNothingBefore": "They see nothing from before they joined.",
   "newMessage": "New message",
   "newMessagesPeopleFollow": "New messages from people you follow",
   "newPassword": "New password",
@@ -2812,7 +2872,7 @@
   "noScreenFound": "No screen found.",
   "noStickerPacksHere": "No sticker packs here. Packs come from this room, its space, or your account.",
   "noStickersFound": "No stickers found",
-  "noSuchUserServer": "no such user on that server",
+  "noSuchUserServer": "There is nobody with this ID.",
   "noSuggestions": "No suggestions",
   "notASettingsFile": "This is not a Hardline settings file.",
   "noThreadsHereYet": "No threads here yet. Point at a message and choose \"Reply in thread\" to start one.",
@@ -2843,7 +2903,7 @@
     }
   },
   "notAddress": "That is not an address.",
-  "notAllowedMayNot": "not allowed — you may not have permission to invite here",
+  "notAllowedMayNot": "You may not invite people here.",
   "notCheckedYet": "Not checked yet.",
   "notEncrypted": "not encrypted",
   "notLogged": "Not logged in",
@@ -2859,14 +2919,12 @@
   "notRunYetSession": "Not run yet this session.",
   "notServerNameLike": "Not a server name, like matrix.org.",
   "notSet": "Not set",
-  "notSetHomeserverTreats": "Not set — the homeserver treats that as invitation only",
   "notThemeFileTheme": "That is not a theme file. A theme exported from this app starts with \"format\": \"{themeFileFormat}\".",
   "@notThemeFileTheme": {
     "placeholders": {
       "themeFileFormat": {}
     }
   },
-  "notValidUser": "not a valid user",
   "notVerified": "Not verified",
   "notVerifiedDeviceId": "Not verified · {deviceId}",
   "@notVerifiedDeviceId": {
@@ -2887,7 +2945,7 @@
     }
   },
   "nothingHasSignedSessions": "Nothing has signed your sessions, so other clients show your messages as coming from an unverified device.",
-  "nothingHereNotifiesNot": "Nothing from here notifies you, not even a mention.",
+  "nothingHereNotifiesNot": "Nothing notifies you, not even a mention.",
   "nothingHereSentAnywhere": "• Nothing here is sent anywhere. It is built from rooms you are in.",
   "nothingIndexedHereYet": "Nothing indexed here yet",
   "nothingIndexedThemYet": "Nothing indexed from them yet",
@@ -2978,7 +3036,7 @@
     }
   },
   "onlyIfCallCan": "only if the call can use the space",
-  "onlyMessagesMentionContain": "Only messages that mention you or contain one of your keywords.",
+  "onlyMessagesMentionContain": "Only messages that mention you or a keyword.",
   "onlyPeopleInvitedCan": "Only people invited can join. This is the safer default and can be changed later.",
   "onlyPeopleWhoHave": "Only people who have been active are shown. The full list could not be fetched: {error}",
   "@onlyPeopleWhoHave": {
@@ -2986,7 +3044,6 @@
       "error": {}
     }
   },
-  "onlySeeOtherApps": "Only you see this. Other apps signed in to your account sort it the same way.",
   "onlyTimeShownOnly": "This is the only time it is shown. It is the only way back into your encrypted history if you lose every signed-in session.",
   "onlyWhenCallRunning": "Only when a call is already running there.",
   "onlyWhenRecoveryKey": "Only for when your recovery key is lost and no signed-in session can verify this one. It replaces your encryption identity, your recovery key and your message-key backup.",
@@ -3086,7 +3143,14 @@
   "othersSeeActive": "Others see you as active.",
   "othersWouldSeeCopy": "Others would see a copy of themselves.",
   "otherwiseSlidesOutHover": "otherwise slides out on hover",
-  "otherwiseTheyOfferedOnly": "Otherwise they are offered only in this room.",
+  "otherwiseTheyOfferedOnly": "{kind, select, space{Otherwise only in this space.} other{Otherwise only in this chat.}}",
+  "@otherwiseTheyOfferedOnly": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
   "output": "Output",
   "overlay": "Overlay",
   "overlayNeedsCompositing": "This desktop cannot show it. It needs a compositing window manager, so that windows can be see-through.",
@@ -3156,12 +3220,6 @@
   "people": "People",
   "peopleAskJoinSomebody": "People ask to join, and somebody lets them in",
   "peopleFollow": "From people you follow",
-  "peopleHere": "{people} in here.",
-  "@peopleHere": {
-    "placeholders": {
-      "people": {}
-    }
-  },
   "peopleInCall": "People in the call",
   "peopleTypingRecentlyActive": "People typing or recently active",
   "peopleVoiceChannels": "People in voice channels",
@@ -3222,7 +3280,24 @@
   "stayLoggedInDetails": "Covers: the next person at this computer. With this off, closing the tab ends the session at your homeserver and deletes messages and keys from the browser; reloading keeps you logged in (in a browser without service workers, as in some private windows, it logs you out too, and closing the tab may end the session only when Hardline is next opened in this browser).\nDoes not cover: anything running on this computer while the tab is open. If the browser quits right away (its last window closed) or crashes, the next start of Hardline in this browser finishes logging out.",
   "stayLoggedInOff": "Closing this tab or switching to another account logs you out and deletes this account from the browser.",
   "stayLoggedInOn": "This browser keeps you logged in, with messages and keys, until you log out.",
+  "staysForEverybody": "It stays for everybody else.",
+  "suchAsWhoCanJoin": "Such as who can join.",
   "switcherOpenBeside": "Open beside, in the quick switcher",
+  "takenOutOfNames": "It is taken out of {names}, if you may change that.",
+  "@takenOutOfNames": {
+    "placeholders": {
+      "names": {}
+    }
+  },
+  "takeOutEllipsis": "Take out…",
+  "topicHint": "{kind, select, space{What is this space for?} other{What is this chat for?}}",
+  "@topicHint": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
   "unpinAllEllipsis": "Unpin all…",
   "unpinAllCountMessages": "Unpin all {count} messages?",
   "@unpinAllCountMessages": {
@@ -3256,6 +3331,7 @@
     }
   },
   "showMore": "Show more",
+  "unsavedChanges": "Unsaved changes",
   "verificationRequestSetAside": "Verification request set aside.",
   "viewAllPins": "View all",
   "jumpToLatest": "Jump to latest",
@@ -3423,7 +3499,7 @@
   "reference": "Reference",
   "refresh": "Refresh",
   "registrationToken": "Registration token",
-  "releaseChildRooms": "Release its {count, plural, =1{room} other{{count} rooms}}. They are not deleted — anybody in one keeps it, in their Home list.",
+  "releaseChildRooms": "{count, plural, =1{Its room stays with the people in it.} other{Its {count} rooms stay with the people in them.}}",
   "@releaseChildRooms": {
     "placeholders": {
       "count": {
@@ -3461,14 +3537,7 @@
   "releaseToUnpin": "Release to unpin",
   "rememberWindowSizePosition": "Remember window size and position",
   "remove": "Remove",
-  "removeAccount": "Remove it from your account.",
   "removeAddress": "Remove this address?",
-  "removeAddressAliasSo": "Remove the address {alias}, so nobody can find or join it.",
-  "@removeAddressAliasSo": {
-    "placeholders": {
-      "alias": {}
-    }
-  },
   "removeFavourites": "Remove from favourites",
   "removeFilesServerWill": "Remove the files this server will not accept",
   "removeLowPriority": "Remove from low priority",
@@ -3481,7 +3550,7 @@
     }
   },
   "removeOption": "Remove option",
-  "removeOtherMembers": "Remove the other {count, plural, =0{members} =1{member} other{{count} members}}.",
+  "removeOtherMembers": "{count, plural, =1{The other member is removed.} other{The {count} other members are removed.}}",
   "@removeOtherMembers": {
     "placeholders": {
       "count": {
@@ -3490,12 +3559,6 @@
     }
   },
   "removeOtherPeopleS": "Remove other people's messages",
-  "removeParentNamesIfHave": "Remove it from {parentNames}, if you have permission there. If not, it stays listed for whoever can see that space and this will say so.",
-  "@removeParentNamesIfHave": {
-    "placeholders": {
-      "parentNames": {}
-    }
-  },
   "removePeople": "Remove people",
   "removePicture": "Remove picture",
   "removePoll": "Remove poll",
@@ -3507,6 +3570,7 @@
       "word": {}
     }
   },
+  "removeImage": "Remove image",
   "removedButPartsFailed": "{kind, select, space{Space} other{Room}} removed, but {count, plural, =1{1 part} other{{count} parts}} could not be completed. {problem}",
   "@removedButPartsFailed": {
     "placeholders": {
@@ -3612,24 +3676,10 @@
     }
   },
   "ringing": "Ringing…",
-  "role": "ROLE",
   "roleHere": "{role} here",
   "@roleHere": {
     "placeholders": {
       "role": {}
-    }
-  },
-  "roleHereOwnLevelCan": "Your role here is {ownLevel}. You can change what your role or a lower one is needed for.",
-  "@roleHereOwnLevelCan": {
-    "placeholders": {
-      "ownLevel": {}
-    }
-  },
-  "roleHereOwnLevelThese": "Your role here is {ownLevel}. These are who may do what; changing them needs {permissions}.",
-  "@roleHereOwnLevelThese": {
-    "placeholders": {
-      "ownLevel": {},
-      "permissions": {}
     }
   },
   "room": "Room",
@@ -3649,7 +3699,6 @@
     }
   },
   "roomSettings": "Room settings…",
-  "roomVERSION": "ROOM VERSION",
   "roomVersion": "Room version",
   "roomname": "In {roomName}",
   "@roomname": {
@@ -3678,14 +3727,13 @@
       "label": {}
     }
   },
-  "sameRoleYoursNobody": "That is the same role as yours. Nobody can change the role of somebody at their own level, so you will not be able to undo this.",
+  "sameRoleYoursNobody": "Then you cannot take it back.",
   "saturation": "Saturation",
   "save": "Save",
   "saveKeysEncryptedMessages": "Save your message keys to a file, or import one from another client.",
   "saveNewRecoveryKey": "Save your new recovery key",
   "saveRecoveryKey": "Save your recovery key",
   "saveTheme": "Save as a theme",
-  "saved": "Saved.",
   "saved2": "Saved",
   "savedAttachIssue": "Saved. Attach it on GitHub.",
   "savedOthersSeeNew": "✓ Saved. Others see the new profile now.",
@@ -4019,7 +4067,7 @@
   "solidOpaqueCardsNo": "Solid: opaque cards, no transparency. The lowest load, about the same as the legacy layout.",
   "someAppsShowThese": "Some apps show these as three groups of four. Same digits, left to right.",
   "someServersTurnPresence": "Some servers turn presence off; then others see no status.",
-  "somebodyAlreadyHasInvite": "Somebody already in it has to invite them.",
+  "somebodyAlreadyHasInvite": "Only with an invite.",
   "somebodyGaveAddressLike": "Somebody gave you an address like #gaming:example.org.",
   "somethingAddressAlreadyExists": "Something with that address already exists here.",
   "somethingWentWrong": "Something went wrong",
@@ -4136,12 +4184,9 @@
       "name": {}
     }
   },
-  "takeOutOfSpaceBody": "The {kind, select, space{space} other{room}} itself is not touched: everybody stays in it and nothing in it is deleted. It just stops being listed in {space}, for everyone who can see that space.",
+  "takeOutOfSpaceBody": "Everybody stays in it. It is just no longer listed in {space}.",
   "@takeOutOfSpaceBody": {
     "placeholders": {
-      "kind": {
-        "type": "String"
-      },
       "space": {}
     }
   },
@@ -4154,12 +4199,6 @@
     }
   },
   "takeOutSpace": "Take out of this space",
-  "takenOutName": "Taken out of {name}.",
-  "@takenOutName": {
-    "placeholders": {
-      "name": {}
-    }
-  },
   "takesEffectNextTime": "Takes effect the next time Hardline starts.",
   "takeTheTour": "Take the tour",
   "takeTheTourSubtitle": "Five short cards on where things are",
@@ -4210,11 +4249,8 @@
   "thereNoWayRecover": "Without its passphrase the encrypted store cannot be opened, so the only way on is to delete it.\n\nEvery account here is removed from this device; you can sign in again. Encryption keys only this device holds are lost, so some encrypted history may stay unreadable.\n\nYour account and messages on the homeserver are untouched.",
   "thereNothingCanChange": "There is nothing you can change here.",
   "theseWereMadeBefore": "Made before themes could be saved. Keep them as a theme of their own, or drop them.",
-  "theyCanComeBack": "They can come back if the room lets them.",
   "theyDonTMatch": "They don't match",
   "theyMatch": "They match",
-  "theyWillAbleRead": "They will be able to read this room from the point they join.",
-  "theyWillAbleSee": "They will be able to see this space, and the rooms in it that they are allowed to see. Rooms inside it are invited to separately.",
   "thirdPartyComponentsRetain": "Third-party components retain their own licenses, which are not superseded by the license of {appName} itself.",
   "@thirdPartyComponentsRetain": {
     "placeholders": {
@@ -4327,7 +4363,12 @@
   "twelveDigitsFourGroups": "Twelve digits, in four groups of three.",
   "twoEntriesDoNot": "The two entries do not match.",
   "twoPasswordsDoNot": "The two passwords do not match.",
-  "typeNameConfirm": "Type the name to confirm.",
+  "typeNameConfirm": "Type “{name}” to confirm",
+  "@typeNameConfirm": {
+    "placeholders": {
+      "name": {}
+    }
+  },
   "typeSearchHasBefore": "Type to search. from: in: has: before: narrow it down.",
   "typingDesign": "typing… in #design-1-0",
   "undeafen": "Undeafen",
@@ -4439,8 +4480,22 @@
   "updatesInsideAppInstalled": "Updates from inside the app, installed with one click on Windows",
   "upgrade": "Upgrade",
   "upgrade2": "Upgrade…",
-  "upgradeMakesNewRoom": "An upgrade makes a new room with the same name, settings and roles, and closes this one with a link to it. Messages stay behind in the old room. Everybody has to move over, which their apps offer them. This cannot be undone.",
-  "upgradeRoom": "Upgrade this room?",
+  "upgradeMakesNewRoom": "{kind, select, space{Makes a new space with the same name, settings and roles, and closes this one. This cannot be undone.} other{Makes a new chat with the same name, settings and roles, and closes this one. The messages stay in the old one. This cannot be undone.}}",
+  "@upgradeMakesNewRoom": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "upgradeRoom": "{kind, select, space{Upgrade this space?} other{Upgrade this chat?}}",
+  "@upgradeRoom": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
   "upgradedRoomVersionVersion": "Upgraded to room version {version}.",
   "@upgradedRoomVersionVersion": {
     "placeholders": {
@@ -4484,7 +4539,7 @@
   "usePassphraseInstead": "Use a passphrase instead",
   "useRecoveryKey": "Use recovery key",
   "useRecoveryKeyInstead": "Use the recovery key instead",
-  "useTheseEveryRoom": "Use these in every room",
+  "useTheseEveryRoom": "Use in every room",
   "usedInsteadThenBack": "Used instead, then back to the setting above",
   "usedResetPassword": "Used to reset your password.",
   "usedUsers": "Used by {users}",
@@ -4493,11 +4548,10 @@
       "users": {}
     }
   },
-  "usefulWhenNewRoom": "Useful when the new room is invitation only.",
+  "usefulWhenNewRoom": "Needed if the new one is invite only.",
   "user": "User",
   "userIDCannotRegistered": "Your user ID cannot be registered again.",
   "userIDCopied": "User ID copied.",
-  "userIDEmail": "User ID or email",
   "userIDNeedsServer": "A user ID needs a server, after a colon.",
   "userIDStartsExample": "A user ID starts with @ — for example @alice:example.org.",
   "userSettings": "User Settings",
@@ -4618,28 +4672,7 @@
   "verifyWithRecoveryKey": "Verify with your recovery key",
   "version": "Version",
   "version2": "This version",
-  "versionCurrent": "Version {current} → ",
-  "@versionCurrent": {
-    "placeholders": {
-      "current": {}
-    }
-  },
   "versionLicencesWhereFind": "Version, licences and where to find the source.",
-  "versionReplaced": "Version {version}. This {kind, select, space{space} other{room}} has been replaced by an upgraded one.",
-  "@versionReplaced": {
-    "placeholders": {
-      "version": {},
-      "kind": {
-        "type": "String"
-      }
-    }
-  },
-  "versionRoomVersion": "Version {roomVersion}.",
-  "@versionRoomVersion": {
-    "placeholders": {
-      "roomVersion": {}
-    }
-  },
   "versionVersionLineLicenseSpdx": "Version {versionLine} · {licenseSpdx}",
   "@versionVersionLineLicenseSpdx": {
     "placeholders": {
@@ -4752,12 +4785,11 @@
   "whatUp": "What are you up to?",
   "whatWillSee": "What you will see",
   "whenSwitchThemBack": "And when you switch them back. Handy with the hotkeys, when the app is not on screen.",
-  "whenTheyJoined": "From when they joined",
-  "whenTheyWereInvited": "From when they were invited",
+  "whenTheyJoined": "Since they joined",
+  "whenTheyWereInvited": "Since their invite",
   "where": "Where",
   "where2": "WHERE",
   "whereStopBeingBackground": "Where you stop being background noise and start being speech. Talk normally and put it between the two.",
-  "whichRoomsSpaceLists": "Which rooms this space lists. It does not change the rooms themselves.",
   "whoCallRightNowAny": "Who is in a call right now, in any room, including rooms you have never opened.",
   "whoCalled": "{who} called",
   "@whoCalled": {
@@ -4766,7 +4798,6 @@
     }
   },
   "whoCanJoin": "Who can join",
-  "whoCanJoinWho": "Who can join, who can read the history, and anything else not listed here.",
   "whoDeclined": "{who} declined",
   "@whoDeclined": {
     "placeholders": {
@@ -4814,7 +4845,6 @@
   "widgetHasNoWeb": "This widget has no web address Hardline opens.",
   "widgets": "Widgets…",
   "widgets2": "Widgets",
-  "will": "This will:",
   "willListedHomeserverS": "It will be listed in this homeserver's public directory and joinable by anybody who finds it.",
   "window": "This window",
   "windows": "Windows",
@@ -4836,6 +4866,7 @@
   "working": "Working…",
   "wrapLines": "Wrap lines",
   "writingMessages": "Writing",
+  "yes": "Yes",
   "yesDoes": "Yes, it does",
   "yesterday": "Yesterday",
   "yesterdayClock": "Yesterday at {clock}",
@@ -4845,6 +4876,7 @@
     }
   },
   "you": "You",
+  "yourImages": "Your images",
   "yourKeysNotBackedUp": "Your keys are not backed up",
   "zeroStaysHiddenEven": "At zero it stays hidden even while somebody talks.",
   "zeroVanishesOnceStay": "At zero it vanishes once \"Stay up for\" has passed.",
