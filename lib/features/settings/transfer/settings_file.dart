@@ -246,7 +246,7 @@ class SettingsImportResult {
 /// [directoryExists] is asked about folders named in a setting; one that is
 /// not on this computer (a Windows path on NixOS) is dropped, so the setting
 /// falls back to its default instead of pointing nowhere. A path on a server
-/// is dropped without asking; see [_localised].
+/// is refused without asking; see [_localised].
 Future<SettingsImportResult> applySettingsFile(
   SharedPreferences prefs,
   SettingsFile file, {
@@ -293,8 +293,8 @@ Future<SettingsImportResult> applySettingsFile(
 }
 
 /// [value] with what only makes sense on the computer it came from taken out,
-/// and with paths that are not on a computer at all, unless [before], the
-/// setting so far, has them too.
+/// and with [before], the setting so far, in place of paths that are not on a
+/// computer at all. One that [before] has too stays.
 ///
 /// Windows connects to the server a path like `\\server\share` names as soon
 /// as anything looks at it, and may sign in there. A file from somebody else
@@ -321,21 +321,43 @@ String _localisedMedia(
   final json = _readMap(value);
   final folder = json?['keepOpenedIn'];
   if (json == null || folder is! String || folder.isEmpty) return value;
-  final known = folder == _readMap(before)?['keepOpenedIn'];
+  final here = _readMap(before)?['keepOpenedIn'];
   // Looking whether it exists would already connect.
-  if ((known || isLocalPath(folder)) && exists(folder)) return value;
+  if (folder != here && !isLocalPath(folder)) {
+    return jsonEncode(
+      {...json}
+        ..remove('keepOpenedIn')
+        ..addAll({'keepOpenedIn': ?here}),
+    );
+  }
+  if (exists(folder)) return value;
   return jsonEncode({...json}..remove('keepOpenedIn'));
 }
 
 String _localisedBackgrounds(String value, Object? before) {
   final read = ChatBackgrounds.fromJson(_readMap(value));
-  final known = ChatBackgrounds.fromJson(_readMap(before)).images.toSet();
-  final refused = {
-    for (final path in read.images)
-      if (!isLocalPath(path) && !known.contains(path)) path,
-  };
-  if (refused.isEmpty) return value;
-  return jsonEncode(read.withoutImages(refused).toJson());
+  final here = ChatBackgrounds.fromJson(_readMap(before));
+  final known = here.images.toSet();
+  bool refused(String? path) =>
+      path != null && !isLocalPath(path) && !known.contains(path);
+  // The list has every picture that is used too.
+  if (!read.images.any(refused)) return value;
+
+  final overrides = <String, ChatBackground>{};
+  for (final MapEntry(key: id, value: own) in read.overrides.entries) {
+    final kept = refused(own.imagePath) ? here.overrides[id] : own;
+    if (kept != null) overrides[id] = kept;
+  }
+  return jsonEncode(
+    ChatBackgrounds(
+      global: refused(read.global.imagePath) ? here.global : read.global,
+      overrides: overrides,
+      images: [
+        for (final path in read.images)
+          if (!refused(path)) path,
+      ],
+    ).toJson(),
+  );
 }
 
 /// The object [stored] holds as JSON, or null.

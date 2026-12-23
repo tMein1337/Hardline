@@ -286,9 +286,40 @@ void main() {
       final stored = prefs.getString('chat_backgrounds_v1')!;
       expect(stored, isNot(contains('server.example')));
       final read = ChatBackgrounds.fromJson(jsonDecode(stored));
-      expect(read.global, const ChatBackground(dim: 0.5));
+      expect(read.global, const ChatBackground());
       expect(read.overrides.keys, ['!two:x', '!three:x']);
       expect(read.images, ['/b.png']);
+    });
+
+    test('leaves the background there was in its place', () async {
+      final prefs = await _prefs({
+        'chat_backgrounds_v1': jsonEncode({
+          'global': {'kind': 'dots', 'dim': 0.2},
+          'overrides': {
+            '!one:x': {'kind': 'ember', 'dim': 0.1},
+            '!two:x': {'kind': 'ember', 'dim': 0.1},
+          },
+        }),
+      });
+      await applySettingsFile(
+        prefs,
+        file('chat_backgrounds_v1', {
+          'global': image(server),
+          'overrides': {'!one:x': image(server)},
+          'images': [server],
+        }),
+      );
+      final read = ChatBackgrounds.fromJson(
+        jsonDecode(prefs.getString('chat_backgrounds_v1')!),
+      );
+      expect(
+        read.global,
+        const ChatBackground(kind: ChatBackdrop.dots, dim: 0.2),
+      );
+      expect(read.overrides, {
+        '!one:x': const ChatBackground(kind: ChatBackdrop.ember, dim: 0.1),
+      });
+      expect(read.images, isEmpty);
     });
 
     test('stays as a background when it was chosen here before', () async {
@@ -323,6 +354,20 @@ void main() {
       expect(asked, isEmpty);
       expect(jsonDecode(prefs.getString('media_prefs_v1')!), {
         'filePreviews': false,
+      });
+
+      final other = await _prefs({
+        'media_prefs_v1': jsonEncode({'keepOpenedIn': '/home/me'}),
+      });
+      await applySettingsFile(
+        other,
+        file('media_prefs_v1', folder),
+        directoryExists: exists,
+      );
+      expect(asked, isEmpty);
+      expect(jsonDecode(other.getString('media_prefs_v1')!), {
+        'filePreviews': false,
+        'keepOpenedIn': '/home/me',
       });
 
       final before = await _prefs({

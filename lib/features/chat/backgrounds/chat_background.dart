@@ -138,22 +138,6 @@ class ChatBackgrounds {
     images: images ?? this.images,
   );
 
-  /// These without the pictures at [paths]; what showed one goes back to its
-  /// default.
-  ChatBackgrounds withoutImages(Set<String> paths) => ChatBackgrounds(
-    global: paths.contains(global.imagePath)
-        ? global.copyWith(kind: const ChatBackground().kind)
-        : global,
-    overrides: {
-      for (final MapEntry(:key, :value) in overrides.entries)
-        if (!paths.contains(value.imagePath)) key: value,
-    },
-    images: [
-      for (final image in images)
-        if (!paths.contains(image)) image,
-    ],
-  );
-
   Map<String, Object?> toJson() => {
     'global': global.toJson(),
     'overrides': {
@@ -379,7 +363,19 @@ class ChatBackgroundsController extends Notifier<ChatBackgrounds> {
     final removed = RemovedImage._(path);
     _change((current) {
       removed._takeFrom(current);
-      return current.withoutImages({path});
+      return ChatBackgrounds(
+        global: current.global.showsImage(path)
+            ? current.global.copyWith(kind: const ChatBackground().kind)
+            : current.global,
+        overrides: {
+          for (final MapEntry(:key, :value) in current.overrides.entries)
+            if (!value.showsImage(path)) key: value,
+        },
+        images: [
+          for (final image in current.images)
+            if (image != path) image,
+        ],
+      );
     });
     _removals.add(removed);
     return removed;
