@@ -22,9 +22,6 @@ const kControlBarSpace = 76.0;
 /// Room left at an edge whose bar is hidden.
 const kBareEdge = 8.0;
 
-/// How close to the bottom the pointer has to be for the control bar.
-const kControlZone = 140.0;
-
 /// How long the pointer rests before the bars go.
 const kBarRest = Duration(milliseconds: 2500);
 
