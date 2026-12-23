@@ -11,6 +11,8 @@ import '../../../theme/theme_controller.dart';
 import '../../../theme/theme_entry.dart';
 import '../../../theme/theme_file_io.dart';
 import '../../../theme/theme_library.dart';
+import '../sync/settings_sync_ui.dart';
+import '../sync/sync_items.dart';
 import 'settings_layout.dart';
 import 'text_prompt.dart';
 import '../../../l10n/l10n.dart';
@@ -297,12 +299,19 @@ Future<void> deleteTheme(
   ThemeEntry entry,
 ) async {
   final colors = context.colors;
+  final synced = isSynced(ref, SyncGroup.appearance);
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
       backgroundColor: colors.floatingSurface,
       title: Text(l10n.deleteName2(entry.name), style: context.text.title),
-      content: Text(l10n.coloursLostUnlessHave, style: context.text.subtitle),
+      content: Text(
+        [
+          l10n.coloursLostUnlessHave,
+          if (synced) l10n.deletedElsewhereToo,
+        ].join(' '),
+        style: context.text.subtitle,
+      ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),

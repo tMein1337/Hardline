@@ -569,6 +569,20 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   /// Compares with the synced copy now and brings both sides up to date.
   Future<void> refresh() => _run((key) => _compare(key));
 
+  /// Takes in what another window has stored, so that the next change here
+  /// does not write the old settings back.
+  Future<void> takeInElsewhere() {
+    final generation = _generation;
+    return _queue = _queue.then((_) async {
+      if (generation != _generation || _client.userID == null) return;
+      try {
+        await _reload();
+      } catch (error) {
+        debugPrint('Could not read what another window stored: $error');
+      }
+    });
+  }
+
   /// Whether switching sync on needs an answer first: there is a copy, and
   /// it is not what this computer has. [lead] as for [turnOn].
   /// Or it lacks something made here, which joining hands to the others.
@@ -1781,6 +1795,17 @@ final settingsSyncOnResumeProvider = Provider<void>((ref) {
     },
   );
   ref.onDispose(listener.dispose);
+  // Two windows side by side: what the one with the synced account takes over
+  // from other computers has to reach the one in front as well.
+  final severalAccounts = ref.watch(
+    accountRegistryProvider.select((accounts) => accounts.entries.length > 1),
+  );
+  if (!severalAccounts) return;
+  final timer = Timer.periodic(const Duration(seconds: 5), (_) {
+    if (readSyncOwner(ref.read(prefsProvider)) == null) return;
+    unawaited(ref.read(settingsSyncProvider.notifier).takeInElsewhere());
+  });
+  ref.onDispose(timer.cancel);
 });
 
 /// Has the controllers read again when a sign-out removed settings under

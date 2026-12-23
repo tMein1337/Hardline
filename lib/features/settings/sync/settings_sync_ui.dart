@@ -437,6 +437,29 @@ String _followsOther(SettingsSyncState sync, String leader) => [
     l10n.syncOwnCallsStay,
 ].join(' ');
 
+/// Whether what is deleted in [group] here goes on other computers too.
+bool isSynced(WidgetRef ref, SyncGroup group) => syncedGroupLabels(
+  ref.read(settingsSyncProvider),
+  only: (synced) => synced == group,
+).isNotEmpty;
+
+/// Asks before something called [name] in [group] is deleted on the other
+/// computers too. Where it only goes here, nothing is asked.
+Future<bool> confirmDeletedElsewhere(
+  BuildContext context,
+  WidgetRef ref,
+  SyncGroup group,
+  String name,
+) async =>
+    !isSynced(ref, group) ||
+    await _confirm(
+      context,
+      title: l10n.deleteName2(name),
+      text: l10n.deletedElsewhereToo,
+      action: l10n.delete,
+      key: const Key('settings_sync_delete_elsewhere'),
+    );
+
 /// The names of the groups that go to other computers from here, through this
 /// account or the leading one. Empty when there are none.
 String syncedGroupLabels(

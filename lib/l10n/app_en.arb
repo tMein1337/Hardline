@@ -4957,6 +4957,7 @@
   },
   "undoElsewhere": "Your other computers go back too.",
   "undoNotElsewhere": "Back here, but not yet on your other computers.",
+  "deletedElsewhereToo": "It is deleted on your other computers too.",
   "syncedCopyDeleted": "Synced copy deleted. Sync is off on all your computers.",
   "deleteSyncedCopyBrowser": "This browser goes back to its settings from before sync when you log out.",
   "syncedCopyGoesToo": "The synced copy of your settings goes too.",

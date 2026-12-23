@@ -195,8 +195,8 @@ void startBrowserSession() {
       // Nothing until the app is on an account: a reloading tab that said
       // "none" too early would see its own account ended.
       () => switch ((_onScreen, _startingOn)) {
-        (final active?, _) => [active.client.clientName],
-        (null, final own?) => [accountClientName(own)],
+        (final active?, _) => _databasesOf(active.storageKey),
+        (null, final own?) => _databasesOf(own),
         (null, null) => _noAccount ? const [] : null,
       },
       gone: (database) => _gone?.call(database),
@@ -225,6 +225,7 @@ Future<void> clearLeftAccounts(
   SharedPreferences prefs, {
   required bool encryptionAvailable,
 }) async {
+  _prefs = prefs;
   // A duplicated tab, or one the browser restored, does not inherit the
   // original's account or its values.
   await claimTabStorage([_tabMarker], prefixes: [kBrowserValuesPrefix]);
@@ -367,6 +368,13 @@ Future<void> clearLeftAccounts(
         if (owner != null && (await now()).byUserId(owner) != null) continue;
         await clearAway(key, null, listed: false);
       }
+      // Replaced sessions the session worker has ended while no tab was open.
+      for (final key in readReplacedSessions(prefs).keys) {
+        if (databases?.contains(accountClientName(key)) ?? true) continue;
+        removeBrowserValues(browserValuesPrefix(accountClientName(key)));
+        await changeReplacedSessions(prefs, (all) => all.remove(key));
+        writeBrowserValue(_stayKey(key), null);
+      }
       // Media whose database is gone, but which the browser failed to
       // delete with it. No lock: an account keeps media only once it has a
       // database, so the names in this order never include one in use.
@@ -459,6 +467,31 @@ final _ending = <String>{};
 /// logged out yet: should the tab close first, it hands them over too.
 final _toEnd = <String, LeftSession>{};
 
+/// The sessions a new sign-in in this tab replaced. The app ends each once
+/// its room keys have moved; should the tab close first, it hands them over
+/// if the account goes with it.
+final _replaced = <String, LeftSession>{};
+
+SharedPreferences? _prefs;
+
+/// The sessions [storageKey]'s account replaced that are not ended yet.
+List<String> _replacedBy(String? storageKey) {
+  final prefs = _prefs;
+  if (prefs == null || storageKey == null) return const [];
+  final userId = readAccounts(prefs).byKey(storageKey)?.userId;
+  return [
+    for (final MapEntry(:key, :value) in readReplacedSessions(prefs).entries)
+      if (value == userId) key,
+  ];
+}
+
+/// The databases a tab with [storageKey]'s account needs: a reloaded one
+/// still has to move the room keys of the sessions it replaced.
+List<String> _databasesOf(String storageKey) => [
+  accountClientName(storageKey),
+  for (final key in _replacedBy(storageKey)) accountClientName(key),
+];
+
 /// Notes an account that "Add account" has signed in, until it is on screen
 /// or [forgetAddedSession] is called because it was dropped.
 void noteAddedSession(String storageKey, Client client) {
@@ -473,15 +506,22 @@ final browserSessionEffectsProvider = Provider<void>((ref) {
   if (!kIsWeb) return;
   final active = ref.watch(activeClientProvider);
   final previous = _onScreen;
+  _prefs = ref.read(prefsProvider);
+  final wasReplaced =
+      previous != null &&
+      readReplacedSessions(_prefs!).containsKey(previous.storageKey);
+  if (wasReplaced && previous.storageKey != active.storageKey) {
+    if (_sessionOf(previous.client) case final session?) {
+      _replaced[previous.storageKey] = session;
+    }
+  }
   // An account that does not stay lives only while it is on screen: the tab
   // switched away from it, so it ends here as it would with the tab.
   if (previous != null &&
       previous.storageKey != active.storageKey &&
       !staysLoggedIn(previous.storageKey) &&
       // Signed in again: the new session takes its room keys and ends it.
-      !readReplacedSessions(
-        ref.read(prefsProvider),
-      ).containsKey(previous.storageKey)) {
+      !wasReplaced) {
     final session = _sessionOf(previous.client);
     final registry = ref.read(accountRegistryProvider.notifier);
     final prefs = ref.read(prefsProvider);
@@ -575,7 +615,7 @@ Future<void> _forget(
   SharedPreferences prefs,
 ) async {
   try {
-    await reloadPrefs(prefs);
+    await changeReplacedSessions(prefs, (all) => all.remove(storageKey));
     final entry = readAccounts(prefs).byKey(storageKey);
     if (entry != null) await deleteAccountSettings(prefs, entry.userId);
     await registry.remove(storageKey);
@@ -635,7 +675,12 @@ void _leave({required bool reload}) {
     // tab opens or clears it.
     writeBrowserValue(_leavingKey(active!.storageKey), now);
   }
-  final sessions = [?activeSession, ...adding, ..._toEnd.values];
+  final toEnd = [
+    ..._toEnd.values,
+    if (activeSession != null)
+      for (final key in _replacedBy(active!.storageKey)) ?_replaced[key],
+  ];
+  final sessions = [?activeSession, ...adding, ...toEnd];
   if (sessions.isEmpty || handSessionsToWorker(sessions) || reload) return;
   writeTabValue(_tabMarker, null);
   if (active != null) writeBrowserValue(_leavingKey(active.storageKey), null);
@@ -648,7 +693,7 @@ void _leave({required bool reload}) {
   }
   // Switched away from, and not ended yet: their databases are for the next
   // start to clear.
-  for (final session in _toEnd.values) {
+  for (final session in toEnd) {
     sendLogout(session.homeserver, session.token);
   }
 }
@@ -665,4 +710,5 @@ void _back() {
   _startingOn = null;
   _adding.clear();
   _toEnd.clear();
+  _replaced.clear();
 }

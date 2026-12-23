@@ -998,6 +998,48 @@ void main() {
     expect(find.text('Try again'), findsOneWidget);
   });
 
+  testWidgets('deleting something synced says that it goes everywhere', (
+    tester,
+  ) async {
+    for (final on in [true, false]) {
+      await tester.pumpWidget(const SizedBox());
+      bool? deletes;
+      await show(
+        tester,
+        _FakeSync(
+          SettingsSyncState(
+            verified: true,
+            ready: true,
+            on: on,
+            groups: const {SyncGroup.chat},
+          ),
+        ),
+        child: Consumer(
+          builder: (context, ref, _) => TextButton(
+            onPressed: () async => deletes = await confirmDeletedElsewhere(
+              context,
+              ref,
+              SyncGroup.chat,
+              'Mine',
+            ),
+            child: const Text('go'),
+          ),
+        ),
+      );
+      await tester.tap(find.text('go'));
+      await tester.pumpAndSettle();
+      if (on) {
+        expect(find.text('Delete "Mine"?'), findsOneWidget);
+        expect(deletes, isNull);
+        await tester.tap(
+          find.byKey(const Key('settings_sync_delete_elsewhere')),
+        );
+        await tester.pumpAndSettle();
+      }
+      expect(deletes, isTrue);
+    }
+  });
+
   test('names only the groups asked for', () {
     const sync = SettingsSyncState(
       on: true,

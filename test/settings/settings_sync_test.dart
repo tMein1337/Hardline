@@ -2366,6 +2366,20 @@ void main() {
     expect(a.chatPrefs.notify, isFalse);
   });
 
+  test('a window in front takes in what another one stored', () async {
+    final a = await computer();
+    expect(a.chatPrefs.notify, isTrue);
+    await a.run(() async {
+      await SharedPreferencesStorePlatform.instance.setValue(
+        'String',
+        'flutter.chat_prefs_v1',
+        jsonEncode({'notify': false}),
+      );
+      await a.sync.takeInElsewhere();
+    });
+    expect(a.chatPrefs.notify, isFalse);
+  });
+
   test('what joining adds elsewhere can be taken back', () async {
     final a = await computer();
     await a.turnOn(useCopy: true);
