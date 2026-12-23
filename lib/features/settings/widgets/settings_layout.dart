@@ -118,7 +118,7 @@ class SettingsPane extends StatelessWidget {
           ),
         );
         if (side && pinAsideFrom != null) {
-          return _pinned(heading, main, constraints.maxHeight);
+          return _pinned(context, heading, main, constraints.maxHeight);
         }
         if (!side) {
           if (pinnedCard case final card?) {
@@ -172,8 +172,17 @@ class SettingsPane extends StatelessWidget {
   }
 
   /// Two columns: [aside] stays, [main] scrolls.
-  Widget _pinned(Widget heading, Widget main, double height) {
-    final pins = height - _headingGap - _pinMargin >= pinAsideFrom!;
+  Widget _pinned(
+    BuildContext context,
+    Widget heading,
+    Widget main,
+    double height,
+  ) {
+    final least = pinAsideFrom!;
+    final room = height - _headingGap - _pinMargin;
+    final pins = room >= least;
+    // Where it can, it also fits under the title, before anything is scrolled.
+    final underTitle = room - 24 - 40 * settingsTextScale(context);
     final aside = Padding(
       padding: const EdgeInsets.only(top: _headingGap, bottom: _pinMargin),
       child: Align(
@@ -182,9 +191,7 @@ class SettingsPane extends StatelessWidget {
         child: ConstrainedBox(
           constraints: BoxConstraints(
             maxWidth: floatingAsideWidth,
-            maxHeight: pins
-                ? height - _headingGap - _pinMargin
-                : double.infinity,
+            maxHeight: pins ? math.max(least, underTitle) : double.infinity,
           ),
           child: this.aside,
         ),

@@ -95,6 +95,8 @@ void main() {
       tester,
     ) async {
       await pump(tester, size: Size(1240, height));
+      await tester.pumpAndSettle();
+      expect(tester.getBottomLeft(editor).dy, lessThanOrEqualTo(height));
       await scrollToFullColors(tester);
 
       expect(find.text('Appearance').hitTestable(), findsNothing);
