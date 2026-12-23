@@ -19,11 +19,15 @@ const _prefsKey = 'accounts_v1';
 const _replacedKey = 'replaced_sessions_v1';
 
 /// The replaced sessions: storage key and user id.
-Map<String, String> readReplacedSessions(SharedPreferences prefs) => {
-  for (final entry in prefs.getStringList(_replacedKey) ?? const <String>[])
-    if (entry.split(' ') case [final storageKey, final userId])
-      storageKey: userId,
-};
+Map<String, String> readReplacedSessions(SharedPreferences prefs) {
+  final accounts = readAccounts(prefs);
+  return {
+    for (final entry in prefs.getStringList(_replacedKey) ?? const <String>[])
+      if (entry.split(' ') case [final storageKey, final userId])
+        // Noted before its row went, which it may not have after all.
+        if (accounts.byKey(storageKey) == null) storageKey: userId,
+  };
+}
 
 Future<void> writeReplacedSessions(
   SharedPreferences prefs,

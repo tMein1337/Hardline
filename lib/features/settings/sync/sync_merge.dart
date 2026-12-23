@@ -110,7 +110,11 @@ SyncMerge mergeSettings({
       upload = true;
       continue;
     }
-    if (joining && theirs == null && isMapEntry(id) && !isCreation(id)) {
+    if (joining &&
+        theirs == null &&
+        isMapEntry(id) &&
+        !isCreation(id) &&
+        !isBuiltIn(id)) {
       nextKnown[id] = KnownItem(fingerprint(null), _found);
       apply[id] = null;
       continue;

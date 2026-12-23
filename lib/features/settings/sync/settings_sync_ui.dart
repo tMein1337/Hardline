@@ -430,8 +430,7 @@ String _labels(Set<SyncGroup> groups) => [
     if (groups.contains(group)) _label(group),
 ].join(', ');
 
-/// The names of [kinds] of entries, see [SyncJoin]. Not of groups of sites
-/// that come with Hardline: a missing one is from another version, and stays.
+/// The names of [kinds] of entries, see [SyncJoin].
 String _entries(Set<String> kinds) => {
   for (final kind in kinds)
     ?switch (kind) {

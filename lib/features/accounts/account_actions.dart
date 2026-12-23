@@ -196,6 +196,10 @@ class AccountActions extends Notifier<AccountActionState> {
     try {
       await _leaveCall();
       await _sendSettings();
+      // Before its row goes: whatever happens next, it is ended some time.
+      if (replaced != null && replaced.storageKey != pending.storageKey) {
+        await _noteReplaced(replaced);
+      }
       await ref
           .read(accountRegistryProvider.notifier)
           .upsert(
@@ -213,7 +217,7 @@ class AccountActions extends Notifier<AccountActionState> {
           .setActive(pending.storageKey);
       _resetSelection();
       if (replaced != null && replaced.storageKey != pending.storageKey) {
-        await _replaceSession(replaced);
+        await _endReplaced(replaced.userId);
       }
       state = const AccountActionState();
       return true;
@@ -230,6 +234,7 @@ class AccountActions extends Notifier<AccountActionState> {
           final registry = ref.read(accountRegistryProvider.notifier);
           if (replaced != null) {
             await registry.upsert(replaced);
+            await _setReplaced(_replaced);
           } else {
             await registry.remove(pending.storageKey);
           }
@@ -255,12 +260,9 @@ class AccountActions extends Notifier<AccountActionState> {
   /// The sessions tried in this run of the app, see [_endReplaced].
   final _tried = <String>{};
 
-  /// Ends the session of [replaced], whose account the live one has now.
-  Future<void> _replaceSession(AccountEntry replaced) async {
-    // No row points to it any more, so this has to remember it.
-    await _setReplaced({..._replaced, replaced.storageKey: replaced.userId});
-    await _endReplaced(replaced.userId);
-  }
+  /// Remembers [replaced] when no row points to it any more.
+  Future<void> _noteReplaced(AccountEntry replaced) =>
+      _setReplaced({..._replaced, replaced.storageKey: replaced.userId});
 
   Map<String, String> get _replaced =>
       readReplacedSessions(ref.read(prefsProvider));
@@ -420,6 +422,7 @@ class AccountActions extends Notifier<AccountActionState> {
       await forgetSync(ref.read(prefsProvider), existing.userId);
     }
     if (existing == null || existing.userId != userId) {
+      if (replaces) await _noteReplaced(replaced);
       await ref
           .read(accountRegistryProvider.notifier)
           .upsert(
@@ -435,7 +438,7 @@ class AccountActions extends Notifier<AccountActionState> {
           .read(accountRegistryProvider.notifier)
           .setActive(active.storageKey);
       if (replaces) {
-        await _replaceSession(replaced);
+        await _endReplaced(replaced.userId);
       }
       return;
     }

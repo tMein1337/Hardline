@@ -557,6 +557,10 @@ bool isMapField(String name) => _maps.contains(name);
 /// `security_prefs_v1/trustedSites`.
 String entryKind(String id) => id.split('/').take(2).join('/');
 
+/// Whether [id] is something every Hardline of this version has. A copy that
+/// lacks it is from an older one.
+bool isBuiltIn(String id) => id.startsWith('$_builtInGroups/');
+
 /// Whether [id] is one entry of a map, such as one trusted site.
 bool isMapEntry(String id) => _split(id)?.$3 != null;
 

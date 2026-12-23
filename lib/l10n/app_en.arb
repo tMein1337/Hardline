@@ -5048,7 +5048,7 @@
       "what": {}
     }
   },
-  "useSyncedCombines": "Combined on all computers, whichever you choose: {what}.",
+  "useSyncedCombines": "Syncing combines these on all computers, whichever settings you use: {what}.",
   "@useSyncedCombines": {
     "placeholders": {
       "what": {}

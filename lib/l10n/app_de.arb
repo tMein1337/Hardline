@@ -2573,7 +2573,7 @@
   "signOutUnsentLost": "Deine letzten Änderungen an den Einstellungen sind noch nicht in der abgeglichenen Kopie. Deine anderen Computer bekommen sie nicht, und ohne das Kästchen unten werden die dieses Kontos auch hier gelöscht.",
   "useSyncedAllAccounts": "Die anderen Konten hier verwenden sie ebenfalls, bis auf angepinnte Chats und Personen.",
   "useThisComputersRemoves": "Einträge, die dieser Computer nicht hat, werden dort entfernt ({what}).",
-  "useSyncedCombines": "Auf allen Computern zusammengeführt, egal was du wählst: {what}.",
+  "useSyncedCombines": "Der Abgleich führt auf allen Computern zusammen, egal welche Einstellungen du verwendest: {what}.",
   "useSyncedCombinesOnly": "„Verwenden“ führt außerdem auf allen Computern zusammen: {what}.",
   "syncNotAsked": "Nichts wurde geändert: Es gab noch eine Frage, und die Einstellungen wurden geschlossen.",
   "stillSignedIn": "Noch angemeldet",

@@ -1894,6 +1894,19 @@ void main() {
     expect(jsonEncode(server.data[SyncGroup.hotkeys.type]), copy);
   });
 
+  test('a site group an older copy lacks stays switched off', () {
+    final id = 'link_previews_v1/builtInGroups/${builtInSiteGroups.first.id}';
+    final merge = mergeSettings(
+      group: SyncGroup.privacy,
+      local: {id: false, 'security_prefs_v1/trustedSites/a.org': 1},
+      known: {},
+      copy: {'link_previews_v1/normal': const SyncEntry(true, 5)},
+      now: 10,
+    );
+    expect(merge.apply, {'security_prefs_v1/trustedSites/a.org': null});
+    expect(merge.copy[id]!.value, isFalse);
+  });
+
   test('what only a newer Hardline knows is not replaced', () {
     final copy = {
       'call_view_v1/layout': const SyncEntry('holodeck', 5000),

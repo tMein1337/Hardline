@@ -626,7 +626,8 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       final local = _local(group, copy.keys);
       for (final id in {...local.keys, ...copy.keys}) {
         final mine = local[id] != null;
-        if (!isMapEntry(id) || mine == (copy[id]?.value != null)) continue;
+        if (!isMapEntry(id) || isBuiltIn(id)) continue;
+        if (mine == (copy[id]?.value != null)) continue;
         final made = isCreation(id);
         (mine
                 ? (made ? join.added : join.here)

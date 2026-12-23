@@ -120,6 +120,21 @@ void main() {
     expect(container.read(accountRegistryProvider).entries, [entry]);
   });
 
+  test('a session that is still listed was not replaced', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final container = ProviderContainer(
+      overrides: [prefsProvider.overrideWithValue(prefs)],
+    );
+    addTearDown(container.dispose);
+    final registry = container.read(accountRegistryProvider.notifier);
+    await registry.upsert(bob);
+    await writeReplacedSessions(prefs, {bob.storageKey: bob.userId});
+    expect(readReplacedSessions(prefs), isEmpty);
+    await registry.remove(bob.storageKey);
+    expect(readReplacedSessions(prefs), {bob.storageKey: bob.userId});
+  });
+
   test('remembers replaced sessions until all accounts are erased', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
