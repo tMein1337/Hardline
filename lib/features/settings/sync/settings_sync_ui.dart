@@ -689,6 +689,8 @@ Future<_Answer?> _ask(
                 ],
                 [
                   if (useOwn && replaced.isNotEmpty) l10n.useThisComputersHint,
+                  if (useOwn && newer.isNotEmpty)
+                    l10n.useThisComputersNewer(_labels(newer)),
                   if (useOwn && there.isNotEmpty)
                     l10n.useThisComputersRemoves(there),
                 ],

@@ -2508,6 +2508,7 @@
   "useThisAccount": "Dieses Konto verwenden",
   "syncOutdated": "Einige Einstellungen brauchen ein neueres Hardline.",
   "useThisComputersHint": "„Die von diesem Computer“ ersetzt sie stattdessen auf deinen anderen Computern.",
+  "useThisComputersNewer": "„Die von diesem Computer“ ersetzt diese stattdessen auf deinen anderen Computern, sobald dieses Hardline aktualisiert ist: {groups}.",
   "thisComputersInUse": "Deine anderen Computer übernehmen die Einstellungen von hier.",
   "couldNotUndoSync": "Hier zurück, aber nicht auf deinen anderen Computern: {error}",
   "syncedLastChanged": "Letzte Änderung: {when}.",

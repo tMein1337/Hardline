@@ -1257,6 +1257,28 @@ void main() {
     expect(find.byKey(const Key('settings_sync_ask_no')), findsNothing);
   });
 
+  testWidgets('says what each answer does to a copy of a newer one', (
+    tester,
+  ) async {
+    final sync = _FakeSync(
+      const SettingsSyncState(
+        verified: true,
+        ready: true,
+        groups: {SyncGroup.chat, SyncGroup.calls},
+        copies: {SyncGroup.chat, SyncGroup.calls},
+        newer: {SyncGroup.chat},
+      ),
+      different: true,
+    );
+    await show(tester, sync);
+    await tester.tap(find.byKey(const Key('settings_sync')));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('once this Hardline is updated: Chat'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('says that hotkeys bring push-to-talk along', (tester) async {
     final sync = _FakeSync(
       const SettingsSyncState(

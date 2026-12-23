@@ -16,6 +16,7 @@ library;
 import 'dart:convert';
 import 'dart:isolate';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:matrix/encryption/key_manager.dart';
 import 'package:matrix/encryption/utils/session_key.dart';
 import 'package:matrix/encryption/utils/stored_inbound_group_session.dart';
@@ -155,17 +156,23 @@ Future<({String file, int count})> exportRoomKeys(
 
 /// Null for one that cannot be read.
 ExportedRoomKey? _exported(StoredInboundGroupSession entry, String userId) {
-  final session = SessionKey.fromDb(entry, userId);
-  final inbound = session.inboundGroupSession;
-  if (!session.isValid || inbound == null) return null;
-  return ExportedRoomKey(
-    roomId: session.roomId,
-    sessionId: session.sessionId,
-    senderKey: session.senderKey,
-    sessionKey: inbound.exportAtFirstKnownIndex(),
-    senderClaimedKeys: session.senderClaimedKeys,
-    forwardingChain: session.forwardingCurve25519KeyChain,
-  );
+  try {
+    final session = SessionKey.fromDb(entry, userId);
+    final inbound = session.inboundGroupSession;
+    if (!session.isValid || inbound == null) return null;
+    return ExportedRoomKey(
+      roomId: session.roomId,
+      sessionId: session.sessionId,
+      senderKey: session.senderKey,
+      sessionKey: inbound.exportAtFirstKnownIndex(),
+      senderClaimedKeys: session.senderClaimedKeys,
+      forwardingChain: session.forwardingCurve25519KeyChain,
+    );
+  } catch (error) {
+    // Damaged. It must not hold up the others.
+    debugPrint('Skipping an unreadable room key: $error');
+    return null;
+  }
 }
 
 /// Hands the keys that [from] has not backed up to [to], a newer session of

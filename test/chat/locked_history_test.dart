@@ -155,6 +155,17 @@ void main() {
           vod.InboundGroupSession(vod.GroupSession().sessionKey),
       ];
       _OldSession old() => _OldSession([
+        // Damaged: it must not hold up the others.
+        StoredInboundGroupSession(
+          roomId: _roomId,
+          sessionId: 'damaged',
+          pickle: 'not a pickle',
+          content: '{}',
+          indexes: '{}',
+          allowedAtIndex: '{}',
+          senderKey: client.identityKey,
+          senderClaimedKeys: '{}',
+        ),
         for (final key in all)
           StoredInboundGroupSession(
             roomId: _roomId,

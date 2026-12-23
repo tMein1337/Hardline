@@ -4899,6 +4899,8 @@
   "useThisAccount": "Use this account",
   "syncOutdated": "Some settings need a newer Hardline.",
   "useThisComputersHint": "\"Use this computer's\" replaces them on your other computers instead.",
+  "useThisComputersNewer": "\"Use this computer's\" replaces these on your other computers instead, once this Hardline is updated: {groups}.",
+  "@useThisComputersNewer": {"placeholders": {"groups": {}}},
   "thisComputersInUse": "Your other computers will follow this one.",
   "couldNotUndoSync": "Back here, but not on your other computers: {error}",
   "@couldNotUndoSync": {
