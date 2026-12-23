@@ -182,6 +182,22 @@ const _tokenStart = '';
 const _tokenEnd = '';
 final _token = RegExp('$_tokenStart(\\d+)$_tokenEnd');
 
+/// Stands between a Markdown mark and an emoji while Markdown runs. The package
+/// takes an emoji for a letter, so that `||It ends!||😱` would close nothing
+/// and send the spoiler in the clear.
+const _punctuation = '\u{2E42}\u{E011}\u{2E42}';
+
+/// Where [_punctuation] belongs: between a mark that closes and an emoji, and
+/// between an emoji and a mark that opens.
+final _markBesideEmoji = RegExp(
+  '(?<=[^\\s\\p{L}\\p{N}*_~|][*_~|]+|[\\p{L}\\p{N}]_+)(?=$_emoji)'
+  '|(?<=$_emoji)(?=_+\\S|[*~|]+[^\\s\\p{L}\\p{N}*_~|])',
+  unicode: true,
+);
+const _emoji =
+    r'[\p{Extended_Pictographic}\u{200D}\u{FE0F}\u{1F1E6}-\u{1F1FF}'
+    r'\u{1F3FB}-\u{1F3FF}]';
+
 /// Tags that start a block. Line breaks next to them are layout, not text.
 const _blockTags = {
   'p', 'div', 'blockquote', 'pre', 'ul', 'ol', 'li', 'table', 'thead', //
@@ -214,11 +230,14 @@ String? markdownToMatrixHtml(
   }
   source.write(body.substring(cursor));
 
-  final rendered = md.markdownToHtml(
-    source.toString(),
-    extensionSet: _extensions,
-    inlineSyntaxes: [_MathsSyntax(), _SpoilerSyntax()],
-  );
+  final rendered = md
+      .markdownToHtml(
+        source.toString().replaceAll(_markBesideEmoji, _punctuation),
+        extensionSet: _extensions,
+        inlineSyntaxes: [_MathsSyntax(), _SpoilerSyntax()],
+      )
+      .replaceAll(_punctuation, '')
+      .replaceAll(Uri.encodeFull(_punctuation), '');
 
   final fragment = html_parser.parseFragment(rendered);
   _adapt(fragment, used, inCode: false);

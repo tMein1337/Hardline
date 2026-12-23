@@ -128,7 +128,7 @@ final _literalCommand = RegExp(
 );
 
 final _address = RegExp(
-  r'(://|(?<![\p{L}\p{N}])www\.)[^\s)\]}>]*$',
+  r'(://|(?<![\p{L}\p{N}])www\.)(?:[^\s()\[\]{}<>]|\([^\s()]*\)|\[[^\s\[\]]*\]|[(\[{])*$',
   caseSensitive: false,
   unicode: true,
 );

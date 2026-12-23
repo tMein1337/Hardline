@@ -241,6 +241,7 @@ void main() {
       expect(close('the ` key :smile').text, 'the ` key 😄');
       expect(close('costs 5`. ok :smile').text, 'costs 5`. ok 😄');
       expect(close('foo`:smile').text, 'foo`:smile:');
+      expect(close('https://a.org/(x)-:new').text, 'https://a.org/(x)-:new:');
       expect(close('awww...:smile').text, 'awww...😄');
       expect(close('(https://x.org):smile').text, '(https://x.org)😄');
       expect(close('Jens` Auto :smile').text, 'Jens` Auto 😄');

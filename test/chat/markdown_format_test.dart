@@ -108,6 +108,25 @@ void main() {
       expect(md('||secret||'), '<span data-mx-spoiler="">secret</span>');
     });
 
+    test('marks close and open beside an emoji', () {
+      expect(
+        md('||He dies!||😱'),
+        '<span data-mx-spoiler="">He dies!</span>😱',
+      );
+      expect(md('**Hi!**😄'), '<strong>Hi!</strong>😄');
+      expect(md('_foo_😄'), '<em>foo</em>😄');
+      expect(md('😄_foo_'), '😄<em>foo</em>');
+      expect(md('😄**"a"**'), '😄<strong>"a"</strong>');
+      expect(md('a**😄**b'), 'a<strong>😄</strong>b');
+      expect(md('(**😄**)'), '(<strong>😄</strong>)');
+      expect(md('**😄**😄'), '<strong>😄</strong>😄');
+      expect(md('`!**😄`'), '<code>!**😄</code>');
+      expect(
+        md('<https://a.b/!*😄>'),
+        isNot(anyOf(contains('%EE%80%91'), contains('\u{E011}'))),
+      );
+    });
+
     test('emoji names are left as typed: the composer has replaced them', () {
       expect(markdownToMatrixHtml(':rocket:'), isNull);
     });
