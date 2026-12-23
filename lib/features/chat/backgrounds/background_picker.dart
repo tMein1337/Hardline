@@ -24,25 +24,24 @@ const _kCardPadding = 14.0;
 
 /// Tiles for the backgrounds and a slider for the dim.
 ///
-/// [value] null means "as everywhere else" — only offered with [onReset],
-/// for a room or space.
+/// [value] null means "as everywhere else" — only offered with an [id], for a
+/// room or space.
 class ChatBackgroundPicker extends ConsumerWidget {
   const ChatBackgroundPicker({
     super.key,
+    this.id,
     required this.value,
     required this.fallback,
-    required this.onChanged,
-    this.onReset,
     this.showDim = true,
     this.stackDim = false,
   });
 
+  /// The room or space to choose for; null for everywhere.
+  final String? id;
   final ChatBackground? value;
 
   /// What is shown when [value] is null.
   final ChatBackground fallback;
-  final ValueChanged<ChatBackground> onChanged;
-  final VoidCallback? onReset;
   final bool showDim;
 
   /// The dim's name above its slider, where there is no room beside it.
@@ -53,18 +52,16 @@ class ChatBackgroundPicker extends ConsumerWidget {
     if (path == null) return;
     // The dialog may have been open while another window added some.
     await controller.refresh();
-    controller.addImage(path);
-    _showImage(path);
+    controller
+      ..addImage(path)
+      ..choose(id, ChatBackdrop.image, imagePath: path);
   }
-
-  void _showImage(String path) => onChanged(
-    (value ?? fallback).copyWith(kind: ChatBackdrop.image, imagePath: path),
-  );
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     final shown = value ?? fallback;
+    final controller = ref.read(chatBackgroundsProvider.notifier);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -75,12 +72,12 @@ class ChatBackgroundPicker extends ConsumerWidget {
           spacing: _kTileGap,
           runSpacing: _kTileGap,
           children: [
-            if (onReset != null)
+            if (id case final id?)
               _Tile(
                 key: const Key('chat_background_default'),
                 label: l10n.defaultLabel,
                 selected: value == null,
-                onTap: onReset!,
+                onTap: () => controller.reset(id),
                 child: ChatBackdropView(
                   background: fallback,
                   base: colors.timelineBackground,
@@ -92,7 +89,7 @@ class ChatBackgroundPicker extends ConsumerWidget {
                   key: Key('chat_background_${kind.name}'),
                   label: kind.label,
                   selected: value != null && shown.kind == kind,
-                  onTap: () => onChanged(shown.copyWith(kind: kind)),
+                  onTap: () => controller.choose(id, kind),
                   child: ChatBackdropView(
                     background: shown.copyWith(kind: kind, dim: 0),
                     base: colors.timelineBackground,
@@ -105,9 +102,7 @@ class ChatBackgroundPicker extends ConsumerWidget {
                 key: const Key('chat_background_image'),
                 label: l10n.image2,
                 selected: false,
-                onTap: () => unawaited(
-                  _addImage(ref.read(chatBackgroundsProvider.notifier)),
-                ),
+                onTap: () => unawaited(_addImage(controller)),
                 child: Center(
                   child: Icon(
                     Icons.add_photo_alternate_outlined,
@@ -123,36 +118,34 @@ class ChatBackgroundPicker extends ConsumerWidget {
             selected: value?.kind == ChatBackdrop.image
                 ? value?.imagePath
                 : null,
-            onSelected: _showImage,
+            onSelected: (path) =>
+                controller.choose(id, ChatBackdrop.image, imagePath: path),
           ),
         if (showDim && value != null && shown.kind != ChatBackdrop.none)
-          ChatBackgroundDim(
-            value: shown,
-            onChanged: onChanged,
-            stacked: stackDim,
-          ),
+          ChatBackgroundDim(id: id, value: shown, stacked: stackDim),
       ],
     );
   }
 }
 
 /// The dim slider on its own, for where it sits behind a "more" row.
-class ChatBackgroundDim extends StatelessWidget {
+class ChatBackgroundDim extends ConsumerWidget {
   const ChatBackgroundDim({
     super.key,
+    this.id,
     required this.value,
-    required this.onChanged,
     this.stacked = false,
   });
 
+  /// The room or space it is for; null for everywhere.
+  final String? id;
   final ChatBackground value;
-  final ValueChanged<ChatBackground> onChanged;
 
   /// The name above the slider, as on a phone.
   final bool stacked;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final percent = '${(value.dim * 100).round()}%';
     final stacked = this.stacked || isPhoneLayout(context);
     final label = Text(l10n.dimBackground, style: context.text.messageBody);
@@ -166,7 +159,8 @@ class ChatBackgroundDim extends StatelessWidget {
             max: ChatBackground.maxDim,
             divisions: 16,
             label: percent,
-            onChanged: (dim) => onChanged(value.copyWith(dim: dim)),
+            onChanged: (dim) =>
+                ref.read(chatBackgroundsProvider.notifier).setDim(id, dim),
           ),
         ),
         SizedBox(
@@ -566,7 +560,6 @@ class _RoomBackgroundCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final all = ref.watch(chatBackgroundsProvider);
-    final controller = ref.read(chatBackgroundsProvider.notifier);
     return ContextCardSurface(
       padding: const EdgeInsets.all(_kCardPadding),
       child: SingleChildScrollView(
@@ -586,10 +579,9 @@ class _RoomBackgroundCard extends ConsumerWidget {
               ),
             ),
             ChatBackgroundPicker(
+              id: id,
               value: all.overrides[id],
               fallback: all.global,
-              onChanged: (background) => controller.setFor(id, background),
-              onReset: () => controller.setFor(id, null),
               stackDim: true,
             ),
           ],

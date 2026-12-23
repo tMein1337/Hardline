@@ -285,30 +285,53 @@ class ChatBackgroundsController extends Notifier<ChatBackgrounds> {
     ref.read(prefsProvider).setString(_key, jsonEncode(state.toJson())),
   );
 
-  void setGlobal(ChatBackground background) {
-    final now = state.global;
-    // Moving the dim alone is no new choice.
-    if (background.copyWith(dim: now.dim) != now || background == now) {
-      for (final removed in _removals) {
-        removed._global = null;
-      }
-    }
-    _change((current) => current.copyWith(global: background));
+  /// Shows [kind] in the room or space [id], or everywhere without one. Like
+  /// [setDim] it changes only what it says, on whatever a refresh reads.
+  void choose(String? id, ChatBackdrop kind, {String? imagePath}) {
+    _forgetRemoved(id);
+    _change((current) {
+      final next = (current.overrides[id] ?? current.global).copyWith(
+        kind: kind,
+        imagePath: imagePath,
+      );
+      return id == null
+          ? current.copyWith(global: next)
+          : current.copyWith(overrides: {...current.overrides, id: next});
+    });
   }
 
-  /// Gives [id], a room or a space, its own background; null goes back to
-  /// the one it would otherwise have.
-  void setFor(String id, ChatBackground? background) {
-    for (final removed in _removals) {
-      removed._overrides.remove(id);
-    }
+  /// Dims the background of [id], or the one everywhere. A room or space
+  /// without its own has none to dim.
+  void setDim(String? id, double dim) => _change(
+    (current) => id == null
+        ? current.copyWith(global: current.global.copyWith(dim: dim))
+        : current.copyWith(
+            overrides: {
+              for (final MapEntry(:key, :value) in current.overrides.entries)
+                key: key == id ? value.copyWith(dim: dim) : value,
+            },
+          ),
+  );
+
+  /// Gives the room or space [id] back the background it would have without
+  /// its own.
+  void reset(String id) {
+    _forgetRemoved(id);
     _change(
-      (current) => current.copyWith(
-        overrides: background == null
-            ? ({...current.overrides}..remove(id))
-            : {...current.overrides, id: background},
-      ),
+      (current) =>
+          current.copyWith(overrides: {...current.overrides}..remove(id)),
     );
+  }
+
+  /// A background chosen since a picture was removed stays on Undo.
+  void _forgetRemoved(String? id) {
+    for (final removed in _removals) {
+      if (id == null) {
+        removed._global = null;
+      } else {
+        removed._overrides.remove(id);
+      }
+    }
   }
 
   /// Offers the picture at [path] from now on, everywhere.

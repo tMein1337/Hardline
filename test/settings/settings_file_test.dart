@@ -101,28 +101,6 @@ void main() {
     expect(there.getString('app_layout_v1'), '{}');
   });
 
-  test('says what another window has already set to the same value', () async {
-    final file = decodeSettingsFile(
-      jsonEncode({
-        'format': kSettingsFileFormat,
-        'version': 1,
-        'settings': {'app_layout_v1': '{}'},
-      }),
-    );
-    final here = await _prefs({'app_layout_v1': '{"old":1}'});
-    await SharedPreferencesStorePlatform.instance.setValue(
-      'String',
-      'flutter.app_layout_v1',
-      '{}',
-    );
-
-    final result = await applySettingsFile(here, file);
-
-    expect(result.changedKeys, {'app_layout_v1'});
-    // Known from here on.
-    expect(await reloadPrefs(here), isEmpty);
-  });
-
   group('account settings', () {
     test('are only in the file when asked for', () async {
       final prefs = await _prefs(here);
@@ -276,12 +254,33 @@ void main() {
         },
       }),
     );
-    final result = await applySettingsFile(prefs, file);
-    reloadSettings(result.changedKeys, container.invalidate);
+    await withStoredSettings(
+      container,
+      (prefs) => applySettingsFile(prefs, file),
+    );
 
     expect(container.read(skinToneProvider), 2);
     expect(container.read(searchIndexEnabledProvider), isFalse);
     expect(container.read(systemPrefsProvider).language, 'de');
+  });
+
+  test('what another window changed shows even if an import fails', () async {
+    final container = ProviderContainer(
+      overrides: [prefsProvider.overrideWithValue(await _prefs({}))],
+    );
+    addTearDown(container.dispose);
+    expect(container.read(skinToneProvider), 0);
+    await SharedPreferencesStorePlatform.instance.setValue(
+      'Int',
+      'flutter.emoji_skin_tone_v1',
+      2,
+    );
+
+    await expectLater(
+      withStoredSettings<void>(container, (_) async => throw StateError('')),
+      throwsStateError,
+    );
+    expect(container.read(skinToneProvider), 2);
   });
 
   test('every key a file can hold is reloaded after an import', () {

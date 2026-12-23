@@ -11,6 +11,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderOrFamily;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/app_info.dart';
 import '../../../core/providers/injected_providers.dart';
@@ -86,7 +87,7 @@ final Map<String, List<ProviderOrFamily>> _readersOf = {
 Set<String> get settingsWithReaders => _readersOf.keys.toSet();
 
 /// Builds the controllers that read [changedKeys] again, so what was
-/// imported, or changed in another window, shows at once instead of after a restart.
+/// imported shows at once instead of after a restart.
 void reloadSettings(
   Iterable<String> changedKeys,
   void Function(ProviderOrFamily provider) invalidate,
@@ -97,6 +98,22 @@ void reloadSettings(
     for (final provider in _readersOf[base] ?? const <ProviderOrFamily>[]) {
       invalidate(provider);
     }
+  }
+}
+
+/// Gives [use] the preferences as they are stored now, with what another
+/// Hardline window has changed. Afterwards, also when [use] fails, everything
+/// is read again: which controllers are behind can't be told from the cache.
+Future<T> withStoredSettings<T>(
+  ProviderContainer providers,
+  Future<T> Function(SharedPreferences prefs) use,
+) async {
+  final prefs = providers.read(prefsProvider);
+  await prefs.reload();
+  try {
+    return await use(prefs);
+  } finally {
+    reloadSettings(_readersOf.keys, providers.invalidate);
   }
 }
 
@@ -130,13 +147,13 @@ Future<void> exportSettingsFile(BuildContext context) async {
       suggestedName: 'hardline-$today$kSettingsFileExtension',
     );
     if (path == null) return;
-    final prefs = providers.read(prefsProvider);
-    // With what another Hardline window has changed since this one started.
-    reloadSettings(await reloadPrefs(prefs), providers.invalidate);
-    final text = encodeSettingsFile(
-      prefs,
-      accountUserId: options.withAccount ? userId : null,
-      appVersion: kAppVersion,
+    final text = await withStoredSettings(
+      providers,
+      (prefs) async => encodeSettingsFile(
+        prefs,
+        accountUserId: options.withAccount ? userId : null,
+        appVersion: kAppVersion,
+      ),
     );
     await writeChosenText(path, text);
     messenger.showSnackBar(SnackBar(content: Text(l10n.savedPath(path))));
@@ -179,9 +196,10 @@ Future<void> importSettingsFile(BuildContext context) async {
   if (go != true) return;
 
   try {
-    final prefs = providers.read(prefsProvider);
-    final result = await applySettingsFile(prefs, file, userId: userId);
-    reloadSettings(result.changedKeys, providers.invalidate);
+    await withStoredSettings(
+      providers,
+      (prefs) => applySettingsFile(prefs, file, userId: userId),
+    );
     messenger.showSnackBar(SnackBar(content: Text(l10n.settingsImported)));
   } catch (error) {
     messenger.showSnackBar(SnackBar(content: Text(_describe(error))));

@@ -213,18 +213,6 @@ bool _fits(Object value, PrefType type) => switch (type) {
   PrefType.stringList => value is List && value.every((v) => v is String),
 };
 
-/// Reads what is stored now, with what another Hardline window has changed
-/// since this one last did. Gives the keys that hold something else than
-/// before: the controllers that read those are out of date.
-Future<Set<String>> reloadPrefs(SharedPreferences prefs) async {
-  final known = {for (final key in prefs.getKeys()) key: prefs.get(key)};
-  await prefs.reload();
-  return {
-    for (final key in {...known.keys, ...prefs.getKeys()})
-      if (!_same(known[key], prefs.get(key))) key,
-  };
-}
-
 /// What [applySettingsFile] did.
 @immutable
 class SettingsImportResult {
@@ -233,8 +221,7 @@ class SettingsImportResult {
     required this.accountApplied,
   });
 
-  /// Preference keys that now hold something else than this window knew,
-  /// whether from the file or from another Hardline window.
+  /// Preference keys that now hold something else than before.
   final Set<String> changedKeys;
 
   /// False when the file had account settings for another account (or this
@@ -259,10 +246,7 @@ Future<SettingsImportResult> applySettingsFile(
   bool Function(String path)? directoryExists,
 }) async {
   final exists = directoryExists ?? (path) => Directory(path).existsSync();
-
-  // It writes what differs, so it has to compare with what is stored now.
-  // What another window has changed is new to this one too.
-  final changed = await reloadPrefs(prefs);
+  final changed = <String>{};
 
   Future<void> write(String key, Object? value) async {
     final before = prefs.get(key);

@@ -101,10 +101,10 @@ void main() {
       ..addImage('/a.png')
       ..addImage('/b.png')
       ..addImage('/a.png')
-      ..setGlobal(a)
-      ..setFor('!one:x', a)
-      ..setFor('!two:x', a)
-      ..setFor('!three:x', b);
+      ..choose(null, ChatBackdrop.image, imagePath: '/a.png')
+      ..choose('!one:x', ChatBackdrop.image, imagePath: '/a.png')
+      ..choose('!two:x', ChatBackdrop.image, imagePath: '/a.png')
+      ..choose('!three:x', ChatBackdrop.image, imagePath: '/b.png');
     expect(now().images, ['/b.png', '/a.png']);
 
     final removed = controller.removeImage('/a.png')!;
@@ -116,7 +116,7 @@ void main() {
     expect(open().read(chatBackgroundsProvider).images, ['/b.png']);
 
     // What was chosen in between stays.
-    controller.setFor('!two:x', b);
+    controller.choose('!two:x', ChatBackdrop.image, imagePath: '/b.png');
     controller.restoreImage(removed);
     expect(now().images, ['/b.png', '/a.png']);
     expect(now().global, a);
@@ -181,24 +181,21 @@ void main() {
 
     controller
       ..addImage('/a.png')
-      ..setGlobal(
-        const ChatBackground(kind: ChatBackdrop.image, imagePath: '/a.png'),
-      );
+      ..choose(null, ChatBackdrop.image, imagePath: '/a.png');
     final removed = controller.removeImage('/a.png')!;
     controller
-      ..setGlobal(global().copyWith(dim: 0.5))
+      ..setDim(null, 0.5)
       ..restoreImage(removed);
     expect(global().imagePath, '/a.png');
     expect(global().dim, 0.5);
 
     // The same background as after removing, but chosen by hand.
-    const a = ChatBackground(kind: ChatBackdrop.image, imagePath: '/a.png');
-    controller.setFor('!r:x', a);
+    controller.choose('!r:x', ChatBackdrop.image, imagePath: '/a.png');
     final again = controller.removeImage('/a.png')!;
     controller
-      ..setGlobal(const ChatBackground(kind: ChatBackdrop.dots))
-      ..setGlobal(const ChatBackground(kind: ChatBackdrop.aurora))
-      ..setFor('!r:x', null)
+      ..choose(null, ChatBackdrop.dots)
+      ..choose(null, ChatBackdrop.aurora)
+      ..reset('!r:x')
       ..restoreImage(again);
     expect(global().kind, ChatBackdrop.aurora);
     expect(container.read(chatBackgroundsProvider).overrides, isEmpty);
@@ -215,9 +212,7 @@ void main() {
     final controller = container.read(chatBackgroundsProvider.notifier);
     controller
       ..addImage('/a.png')
-      ..setGlobal(
-        const ChatBackground(kind: ChatBackdrop.image, imagePath: '/a.png'),
-      );
+      ..choose(null, ChatBackdrop.image, imagePath: '/a.png');
     final removed = controller.removeImage('/a.png')!;
     await pumpEventQueue();
     const dots = ChatBackground(kind: ChatBackdrop.dots);
@@ -243,9 +238,7 @@ void main() {
     addTearDown(container.dispose);
     final controller = container.read(chatBackgroundsProvider.notifier)
       ..addImage('/a.png')
-      ..setGlobal(
-        const ChatBackground(kind: ChatBackdrop.image, imagePath: '/a.png'),
-      );
+      ..choose(null, ChatBackdrop.image, imagePath: '/a.png');
     final removed = controller.removeImage('/a.png')!;
     await pumpEventQueue();
     final now = container.read(chatBackgroundsProvider);
@@ -259,6 +252,33 @@ void main() {
     final global = container.read(chatBackgroundsProvider).global;
     expect(global.showsImage('/a.png'), isTrue);
     expect(global.dim, 0.7);
+  });
+
+  test('moving the dim keeps what another window chose', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final container = ProviderContainer(
+      overrides: [prefsProvider.overrideWithValue(prefs)],
+    );
+    addTearDown(container.dispose);
+    final controller = container.read(chatBackgroundsProvider.notifier);
+    const dots = ChatBackground(kind: ChatBackdrop.dots);
+    await SharedPreferencesStorePlatform.instance.setValue(
+      'String',
+      'flutter.chat_backgrounds_v1',
+      jsonEncode(
+        const ChatBackgrounds(global: dots, overrides: {'!r:x': dots}),
+      ),
+    );
+    // The slider moves while the other window's choice is still being read.
+    final reading = controller.refresh();
+    controller
+      ..setDim(null, 0.6)
+      ..setDim('!r:x', 0.7);
+    await reading;
+    final now = container.read(chatBackgroundsProvider);
+    expect(now.global, dots.copyWith(dim: 0.6));
+    expect(now.overrides, {'!r:x': dots.copyWith(dim: 0.7)});
   });
 
   test('a reset in another window is taken over', () async {
@@ -469,10 +489,7 @@ void main() {
       // Opened again, a chosen picture further down is in view.
       container
           .read(chatBackgroundsProvider.notifier)
-          .setFor(
-            '!r:x',
-            ChatBackground(kind: ChatBackdrop.image, imagePath: paths[13]),
-          );
+          .choose('!r:x', ChatBackdrop.image, imagePath: paths[13]);
       await tester.tapAt(const Offset(990, 790));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('open')));
