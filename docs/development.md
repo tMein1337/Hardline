@@ -96,6 +96,8 @@ individual rule below.
   or filled button needs no shape of its own: the app theme already gives it
   the card or row radius. A dialog whose content runs to the edge sets
   `clipBehavior: Clip.antiAlias`.
+- **Asking for one line of text** is `promptForText`. Pass `validate` when an
+  entry can be wrong: the dialog stays open and shows why under the field.
 - **No Material dropdowns or popup menus.** A choice in the settings is a
   `SettingsChoice`, or a `SettingsMenuButton` when there are too many options
   for one row. Other menus are a `ContextMenuCard` in `showContextCard`.

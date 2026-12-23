@@ -4194,6 +4194,8 @@
     }
   },
   "themeName": "Theme name",
+  "themeNameEmpty": "Enter a name.",
+  "themeNameTaken": "Another theme already has this name.",
   "themes": "Themes",
   "thereNoRoomCan": "There is no room you can post this in.",
   "thereNoWayRecover": "Without its passphrase the encrypted store cannot be opened, so the only way on is to delete it.\n\nEvery account here is removed from this device; you can sign in again. Encryption keys only this device holds are lost, so some encrypted history may stay unreadable.\n\nYour account and messages on the homeserver are untouched.",

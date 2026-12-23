@@ -2169,6 +2169,8 @@
   "themeFileHasNo": "Diese Design-Datei enthält keine Farben.",
   "themeMadeNewerVersion": "Dieses Design wurde mit einer neueren Version dieser App erstellt (Format {version}, dieser Build liest bis {themeFileVersion}).",
   "themeName": "Name des Designs",
+  "themeNameEmpty": "Gib einen Namen ein.",
+  "themeNameTaken": "Ein anderes Design heißt schon so.",
   "themes": "Designs",
   "thereNoRoomCan": "Es gibt keinen Raum, in dem du das posten kannst.",
   "thereNoWayRecover": "Ohne Passphrase lässt sich der verschlüsselte Speicher nicht öffnen, also geht es nur weiter, indem du ihn löschst.\n\nJedes Konto hier wird von diesem Gerät entfernt; du kannst dich danach wieder anmelden. Schlüssel, die nur dieses Gerät hat, gehen verloren, daher kann ein Teil des verschlüsselten Verlaufs unlesbar bleiben.\n\nDein Konto und deine Nachrichten auf dem Homeserver bleiben unberührt.",
