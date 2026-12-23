@@ -267,6 +267,12 @@ class _YourImagesState extends ConsumerState<_YourImages> {
   final _removed = <RemovedImage>[];
 
   @override
+  void initState() {
+    super.initState();
+    unawaited(ref.read(chatBackgroundsProvider.notifier).refresh());
+  }
+
+  @override
   void dispose() {
     _scroll?.dispose();
     super.dispose();

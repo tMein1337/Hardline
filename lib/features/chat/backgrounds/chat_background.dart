@@ -8,7 +8,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
+import 'package:shared_preferences_platform_interface/types.dart';
 
 import '../../../core/matrix/space_children.dart';
 import '../../../core/providers/injected_providers.dart';
@@ -183,72 +184,31 @@ class ChatBackgrounds {
 }
 
 /// A picture taken off the list, with what it takes to put it back.
+@immutable
 class RemovedImage {
-  RemovedImage._(this.path);
+  const RemovedImage._({
+    required this.path,
+    required this.index,
+    required this.global,
+    required this.overrides,
+  });
 
   final String path;
-  int _index = 0;
+  final int index;
 
   /// The background everywhere before and after, if it showed the picture.
-  (ChatBackground, ChatBackground)? _global;
+  final (ChatBackground, ChatBackground)? global;
 
   /// The rooms and spaces that showed it.
-  final _overrides = <String, ChatBackground>{};
-
-  /// Takes the picture out of [current] and notes where it was. Runs on what
-  /// this window shows and again on what is on disk, where another window may
-  /// have given it to more rooms.
-  ChatBackgrounds _removeFrom(ChatBackgrounds current) {
-    final index = current.images.indexOf(path);
-    if (index >= 0) _index = index;
-    var global = current.global;
-    if (global.showsImage(path)) {
-      final before = global;
-      global = before.copyWith(kind: const ChatBackground().kind);
-      _global = (before, global);
-    }
-    final kept = <String, ChatBackground>{};
-    for (final MapEntry(:key, :value) in current.overrides.entries) {
-      (value.showsImage(path) ? _overrides : kept)[key] = value;
-    }
-    return ChatBackgrounds(
-      global: global,
-      overrides: kept,
-      images: [
-        for (final image in current.images)
-          if (image != path) image,
-      ],
-    );
-  }
-
-  ChatBackgrounds _putBackInto(ChatBackgrounds current) {
-    final images = [...current.images];
-    if (!images.contains(path)) {
-      images.insert(_index.clamp(0, images.length), path);
-    }
-    final global = _global;
-    return ChatBackgrounds(
-      global: global != null && current.global == global.$2
-          ? global.$1
-          : current.global,
-      overrides: {..._overrides, ...current.overrides},
-      images: images,
-    );
-  }
+  final Map<String, ChatBackground> overrides;
 }
 
 class ChatBackgroundsController extends Notifier<ChatBackgrounds> {
   static const _key = 'chat_backgrounds_v1';
 
-  /// Changes shown already but not yet written, oldest first.
-  final _pending = <ChatBackgrounds Function(ChatBackgrounds)>[];
-  bool _writing = false;
-
   @override
-  ChatBackgrounds build() => _read(ref.watch(prefsProvider));
-
-  static ChatBackgrounds _read(SharedPreferences prefs) {
-    final raw = prefs.getString(_key);
+  ChatBackgrounds build() {
+    final raw = ref.watch(prefsProvider).getString(_key);
     if (raw == null) return const ChatBackgrounds();
     try {
       return ChatBackgrounds.fromJson(jsonDecode(raw));
@@ -257,78 +217,112 @@ class ChatBackgroundsController extends Notifier<ChatBackgrounds> {
     }
   }
 
-  /// Shows [change] at once and writes it to the setting as it is on disk:
-  /// another Hardline window may have added pictures since this one read it,
-  /// and writing this window's copy back would lose them.
-  void _change(ChatBackgrounds Function(ChatBackgrounds current) change) {
-    state = change(state);
-    _pending.add(change);
-    if (!_writing) unawaited(_write(ref.read(prefsProvider)));
+  /// Takes over what another Hardline window has saved since this one read the
+  /// setting. Every change writes the whole setting, so this runs whenever the
+  /// choices open; otherwise a picture added over there would be lost.
+  ///
+  /// Reads this one key from the store itself: `SharedPreferences.reload()`
+  /// would swap out every other setting's cached value as well.
+  Future<void> refresh() async {
+    final before = state;
+    const key = 'flutter.$_key';
+    final Object? raw;
+    try {
+      final stored = await SharedPreferencesStorePlatform.instance
+          .getAllWithParameters(
+            GetAllParameters(
+              filter: PreferencesFilter(prefix: key, allowList: {key}),
+            ),
+          );
+      raw = stored[key];
+    } catch (_) {
+      return;
+    }
+    // A change made here meanwhile is the newer one.
+    if (raw is! String || !ref.mounted || !identical(state, before)) return;
+    try {
+      state = ChatBackgrounds.fromJson(jsonDecode(raw));
+    } catch (_) {}
   }
 
-  Future<void> _write(SharedPreferences prefs) async {
-    _writing = true;
-    try {
-      while (_pending.isNotEmpty) {
-        try {
-          await prefs.reload();
-        } catch (_) {
-          // What this window knows is better than not saving at all.
-        }
-        var next = _read(prefs);
-        final count = _pending.length;
-        for (final change in _pending) {
-          next = change(next);
-        }
-        if (ref.mounted) state = next;
-        if (!await prefs.setString(_key, jsonEncode(next.toJson()))) {
-          throw StateError('the preferences were not written');
-        }
-        _pending.removeRange(0, count);
-      }
-    } catch (error) {
-      // They stay in line and go along with the next change.
-      debugPrint('Could not save the chat backgrounds: $error');
-    } finally {
-      _writing = false;
-    }
+  void _save(ChatBackgrounds next) {
+    state = next;
+    unawaited(
+      ref.read(prefsProvider).setString(_key, jsonEncode(next.toJson())),
+    );
   }
 
   void setGlobal(ChatBackground background) =>
-      _change((current) => current.copyWith(global: background));
-
-  /// Gives [id], a room or a space, its own background; null goes back to
-  /// the one it would otherwise have.
-  void setFor(String id, ChatBackground? background) => _change((current) {
-    final overrides = {...current.overrides};
-    if (background == null) {
-      overrides.remove(id);
-    } else {
-      overrides[id] = background;
-    }
-    return current.copyWith(overrides: overrides);
-  });
+      _save(state.copyWith(global: background));
 
   /// Offers the picture at [path] from now on, everywhere.
-  void addImage(String path) => _change(
-    (current) => current.images.contains(path)
-        ? current
-        : current.copyWith(images: [path, ...current.images]),
-  );
+  void addImage(String path) {
+    if (state.images.contains(path)) return;
+    _save(state.copyWith(images: [path, ...state.images]));
+  }
 
   /// Takes the picture at [path] off the list; the file stays where it is.
   /// What showed it goes back to its default. For [restoreImage], gives what
   /// changed, or null if the picture was not on the list.
   RemovedImage? removeImage(String path) {
-    if (!state.images.contains(path)) return null;
-    final removed = RemovedImage._(path);
-    _change(removed._removeFrom);
-    return removed;
+    final before = state;
+    final index = before.images.indexOf(path);
+    if (index < 0) return null;
+    final global = before.global.showsImage(path);
+    _save(
+      ChatBackgrounds(
+        global: global
+            ? before.global.copyWith(kind: const ChatBackground().kind)
+            : before.global,
+        overrides: {
+          for (final MapEntry(:key, :value) in before.overrides.entries)
+            if (!value.showsImage(path)) key: value,
+        },
+        images: [...before.images]..removeAt(index),
+      ),
+    );
+    return RemovedImage._(
+      path: path,
+      index: index,
+      global: global ? (before.global, state.global) : null,
+      overrides: {
+        for (final MapEntry(:key, :value) in before.overrides.entries)
+          if (value.showsImage(path)) key: value,
+      },
+    );
   }
 
   /// Takes a [removeImage] back, except where another background has been
   /// chosen since.
-  void restoreImage(RemovedImage removed) => _change(removed._putBackInto);
+  void restoreImage(RemovedImage removed) {
+    final images = [...state.images];
+    if (!images.contains(removed.path)) {
+      images.insert(removed.index.clamp(0, images.length), removed.path);
+    }
+    final global = removed.global;
+    _save(
+      ChatBackgrounds(
+        // The dim may have moved since; that alone is no other background.
+        global: global != null && state.global.kind == global.$2.kind
+            ? global.$1.copyWith(dim: state.global.dim)
+            : state.global,
+        overrides: {...removed.overrides, ...state.overrides},
+        images: images,
+      ),
+    );
+  }
+
+  /// Gives [id], a room or a space, its own background; null goes back to
+  /// the one it would otherwise have.
+  void setFor(String id, ChatBackground? background) {
+    final overrides = {...state.overrides};
+    if (background == null) {
+      overrides.remove(id);
+    } else {
+      overrides[id] = background;
+    }
+    _save(state.copyWith(overrides: overrides));
+  }
 }
 
 final chatBackgroundsProvider =
