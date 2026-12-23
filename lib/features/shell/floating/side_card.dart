@@ -116,13 +116,14 @@ class SideCard extends ConsumerWidget {
         ? '${t.label} · $pinCount'
         : t.label;
 
-    // Search fields, chips and questions around a list need more than the
-    // shortest card has.
-    Widget tall(double height, Widget child) => inSheet
-        ? child
+    // The pins' search field and questions need more than the shortest card
+    // has.
+    final Widget pins = inSheet
+        ? const _PinnedTab()
         : AtLeastHeight(
-            height: height * math.max(1, context.text.scale),
-            child: child,
+            key: ValueKey(pinRoom),
+            height: 320 * math.max(1, context.text.scale),
+            child: const _PinnedTab(),
           );
 
     final roomId = ref.watch(selectedRoomIdProvider);
@@ -211,9 +212,9 @@ class SideCard extends ConsumerWidget {
                   ? const SideChatView()
                   : switch (tab) {
                       SideTab.members => const RoomMembersList(),
-                      SideTab.media => tall(240, const MediaTab()),
+                      SideTab.media => const MediaTab(),
                       SideTab.threads => const _ThreadsTab(),
-                      SideTab.pinned => tall(320, const _PinnedTab()),
+                      SideTab.pinned => pins,
                       SideTab.activity => const _ActivityTab(),
                     },
             ),

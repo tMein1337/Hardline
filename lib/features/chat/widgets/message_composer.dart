@@ -713,7 +713,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
       children: [
         if (suggestions.isNotEmpty)
           ComposerSuggestions(
-            count: suggestions.length,
+            ids: [for (final person in suggestions) person.userId],
             selected: _mentionIndex.clamp(0, suggestions.length - 1),
             child: _MentionList(
               suggestions: suggestions,

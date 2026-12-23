@@ -43,32 +43,64 @@ void main() {
     expect(tester.getBottomLeft(find.byKey(composer)).dy, 200);
   });
 
-  testWidgets('the selected suggestion stays in view', (tester) async {
-    Widget chat(int selected) => MessagesAndComposer(
-      messages: const SizedBox.expand(),
-      composer: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ComposerSuggestions(
-            count: 8,
-            selected: selected,
-            child: Column(
-              children: [
-                for (var i = 0; i < 8; i++)
-                  SizedBox(key: ValueKey(i), height: 36, width: 200),
-              ],
-            ),
+  group('suggestions', () {
+    Widget chat(int selected, {double field = 60, String prefix = 'a'}) =>
+        MessagesAndComposer(
+          messages: const SizedBox.expand(),
+          composer: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ComposerSuggestions(
+                ids: [for (var i = 0; i < 8; i++) '$prefix$i'],
+                selected: selected,
+                child: Column(
+                  children: [
+                    for (var i = 0; i < 8; i++)
+                      SizedBox(
+                        key: ValueKey(i),
+                        height: 36,
+                        width: 200,
+                        child: const ColoredBox(color: Color(0xFF000000)),
+                      ),
+                  ],
+                ),
+              ),
+              SizedBox(key: const Key('field'), height: field),
+            ],
           ),
-          const SizedBox(height: 60),
-        ],
-      ),
-    );
-    for (final selected in [0, 1, 4, 7, 0]) {
-      await pump(tester, 116, chat(selected));
-      await tester.pump();
-      final row = tester.getRect(find.byKey(ValueKey(selected)));
-      expect(row.top, greaterThanOrEqualTo(0), reason: '$selected');
-      expect(row.bottom, lessThanOrEqualTo(56.01), reason: '$selected');
-    }
+        );
+    Rect rect(WidgetTester tester, Key key) => tester.getRect(find.byKey(key));
+
+    testWidgets('keep the selected one and the field in view', (tester) async {
+      for (final selected in [0, 1, 4, 7, 0]) {
+        await pump(tester, 116, chat(selected));
+        await tester.pumpAndSettle();
+        final row = rect(tester, ValueKey(selected));
+        expect(row.top, greaterThanOrEqualTo(-0.01), reason: '$selected');
+        expect(row.bottom, lessThanOrEqualTo(56.01), reason: '$selected');
+        expect(rect(tester, const Key('field')).bottom, closeTo(116, 0.01));
+      }
+    });
+
+    testWidgets('go before a tall field where both do not fit', (tester) async {
+      for (final selected in [0, 7]) {
+        await pump(tester, 116, chat(selected, field: 100));
+        await tester.pumpAndSettle();
+        final row = rect(tester, ValueKey(selected));
+        expect(row.top, greaterThanOrEqualTo(-0.01), reason: '$selected');
+        expect(row.bottom, lessThanOrEqualTo(44.01), reason: '$selected');
+      }
+    });
+
+    testWidgets('scroll back for new ones', (tester) async {
+      await pump(tester, 116, chat(0));
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ComposerSuggestions), const Offset(0, -90));
+      await tester.pumpAndSettle();
+      expect(rect(tester, const ValueKey(0)).top, lessThan(0));
+      await pump(tester, 116, chat(0, prefix: 'b'));
+      await tester.pumpAndSettle();
+      expect(rect(tester, const ValueKey(0)).top, closeTo(0, 0.01));
+    });
   });
 }
