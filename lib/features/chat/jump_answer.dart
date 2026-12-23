@@ -49,6 +49,11 @@ abstract interface class LiveComposer {
 
   /// Whether the card or page it is on has been closed and is only fading.
   bool get closing;
+
+  /// The chat window it is in, or null for the main window.
+  int? get windowViewId;
+
+  void takeCaret();
 }
 
 /// Every composer on screen, and how often something was typed or sent in

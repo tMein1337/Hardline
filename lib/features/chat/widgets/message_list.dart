@@ -472,19 +472,25 @@ class _MessageListState extends ConsumerState<MessageList> {
 
     // Who was typing where when the jump began. After the frame: by then the
     // search card has handed the focus back, and the composer is there.
+    final live = ref.read(liveComposersProvider);
     // A room in a window of its own is answered there, not in a call's chat
     // that shows it as well.
     final window = ref
         .read(chatWindowsProvider.notifier)
         .entryFor(widget.roomId);
-    final elsewhere = window != null && window.viewId != _windowViewId;
+    // Unless that window shows the call instead of the chat.
+    final elsewhere =
+        window != null &&
+        window.viewId != _windowViewId &&
+        live.all.any(
+          (c) => c.scope == widget.roomId && c.windowViewId == window.viewId,
+        );
     final plain = !request.answer || request.stale;
     final wanted = !plain && !elsewhere;
     if (wanted) await WidgetsBinding.instance.endOfFrame;
     if (gone()) return;
     final composer = widget.jumpAnswers;
     final typing = TypingSnapshot.now();
-    final live = ref.read(liveComposersProvider);
     final touches = live.touches;
     final targets = ref.read(composerTargetsProvider);
     final active = ref.read(activeRoomIdProvider);

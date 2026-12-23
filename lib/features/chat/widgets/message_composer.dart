@@ -29,6 +29,7 @@ import '../polls/poll_block.dart';
 import '../polls/poll_draft.dart';
 import '../spellcheck/spell_check.dart';
 import '../../common/context_card.dart';
+import '../../shell/chat_window_scope.dart';
 import '../../shell/floating/floating_card.dart';
 import 'composer_card.dart';
 import 'emoji_picker.dart';
@@ -131,6 +132,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     super.initState();
     widget.jumpAnswers?.attach(this);
     _live.all.add(this);
+    windowViewId;
 
     final room = ref.read(clientProvider).getRoomById(widget.roomId);
     if (room != null) {
@@ -217,6 +219,12 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     answerIn(ref, _scope, event);
     _focus.requestFocus();
   }
+
+  @override
+  late final int? windowViewId = ChatWindowScope.viewIdOf(context);
+
+  @override
+  void takeCaret() => _focus.requestFocus();
 
   @override
   bool get closing => !(_route?.isActive ?? true);

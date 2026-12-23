@@ -476,4 +476,50 @@ void main() {
     await reopen();
     expect(container.read(composerTargetsProvider), isNotEmpty);
   });
+
+  testWidgets('opening the thread already shown keeps what is typed in it', (
+    tester,
+  ) async {
+    await pump(tester);
+    await container.read(chatPrefsProvider.notifier).setKeepDrafts(false);
+    container.read(openThreadsProvider.notifier).open(_builds, r'$root');
+    final before = container.read(openThreadsProvider)[_builds]!.serial;
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+          home: Scaffold(
+            body: Consumer(
+              builder: (context, ref, _) => Column(
+                children: [
+                  TextButton(
+                    onPressed: () => openThread(
+                      context,
+                      ref,
+                      roomId: _builds,
+                      rootId: r'$root',
+                      focusComposer: true,
+                    ),
+                    child: const Text('reply in thread'),
+                  ),
+                  const Expanded(child: ThreadsTab(roomId: _builds)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await settle(tester);
+    await tester.enterText(find.byType(EditableText), 'half');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump();
+    await tester.tap(find.text('reply in thread'));
+    await settle(tester);
+    final field = tester.widget<EditableText>(find.byType(EditableText));
+    expect(field.controller.text, 'half');
+    expect(field.focusNode.hasPrimaryFocus, isTrue);
+    expect(container.read(openThreadsProvider)[_builds]!.serial, before);
+  });
 }
