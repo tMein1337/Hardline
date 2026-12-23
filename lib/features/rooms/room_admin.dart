@@ -79,7 +79,7 @@ enum RoomAccess {
 String describeJoinRule(JoinRules? rule) => switch (rule) {
   JoinRules.knock => l10n.peopleAskJoinSomebody,
   JoinRules.knockRestricted => l10n.membersSpaceCanJoin,
-  null => l10n.notSetHomeserverTreats,
+  null => RoomAccess.inviteOnly.label,
   _ => RoomAccess.of(rule)?.label ?? rule.text,
 };
 
@@ -540,6 +540,7 @@ class RoomAdminInfo {
     this.canUpgrade = false,
     this.replacementRoomId,
     this.canAddRooms = false,
+    this.memberCountKnown = true,
     this.nameEvent,
     this.topicEvent,
   });
@@ -563,6 +564,10 @@ class RoomAdminInfo {
 
   final String? avatarMxc;
   final int memberCount;
+
+  /// False when the server gave no number, and [memberCount] is only those
+  /// this client happens to know.
+  final bool memberCountKnown;
 
   /// Rooms inside it. Always zero for a room, which is not a container.
   final int childCount;
@@ -700,6 +705,7 @@ final roomAdminInfoProvider = Provider.family<RoomAdminInfo?, String>((
     // members held locally are only the ones who have spoken lately. Falling
     // back to those is "as far as this client knows", which is honest enough
     // for a line that exists to give a sense of scale.
+    memberCountKnown: room.summary.mJoinedMemberCount != null,
     memberCount:
         room.summary.mJoinedMemberCount ??
         room.getParticipants(const [Membership.join]).length,

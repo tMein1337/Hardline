@@ -9,7 +9,9 @@ import '../../../core/matrix/space_children.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../core/util/display_name.dart';
 import '../../../theme/theme_context.dart';
+import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
+import '../../settings/widgets/settings_dialog.dart';
 import '../space_hierarchy_provider.dart';
 import '../../../l10n/l10n.dart';
 
@@ -103,6 +105,10 @@ class _AddExistingRoomsState extends ConsumerState<_AddExistingRooms> {
             b.getLocalizedDisplayname().toLowerCase(),
           ),
         );
+    final names = <String, int>{};
+    for (final room in rooms) {
+      names.update(_nameOf(room), (count) => count + 1, ifAbsent: () => 1);
+    }
     final shown = [
       for (final room in rooms)
         if (room.getLocalizedDisplayname().toLowerCase().contains(
@@ -111,99 +117,149 @@ class _AddExistingRoomsState extends ConsumerState<_AddExistingRooms> {
           room,
     ];
 
-    return AlertDialog(
-      backgroundColor: colors.floatingSurface,
-      title: Text(
-        l10n.addRoomsSpace(
-          displaySafeName(space?.getLocalizedDisplayname() ?? l10n.space3),
-        ),
-        style: context.text.title,
-      ),
-      content: SizedBox(
-        width: 440,
-        height: 440,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TextField(
-              key: const Key('add_rooms_filter'),
-              decoration: InputDecoration(
-                isDense: true,
-                prefixIcon: Icon(Icons.search, size: 18),
-                hintText: l10n.filter,
-              ),
-              onChanged: (value) => setState(() => _filter = value),
-            ),
-            const SizedBox(height: 8),
-            Expanded(
-              child: shown.isEmpty
-                  ? Center(
-                      child: Text(
-                        l10n.noOtherRoomsAdd,
-                        style: context.text.subtitle,
-                      ),
-                    )
-                  : ListView(
-                      children: [
-                        for (final room in shown)
-                          CheckboxListTile(
-                            key: Key('add_rooms_${room.id}'),
-                            dense: true,
-                            value: _picked.contains(room.id),
-                            onChanged: _busy
-                                ? null
-                                : (on) => setState(
-                                    () => on == true
-                                        ? _picked.add(room.id)
-                                        : _picked.remove(room.id),
-                                  ),
-                            secondary: MxAvatar(
-                              name: room.getLocalizedDisplayname(),
-                              seed: room.id,
-                              mxcUri: room.avatar?.toString(),
-                              size: 28,
-                            ),
-                            title: Text(
-                              displaySafeName(room.getLocalizedDisplayname()),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            subtitle: Text(
-                              room.isSpace
-                                  ? l10n.space
-                                  : room.isDirectChat
-                                  ? l10n.directChat
-                                  : room.canonicalAlias.isEmpty
-                                  ? room.id
-                                  : room.canonicalAlias,
-                              style: context.text.timestamp,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                      ],
-                    ),
-            ),
-            if (_error != null)
-              Text(_error!, style: TextStyle(color: colors.danger)),
-          ],
-        ),
+    return SettingsDialog(
+      width: 440,
+      scrolls: false,
+      title: l10n.addRoomsSpace(
+        displaySafeName(space?.getLocalizedDisplayname() ?? l10n.space3),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: Text(l10n.cancel, style: TextStyle(color: colors.textMuted)),
+          child: Text(l10n.cancel),
         ),
         FilledButton(
           key: const Key('add_rooms_confirm'),
           onPressed: _busy || _picked.isEmpty ? null : _add,
-          child: Text(
-            _picked.length <= 1
-                ? l10n.add
-                : l10n.addPickedCount(_picked.length),
-          ),
+          child: Text(l10n.addPickedCount(_picked.length)),
         ),
       ],
+      children: [
+        TextField(
+          key: const Key('add_rooms_filter'),
+          style: context.text.inputText,
+          decoration: settingsFieldDecoration(context, hint: l10n.findRoom),
+          onChanged: (value) => setState(() => _filter = value),
+        ),
+        if (shown.isEmpty)
+          SettingsDialogText(l10n.noOtherRoomsAdd)
+        else
+          Flexible(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 380),
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: shown.length,
+                itemBuilder: (context, index) => _row(
+                  context,
+                  shown[index],
+                  sharesName: (names[_nameOf(shown[index])] ?? 0) > 1,
+                ),
+              ),
+            ),
+          ),
+        if (_error case final message?)
+          Text(
+            message,
+            style: settingsNoteStyle(context).copyWith(color: colors.danger),
+          ),
+      ],
+    );
+  }
+
+  static String _nameOf(Room room) =>
+      displaySafeName(room.getLocalizedDisplayname());
+
+  /// [sharesName] when another room on the list is called the same.
+  Widget _row(BuildContext context, Room room, {required bool sharesName}) {
+    final colors = context.colors;
+    final name = _nameOf(room);
+    final picked = _picked.contains(room.id);
+    return Semantics(
+      checked: picked,
+      label: name,
+      child: Hoverable(
+        key: Key('add_rooms_${room.id}'),
+        focusable: true,
+        onTap: _busy
+            ? null
+            : () => setState(
+                () => picked ? _picked.remove(room.id) : _picked.add(room.id),
+              ),
+        builder: (context, hovered) => Container(
+          margin: const EdgeInsets.only(bottom: 2),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+          decoration: ShapeDecoration(
+            color: colors.textHeader.withValues(alpha: hovered ? 0.06 : 0),
+            shape: context.shapes.rounded(12),
+          ),
+          child: Row(
+            spacing: 12,
+            children: [
+              MxAvatar(
+                name: name,
+                seed: room.id,
+                mxcUri: room.avatar?.toString(),
+                size: 32,
+                borderRadius: room.isDirectChat
+                    ? null
+                    : BorderRadius.circular(10),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
+                      style: context.text.messageBody.copyWith(
+                        fontWeight: FontWeight.w500,
+                        color: colors.textHeader,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      room.canonicalAlias.isNotEmpty &&
+                              !room.isSpace &&
+                              !room.isDirectChat
+                          ? room.canonicalAlias
+                          // Nothing else tells the two apart.
+                          : sharesName
+                          ? room.id
+                          : room.isSpace
+                          ? l10n.space
+                          : room.isDirectChat
+                          ? l10n.directChat
+                          : l10n.chat,
+                      style: settingsNoteStyle(context),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                width: 20,
+                height: 20,
+                decoration: ShapeDecoration(
+                  color: colors.switchOn.withValues(alpha: picked ? 1 : 0),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(6),
+                    side: BorderSide(
+                      color: picked ? colors.switchOn : colors.textMuted,
+                      width: 2,
+                    ),
+                  ),
+                ),
+                child: picked
+                    ? Icon(Icons.check, size: 14, color: onSwitchColor(context))
+                    : null,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

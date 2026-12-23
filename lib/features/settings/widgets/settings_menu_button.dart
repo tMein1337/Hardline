@@ -24,6 +24,7 @@ class SettingsMenuButton<T> extends StatelessWidget {
     required this.onChanged,
     this.expanded = false,
     this.menuWidth = 220,
+    this.menuLabelOf,
   });
 
   final List<T> values;
@@ -37,6 +38,10 @@ class SettingsMenuButton<T> extends StatelessWidget {
 
   /// The menu's width, unless the button is wider.
   final double menuWidth;
+
+  /// What the menu calls an option, where it has room to say more than the
+  /// button does.
+  final String Function(T)? menuLabelOf;
 
   @override
   Widget build(BuildContext context) {
@@ -57,7 +62,7 @@ class SettingsMenuButton<T> extends StatelessWidget {
         context,
         values: values,
         selected: selected,
-        labelOf: labelOf,
+        labelOf: menuLabelOf ?? labelOf,
         onChanged: onChanged,
         width: menuWidth,
       ),

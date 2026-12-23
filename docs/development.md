@@ -98,6 +98,10 @@ individual rule below.
 - **A right-click inside a message goes through `RightClickRegion`**
   (`chat/widgets/message_menu.dart`). A plain `onSecondaryTap` there loses to
   the message's own menu. What the hover bar offers belongs in that menu too.
+- **Settings dialogs share their parts.** A small dialog is a `SettingsDialog`;
+  its rows, fields and radio lists come from
+  `features/settings/widgets/settings_dialog.dart`. Use `Notices` for a message
+  that arrives after a wait, so that a page over the whole window shows it too.
 - **Do not reproduce another product's interface.** Generic patterns — a space
   rail, a room list, a message timeline, a participant list — are fine and
   expected. Copying a specific product's palette, proportions, iconography or
