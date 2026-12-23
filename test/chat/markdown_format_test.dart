@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:math';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/features/chat/markdown_format.dart';
 import 'package:hardline/features/chat/matrix_html.dart';
@@ -115,6 +117,17 @@ void main() {
       );
       expect(md('**Hi!**😄'), '<strong>Hi!</strong>😄');
       expect(md('_foo_😄'), '<em>foo</em>😄');
+      const spoiler = '<span data-mx-spoiler="">';
+      expect(
+        md('||**He dies**||😱'),
+        '$spoiler<strong>He dies</strong></span>😱',
+      );
+      expect(md('😱||**x**||'), '😱$spoiler<strong>x</strong></span>');
+      expect(
+        md('||a **b**😱||😱'),
+        '${spoiler}a <strong>b</strong>😱</span>😱',
+      );
+      expect(md('2 * 3 = 6 *yes!*😄'), '2 * 3 = 6 <em>yes!</em>😄');
       expect(md('😄_foo_'), '😄<em>foo</em>');
       expect(md('😄**"a"**'), '😄<strong>"a"</strong>');
       expect(md('a**😄**b'), 'a<strong>😄</strong>b');
@@ -139,13 +152,47 @@ void main() {
       );
     });
 
+    test('no spoiler is lost to an emoji beside it', () {
+      // With the name in place of the emoji, its colons keep the marks apart.
+      const parts = ['**', '*', '_', '~~', '||', '||', 'a', ' ', '!', '(', 'E'];
+      final random = Random(1);
+      final spoiler = RegExp('data-mx-spoiler="">[^<]');
+      var seen = 0;
+      for (var i = 0; i < 5000; i++) {
+        final text = [
+          for (var n = 0; n < 8; n++) parts[random.nextInt(parts.length)],
+        ].join();
+        if (!spoiler.hasMatch(md(text.replaceAll('E', ':x:')) ?? '')) continue;
+        seen++;
+        expect(
+          md(text.replaceAll('E', '😱')),
+          contains('data-mx-spoiler'),
+          reason: text,
+        );
+      }
+      expect(seen, greaterThan(50));
+    });
+
     test('the SDK gets a space between a mark and an emoji', () {
       expect(spaceMarksFromEmoji('/me ||Oh!||😱'), '/me ||Oh!|| 😱');
       expect(spaceMarksFromEmoji('**Oh!**1️⃣'), '**Oh!** 1️⃣');
       expect(spaceMarksFromEmoji('/plain **Oh!**😱'), '/plain **Oh!**😱');
       expect(spaceMarksFromEmoji('**😄** 😄'), '**😄** 😄');
       expect(spaceMarksFromEmoji('!**a😄**!'), '!**a😄**!');
-      expect(spaceMarksFromEmoji('!**😄**😄'), '!**😄** 😄');
+      for (final (typed, sent) in [
+        ('||a||😱', '||a|| 😱'),
+        ('||b😱||**c**', '||b😱||**c**'),
+        ('😱||a||', '😱 ||a||'),
+        ('||**He dies**||😱', '||**He dies**|| 😱'),
+        ('2 * 3 = 6 *yes!*😄', '2 * 3 = 6 *yes!* 😄'),
+        ('😱||(he dies)||', '😱 ||(he dies)||'),
+        ('😱||**x**||', '😱 ||**x**||'),
+        ('press *️⃣9️⃣*️⃣', 'press *️⃣9️⃣*️⃣'),
+        ('_b_😄 `**!**😄`', '_b_ 😄 `**!**😄`'),
+      ]) {
+        expect(spaceMarksFromEmoji(typed), sent);
+      }
+      expect(spaceMarksFromEmoji('!**😄**😄'), '!**😄**😄');
     });
 
     test('emoji names are left as typed: the composer has replaced them', () {

@@ -182,18 +182,92 @@ const _tokenStart = '';
 const _tokenEnd = '';
 final _token = RegExp('$_tokenStart(\\d+)$_tokenEnd');
 
-/// Stands between a Markdown mark and an emoji while Markdown runs. The package
-/// takes an emoji for a letter, so that `||It ends!||😱` would close nothing
-/// and send the spoiler in the clear.
+/// Stands between a Markdown mark and an emoji while Markdown runs, see
+/// [_render].
 const _punctuation = '\u{2E42}\u{E011}\u{2E42}';
 
-/// Where [_punctuation] belongs: between a mark that closes and an emoji, and
-/// between an emoji and a mark that opens.
-final _markBesideEmoji = RegExp(
-  '(?<=[^\\s\\p{L}\\p{N}*_~|][*_~|]+|[\\p{L}\\p{N}]_+)(?=$_emoji)'
-  '|(?<=$_emoji)(?=_+\\S|[*~|]+[^\\s\\p{L}\\p{N}*_~|])',
-  unicode: true,
+/// [text] with [separator] where a mark that opens or closes beside an emoji
+/// would otherwise not be read as one.
+String _separateMarks(String text, String separator) {
+  final separated = StringBuffer();
+  var copied = 0;
+  void insertAt(int at) {
+    separated
+      ..write(text.substring(copied, at))
+      ..write(separator);
+    copied = at;
+  }
+
+  final open = <String>[];
+  for (final match in _marksOrCode.allMatches(text)) {
+    final group = match.namedGroup('marks');
+    if (group == null) {
+      // Code, or a mark behind a backslash. A blank line ends every mark.
+      if (match[0]!.startsWith('\n')) open.clear();
+      continue;
+    }
+    bool beside(RegExp before, RegExp after, {required bool left}) => left
+        ? before.matchAsPrefix(text, match.start) != null
+        : after.matchAsPrefix(text, match.end) != null;
+    bool space(bool left) => beside(_spaceBefore, _spaceAfter, left: left);
+    bool letter(bool left) => beside(_letterBefore, _letterAfter, left: left);
+    bool emoji(bool left) => beside(_emojiBefore, _emojiAfter, left: left);
+
+    if (space(true) && space(false)) continue;
+    final runs = [for (final run in _run.allMatches(group)) run[0]!];
+    final underscore = runs.first.startsWith('_');
+    // Part of a word, as in snake_case.
+    if (runs.length == 1 && underscore && letter(true) && letter(false)) {
+      continue;
+    }
+
+    // Closes what is open, innermost first. The rest opens.
+    var closed = 0;
+    if (!space(true)) {
+      // A spoiler closes whatever stray marks are in it.
+      if (open.contains('||') && runs.contains('||')) {
+        open.length = open.indexOf('||');
+        closed = runs.indexOf('||') + 1;
+      }
+      for (final run in runs.skip(closed)) {
+        final at = open.lastIndexOf(run);
+        if (at < 0) break;
+        open.length = at;
+        closed++;
+      }
+    }
+    final opens = closed < runs.length && !space(false);
+    if (opens) open.addAll(runs.skip(closed));
+
+    // A single mark between an emoji and a letter is read rightly as it is,
+    // but for the SDK's spoilers.
+    bool needed(bool left) =>
+        runs.length > 1 ||
+        underscore ||
+        runs.first == '||' ||
+        !(letter(left) || emoji(left));
+    if (opens && closed == 0 && emoji(true) && needed(false))
+      insertAt(match.start);
+    if (closed == runs.length && emoji(false) && needed(true)) {
+      insertAt(match.end);
+    }
+  }
+  return '$separated${text.substring(copied)}';
+}
+
+/// Marks, or what hides them: code, a backslash or a blank line.
+final _marksOrCode = RegExp(
+  r'\\.|(?<ticks>`+)(?!`)[^]*?(?<!`)\k<ticks>(?!`)|\n[ \t]*\n'
+  r'|(?<marks>(?:[*_~]|\|\|)+)',
 );
+final _run = RegExp(r'\*+|_+|~+|\|\|');
+final _spaceBefore = RegExp(r'(?<=^|\s)');
+final _spaceAfter = RegExp(r'(?=$|\s)');
+final _letterBefore = RegExp(r'(?<=[\p{L}\p{N}])', unicode: true);
+final _letterAfter = RegExp(r'(?=[\p{L}\p{N}])', unicode: true);
+final _emojiBefore = RegExp('(?<=$_emoji)', unicode: true);
+final _emojiAfter = RegExp('(?=$_emoji)', unicode: true);
+
 const _emoji =
     r'[\p{Extended_Pictographic}\u{200D}\u{FE0F}\u{1F1E6}-\u{1F1FF}'
     r'\u{1F3FB}-\u{1F3FF}\u{10FE00}-\u{10FEFF}]';
@@ -207,14 +281,57 @@ final _keycapToken = RegExp(
   unicode: true,
 );
 
-String _emojiForMarkdown(String text) => text
-    .replaceAllMapped(
-      _keycap,
-      (match) => String.fromCharCode(
-        0x10FE00 + match[1]!.codeUnitAt(0) + (match[2]!.isEmpty ? 0 : 0x80),
+String _hideKeycaps(String text) => text.replaceAllMapped(
+  _keycap,
+  (match) => String.fromCharCode(
+    0x10FE00 + match[1]!.codeUnitAt(0) + (match[2]!.isEmpty ? 0 : 0x80),
+  ),
+);
+
+/// The HTML for [text].
+///
+/// Whether marks beside an emoji open and close depends on taking it for a
+/// letter, as the package does, or for punctuation: `a**😄**b` needs the one,
+/// `||It ends!||😱` the other. Of the readings, the one that hides the most
+/// spoilers and then leaves the fewest marks standing is what was meant.
+String _render(String text) {
+  final hidden = _hideKeycaps(text);
+  final readings = {
+    hidden,
+    if (_marks.hasMatch(hidden)) ...{
+      _separateMarks(hidden, _punctuation),
+      hidden.replaceAllMapped(
+        _emojiRun,
+        (match) => '$_punctuation${match[0]}$_punctuation',
       ),
-    )
-    .replaceAll(_markBesideEmoji, _punctuation);
+    },
+  };
+  String? best;
+  var spoilers = 0;
+  var fewest = 0;
+  for (final reading in readings) {
+    final html = _emojiAsWritten(
+      md.markdownToHtml(
+        reading,
+        extensionSet: _extensions,
+        inlineSyntaxes: [_MathsSyntax(), _SpoilerSyntax()],
+      ),
+    );
+    final left = _marks.allMatches(html).length;
+    final hides = 'data-mx-spoiler'.allMatches(html).length;
+    if (best == null ||
+        hides > spoilers ||
+        hides == spoilers && left < fewest) {
+      best = html;
+      spoilers = hides;
+      fewest = left;
+    }
+  }
+  return best!;
+}
+
+final _marks = RegExp(r'[*_~|]');
+final _emojiRun = RegExp('$_emoji+', unicode: true);
 
 /// The commands that send what follows as it is.
 final literalCommand = RegExp(
@@ -223,22 +340,12 @@ final literalCommand = RegExp(
 );
 
 /// [text] for the SDK, which runs Markdown itself in commands and captions: a
-/// space after a mark that closes does there what [_punctuation] does here.
-String spaceMarksFromEmoji(String text) {
-  if (literalCommand.hasMatch(text)) return text;
-  return text.replaceAllMapped(_marksThenEmoji, (match) {
-    final marks = match[0]!;
-    final before = marks.allMatches(text.substring(0, match.start)).length;
-    return before.isOdd ? '$marks ' : marks;
-  });
-}
+/// space does there what [_punctuation] does here.
+String spaceMarksFromEmoji(String text) => literalCommand.hasMatch(text)
+    ? text
+    : _emojiAsWritten(_separateMarks(_hideKeycaps(text), ' '));
 
-final _marksThenEmoji = RegExp(
-  '(?<![*_~|])[*_~|]+(?=$_emoji|[0-9#*]\\u{FE0F}?\\u{20E3})',
-  unicode: true,
-);
-
-/// Undoes [_emojiForMarkdown], in addresses as well.
+/// Undoes [_hideKeycaps] and takes [_punctuation] out, in addresses as well.
 String _emojiAsWritten(String html) => html
     .replaceAll(_punctuation, '')
     .replaceAll(Uri.encodeFull(_punctuation), '')
@@ -284,13 +391,7 @@ String? markdownToMatrixHtml(
   }
   source.write(body.substring(cursor));
 
-  final rendered = _emojiAsWritten(
-    md.markdownToHtml(
-      _emojiForMarkdown(source.toString()),
-      extensionSet: _extensions,
-      inlineSyntaxes: [_MathsSyntax(), _SpoilerSyntax()],
-    ),
-  );
+  final rendered = _render(source.toString());
 
   final fragment = html_parser.parseFragment(rendered);
   _adapt(fragment, used, inCode: false);
