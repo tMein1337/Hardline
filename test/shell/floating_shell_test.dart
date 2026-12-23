@@ -15,6 +15,7 @@ import 'package:hardline/features/activity/activity_navigation.dart';
 import 'package:hardline/core/util/snapshot_list.dart';
 import 'package:hardline/features/rooms/room_list_item.dart';
 import 'package:hardline/features/common/hoverable.dart';
+import 'package:hardline/features/common/unread_badge.dart';
 import 'package:hardline/features/shell/app_shortcuts.dart';
 import 'package:hardline/features/shell/floating/dock_entries_provider.dart';
 import 'package:hardline/features/shell/floating/floating_card.dart';
@@ -936,6 +937,69 @@ void main() {
       expect(find.byKey(const Key('top_pin_zone')), findsOneWidget);
       expect(find.byKey(const Key('top_dm_$_dm')), findsOneWidget);
       expect(find.byKey(const Key('room_tile_$_dm')), findsNothing);
+    });
+
+    group('unread on pinned chats', () {
+      Finder within(String key, Finder matching) =>
+          find.descendant(of: find.byKey(Key(key)), matching: matching);
+      const pinned = ['top_dm_$_dm', 'dock_dm_$_dm'];
+      final dot = find.byKey(const Key('avatar_marked_unread_$_dm'));
+
+      Future<void> pumpPinned(WidgetTester tester) async {
+        await pump(
+          tester,
+          values: {
+            'pinned_dms_top_v1:@me:example.org': [_dm],
+            'pinned_dms_v1:@me:example.org': [_dm],
+          },
+        );
+        await showHome(tester);
+      }
+
+      FontWeight? nameWeight(WidgetTester tester) => tester
+          .widget<Text>(within(pinned.first, find.byType(Text)).last)
+          .style
+          ?.fontWeight;
+
+      void mark({required bool unread}) =>
+          client.getRoomById(_dm)!.roomAccountData['m.marked_unread'] =
+              BasicEvent(type: 'm.marked_unread', content: {'unread': unread});
+
+      testWidgets('marked by hand: a dot, gone once it is read', (
+        tester,
+      ) async {
+        mark(unread: true);
+        await pumpPinned(tester);
+        for (final key in pinned) {
+          expect(within(key, dot), findsOneWidget);
+          expect(within(key, find.byType(UnreadBadge)), findsNothing);
+        }
+        expect(nameWeight(tester), FontWeight.w700);
+
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: Offset.zero);
+        await mouse.moveTo(tester.getCenter(within(pinned.first, dot)));
+        await tester.pump(const Duration(seconds: 2));
+        expect(find.text('Marked as unread'), findsOneWidget);
+        await mouse.removePointer();
+        await tester.pumpAndSettle();
+
+        mark(unread: false);
+        client.synced();
+        await tester.pumpAndSettle();
+        expect(dot, findsNothing);
+        expect(nameWeight(tester), FontWeight.w500);
+      });
+
+      testWidgets('new messages: the number, marked or not', (tester) async {
+        mark(unread: true);
+        client.getRoomById(_dm)!.notificationCount = 2;
+        await pumpPinned(tester);
+        for (final key in pinned) {
+          expect(within(key, find.text('2')), findsOneWidget);
+        }
+        expect(dot, findsNothing);
+      });
     });
 
     testWidgets('no pins, no drag: the zones take no room', (tester) async {

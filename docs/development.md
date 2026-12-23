@@ -92,6 +92,9 @@ individual rule below.
 - **Widgets never name a colour, a size or a font directly.** They read roles
   through `context.colors`, `context.metrics` and `context.text`.
   `lib/theme/palettes.dart` is the only file allowed to contain hex literals.
+- **One look for unread.** New messages are a number (`UnreadBadge`); a chat
+  only marked as unread is a red dot. On an avatar, `AvatarUnreadMark` picks
+  the right one.
 - **Corners come from the theme**, through `context.shapes`. A dialog, text field
   or filled button needs no shape of its own: the app theme already gives it
   the card or row radius. A dialog whose content runs to the edge sets
