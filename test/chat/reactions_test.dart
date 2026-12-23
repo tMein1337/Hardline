@@ -302,6 +302,27 @@ void main() {
       expect(picked, '🚀');
     });
 
+    testWidgets('a tap that closes the phone keyboard still picks', (
+      tester,
+    ) async {
+      debugPhoneLayoutEverywhere = true;
+      addTearDown(() => debugPhoneLayoutEverywhere = false);
+      final picked = await open(tester, () async {
+        tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+        await tester.pumpAndSettle();
+        await search(tester, 'rocket');
+        expect(find.byKey(const Key('quick_reaction_👍')), findsNothing);
+        final press = await tester.startGesture(
+          tester.getCenter(find.byKey(const Key('emoji_🚀'))),
+        );
+        tester.view.viewInsets = FakeViewPadding.zero;
+        await tester.pump();
+        expect(find.byKey(const Key('quick_reaction_👍')), findsOneWidget);
+        await press.up();
+      }, size: const Size(375, 553));
+      expect(picked, '🚀');
+    });
+
     testWidgets('is a sheet with finger-sized buttons on a phone', (
       tester,
     ) async {

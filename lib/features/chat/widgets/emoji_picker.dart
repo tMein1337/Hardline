@@ -347,6 +347,9 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
         ),
       _SectionLabel(section),
       _Body(
+        // Stays the same one when the keyboard goes: a tap on a result closes
+        // it, and the tap must still land.
+        key: const ValueKey('body'),
         height: _roomy ? 264 : 192,
         child: list.isEmpty && custom != null
             ? Align(
@@ -459,7 +462,7 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
 /// The scrolling part of the card: [height] tall, or less where the window
 /// has no room for that.
 class _Body extends StatelessWidget {
-  const _Body({required this.height, required this.child});
+  const _Body({super.key, required this.height, required this.child});
 
   final double height;
   final Widget child;
