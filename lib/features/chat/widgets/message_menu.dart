@@ -176,9 +176,9 @@ Future<void> showMessageMenu(
     );
     final key = await showReactionPicker(
       host,
-      // The picker opens below its anchor and in line with its right edge:
-      // this puts its corner where the menu's was.
-      anchor: Rect.fromLTWH(at.dx, at.dy - 8, 340, 4),
+      // Where the menu was.
+      anchor: at & Size.zero,
+      atCorner: true,
     );
     if (key != null) await controller.react(original, key);
   }
