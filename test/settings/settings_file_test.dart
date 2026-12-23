@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/accounts/account_settings_store.dart';
+import 'package:hardline/features/chat/backgrounds/chat_background.dart';
 import 'package:hardline/features/chat/widgets/emoji_picker.dart';
 import 'package:hardline/features/search/search_prefs.dart';
 import 'package:hardline/features/settings/system/system_prefs.dart';
@@ -229,6 +230,155 @@ void main() {
 
     expect(jsonDecode(there.getString('media_prefs_v1')!), {
       'filePreviews': false,
+    });
+  });
+
+  group('a path on a server', () {
+    const server = r'\\server.example\share\a.png';
+    Map<String, Object?> image(String path) => {
+      'kind': 'image',
+      'image': path,
+      'dim': 0.5,
+    };
+    SettingsFile file(String key, Object value) => decodeSettingsFile(
+      jsonEncode({
+        'format': kSettingsFileFormat,
+        'version': 1,
+        'settings': {key: jsonEncode(value)},
+      }),
+    );
+
+    test('is told from one on this computer', () {
+      for (final path in [r'C:\a.png', 'd:/a.png', '/home/me/a.png']) {
+        expect(isLocalPath(path), isTrue, reason: path);
+      }
+      for (final path in [
+        server,
+        '//server.example/share/a.png',
+        r'/\server.example\share\a.png',
+        r'\/server.example/share/a.png',
+        r'\\?\UNC\server.example\share\a.png',
+        r'\\.\UNC\server.example\share\a.png',
+        r'\??\UNC\server.example\share\a.png',
+        r' \\server.example\share\a.png',
+        'file://server.example/share/a.png',
+        'a.png',
+        '',
+      ]) {
+        expect(isLocalPath(path), isFalse, reason: path);
+      }
+    });
+
+    test('does not come in as a chat background', () async {
+      final prefs = await _prefs({});
+      await applySettingsFile(
+        prefs,
+        file('chat_backgrounds_v1', {
+          'global': image(server),
+          'overrides': {
+            '!one:x': image(server),
+            '!two:x': image('/b.png'),
+            '!three:x': {'kind': 'dots', 'dim': 0.1},
+          },
+          'images': [server, '/b.png', '//server.example/c.png'],
+        }),
+      );
+      final stored = prefs.getString('chat_backgrounds_v1')!;
+      expect(stored, isNot(contains('server.example')));
+      final read = ChatBackgrounds.fromJson(jsonDecode(stored));
+      expect(read.global, const ChatBackground());
+      expect(read.overrides.keys, ['!two:x', '!three:x']);
+      expect(read.images, ['/b.png']);
+    });
+
+    test('leaves the background there was in its place', () async {
+      final prefs = await _prefs({
+        'chat_backgrounds_v1': jsonEncode({
+          'global': {'kind': 'dots', 'dim': 0.2},
+          'overrides': {
+            '!one:x': {'kind': 'ember', 'dim': 0.1},
+            '!two:x': {'kind': 'ember', 'dim': 0.1},
+          },
+        }),
+      });
+      await applySettingsFile(
+        prefs,
+        file('chat_backgrounds_v1', {
+          'global': image(server),
+          'overrides': {'!one:x': image(server)},
+          'images': [server],
+        }),
+      );
+      final read = ChatBackgrounds.fromJson(
+        jsonDecode(prefs.getString('chat_backgrounds_v1')!),
+      );
+      expect(
+        read.global,
+        const ChatBackground(kind: ChatBackdrop.dots, dim: 0.2),
+      );
+      expect(read.overrides, {
+        '!one:x': const ChatBackground(kind: ChatBackdrop.ember, dim: 0.1),
+      });
+      expect(read.images, isEmpty);
+    });
+
+    test('stays as a background when it was chosen here before', () async {
+      final backgrounds = {
+        'global': image(server),
+        'overrides': <String, Object?>{},
+        'images': [server],
+      };
+      final prefs = await _prefs({
+        'chat_backgrounds_v1': jsonEncode({
+          'images': [server],
+        }),
+      });
+      await applySettingsFile(prefs, file('chat_backgrounds_v1', backgrounds));
+      expect(jsonDecode(prefs.getString('chat_backgrounds_v1')!), backgrounds);
+    });
+
+    test('is not even looked for as the folder of opened files', () async {
+      final asked = <String>[];
+      bool exists(String path) {
+        asked.add(path);
+        return true;
+      }
+
+      const folder = {'filePreviews': false, 'keepOpenedIn': server};
+      final prefs = await _prefs({});
+      await applySettingsFile(
+        prefs,
+        file('media_prefs_v1', folder),
+        directoryExists: exists,
+      );
+      expect(asked, isEmpty);
+      expect(jsonDecode(prefs.getString('media_prefs_v1')!), {
+        'filePreviews': false,
+      });
+
+      final other = await _prefs({
+        'media_prefs_v1': jsonEncode({'keepOpenedIn': '/home/me'}),
+      });
+      await applySettingsFile(
+        other,
+        file('media_prefs_v1', folder),
+        directoryExists: exists,
+      );
+      expect(asked, isEmpty);
+      expect(jsonDecode(other.getString('media_prefs_v1')!), {
+        'filePreviews': false,
+        'keepOpenedIn': '/home/me',
+      });
+
+      final before = await _prefs({
+        'media_prefs_v1': jsonEncode({'keepOpenedIn': server}),
+      });
+      await applySettingsFile(
+        before,
+        file('media_prefs_v1', folder),
+        directoryExists: exists,
+      );
+      expect(jsonDecode(before.getString('media_prefs_v1')!), folder);
     });
   });
 

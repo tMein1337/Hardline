@@ -21,6 +21,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../accounts/account_settings_store.dart';
+import '../../chat/backgrounds/chat_background.dart';
 
 /// Written into every file, so that some other JSON is never read as one.
 const kSettingsFileFormat = 'hardline-settings';
@@ -244,7 +245,8 @@ class SettingsImportResult {
 ///
 /// [directoryExists] is asked about folders named in a setting; one that is
 /// not on this computer (a Windows path on NixOS) is dropped, so the setting
-/// falls back to its default instead of pointing nowhere.
+/// falls back to its default instead of pointing nowhere. A path on a server
+/// is refused without asking; see [_localised].
 Future<SettingsImportResult> applySettingsFile(
   SharedPreferences prefs,
   SettingsFile file, {
@@ -273,7 +275,7 @@ Future<SettingsImportResult> applySettingsFile(
   }
 
   for (final MapEntry(:key, :value) in file.settings.entries) {
-    await write(key, _localised(key, value, exists));
+    await write(key, _localised(key, value, prefs.get(key), exists));
   }
 
   final accountApplied =
@@ -290,19 +292,91 @@ Future<SettingsImportResult> applySettingsFile(
   );
 }
 
-/// [value] with what only makes sense on the computer it came from taken out.
-Object? _localised(String key, Object? value, bool Function(String) exists) {
-  if (key != 'media_prefs_v1' || value is! String) return value;
+/// [value] with what only makes sense on the computer it came from taken out,
+/// and with [before], the setting so far, in place of paths that are not on a
+/// computer at all. One that [before] has too stays.
+///
+/// Windows connects to the server a path like `\\server\share` names as soon
+/// as anything looks at it, and may sign in there. A file from somebody else
+/// must not decide that.
+Object? _localised(
+  String key,
+  Object? value,
+  Object? before,
+  bool Function(String) exists,
+) {
+  if (value is! String) return value;
+  return switch (key) {
+    'media_prefs_v1' => _localisedMedia(value, before, exists),
+    'chat_backgrounds_v1' => _localisedBackgrounds(value, before),
+    _ => value,
+  };
+}
+
+String _localisedMedia(
+  String value,
+  Object? before,
+  bool Function(String) exists,
+) {
+  final json = _readMap(value);
+  final folder = json?['keepOpenedIn'];
+  if (json == null || folder is! String || folder.isEmpty) return value;
+  final here = _readMap(before)?['keepOpenedIn'];
+  // Looking whether it exists would already connect.
+  if (folder != here && !isLocalPath(folder)) {
+    return jsonEncode(
+      {...json}
+        ..remove('keepOpenedIn')
+        ..addAll({'keepOpenedIn': ?here}),
+    );
+  }
+  if (exists(folder)) return value;
+  return jsonEncode({...json}..remove('keepOpenedIn'));
+}
+
+String _localisedBackgrounds(String value, Object? before) {
+  final read = ChatBackgrounds.fromJson(_readMap(value));
+  final here = ChatBackgrounds.fromJson(_readMap(before));
+  final known = here.images.toSet();
+  bool refused(String? path) =>
+      path != null && !isLocalPath(path) && !known.contains(path);
+  // The list has every picture that is used too.
+  if (!read.images.any(refused)) return value;
+
+  final overrides = <String, ChatBackground>{};
+  for (final MapEntry(key: id, value: own) in read.overrides.entries) {
+    final kept = refused(own.imagePath) ? here.overrides[id] : own;
+    if (kept != null) overrides[id] = kept;
+  }
+  return jsonEncode(
+    ChatBackgrounds(
+      global: refused(read.global.imagePath) ? here.global : read.global,
+      overrides: overrides,
+      images: [
+        for (final path in read.images)
+          if (!refused(path)) path,
+      ],
+    ).toJson(),
+  );
+}
+
+/// The object [stored] holds as JSON, or null.
+Map<Object?, Object?>? _readMap(Object? stored) {
+  if (stored is! String) return null;
   try {
-    final json = jsonDecode(value);
-    if (json is! Map) return value;
-    final folder = json['keepOpenedIn'];
-    if (folder is! String || folder.isEmpty || exists(folder)) return value;
-    return jsonEncode({...json}..remove('keepOpenedIn'));
+    final json = jsonDecode(stored);
+    return json is Map ? json : null;
   } on FormatException {
-    return value;
+    return null;
   }
 }
+
+/// Whether [path] is a full path on a drive of this computer, on whichever
+/// system: `C:\…` or `/…`. Two separators in front name a server or a device
+/// on Windows, whichever way they lean, and so does `\??\`.
+@visibleForTesting
+bool isLocalPath(String path) =>
+    RegExp(r'^(?:[A-Za-z]:[\\/]|/(?![\\/?]))').hasMatch(path);
 
 bool _same(Object? a, Object? b) =>
     a is List && b is List ? listEquals(a, b) : a == b;
