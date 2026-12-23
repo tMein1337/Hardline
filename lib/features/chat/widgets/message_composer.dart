@@ -122,7 +122,23 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     controller: _controller,
     decorate: (emoji) => withSkinTone(emoji, ref.read(skinToneProvider)),
     candidates: () => ref.read(mentionCandidatesProvider(widget.roomId)),
+    reserved: _isRoomEmoticon,
   );
+
+  /// Whether the SDK will send [name] in [text] as an emoticon of the room's
+  /// packs, which it does in commands and in the caption of several files.
+  bool _isRoomEmoticon(String text, String name) {
+    final command = text.trimLeft();
+    if (!(command.startsWith('/') && !command.startsWith('//')) &&
+        ref.read(roomAttachmentsProvider(_scope)).length < 2) {
+      return false;
+    }
+    final packs = ref
+        .read(clientProvider)
+        .getRoomById(widget.roomId)
+        ?.getImagePacksFlat(ImagePackUsage.emoticon);
+    return packs?.values.any((pack) => pack.containsKey(name)) ?? false;
+  }
 
   /// The emoji names kept as text in [_stashedDraft].
   Set<String> _stashedNames = {};

@@ -245,7 +245,12 @@ List<EmojiSuggestion> suggestEmoji(String query, {int limit = 8}) {
   // word that was there already.
   final tail = _nameRest.matchAsPrefix(text, cursor)!;
   final whole = text.substring(start + 1, cursor) + tail[1]!;
-  final end = emojiNamed(whole) == null ? cursor : tail.end;
+  // A colon at the caret may as well begin the next name.
+  final next = _name.matchAsPrefix(text, cursor)?[1];
+  final end =
+      emojiNamed(whole) == null || next != null && emojiNamed(next) != null
+      ? cursor
+      : tail.end;
   final rest = text.substring(end);
   final spaced = rest.startsWith(' ');
   final add =
@@ -271,6 +276,7 @@ class EmojiShortcodeFormatter extends TextInputFormatter {
     required TextEditingController controller,
     required this.decorate,
     this.candidates,
+    this.reserved,
   }) {
     // Sending, an edit or a pick from a list set the text past [formatEditUpdate],
     // and moving the caret away ends it too.
@@ -292,6 +298,10 @@ class EmojiShortcodeFormatter extends TextInputFormatter {
   /// The people who can be mentioned. A name in one of theirs is left alone.
   final List<MentionCandidate> Function()? candidates;
 
+  /// Whether a name in a text stands for something else, such as a room's own
+  /// emoticon.
+  final bool Function(String text, String name)? reserved;
+
   /// The names a Backspace brought back, which stay names until the text is
   /// sent or emptied.
   Set<String> kept = {};
@@ -310,6 +320,7 @@ class EmojiShortcodeFormatter extends TextInputFormatter {
       for (final match in _finished(text))
         if (!mentioned(match) &&
             !kept.contains(match[0]) &&
+            !_isReserved(text, match) &&
             !before.contains(match[0]!) &&
             !_address.hasMatch(text.substring(0, match.start)))
           TextRange(start: match.start, end: match.end),
@@ -348,6 +359,9 @@ class EmojiShortcodeFormatter extends TextInputFormatter {
     return _replace(oldValue, newValue) ?? newValue;
   }
 
+  bool _isReserved(String text, Match match) =>
+      reserved?.call(text, match[1]!) ?? false;
+
   /// Tells whether a name in [text] is part of somebody mentioned there.
   bool Function(Match) _mentioned(String text) {
     final mentions = findMentions(text, candidates?.call() ?? const []);
@@ -385,7 +399,11 @@ class EmojiShortcodeFormatter extends TextInputFormatter {
     final match = _finished(text.substring(0, caret)).lastOrNull;
     if (match == null || match.end != caret) return null;
     final start = match.start;
-    if (_isText(text, start) || _mentioned(text)(match)) return null;
+    if (_isText(text, start) ||
+        _mentioned(text)(match) ||
+        _isReserved(text, match)) {
+      return null;
+    }
     final emoji = emojiNamed(match[1]!)!;
 
     final shown = decorate(emoji);

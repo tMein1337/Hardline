@@ -109,6 +109,11 @@ void main() {
         (text: '$before😄$after', cursor: 4),
       );
     }
+    // The caret before another name.
+    expect(applyEmoji(text: ':smile:tada:', start: 0, cursor: 6, emoji: '😄'), (
+      text: '😄:tada:',
+      cursor: 2,
+    ));
     // The caret before a word.
     expect(applyEmoji(text: ':tadworld', start: 0, cursor: 4, emoji: '🎉'), (
       text: '🎉 world',
@@ -147,6 +152,7 @@ void main() {
       formatter = EmojiShortcodeFormatter(
         controller: controller,
         decorate: (emoji) => emoji,
+        reserved: (text, name) => text.startsWith('/me') && name == 'heart',
         candidates: () => const [
           MentionCandidate(userId: '@a:x', displayName: 'Al :rocket:'),
         ],
@@ -213,8 +219,11 @@ void main() {
       expect(close('/plain :smile').text, '/plain :smile:');
       expect(emojiQuery('/plain :smi', 11), isNull);
       expect(close('/me :smile').text, '/me 😄');
+      expect(close('/me :heart').text, '/me :heart:');
+      expect(formatter.finish('/me :heart:'), '/me :heart:');
       expect(formatter.finish('/home :tada:'), '/home 🎉');
       expect(emojiQuery('시간:sm', 5), isNotNull);
+      expect(close('use `<code>` :smile').text, 'use `<code>` 😄');
       expect(close('a <code>x :smile').text, 'a <code>x :smile:');
       expect(close('<code>x</code> :smile').text, '<code>x</code> 😄');
       expect(close(r'\:smile').text, r'\:smile:');

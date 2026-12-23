@@ -82,8 +82,8 @@ final _extensions = md.ExtensionSet(
 /// Whether something written after [before] would be inside code: a code
 /// block, or backticks that are open and may yet be closed.
 bool endsInMarkdownCode(String before) {
-  if (_textIn('$before$_codeMark').code.contains(_codeMark)) return true;
-  if (_openCodeTag.hasMatch(before)) return true;
+  final (:code, :prose) = _textIn('$before$_codeMark');
+  if (code.contains(_codeMark) || _openCodeTag.hasMatch(prose)) return true;
 
   // Backticks pair up within a paragraph. One after a letter opens nothing
   // before another, or before a full stop: in "geht`s" it stands for an
