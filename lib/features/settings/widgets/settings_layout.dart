@@ -302,6 +302,8 @@ class _FocusInView extends StatefulWidget {
 }
 
 class _FocusInViewState extends State<_FocusInView> {
+  /// The last one focused in here. It gets the focus back when a dialog closes
+  /// or the window is active again, and the page may have been scrolled since.
   FocusNode? _last;
 
   @override
@@ -318,11 +320,11 @@ class _FocusInViewState extends State<_FocusInView> {
 
   void _onFocus() {
     final node = FocusManager.instance.primaryFocus;
-    if (node == _last) return;
-    _last = node;
     final context = node?.context;
     if (node is FocusScopeNode || context == null || !context.mounted) return;
     if (context.findAncestorStateOfType<_FocusInViewState>() != this) return;
+    if (node == _last) return;
+    _last = node;
     for (final policy in const [
       ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
       ScrollPositionAlignmentPolicy.keepVisibleAtStart,

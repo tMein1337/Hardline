@@ -248,6 +248,32 @@ void main() {
     });
   }
 
+  testWidgets('focus coming back after a dialog leaves the page where it is', (
+    tester,
+  ) async {
+    await pump(tester, size: const Size(1240, 500));
+    await ownTheme(tester);
+    for (var i = 0; i < 2; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+    }
+    final slider = FocusManager.instance.primaryFocus!;
+    final position = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    expect(position.pixels, greaterThan(0));
+    position.jumpTo(0);
+    await tester.pump();
+
+    await tester.tap(find.byKey(const Key('slot_editor_custom')));
+    await tester.pumpAndSettle();
+    expect(slider.hasPrimaryFocus, isFalse);
+    Navigator.of(tester.element(find.byType(Dialog))).pop();
+    await tester.pumpAndSettle();
+    expect(slider.hasPrimaryFocus, isTrue);
+    expect(position.pixels, 0);
+  });
+
   testWidgets('Tab goes down the page in one column', (tester) async {
     await pump(tester, size: const Size(692, 560));
     await ownTheme(tester);
