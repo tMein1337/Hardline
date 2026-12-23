@@ -80,6 +80,10 @@ final composerTargetProvider = Provider.family<ComposerTarget?, String>(
 String composerScopeKey(String roomId, {String? threadRootId}) =>
     threadRootId == null ? roomId : '$roomId\u0000thread\u0000$threadRootId';
 
+/// Whether [scope] is the composer of [roomId] or of one of its threads.
+bool isComposerOf(String scope, String roomId) =>
+    scope == roomId || scope.startsWith('$roomId\u0000');
+
 /// Marks the messages below it as shown in a thread, so that Reply and Edit
 /// on them go to the thread's composer rather than the room's.
 class ComposerScope extends InheritedWidget {

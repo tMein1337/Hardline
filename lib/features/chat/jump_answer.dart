@@ -110,6 +110,16 @@ void answerIn(
   }
 }
 
+/// Ends the replies a jump or the preview suggested in [roomId], in the room
+/// and in its threads. What is unsent keeps the message it was written for.
+void endSuggestions(WidgetRef ref, String roomId, {bool rebuilt = false}) {
+  for (final scope in ref.read(composerTargetsProvider).keys.toList()) {
+    if (isComposerOf(scope, roomId)) {
+      answerIn(ref, scope, null, rebuilt: rebuilt);
+    }
+  }
+}
+
 /// Whether [event] can be answered at all.
 bool canAnswer(Event event) => event.status.isSent && !event.redacted;
 

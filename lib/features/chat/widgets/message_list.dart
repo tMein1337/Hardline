@@ -487,8 +487,12 @@ class _MessageListState extends ConsumerState<MessageList> {
         );
     final plain = !request.answer || request.stale;
     final wanted = !plain && !elsewhere;
-    if (wanted) await WidgetsBinding.instance.endOfFrame;
+    // In any case not within the build that mounts this list.
+    await (wanted ? WidgetsBinding.instance.endOfFrame : Future<void>.value());
     if (gone()) return;
+    // Whether this one is answered or not, the message jumped to before no
+    // longer is, even if this jump is broken off.
+    if (plain || !elsewhere) endSuggestions(ref, widget.roomId);
     final composer = widget.jumpAnswers;
     final typing = TypingSnapshot.now();
     final touches = live.touches;
@@ -505,14 +509,6 @@ class _MessageListState extends ConsumerState<MessageList> {
         {active, widget.roomId}.contains(ref.read(activeRoomIdProvider)) &&
         (!typing.movedOn || (composer?.focused ?? false)) &&
         (ModalRoute.isCurrentOf(context) ?? true);
-
-    // Whether it is answered or not, the message jumped to before no longer
-    // is. What was suggested since stays.
-    void endSuggestion() {
-      if (elsewhere && !plain) return;
-      final now = ref.read(composerTargetsProvider)[widget.roomId];
-      if (now == targets[widget.roomId]) answerIn(ref, widget.roomId, null);
-    }
 
     // Jumping from another room mounts this list and the timeline at the same
     // moment, so on arrival there is usually nothing loaded yet. Hunting now
@@ -535,7 +531,6 @@ class _MessageListState extends ConsumerState<MessageList> {
       final answer = answers(scope);
       // The side card shows the threads of the chat that has the focus.
       if (answer) _focusPane();
-      endSuggestion();
       // The window it is answered in opens the thread itself.
       if (!plain && elsewhere) return true;
       await openThread(
@@ -633,11 +628,10 @@ class _MessageListState extends ConsumerState<MessageList> {
     final index = controller.indexNearEvent(eventId, newerFirst: newer);
     _setHighlight(index < 0 ? eventId : controller.items[index].key);
     ref.read(highlightedEventProvider.notifier).clear();
-    if (plain) endSuggestion();
     if (index >= 0) await _scrollToHighlight(index, gone);
     if (gone()) return;
     if (widget.jumpAnswers == null || !answers(widget.roomId)) {
-      return endSuggestion();
+      return;
     }
     _focusPane();
     widget.jumpAnswers?.answer(controller.knownOriginal(eventId));

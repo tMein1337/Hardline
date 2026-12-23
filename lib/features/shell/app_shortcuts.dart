@@ -16,9 +16,7 @@ import '../voice/floating/side_call.dart';
 import 'recent_rooms.dart';
 import 'room_navigation.dart';
 import 'chat_windows.dart';
-import '../chat/composer_target.dart';
 import '../chat/jump_answer.dart';
-import '../chat/threads/open_thread.dart';
 import 'selection_providers.dart';
 import 'split_view.dart';
 import 'shortcuts_overview.dart';
@@ -126,15 +124,7 @@ class _AppShortcutsState extends ConsumerState<AppShortcuts> {
     ref.listen(_shownRoomIdsProvider, (before, now) {
       for (final roomId in (before ?? const <String>{}).difference(now)) {
         // What the composer holds goes with it, but for a stored draft.
-        answerIn(ref, roomId, null, rebuilt: true);
-        if (ref.read(openThreadsProvider)[roomId] case final thread?) {
-          answerIn(
-            ref,
-            composerScopeKey(roomId, threadRootId: thread.rootId),
-            null,
-            rebuilt: true,
-          );
-        }
+        endSuggestions(ref, roomId, rebuilt: true);
       }
     });
     ref.listen(selectedRoomIdProvider, (_, roomId) {

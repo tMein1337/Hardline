@@ -990,6 +990,70 @@ void main() {
       expect(target(), r'$4999');
     });
 
+    testWidgets('a jump broken off leaves no earlier suggestion', (
+      tester,
+    ) async {
+      await pumpChat(tester);
+      ask(4960);
+      await settle(tester);
+      expect(target(), r'$4960');
+      server.contextGate = Completer();
+      ask(700);
+      await settle(tester);
+      await tester.tap(find.text('Jump to latest'));
+      server.contextGate!.complete();
+      await settle(tester);
+      expect(target(), isNull);
+    });
+
+    testWidgets('an ordinary jump into the room ends a suggestion', (
+      tester,
+    ) async {
+      final shown = ValueNotifier(true);
+      addTearDown(shown.dispose);
+      await pump(
+        tester,
+        body: ValueListenableBuilder(
+          valueListenable: shown,
+          builder: (_, open, _) => open
+              ? const MessageList(roomId: _roomId, roomName: 'Bob')
+              : const SizedBox(),
+        ),
+      );
+      final event = container
+          .read(timelineControllerProvider(_roomId))
+          .knownOriginal(r'$4990')!;
+      shown.value = false;
+      await tester.pump();
+      container
+          .read(composerTargetsProvider.notifier)
+          .replyTo(event, automatic: true);
+      // As from another room: the list is built with the jump waiting.
+      container
+          .read(highlightedEventProvider.notifier)
+          .request(roomId: _roomId, eventId: r'$4985');
+      shown.value = true;
+      await settle(tester);
+      expect(target(), isNull);
+    });
+
+    testWidgets('ends what was suggested in a thread, not what was chosen', (
+      tester,
+    ) async {
+      final controller = await pumpChat(tester);
+      final event = controller.knownOriginal(r'$4995')!;
+      final suggested = composerScopeKey(_roomId, threadRootId: r'$a');
+      final chosen = composerScopeKey(_roomId, threadRootId: r'$b');
+      container.read(composerTargetsProvider.notifier)
+        ..replyTo(event, scope: suggested, automatic: true)
+        ..replyTo(event, scope: chosen);
+      ask(4990);
+      await settle(tester);
+      expect(target(), r'$4990');
+      expect(target(suggested), isNull);
+      expect(target(chosen), r'$4995');
+    });
+
     testWidgets('a reply chosen for the message stays a chosen one', (
       tester,
     ) async {
