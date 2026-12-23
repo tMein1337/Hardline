@@ -545,13 +545,13 @@ class WebPushController extends Notifier<WebPushState> {
     await account.save();
   }
 
-  /// The subscription ended, because of [leaving] if that signed out just
-  /// now. Not a rebuild: a change by hand may be waiting for the person.
-  void resubscribe([String? leaving]) {
+  /// The subscription ended. Not a rebuild: a change by hand may be waiting
+  /// for the person.
+  void resubscribe() {
     if (!ref.mounted) return;
     final browser = ref.read(pushBrowserProvider);
     final account = _account;
-    if (browser == null || account == null || account.key == leaving) return;
+    if (browser == null || account == null || account.signedOut) return;
     account.retryAnew();
     // A change on its way may have used the old one: again with a sync.
     account.unsure = true;
@@ -1072,7 +1072,7 @@ Future<void> abandonPush(
     } catch (error) {
       debugPrint('Could not end the push subscription: $error');
     }
-    controller.resubscribe(storageKey);
+    controller.resubscribe();
   }());
 }
 
