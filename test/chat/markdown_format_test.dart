@@ -127,6 +127,14 @@ void main() {
         md('||a **b**😱||😱'),
         '${spoiler}a <strong>b</strong>😱</span>😱',
       );
+      expect(
+        md('**Hi!**😄 x 😄**yo!**'),
+        '<strong>Hi!</strong>😄 x 😄<strong>yo!</strong>',
+      );
+      expect(
+        md('||a!||😱 b 😱||c!||'),
+        '${spoiler}a!</span>😱 b 😱${spoiler}c!</span>',
+      );
       expect(md('2 * 3 = 6 *yes!*😄'), '2 * 3 = 6 <em>yes!</em>😄');
       expect(md('😄_foo_'), '😄<em>foo</em>');
       expect(md('😄**"a"**'), '😄<strong>"a"</strong>');
@@ -181,6 +189,7 @@ void main() {
       expect(spaceMarksFromEmoji('!**a😄**!'), '!**a😄**!');
       for (final (typed, sent) in [
         ('||a||😱', '||a|| 😱'),
+        ('2*3 ||B (*d*) a!||😱', '2*3 ||B (*d*) a!|| 😱'),
         ('/me 😄_x', '/me 😄_x'),
         ('/me _a_b_😄_', '/me _a_b_😄_'),
         ('_a_😄 _b_', '_a_ 😄 _b_'),

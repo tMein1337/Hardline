@@ -123,6 +123,15 @@ final _closedFence = RegExp(
 /// Reads the text once however many there are.
 List<TextRange> shownInMarkdown(String text, List<TextRange> ranges) {
   if (ranges.isEmpty) return const [];
+  // What a reference or a footnote is called has to stay the same everywhere.
+  final labels = {
+    for (final match in _definition.allMatches(text)) match[1]!.toLowerCase(),
+  };
+  final named = [
+    if (labels.isNotEmpty)
+      for (final match in _label.allMatches(text))
+        if (labels.contains(match[1]!.toLowerCase())) match,
+  ];
   final marked = StringBuffer();
   var cursor = 0;
   for (final (index, range) in ranges.indexed) {
@@ -137,9 +146,14 @@ List<TextRange> shownInMarkdown(String text, List<TextRange> ranges) {
   ).prose.replaceAll(_codeTags, '').replaceAll(_htmlTag, '');
   return [
     for (final (index, range) in ranges.indexed)
-      if (shown.contains('$_codeMark$index$_codeMark')) range,
+      if (shown.contains('$_codeMark$index$_codeMark') &&
+          !named.any((m) => m.start < range.start && range.end < m.end))
+        range,
   ];
 }
+
+final _definition = RegExp(r'^ {0,3}\[([^\[\]]+)\]:', multiLine: true);
+final _label = RegExp(r'\[([^\[\]]+)\]');
 
 const _codeMark = '\u{E010}';
 
@@ -244,8 +258,11 @@ String _separateMarks(String text, String separator) {
         closed = runs.indexOf('||') + 1;
       }
       for (final run in runs.skip(closed)) {
-        final index = open.lastIndexWhere((mark) => mark.run == run);
-        if (index < 0) break;
+        // Not one from before the spoiler this is in.
+        final index = open.lastIndexWhere(
+          (mark) => mark.run == run || mark.run == '||',
+        );
+        if (index < 0 || open[index].run != run) break;
         close(index);
         closed++;
       }
@@ -326,9 +343,11 @@ String _hideKeycaps(String text) => text.replaceAllMapped(
 String _render(String text) {
   final hidden = _hideKeycaps(text);
   final readings = {
+    // First, as it wins a draw: read as a letter, an emoji between two spoilers
+    // can make one of them.
+    if (_marks.hasMatch(hidden)) _separateMarks(hidden, _punctuation),
     hidden,
     if (_marks.hasMatch(hidden)) ...{
-      _separateMarks(hidden, _punctuation),
       hidden.replaceAllMapped(
         _emojiRun,
         (match) => '$_punctuation${match[0]}$_punctuation',

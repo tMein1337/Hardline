@@ -213,6 +213,12 @@ void main() {
       expect(emojiQuery('**Status**:ok', 13), isNull);
       expect(emojiQuery('**:ok', 5), isNotNull);
       expect(close('@Al :rocket').text, '@Al :rocket:');
+      for (final labelled in [
+        'see [docs][:book:]\n\n[:book:]: http://a.b',
+        'a[^:x:]\n\n[^:x:]: b',
+      ]) {
+        expect(formatter.finish(labelled), labelled);
+      }
       expect(formatter.finish(r'[C: :smile:\'), r'[C: 😄\');
       expect(close('❤️:smile').text, '❤️😄');
       expect(close('1️⃣:smile').text, '1️⃣😄');
