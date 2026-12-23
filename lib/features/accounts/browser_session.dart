@@ -327,6 +327,10 @@ Future<void> clearLeftAccounts(
       writeBrowserValue(_stayKey(key), null);
       writeBrowserValue(_leavingKey(key), null);
       writeBrowserValue(_failedKey(key), null);
+      final replaced = readReplacedSessions(prefs);
+      if (replaced.remove(key) != null) {
+        await writeReplacedSessions(prefs, replaced);
+      }
     } finally {
       await accountLocks.release(key);
     }

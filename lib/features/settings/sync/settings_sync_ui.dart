@@ -678,7 +678,8 @@ Future<void> askAboutSyncedSettings(BuildContext context, WidgetRef ref) async {
     _offerUndo(messenger, sync, undo, _inUse(useCopy), always: true);
   }
 
-  await _orSay(messenger, () async {
+  // It is not asked again before the next start, so trying again is offered.
+  Future<void> carryOut() => _orSay(messenger, () async {
     if (answer != _Answer.off) return turnOn(answer == _Answer.synced);
     await sync.turnOff();
     _offer(
@@ -695,7 +696,8 @@ Future<void> askAboutSyncedSettings(BuildContext context, WidgetRef ref) async {
         if (answer != null) await turnOn(answer == _Answer.synced);
       }),
     );
-  });
+  }, orAgain: (text) => _offer(messenger, sync, text, l10n.tryAgain, carryOut));
+  await carryOut();
 }
 
 /// Says that sync has ended here, and why.
@@ -722,25 +724,26 @@ void sayThatPushToTalkChanged(
   ),
 );
 
-/// Says why, when [work] came to nothing.
+/// Says why, when [work] came to nothing. [orAgain] says it where trying
+/// again can help.
 Future<void> _orSay(
   ScaffoldMessengerState messenger,
-  Future<void> Function() work,
-) async {
+  Future<void> Function() work, {
+  void Function(String text)? orAgain,
+}) async {
+  orAgain ??= (text) => messenger.showSnackBar(SnackBar(content: Text(text)));
   try {
     await work();
   } on SyncInterrupted {
     messenger.showSnackBar(SnackBar(content: Text(l10n.syncInterrupted)));
   } on SyncNotReady {
-    messenger.showSnackBar(SnackBar(content: Text(l10n.syncNotReady)));
+    orAgain(l10n.syncNotReady);
   } on SyncNeedsKey {
     messenger.showSnackBar(SnackBar(content: Text(l10n.syncVerifyFirst)));
   } on SyncCopyGone {
     messenger.showSnackBar(SnackBar(content: Text(l10n.syncDeletedElsewhere)));
   } catch (error) {
-    messenger.showSnackBar(
-      SnackBar(content: Text(l10n.syncNotChanged('$error'))),
-    );
+    orAgain(l10n.syncNotChanged('$error'));
   }
 }
 

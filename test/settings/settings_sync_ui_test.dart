@@ -281,7 +281,15 @@ void main() {
     await tester.tap(find.text('ask'));
     await tester.pumpAndSettle();
     expect(find.textContaining('From then on'), findsOneWidget);
+    // The computer just woke up. It is not asked again, but tried again.
+    sync.onFails = const SyncNotReady();
     await tester.tap(find.byKey(const Key('settings_sync_ask_yes')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('still waiting'), findsOneWidget);
+    sync
+      ..onFails = null
+      ..calls.clear();
+    await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(sync.calls, ['on true']);
     await tester.tap(find.text('Undo'));
