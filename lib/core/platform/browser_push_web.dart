@@ -165,6 +165,7 @@ extension type _Locks._(JSObject _) implements JSObject {
 /// entries, and the one under which pages change the subscription.
 const _entries = _cacheName;
 const _subscription = 'hardline-push-subscription';
+const _asking = 'hardline-push-asking';
 
 /// Runs [action] while nobody else holds the lock [name].
 Future<T> _locked<T>(String name, Future<T> Function() action) async {
@@ -367,12 +368,15 @@ class _WebPushBrowser implements PushBrowser {
   }
 
   @override
-  Future<void> finishEnding() {
+  Future<void> finishEnding() async {
     if (readBrowserValue(_inDoubt) != null) {
-      writeBrowserValue(_toEnd, 'true');
-      writeBrowserValue(_inDoubt, null);
+      await _locked(_asking, () async {
+        if (readBrowserValue(_inDoubt) == null) return;
+        writeBrowserValue(_toEnd, 'true');
+        writeBrowserValue(_inDoubt, null);
+      });
     }
-    return _finishEnding();
+    await _finishEnding();
   }
 
   Future<void> _finishEnding() => _locked(_subscription, () async {
@@ -406,7 +410,21 @@ class _WebPushBrowser implements PushBrowser {
   }();
 
   @override
-  void setInDoubt(String account, bool value) {
+  Future<bool> maySubscriptionStay(
+    String account,
+    Future<bool> Function() needless,
+  ) =>
+      // The lock goes with the page: whoever gets it and finds an account
+      // noted knows that nobody is asking any more.
+      _locked(_asking, () async {
+        _setInDoubt(account, true);
+        final stays = await needless();
+        if (!stays) writeBrowserValue(_toEnd, 'true');
+        _setInDoubt(account, false);
+        return stays;
+      });
+
+  void _setInDoubt(String account, bool value) {
     final accounts = {...?readBrowserValue(_inDoubt)?.split(' ')};
     value ? accounts.add(account) : accounts.remove(account);
     writeBrowserValue(_inDoubt, accounts.isEmpty ? null : accounts.join(' '));

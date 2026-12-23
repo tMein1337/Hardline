@@ -73,13 +73,16 @@ abstract interface class PushBrowser {
   /// [subscribe] ends it first, or [finishEnding].
   Future<void> unsubscribe();
 
-  /// Notes that the subscription may have to end because of [account], while
-  /// its homeserver is being asked. Should the page close before the answer,
-  /// the next start ends it ([finishEnding]).
-  void setInDoubt(String account, bool value);
+  /// Asks [needless] whether the subscription can stay though [account] has
+  /// left, and answers the same. Should the page close before it knows, the
+  /// next start ends the subscription ([finishEnding]).
+  Future<bool> maySubscriptionStay(
+    String account,
+    Future<bool> Function() needless,
+  );
 
-  /// For the start: does what [unsubscribe] could not, or what was still
-  /// [setInDoubt] as a page closed.
+  /// For the start: does what [unsubscribe] could not, or what a page closed
+  /// over ([maySubscriptionStay]).
   Future<void> finishEnding();
 
   /// Fires when another page has ended or replaced the subscription.
