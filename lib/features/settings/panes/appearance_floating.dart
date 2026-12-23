@@ -178,7 +178,13 @@ class _FloatingAppearanceState extends ConsumerState<_FloatingAppearance> {
           slots: slots,
           labels: labels,
           selected: _slot,
-          onSelect: (slot) => setState(() => _slot = slot),
+          onSelect: (slot) {
+            // The keyboard of the search takes the room the pinned card needs.
+            if (isPhoneLayout(context)) {
+              FocusManager.instance.primaryFocus?.unfocus();
+            }
+            setState(() => _slot = slot);
+          },
         );
 
     // A phone has no room for the name and the choice side by side.

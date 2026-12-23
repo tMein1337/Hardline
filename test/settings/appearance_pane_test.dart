@@ -360,6 +360,35 @@ void main() {
     }
   });
 
+  testWidgets('picking a found color on a phone brings the editor back', (
+    tester,
+  ) async {
+    debugPhoneLayoutEverywhere = true;
+    addTearDown(() => debugPhoneLayoutEverywhere = false);
+    await pump(tester, size: const Size(390, 700));
+    await ownTheme(tester);
+    await scrollToFullColors(tester);
+    final search = find.byKey(const Key('color_search'));
+    await tester.ensureVisible(search);
+    await tester.pump();
+    await tester.tap(search);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pumpAndSettle();
+    await tester.enterText(search, 'scrim');
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isTrue);
+
+    final swatch = find.byKey(const Key('swatch_${ColorSlot.scrim}'));
+    await tester.ensureVisible(swatch);
+    await tester.pump();
+    await tester.tap(swatch);
+    await tester.pump();
+    expect(tester.testTextInput.isVisible, isFalse);
+    tester.view.viewInsets = FakeViewPadding.zero;
+    await tester.pumpAndSettle();
+    expect(tester.getRect(editor).top, 12);
+  });
+
   testWidgets('a mouse can drag to the last color on a phone', (tester) async {
     debugPhoneLayoutEverywhere = true;
     addTearDown(() => debugPhoneLayoutEverywhere = false);
