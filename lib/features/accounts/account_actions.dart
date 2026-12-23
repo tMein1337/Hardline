@@ -8,6 +8,7 @@ import 'package:matrix/matrix.dart';
 import '../../core/storage/reload_prefs.dart';
 import '../../bootstrap/matrix_bootstrap.dart';
 import '../auth/login_controller.dart';
+import '../notifications/web_push.dart';
 import '../settings/device_encryption.dart';
 import '../settings/encryption/room_keys.dart';
 import '../settings/sync/settings_sync.dart';
@@ -383,7 +384,13 @@ class AccountActions extends Notifier<AccountActionState> {
     for (final MapEntry(key: storageKey, value: owner) in _replaced.entries) {
       if (owner != userId) continue;
       await _isClosed(storageKey);
-      await _endSession(storageKey, owner, saveKeys: (_) async => true);
+      final ended = await _endSession(
+        storageKey,
+        owner,
+        saveKeys: (_) async => true,
+      );
+      // It could not even be opened, and goes all the same.
+      if (!ended) await abandonPush(ref.container, storageKey);
       await _forgetReplaced(storageKey);
     }
   }
@@ -411,6 +418,7 @@ class AccountActions extends Notifier<AccountActionState> {
       return false;
     }
     var saved = false;
+    PushSession? session;
     try {
       // Before it starts: the SDK empties the store of a session that turns
       // out to have ended.
@@ -420,11 +428,17 @@ class AccountActions extends Notifier<AccountActionState> {
       } catch (error) {
         debugPrint('Could not start the old session of $userId: $error');
       }
+      session = pushSessionOf(client);
       // Those that came with starting.
       saved = await saveKeys(client.database);
-      if (saved) await client.logout();
+      if (saved) {
+        await client.logout();
+        pushSessionEnded(ref.container, storageKey);
+      }
     } catch (error) {
       debugPrint('Could not end the old session of $userId: $error');
+      // Not saved, it stays and is tried again.
+      if (saved) await abandonPush(ref.container, storageKey, error, session);
     } finally {
       await disposeAccountClient(client, storageKey);
     }
@@ -562,13 +576,16 @@ class AccountActions extends Notifier<AccountActionState> {
       state = state.copyWith(keepsClient: false);
       // After the call: push-to-talk and who is muted come from them.
       await _removeSettings(userId, keepSettings: keepSettings);
+      final session = pushSessionOf(active.client);
       try {
         if (!keysConfirmed) await _backUpKeys(active.client);
         await active.client.logout();
+        pushSessionEnded(ref.container, active.storageKey);
       } catch (error) {
         // logout() clears local state in a finally block even when the server
         // call fails, so the session is gone either way.
         debugPrint('Logout request failed, session cleared locally: $error');
+        await abandonPush(ref.container, active.storageKey, error, session);
       }
       await _dropReplaced(userId);
       // In a browser the account's own values are beside its database, not
@@ -672,6 +689,7 @@ class AccountActions extends Notifier<AccountActionState> {
       var stay = confirmKeys != null;
       var kept = SignOutResult.done;
       var settled = false;
+      PushSession? session;
       var removed = false;
       try {
         try {
@@ -680,6 +698,7 @@ class AccountActions extends Notifier<AccountActionState> {
           // What is on this computer can still be saved, and is deleted below.
           debugPrint('Could not open ${entry.userId}: $error');
         }
+        session = pushSessionOf(client);
         stay = confirmKeys != null && !await confirmKeys(client);
         if (stay) return SignOutResult.done;
         if (keepSettings) kept = await _sealSettings(client, entry.userId);
@@ -689,9 +708,14 @@ class AccountActions extends Notifier<AccountActionState> {
           removed = true;
           if (confirmKeys == null) await _backUpKeys(client);
           await client.logout();
+          pushSessionEnded(ref.container, storageKey);
         }
       } catch (error) {
         debugPrint('Remote sign-out of ${entry.userId} failed: $error');
+        // Not where it stays signed in, see below.
+        if (!stay && (settled || !keepSettings)) {
+          await abandonPush(ref.container, storageKey, error, session);
+        }
       } finally {
         await disposeAccountClient(client, storageKey);
         // Only now can the account be opened again.

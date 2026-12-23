@@ -177,6 +177,9 @@ class AccountRegistry extends Notifier<AccountsState> {
     return AccountsState(entries: entries, activeStorageKey: active);
   });
 
+  /// Takes over what other windows have changed.
+  Future<void> reload() => _mutate((current) => current);
+
   Future<void> setActive(String storageKey) =>
       _mutate((current) => current.copyWith(activeStorageKey: storageKey));
 

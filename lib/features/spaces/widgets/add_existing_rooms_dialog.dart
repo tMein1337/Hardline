@@ -10,6 +10,7 @@ import '../../../core/providers/injected_providers.dart';
 import '../../../core/util/display_name.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/mx_avatar.dart';
+import '../../notifications/push_routes.dart';
 import '../space_hierarchy_provider.dart';
 import '../../../l10n/l10n.dart';
 
@@ -125,6 +126,10 @@ class _AddExistingRoomsState extends ConsumerState<_AddExistingRooms> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            UnsavedInput(
+              unsaved: () => _picked.isNotEmpty,
+              child: const SizedBox.shrink(),
+            ),
             TextField(
               key: const Key('add_rooms_filter'),
               decoration: InputDecoration(

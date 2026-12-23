@@ -9,7 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:matrix/matrix.dart' show Client;
+import 'package:matrix/matrix.dart' show Client, Profile;
 
 import '../../phone/phone_layout.dart';
 import '../../../core/providers/injected_providers.dart';
@@ -24,6 +24,7 @@ import '../../accounts/browser_session.dart';
 import '../../auth/login_screen.dart';
 import '../../chat/attachments/attachment_picker_source.dart';
 import '../../common/mx_avatar.dart';
+import '../../notifications/push_routes.dart';
 import '../../people/own_status.dart';
 import '../../people/person_actions.dart';
 import '../encryption/sign_out_keys_dialog.dart';
@@ -75,8 +76,8 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
 
   void _changed() => setState(() => _saved = false);
 
-  String get _savedName =>
-      ref.read(ownProfileProvider).value?.displayName ?? '';
+  /// As last heard: a profile that could not be had says nothing of it.
+  String _savedName = '';
 
   void _reset() {
     final status = ref.read(ownStatusProvider);
@@ -87,8 +88,8 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
 
   bool get _dirty {
     final status = ref.read(ownStatusProvider);
-    return _name.text.trim() != _savedName ||
-        _message.text.trim() != status.message ||
+    return _name.text.trim() != _savedName.trim() ||
+        _message.text.trim() != status.message.trim() ||
         _kind != status.kind;
   }
 
@@ -116,8 +117,30 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
     });
   }
 
+  /// Takes over what changed elsewhere (quiet hours set the status, say)
+  /// where nothing was changed here.
+  void _follow(OwnStatus? before, OwnStatus now) {
+    if (!_loaded || before == null) return;
+    if (_kind == before.kind) setState(() => _kind = now.kind);
+    if (_message.text.trim() == before.message.trim() &&
+        before.message != now.message) {
+      _message.text = now.message;
+    }
+  }
+
+  void _followName(Profile? now) {
+    if (now == null) return;
+    final before = _savedName;
+    final name = now.displayName ?? '';
+    if (name == before) return;
+    setState(() => _savedName = name);
+    if (_loaded && _name.text.trim() == before.trim()) _name.text = name;
+  }
+
   @override
   Widget build(BuildContext context) {
+    ref.listen(ownStatusProvider, _follow);
+    ref.listen(ownProfileProvider, (_, now) => _followName(now.value));
     final userId = ref.watch(ownUserIdProvider);
     final profile = ref.watch(ownProfileProvider).value;
     final status = ref.watch(ownStatusProvider);
@@ -125,6 +148,7 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
     final colors = context.colors;
     if (!_loaded && profile != null) {
       _loaded = true;
+      _savedName = profile.displayName ?? '';
       _reset();
     }
     _kind ??= status.kind;
@@ -137,6 +161,7 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SettingsLabel(l10n.profile),
+        UnsavedInput(unsaved: () => dirty, child: const SizedBox.shrink()),
         SettingsCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

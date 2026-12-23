@@ -44,6 +44,8 @@ import '../../core/platform/browser_media_cache.dart'
 import '../../core/platform/left_session.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/storage/account_values.dart';
+import '../notifications/web_push.dart'
+    show abandonPush, pushBrowserProvider, pushSessionCleared, pushSessionEnded;
 import 'account_actions.dart';
 import 'account_entry.dart';
 import 'account_registry.dart';
@@ -199,7 +201,7 @@ void startBrowserSession() {
         (null, final own?) => _databasesOf(own),
         (null, null) => _noAccount ? const [] : null,
       },
-      gone: (database) => _gone?.call(database),
+      gone: (database, {required expired}) => _gone?.call(database, expired),
     ),
   );
 }
@@ -210,7 +212,7 @@ void startBrowserSession() {
 String? _startingOn;
 
 /// What to do when the session worker has ended an account this tab lists.
-void Function(String database)? _gone;
+void Function(String database, bool expired)? _gone;
 
 /// Removes everything a tab that closed earlier was to take with it.
 ///
@@ -276,6 +278,7 @@ Future<void> clearLeftAccounts(
       if (databases == null || databases.contains(clientName)) return;
       if (!listed || !await accountLocks.tryAcquire(key)) return;
       try {
+        await pushSessionCleared(await _appContainer.future, key, clientName);
         removeBrowserValues(browserValuesPrefix(clientName));
         if (userId != null) await deleteAccountSettings(prefs, userId);
         await (await _appRegistry.future).remove(key);
@@ -293,6 +296,7 @@ Future<void> clearLeftAccounts(
     try {
       debugPrint('Clearing away $key, whose tab was closed.');
       ({Uri homeserver, String token})? session;
+      var end = _End.over;
       try {
         session = await _storedSession(key, encryptionAvailable);
       } catch (error) {
@@ -302,6 +306,7 @@ Future<void> clearLeftAccounts(
         debugPrint('Reading the session of $key failed: $error');
         if (_keepForAnotherTry(key)) return;
         session = null;
+        end = _End.failed;
       }
       // Building the client gives the lock back when the store does not
       // open. Nothing is deleted then unless it can be taken again: another
@@ -313,12 +318,17 @@ Future<void> clearLeftAccounts(
       // (offline, a crash, or no session worker). The database goes only
       // once the session is over, as the session worker has it: otherwise
       // the next start tries again, for a while ([_keepForRetries]).
-      if (session != null &&
-          !await _endSession(session) &&
-          _keepForAnotherTry(key)) {
-        return;
+      if (session != null) {
+        end = await _endSession(session);
+        if (end == _End.failed && _keepForAnotherTry(key)) return;
       }
       final clientName = accountClientName(key);
+      if (end == _End.over) {
+        // The session worker may have been here first, and left word.
+        await pushSessionCleared(await _appContainer.future, key, clientName);
+      } else {
+        await abandonPush(await _appContainer.future, key);
+      }
       await deleteBrowserDatabase(clientName);
       removeBrowserValues(browserValuesPrefix(clientName));
       if (userId != null) await deleteAccountSettings(prefs, userId);
@@ -395,9 +405,19 @@ Future<void> clearLeftAccounts(
   }());
 }
 
-/// Ends [session] at its homeserver: whether it is over now, ended or no
-/// longer valid (401).
-Future<bool> _endSession(({Uri homeserver, String token}) session) async {
+/// How ending a session went.
+enum _End {
+  /// Ended, or no longer valid.
+  over,
+
+  /// Only the token ran out, so that nothing here can end the session any
+  /// more. It goes on at the homeserver, and with it its pushes.
+  expired,
+  failed,
+}
+
+/// Ends [session] at its homeserver.
+Future<_End> _endSession(({Uri homeserver, String token}) session) async {
   try {
     final response = await http
         .post(
@@ -406,10 +426,12 @@ Future<bool> _endSession(({Uri homeserver, String token}) session) async {
         )
         .timeout(const Duration(seconds: 8));
     final ok = response.statusCode >= 200 && response.statusCode < 300;
-    return ok || response.statusCode == 401;
+    if (ok) return _End.over;
+    if (response.statusCode != 401) return _End.failed;
+    return isSoftLogout(response.body) ? _End.expired : _End.over;
   } catch (error) {
     debugPrint('Ending a session failed: $error');
-    return false;
+    return _End.failed;
   }
 }
 
@@ -451,6 +473,9 @@ Future<({Uri homeserver, String token})?> _storedSession(
 
 /// The app's account list, once the app is up.
 final _appRegistry = Completer<AccountRegistry>();
+
+/// The app's providers, known at the same time.
+final _appContainer = Completer<ProviderContainer>();
 
 /// The account on screen, for the moment the tab closes.
 ActiveClient? _onScreen;
@@ -552,20 +577,31 @@ final browserSessionEffectsProvider = Provider<void>((ref) {
   // Ended by the session worker after another tab closed: gone from this
   // tab's list too.
   final registry = ref.read(accountRegistryProvider.notifier);
-  if (!_appRegistry.isCompleted) _appRegistry.complete(registry);
+  if (!_appRegistry.isCompleted) {
+    _appRegistry.complete(registry);
+    _appContainer.complete(ref.container);
+  }
   final prefs = ref.read(prefsProvider);
-  _gone = (database) {
+  _gone = (database, expired) {
     final key = storageKeyForClientName(database);
     if (key == null) return;
     // On screen here: a reload that came back after the worker had given up
     // on it. Its session is over: signed out of as by hand, so that nothing
     // of it is left for whoever signs in next.
     if (key == _onScreen?.storageKey) {
+      unawaited(ref.read(pushBrowserProvider)?.takeExpired(database));
       unawaited(ref.read(accountActionsProvider.notifier).signOutActive());
       return;
     }
     removeBrowserValues(browserValuesPrefix(database));
-    unawaited(_forget(key, registry, prefs));
+    unawaited(
+      pushSessionCleared(
+        ref.container,
+        key,
+        database,
+        expired: expired,
+      ).whenComplete(() => _forget(key, registry, prefs)),
+    );
   };
 });
 
@@ -597,13 +633,17 @@ Future<void> _endAccount(
     // account stays, out of reach of this tab (`canSwitchTo`): closing the
     // tab hands it to the session worker ([_toEnd]), and the next start
     // tries again too, for a while ([_keepForRetries]).
-    if (session != null &&
-        !await _endSession((
-          homeserver: session.homeserver,
-          token: session.token,
-        )) &&
-        _keepForAnotherTry(storageKey)) {
-      return;
+    final end = session == null
+        ? _End.over
+        : await _endSession((
+            homeserver: session.homeserver,
+            token: session.token,
+          ));
+    if (end == _End.failed && _keepForAnotherTry(storageKey)) return;
+    if (end == _End.over) {
+      pushSessionEnded(await _appContainer.future, storageKey);
+    } else {
+      await abandonPush(await _appContainer.future, storageKey);
     }
     _toEnd.remove(storageKey);
     final clientName = accountClientName(storageKey);

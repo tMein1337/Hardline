@@ -22,6 +22,7 @@ import '../common/context_card.dart';
 import '../common/hoverable.dart';
 import '../common/mx_avatar.dart';
 import '../common/unread_badge.dart';
+import '../notifications/push_routes.dart';
 import '../rooms/invites_provider.dart';
 import '../../core/matrix/room_capabilities.dart' show canInvite;
 import '../rooms/room_list_item.dart';
@@ -1103,7 +1104,14 @@ class _ForYouRowState extends ConsumerState<_ForYouRow> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _replyField(context, name),
+                  UnsavedInput(
+                    // As a phone's tabs do.
+                    staysUnderChat:
+                        isPhoneLayout(context) &&
+                        (ModalRoute.isFirstOf(context) ?? false),
+                    unsaved: () => _reply.text.trim().isNotEmpty,
+                    child: _replyField(context, name),
+                  ),
                   // A phone has neither Enter nor Escape to point at.
                   if (!isPhoneLayout(context)) ...[
                     const SizedBox(height: 4),

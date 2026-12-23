@@ -8,6 +8,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/platform/browser.dart'
     if (dart.library.js_interop) '../../core/platform/browser_web.dart';
+import '../../core/platform/browser_push.dart'
+    if (dart.library.js_interop) '../../core/platform/browser_push_web.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/theme_context.dart';
@@ -29,6 +31,7 @@ void runAccountWindowNotice({
   // In a browser: this page opens no account, which the session worker
   // should know rather than wait for it to.
   if (kIsWeb) pageHasNoAccount();
+  browserPush()?.takesNoClicks();
   runApp(
     ProviderScope(
       overrides: [prefsProvider.overrideWithValue(prefs)],

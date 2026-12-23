@@ -17,6 +17,8 @@ import '../accounts/account_registry.dart';
 import '../accounts/active_client.dart';
 import '../accounts/browser_session.dart';
 import '../chat/backgrounds/chat_background.dart';
+import '../notifications/push_routes.dart';
+import '../notifications/web_push.dart';
 import '../settings/widgets/hardline_mark.dart';
 import '../shell/floating/floating_card.dart';
 import 'browser_login.dart';
@@ -58,7 +60,10 @@ class LoginScreen extends ConsumerStatefulWidget {
     }
 
     final added = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => LoginScreen(pending: pending)),
+      MaterialPageRoute(
+        settings: const RouteSettings(name: kKeepOpenRoute),
+        builder: (_) => LoginScreen(pending: pending),
+      ),
     );
     if (added != true) {
       forgetAddedSession(pending.storageKey);
@@ -496,11 +501,28 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 32, 16, 56),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 400),
-                  child: FloatingCard(
-                    key: const Key('login_card'),
-                    radius: 22,
-                    padding: const EdgeInsets.all(32),
-                    child: card,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      UnsavedInput(
+                        unsaved: () =>
+                            _username.text.isNotEmpty ||
+                            _password.text.isNotEmpty,
+                        child: const SizedBox.shrink(),
+                      ),
+                      if (!adding &&
+                          ref.watch(pushNeedsHomeScreenProvider)) ...[
+                        const _HomeScreenHint(),
+                        const SizedBox(height: 12),
+                      ],
+                      FloatingCard(
+                        key: const Key('login_card'),
+                        radius: 22,
+                        padding: const EdgeInsets.all(32),
+                        child: card,
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -539,6 +561,49 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         l10n.homeserverFoundBrowser,
       HomeserverCheck.found => l10n.homeserverFoundPassword,
     };
+  }
+}
+
+/// In a browser on an iPhone or iPad: only the web app on the Home Screen can
+/// notify, and it keeps its own data, so signing in here would have to be
+/// done again there.
+class _HomeScreenHint extends StatelessWidget {
+  const _HomeScreenHint();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    Widget step(IconData icon, String text) => Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Row(
+        children: [
+          Icon(icon, size: 20, color: colors.textHeader),
+          const SizedBox(width: 10),
+          Expanded(child: Text(text, style: context.text.messageBody)),
+        ],
+      ),
+    );
+    return FloatingCard(
+      key: const Key('login_home_screen_hint'),
+      radius: 22,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.homeScreenFirst,
+            style: context.text.messageBody.copyWith(
+              fontWeight: FontWeight.w600,
+              color: colors.textHeader,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(l10n.homeScreenWhy, style: context.text.subtitle),
+          step(Icons.ios_share, l10n.homeScreenShare),
+          step(Icons.add_box_outlined, l10n.homeScreenAdd),
+        ],
+      ),
+    );
   }
 }
 

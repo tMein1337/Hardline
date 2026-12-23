@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../../core/matrix/transfers.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../core/util/display_name.dart';
 import '../../../theme/color_slots.dart';
@@ -35,6 +36,7 @@ import '../../shell/floating/floating_card.dart';
 import 'composer_card.dart';
 import 'emoji_picker.dart';
 import 'formatting_bar.dart';
+import '../../notifications/push_routes.dart';
 import '../composer_target.dart';
 import '../mention_candidates_provider.dart';
 import '../mentions.dart';
@@ -232,6 +234,19 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   }
 
   bool get _editing => ref.read(composerTargetProvider(_scope)) is EditTarget;
+
+  /// Whether leaving the room would lose something: a draft is kept, unless
+  /// the settings say otherwise, but neither an edit nor a recording, nor
+  /// what is being got ready to send.
+  bool get _unsaved {
+    if (_recordingVoice || _sending) return true;
+    var draft = _controller.text;
+    if (ref.read(composerTargetProvider(_scope)) case EditTarget(:final text)) {
+      if (_controller.text != text) return true;
+      draft = _stashedDraft ?? '';
+    }
+    return draft.trim().isNotEmpty && !ref.read(chatPrefsProvider).keepDrafts;
+  }
 
   /// Replaces the whole text and puts the caret at the end.
   void _setText(String text) {
@@ -476,7 +491,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     List<PendingAttachment> attachments,
     String caption,
     Event? inReplyTo,
-  ) async {
+  ) => Transfers.instance.sending(() async {
     // Reading the bytes can fail if a staged file was moved or deleted while it
     // sat in the tray. Those are skipped rather than aborting the whole batch.
     final files = <MatrixFile>[];
@@ -509,7 +524,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
         threadRootId: widget.threadRootId,
       ),
     );
-  }
+  });
 
   Future<void> _pickFiles({bool media = false}) async {
     final picked = await pickAttachments(media: media);
@@ -689,7 +704,10 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
       if (next != null && next.roomId == _scope) _insert(next.text);
     });
 
-    return _floatingCard(context, target, suggestions, attachments, blocked);
+    return UnsavedInput(
+      unsaved: () => _unsaved,
+      child: _floatingCard(context, target, suggestions, attachments, blocked),
+    );
   }
 
   SpellCheckConfiguration _spellCheck(AppPalette colors) {

@@ -32,6 +32,7 @@ import '../spaces/widgets/join_space_dialog.dart';
 import '../../l10n/l10n.dart';
 import 'phone_layout.dart';
 import 'phone_sheet.dart';
+import 'push_ask_card.dart';
 
 /// The Chats tab: the rooms of the space you are in, as one card, with the
 /// search above it. The space's name at the top opens the spaces.
@@ -117,6 +118,7 @@ class PhoneChatsTab extends ConsumerWidget {
             ),
           ),
         ),
+        const PushAskCard(),
         Expanded(
           child: Padding(
             padding: EdgeInsets.fromLTRB(8, 0, 8, bottom + 8),

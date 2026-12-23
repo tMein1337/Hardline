@@ -23,6 +23,7 @@ import '../../spaces/space_hierarchy_provider.dart';
 import '../../spaces/space_summary.dart';
 import '../../spaces/widgets/invite_people_dialog.dart';
 import '../../notifications/notification_rules.dart';
+import '../../notifications/push_routes.dart';
 import '../../notifications/widgets/timed_mute_row.dart';
 import '../room_admin.dart';
 import '../room_tags.dart';
@@ -335,6 +336,9 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
     return text;
   }
 
+  /// Whether a name or topic was typed that is not saved yet.
+  bool get _described => _name.edited || _topic.edited;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -438,6 +442,11 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // Not only around the fields, which go with their page.
+            UnsavedInput(
+              unsaved: () => _busy || _described,
+              child: const SizedBox.shrink(),
+            ),
             if (sections.length > 1) ...[
               SettingsChoice<RoomManageSection>(
                 // With the keyboard open, the page below needs every line.
@@ -591,21 +600,28 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
           ],
           if (info.canDescribe) ...[
             const SizedBox(height: 12),
-            TextField(
-              key: const Key('room_manage_name'),
-              controller: _name.controller,
-              enabled: !_busy,
-              style: context.text.inputText,
-              decoration: InputDecoration(labelText: l10n.name),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              key: const Key('room_manage_topic'),
-              controller: _topic.controller,
-              enabled: !_busy,
-              maxLines: 3,
-              style: context.text.inputText,
-              decoration: InputDecoration(labelText: l10n.topic),
+            UnsavedInput(
+              unsaved: () => _described,
+              child: Column(
+                children: [
+                  TextField(
+                    key: const Key('room_manage_name'),
+                    controller: _name.controller,
+                    enabled: !_busy,
+                    style: context.text.inputText,
+                    decoration: InputDecoration(labelText: l10n.name),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    key: const Key('room_manage_topic'),
+                    controller: _topic.controller,
+                    enabled: !_busy,
+                    maxLines: 3,
+                    style: context.text.inputText,
+                    decoration: InputDecoration(labelText: l10n.topic),
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 8),
             Align(
