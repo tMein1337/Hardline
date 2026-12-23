@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/storage/setting_stored.dart';
 import '../core/providers/injected_providers.dart';
 import 'color_slots.dart';
 import 'palettes.dart';
@@ -235,6 +236,7 @@ class ThemeLibrary extends Notifier<ThemeLibraryState> {
     await ref
         .read(prefsProvider)
         .setString(_prefsKey, jsonEncode(next.toJson()));
+    settingStored.value++;
   }
 }
 

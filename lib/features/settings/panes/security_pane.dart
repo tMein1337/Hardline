@@ -15,6 +15,7 @@ import '../../accounts/browser_session.dart';
 import '../../chat/widgets/link_confirmation.dart';
 import '../device_encryption.dart';
 import '../security_prefs.dart';
+import '../sync/sync_store.dart';
 import '../widgets/passphrase_prompt.dart';
 import '../widgets/settings_layout.dart';
 import '../../../l10n/l10n.dart';
@@ -97,6 +98,10 @@ class _StayLoggedInState extends ConsumerState<_StayLoggedIn> {
       activeClientProvider.select((active) => active.storageKey),
     );
     final stay = staysLoggedIn(storageKey);
+    final userId = ref.watch(clientProvider).userID;
+    final removesSynced =
+        userId != null &&
+        syncedSettingsHere(ref.watch(prefsProvider), userId).isNotEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -104,7 +109,11 @@ class _StayLoggedInState extends ConsumerState<_StayLoggedIn> {
           key: const Key('security_stay_logged_in'),
           value: stay,
           title: l10n.stayLoggedIn,
-          subtitle: stay ? l10n.stayLoggedInOn : l10n.stayLoggedInOff,
+          subtitle: stay
+              ? l10n.stayLoggedInOn
+              : removesSynced
+              ? '${l10n.stayLoggedInOff} ${l10n.signOutRemovesSynced}'
+              : l10n.stayLoggedInOff,
           onChanged: (value) =>
               setState(() => setStaysLoggedIn(storageKey, value)),
         ),

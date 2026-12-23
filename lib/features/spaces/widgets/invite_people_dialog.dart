@@ -252,7 +252,7 @@ class _InvitePeopleDialogState extends ConsumerState<InvitePeopleDialog> {
                   decoration: BoxDecoration(
                     color: hovered ? colors.listItemHover : null,
                     borderRadius: BorderRadius.circular(
-                      context.metrics.rowRadius,
+                      context.shapes.rowRadius,
                     ),
                   ),
                   child: Row(

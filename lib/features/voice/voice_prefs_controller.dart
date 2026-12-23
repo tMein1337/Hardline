@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/storage/setting_stored.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/providers/login_state_provider.dart';
 import 'push_to_talk.dart';
@@ -209,6 +210,7 @@ class VoicePrefsController extends Notifier<VoicePrefsState> {
     await ref
         .read(prefsProvider)
         .setString(_prefsKeyFor(userId), jsonEncode(next.toJson()));
+    settingStored.value++;
   }
 }
 

@@ -1,5 +1,6 @@
 #include "flutter_window.h"
 
+#include <flutter/method_result_functions.h>
 #include <flutter/standard_method_codec.h>
 
 #include <cstdint>
@@ -28,6 +29,9 @@ constexpr UINT_PTR kGeometryTimerId = 0x4C;
 constexpr UINT_PTR kCloseChatWindowsTimerId = 0x4D;
 constexpr UINT kCloseChatWindowsTimeoutMs = 4000;
 constexpr UINT kGeometryReportDelayMs = 500;
+// How long closing waits for Dart to hang up and tidy up.
+constexpr UINT_PTR kExitRequestTimerId = 0x4E;
+constexpr UINT kExitRequestTimeoutMs = 8000;
 
 // An int from Dart, which arrives as 32 or 64 bits depending on its size.
 std::optional<int64_t> IntFrom(const flutter::EncodableMap& map,
@@ -123,6 +127,10 @@ bool FlutterWindow::OnCreate() {
       result->NotImplemented();
     }
   });
+  exit_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "hardline/exit",
+          &flutter::StandardMethodCodec::GetInstance());
   chat_windows_ = std::make_unique<ChatWindowHost>(
       flutter_controller_->engine()->messenger(), GetHandle());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
@@ -148,10 +156,12 @@ void FlutterWindow::OnDestroy() {
   if (HWND hwnd = GetHandle()) {
     ::KillTimer(hwnd, kGeometryTimerId);
     ::KillTimer(hwnd, kCloseChatWindowsTimerId);
+    ::KillTimer(hwnd, kExitRequestTimerId);
   }
   SetTrayEnabled(false);
   tray_channel_ = nullptr;
   windows_channel_ = nullptr;
+  exit_channel_ = nullptr;
   chat_windows_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
@@ -180,6 +190,12 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
         ::PostMessage(hwnd, WM_CLOSE, 0, 0);
       });
     }
+    return 0;
+  }
+
+  if (message == WM_CLOSE && !tray_enabled_ && exit_channel_ &&
+      !exit_answered_) {
+    RequestExit();
     return 0;
   }
 
@@ -257,6 +273,10 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
         if (chat_windows_) chat_windows_->FinishCloseAll();
         return 0;
       }
+      if (wparam == kExitRequestTimerId) {
+        FinishExitRequest();
+        return 0;
+      }
       if (wparam == kGeometryTimerId) {
         ::KillTimer(hwnd, kGeometryTimerId);
         ReportGeometry();
@@ -278,6 +298,31 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   return Win32Window::MessageHandler(hwnd, message, wparam, lparam);
+}
+
+void FlutterWindow::RequestExit() {
+  // Asked already: this close waits for that one.
+  if (exit_requested_) return;
+  exit_requested_ = true;
+  ::SetTimer(GetHandle(), kExitRequestTimerId, kExitRequestTimeoutMs, nullptr);
+  // Whatever Dart answers, and if it never does, the window closes.
+  auto finish = [this]() { FinishExitRequest(); };
+  auto reply = std::make_unique<
+      flutter::MethodResultFunctions<flutter::EncodableValue>>(
+      [finish](const flutter::EncodableValue*) { finish(); },
+      [finish](const std::string&, const std::string&,
+               const flutter::EncodableValue*) { finish(); },
+      finish);
+  exit_channel_->InvokeMethod("requestExit", nullptr, std::move(reply));
+}
+
+void FlutterWindow::FinishExitRequest() {
+  HWND hwnd = GetHandle();
+  // Once, and not when the window is already on its way out.
+  if (exit_answered_ || hwnd == nullptr) return;
+  exit_answered_ = true;
+  ::KillTimer(hwnd, kExitRequestTimerId);
+  ::PostMessage(hwnd, WM_CLOSE, 0, 0);
 }
 
 void FlutterWindow::ScheduleGeometryReport() {
