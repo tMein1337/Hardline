@@ -282,7 +282,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     if (ok && pending != null && mounted) setState(() => _takingOver = true);
 
     if (homeserver.isNotEmpty) {
-      await prefs.setString(_lastHomeserverKey, homeserver);
+      try {
+        await prefs.setString(_lastHomeserverKey, homeserver);
+      } catch (error) {
+        // Only saves typing it again. The account must not wait for it.
+        debugPrint('Could not remember the homeserver: $error');
+      }
     }
 
     // A first login moves the router on its own, driven by the login-state

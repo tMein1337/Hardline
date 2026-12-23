@@ -1511,7 +1511,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     await _sent;
     for (final group in SyncGroup.values) {
       if (generation != _generation) return;
-      if (_readCopy(group, key)?.device == _client.deviceID) {
+      if (_readCopy(group, key, deleted: true)?.device == _client.deviceID) {
         await _put(group.type, {});
       }
     }
@@ -1568,13 +1568,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     final again =
         askAgain &&
         key != null &&
-        _allowed(_groups).any(
-          (g) =>
-              _readCopy(g, key) != null &&
-              // One from before the deletion may not be gone yet.
-              (!stored!.deletedElsewhere ||
-                  _client.accountData[g.type]?.content['after'] == _deletion),
-        );
+        _allowed(_groups).any((g) => _readCopy(g, key) != null);
     final leader = others ? StoredSync.read(_prefs, owner) : null;
     final copies = {
       for (final group in SyncGroup.values)
@@ -1714,9 +1708,13 @@ class SettingsSync extends Notifier<SettingsSyncState> {
 
   /// Null when there is none, or none this key opens: after the account's
   /// keys were made anew, the old copy is of no use to anybody.
-  SyncedCopy? _readCopy(SyncGroup group, SyncKey key) {
+  ///
+  /// Nor is one from before the synced copy was deleted, which the homeserver
+  /// may have kept, unless [deleted] asks for it.
+  SyncedCopy? _readCopy(SyncGroup group, SyncKey key, {bool deleted = false}) {
     final content = _client.accountData[group.type]?.content;
     if (content == null || content['key'] != key.id) return null;
+    if (!deleted && content['after'] != _deletion) return null;
     if (_decrypted[group] case (
       final seen,
       final id,

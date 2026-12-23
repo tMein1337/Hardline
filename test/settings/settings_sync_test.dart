@@ -810,6 +810,12 @@ void main() {
     await expectLater(a.run(a.sync.deleteCopy), throwsA(isA<SyncCopyLeft>()));
     expect(a.state.on, isFalse);
     expect(a.state.hasCopy, isTrue);
+    // What is left is not offered to a computer that signs in now.
+    final b = await computer(settings: {'emoji_skin_tone_v1': 4});
+    expect(b.state.ask, isFalse);
+    expect(await b.run(b.sync.differs), isFalse);
+    b.stop();
+    running.remove(b);
     server.refuseType = null;
     await a.run(a.sync.deleteCopy);
     expect(a.state.hasCopy, isFalse);
