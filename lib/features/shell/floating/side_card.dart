@@ -86,7 +86,7 @@ class SideCard extends ConsumerWidget {
       );
     }
     // The call on the stage: its chat can sit here.
-    final offersChat = !second && ref.watch(callOnStageProvider);
+    final offersChat = !second && ref.watch(sideChatOfferedProvider);
     final chat = offersChat && ref.watch(sideChatShownProvider);
 
     // Home's overview has no room for the tabs to be about: the people you

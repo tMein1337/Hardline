@@ -32,6 +32,8 @@ class _DevtoolsDialog extends StatelessWidget {
     final colors = context.colors;
     return Dialog(
       backgroundColor: colors.floatingSurface,
+      // The lists and their scrollbars run to the edge, past round corners.
+      clipBehavior: Clip.antiAlias,
       child: SizedBox(
         width: 720,
         height: 600,

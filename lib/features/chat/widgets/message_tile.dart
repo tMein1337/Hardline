@@ -17,6 +17,7 @@ import '../../phone/phone_layout.dart';
 import '../../phone/phone_message.dart';
 import '../reactions.dart';
 import 'message_body.dart';
+import 'message_menu.dart';
 import 'reaction_row.dart';
 import 'read_marks.dart';
 import '../read_receipts.dart';
@@ -109,9 +110,12 @@ class MessageTile extends StatelessWidget {
     // A phone has no hover: a message is held down or swiped instead.
     final phone = isPhoneLayout(context);
 
-    final tile = Hoverable(
+    Widget tile({bool menuOpen = false}) => Hoverable(
       cursor: SystemMouseCursors.basic,
-      builder: (context, hovered) {
+      builder: (context, pointed) {
+        // The menu's card takes the pointer off the message, which stays
+        // highlighted all the same: it is the one the menu is about.
+        final hovered = pointed || menuOpen;
         // The jump target is washed in the text colour and outlined, as in
         // the design concept: never the accent. "Someone said your name" and
         // "this is the message you asked for" are different facts, and the
@@ -270,7 +274,7 @@ class MessageTile extends StatelessWidget {
                 child: ReadMarks(room: event.room, marks: marks),
               ),
             // Nothing is left of a deleted message to answer, react to or copy.
-            if (hovered && !phone && !original.redacted)
+            if (pointed && !menuOpen && !phone && !original.redacted)
               Positioned(
                 top: 2,
                 right: metrics.contentPadding,
@@ -280,12 +284,20 @@ class MessageTile extends StatelessWidget {
         );
       },
     );
-    if (!phone) return tile;
+    // Nothing is left of a deleted message to offer a menu for.
+    if (!phone && original.redacted) return tile();
+    if (!phone) {
+      return MessageMenuRegion(
+        original: original,
+        shown: event,
+        builder: (context, open) => tile(menuOpen: open),
+      );
+    }
     return PhoneMessageGestures(
       original: original,
       shown: event,
       reactions: reactions,
-      child: tile,
+      child: tile(),
     );
   }
 }
@@ -336,16 +348,18 @@ class _SenderTarget extends StatelessWidget {
       displayName: senderName,
       avatarMxc: sender.avatarUrl?.toString(),
     );
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => showProfileCard(context, person),
-      onSecondaryTap: () => UserContextMenu.show(
+    return RightClickRegion(
+      onRightClick: (_) => UserContextMenu.show(
         context,
         userId: event.senderId,
         displayName: senderName,
         avatarMxc: sender.avatarUrl?.toString(),
       ),
-      child: child,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => showProfileCard(context, person),
+        child: child,
+      ),
     );
   }
 }

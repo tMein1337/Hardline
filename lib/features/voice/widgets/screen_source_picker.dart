@@ -287,7 +287,7 @@ class _Tab extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
         decoration: BoxDecoration(
           color: selected ? colors.accent : colors.inputBackground,
-          borderRadius: BorderRadius.circular(context.metrics.rowRadius * 2),
+          borderRadius: BorderRadius.circular(context.shapes.rowRadius),
           border: Border.all(
             color: selected ? colors.accent : colors.inputBorder,
           ),
@@ -332,7 +332,7 @@ class _SourceTile extends StatelessWidget {
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: colors.videoTileBackground,
-                borderRadius: BorderRadius.circular(context.metrics.rowRadius),
+                borderRadius: BorderRadius.circular(context.shapes.rowRadius),
                 border: Border.all(
                   color: selected ? colors.accent : colors.inputBorder,
                   width: selected ? 2 : 1,

@@ -20,8 +20,6 @@ import '../../spaces/space_summary.dart';
 import '../../spaces/widgets/create_room_dialog.dart';
 import '../../voice/join_voice_action.dart';
 import '../../rooms/directory/explore_rooms_card.dart';
-import '../../voice/voice_participants_provider.dart';
-import '../../voice/voice_prefs_controller.dart';
 import '../../voice/widgets/voice_channel_participants.dart';
 import '../../voice/widgets/voice_status_footer.dart';
 import '../selection_providers.dart';
@@ -89,9 +87,6 @@ class RoomCard extends ConsumerWidget {
     final selectedRoomId = ref.watch(selectedRoomIdProvider);
     // With two chats side by side, both rows are marked.
     final visible = ref.watch(visibleRoomIdsProvider);
-    final doubleClickToJoin = ref.watch(
-      voicePrefsProvider.select((prefs) => prefs.doubleClickToJoin),
-    );
     final pinnedToDock = ref.watch(pinnedDmsProvider);
 
     return FloatingCard(
@@ -149,19 +144,7 @@ class RoomCard extends ConsumerWidget {
                         spaceId: spaceId,
                         roomId: room.id,
                       ),
-                      // Only bound when it does something, or every tap
-                      // waits for it.
-                      onDoubleTap:
-                          doubleClickToJoin &&
-                              ref
-                                  .watch(voiceParticipantsProvider(room.id))
-                                  .isNotEmpty
-                          ? () => joinVoiceCall(
-                              context,
-                              room.id,
-                              room.voiceJoinability,
-                            )
-                          : null,
+                      onDoubleTap: joinOnDoubleClick(context, ref, room),
                     );
                     return Column(
                       mainAxisSize: MainAxisSize.min,
