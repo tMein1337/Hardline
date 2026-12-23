@@ -75,6 +75,12 @@ class Room extends DisposableChangeNotifier with EventsEmittable<RoomEvent> {
   RoomOptions get roomOptions => engine.roomOptions;
 
   final ParticipantCollection<RemoteParticipant> _remoteParticipants = ParticipantCollection();
+
+  // Hardline patch: how often each identity has disconnected. Participant
+  // updates are handled concurrently, so one still being applied can finish
+  // after the update that said goodbye; it compares this to notice, instead
+  // of putting somebody who has left back into the room.
+  final Map<String, int> _disconnectCounts = {};
   UnmodifiableMapView<String, RemoteParticipant> get remoteParticipants =>
       UnmodifiableMapView(_remoteParticipants.byIdentity);
 
@@ -804,10 +810,13 @@ class Room extends DisposableChangeNotifier with EventsEmittable<RoomEvent> {
       );
     }
 
+    final disconnects = _disconnectCounts[info.identity]; // Hardline patch
     final result = await RemoteParticipant.createFromInfo(
       room: this,
       info: info,
     );
+    // Hardline patch: gone while being created.
+    if (_disconnectCounts[info.identity] != disconnects) return result;
 
     _remoteParticipants.set(result.participant);
     await _flushPendingTracks(participant: result.participant);
@@ -834,11 +843,18 @@ class Room extends DisposableChangeNotifier with EventsEmittable<RoomEvent> {
       final isNew = !_remoteParticipants.containsIdentity(info.identity);
 
       if (info.state == lk_models.ParticipantInfo_State.DISCONNECTED) {
-        hasChanged = await _handleParticipantDisconnect(info.identity);
+        // Hardline patch: before the await, and even for somebody not in the
+        // room yet, who may be being created right now.
+        _disconnectCounts.update(info.identity, (n) => n + 1, ifAbsent: () => 1);
+        // Hardline patch: keep an earlier change in the same update.
+        if (await _handleParticipantDisconnect(info.identity)) hasChanged = true;
         continue;
       }
 
+      final disconnects = _disconnectCounts[info.identity]; // Hardline patch
       final result = await _getOrCreateRemoteParticipant(info);
+      // Hardline patch: gone meanwhile; do not announce or add them again.
+      if (_disconnectCounts[info.identity] != disconnects) continue;
 
       if (isNew) {
         hasChanged = true;
@@ -858,6 +874,8 @@ class Room extends DisposableChangeNotifier with EventsEmittable<RoomEvent> {
         await _flushPendingTracks(participant: result.participant);
       } else {
         final wasUpdated = await result.participant.updateFromInfo(info);
+        // Hardline patch: gone meanwhile; setting them would bring them back.
+        if (_disconnectCounts[info.identity] != disconnects) continue;
         if (wasUpdated) {
           _remoteParticipants.set(result.participant);
           await _flushPendingTracks(participant: result.participant);

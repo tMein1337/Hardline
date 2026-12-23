@@ -9,13 +9,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/app_splash.dart';
+import '../../common/short_space.dart';
 import '../../shell/floating/user_card.dart';
 import '../composer_target.dart';
 import '../message_item.dart';
 import '../timeline_controller.dart';
 import '../timeline_provider.dart';
 import '../widgets/date_separator.dart';
-import '../widgets/composer_below.dart';
 import '../widgets/message_composer.dart';
 import '../widgets/message_tile.dart';
 import '../widgets/system_event_tile.dart';
@@ -35,6 +35,7 @@ class ThreadView extends ConsumerStatefulWidget {
     this.onBack,
     this.onClose,
     this.autofocus = false,
+    this.onAutofocus,
   });
 
   final String roomId;
@@ -48,6 +49,9 @@ class ThreadView extends ConsumerStatefulWidget {
 
   /// Whether the composer takes the focus straight away.
   final bool autofocus;
+
+  /// Called once [autofocus] has been acted on.
+  final VoidCallback? onAutofocus;
 
   @override
   ConsumerState<ThreadView> createState() => _ThreadViewState();
@@ -141,7 +145,7 @@ class _ThreadViewState extends ConsumerState<ThreadView> {
             ),
           ),
           Expanded(
-            child: ComposerBelow(
+            child: MessagesAndComposer(
               messages: ListenableBuilder(
                 listenable: controller,
                 builder: (context, _) {
@@ -207,6 +211,7 @@ class _ThreadViewState extends ConsumerState<ThreadView> {
                   roomName: roomName,
                   threadRootId: widget.rootId,
                   autofocus: widget.autofocus,
+                  onAutofocus: widget.onAutofocus,
                 ),
               ),
             ),

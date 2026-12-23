@@ -8,9 +8,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/core/storage/account_values.dart';
 import 'package:hardline/features/chat/highlight_provider.dart';
+import 'package:hardline/features/common/unread_badge.dart';
 import 'package:hardline/features/home/for_you.dart';
 import 'package:hardline/features/home/home_prefs.dart';
 import 'package:hardline/features/home/home_view.dart';
+import 'package:hardline/features/shell/selection_providers.dart';
+import 'package:hardline/features/spaces/space_summary.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
@@ -337,6 +340,45 @@ void main() {
       expect(find.text('No open invites.'), findsOneWidget);
     });
 
+    testWidgets('lists a room only marked unread, with a dot', (tester) async {
+      await client.getRoomById(_room)!.markUnread(true);
+      await pump(tester);
+      final row = find.byKey(const Key('home_unread_$kOtherRoomsId'));
+      expect(
+        find.descendant(of: row, matching: find.text('General')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: row, matching: find.byType(MarkedUnreadDot)),
+        findsOneWidget,
+      );
+      expect(find.text('1 unread'), findsOneWidget);
+    });
+
+    testWidgets('a group with unread messages keeps its number', (
+      tester,
+    ) async {
+      await client.getRoomById(_room)!.markUnread(true);
+      client.addRoom('!busy:example.org', name: 'Zebra').notificationCount = 3;
+      final c = await pump(tester);
+      final row = find.byKey(const Key('home_unread_$kOtherRoomsId'));
+      expect(
+        find.descendant(of: row, matching: find.text('3')),
+        findsOneWidget,
+      );
+      expect(find.byType(MarkedUnreadDot), findsNothing);
+      // The marked room counts as one on top.
+      expect(find.text('4 unread'), findsOneWidget);
+
+      // A click opens the messages the number is about.
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(
+        c.read(selectedRoomIdsProvider)[kOtherRoomsId],
+        '!busy:example.org',
+      );
+    });
+
     testWidgets('lists what is for you and marks it read', (tester) async {
       final c = await pump(tester);
       c
@@ -587,6 +629,19 @@ void main() {
       expect([
         for (final card in spaceCards) card.inSpace,
       ], everyElement(isTrue));
+    });
+
+    testWidgets('lists a room only marked unread, with a dot', (tester) async {
+      await client.getRoomById(_room)!.markUnread(true);
+      await pump(tester);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('home_unread_$_room')),
+          matching: find.byType(MarkedUnreadDot),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('1 unread'), findsOneWidget);
     });
 
     testWidgets('shows only what is for you from the space', (tester) async {

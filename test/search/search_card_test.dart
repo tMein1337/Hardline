@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -79,6 +80,7 @@ void main() {
     SearchScope scope = SearchScope.everywhere,
     Size size = const Size(1300, 900),
     Map<String, Object> prefs = const {},
+    IndexerState? indexer,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -91,6 +93,8 @@ void main() {
           prefsProvider.overrideWithValue(stored),
           clientProvider.overrideWithValue(client),
           searchIndexProvider.overrideWith((ref) async => index),
+          if (indexer != null)
+            searchIndexerProvider.overrideWith(() => _FixedIndexer(indexer)),
         ],
         child: MaterialApp(
           theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
@@ -298,4 +302,40 @@ void main() {
     );
     expect(container.read(searchIndexerProvider).available, isFalse);
   });
+
+  for (final size in const [Size(1300, 900), Size(500, 700)]) {
+    testWidgets('the footer note is never cut off at ${size.width}', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        size: size,
+        indexer: const IndexerState(available: true, enabled: true, rooms: 12),
+      );
+      final note = find.byKey(const Key('search_index_note'));
+      expect(
+        tester.widget<Text>(note).data,
+        'Encrypted rooms searched on this computer · 12 rooms indexed',
+      );
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.descendant(of: note, matching: find.byType(RichText)),
+      );
+      expect(paragraph.didExceedMaxLines, isFalse);
+      final card = tester.getRect(find.byKey(const Key('search_card')));
+      final rect = tester.getRect(note);
+      expect(rect.left, greaterThanOrEqualTo(card.left));
+      expect(rect.right, lessThanOrEqualTo(card.right));
+      expect(rect.bottom, lessThanOrEqualTo(card.bottom));
+      expect(tester.takeException(), isNull);
+    });
+  }
+}
+
+class _FixedIndexer extends SearchIndexer {
+  _FixedIndexer(this._state);
+
+  final IndexerState _state;
+
+  @override
+  IndexerState build() => _state;
 }

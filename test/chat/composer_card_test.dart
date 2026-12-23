@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/features/chat/message_drafts.dart';
+import 'package:hardline/features/chat/chat_prefs.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/chat/composer_target.dart';
 import 'package:hardline/features/chat/emoji_data.dart';
@@ -16,7 +18,7 @@ import 'package:hardline/features/chat/timeline_controller.dart';
 import 'package:hardline/features/chat/timeline_provider.dart';
 import 'package:hardline/features/chat/widgets/composer_card.dart';
 import 'package:hardline/features/chat/widgets/emoji_picker.dart';
-import 'package:hardline/features/chat/widgets/composer_below.dart';
+import 'package:hardline/features/common/short_space.dart';
 import 'package:hardline/features/chat/widgets/message_composer.dart';
 import 'package:hardline/features/chat/widgets/suggestion_card.dart';
 import 'package:hardline/features/common/hoverable.dart';
@@ -140,6 +142,15 @@ void main() {
       expect(withSkinTone('✌️', 1), '✌\u{1F3FB}');
       expect(withSkinTone('🎉', 2), '🎉');
     });
+
+    test('replaces a tone the emoji already has', () {
+      expect(withSkinTone('👍\u{1F3FB}', 3), '👍\u{1F3FD}');
+    });
+
+    test('a toned emoji keeps its name', () {
+      expect(emojiEntry(withSkinTone('👍', 3))?.emoji, '👍');
+      expect(emojiEntry(withSkinTone('✌️', 1))?.emoji, '✌️');
+    });
   });
 
   group('the composer card', () {
@@ -185,6 +196,22 @@ void main() {
       );
       await tester.pump();
     }
+
+    testWidgets('a draft from before drafts were off elsewhere can go', (
+      tester,
+    ) async {
+      await pump(tester);
+      await tester.enterText(find.byType(TextField), 'I quit');
+      // As settings sync does it: the draft is not touched.
+      await container.read(chatPrefsProvider.notifier).setKeepDrafts(false);
+      expect(container.read(roomDraftProvider(_room)), 'I quit');
+      await tester.enterText(find.byType(TextField), '');
+      expect(container.read(roomDraftProvider(_room)), '');
+      await tester.enterText(find.byType(TextField), 'new');
+      expect(container.read(roomDraftProvider(_room)), '');
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 30));
+    });
 
     testWidgets('adds a poll from the add menu and waits for it', (
       tester,
@@ -286,7 +313,7 @@ void main() {
                 body: Center(
                   child: SizedBox(
                     height: height,
-                    child: const ComposerBelow(
+                    child: const MessagesAndComposer(
                       messages: SizedBox(),
                       composer: MessageComposer(
                         roomId: _room,
@@ -312,7 +339,7 @@ void main() {
               PollDraft(options: [for (var i = 0; i < 15; i++) 'Answer $i']),
             );
         await tester.pump();
-        final panel = tester.getRect(find.byType(ComposerBelow));
+        final panel = tester.getRect(find.byType(MessagesAndComposer));
         final send = find.byKey(const Key('composer_send'));
         expect(tester.getRect(send).bottom, lessThan(panel.bottom));
         await type(tester, ':smi');
@@ -344,7 +371,7 @@ void main() {
         await pumpLow(tester, 120);
         await type(tester, 'line\n' * 9);
         // An overflow fails the test by itself.
-        final panel = tester.getRect(find.byType(ComposerBelow));
+        final panel = tester.getRect(find.byType(MessagesAndComposer));
         expect(
           tester.getRect(find.byKey(field)).bottom,
           lessThanOrEqualTo(panel.bottom),
@@ -360,7 +387,7 @@ void main() {
         await tester.pump();
 
         // An overflow fails the test by itself.
-        final panel = tester.getRect(find.byType(ComposerBelow));
+        final panel = tester.getRect(find.byType(MessagesAndComposer));
         expect(
           tester.getRect(find.byType(SuggestionCard)).top,
           greaterThanOrEqualTo(panel.top),
@@ -517,8 +544,10 @@ void main() {
         expect(row.center.dy, inInclusiveRange(list.top, list.bottom));
       });
 
-      testWidgets('a key held after picking does nothing more', (tester) async {
-        for (final key in [LogicalKeyboardKey.enter, LogicalKeyboardKey.tab]) {
+      for (final key in [LogicalKeyboardKey.enter, LogicalKeyboardKey.tab]) {
+        testWidgets('${key.keyLabel} held after picking does nothing more', (
+          tester,
+        ) async {
           await pump(tester);
           await type(tester, 'nice :smile');
           await tester.sendKeyDownEvent(LogicalKeyboardKey.keyE);
@@ -533,8 +562,8 @@ void main() {
             tester.widget<TextField>(find.byKey(field)).focusNode!.hasFocus,
             isTrue,
           );
-        }
-      });
+        });
+      }
 
       testWidgets('picks by click and keeps the focus', (tester) async {
         await pump(tester);

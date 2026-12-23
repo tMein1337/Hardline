@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../../core/matrix/transfers.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../core/util/display_name.dart';
 import '../../../theme/color_slots.dart';
@@ -20,6 +21,7 @@ import '../attachments/attachment_staging.dart';
 import '../attachments/pending_attachment.dart';
 import '../chat_prefs.dart';
 import '../composer_format.dart';
+import '../jump_answer.dart';
 import '../location/geo.dart';
 import '../location/location_widgets.dart';
 import '../composer_insert.dart';
@@ -28,10 +30,12 @@ import '../polls/poll_block.dart';
 import '../polls/poll_draft.dart';
 import '../spellcheck/spell_check.dart';
 import '../../common/context_card.dart';
+import '../../shell/chat_window_scope.dart';
 import '../../shell/floating/floating_card.dart';
 import 'composer_card.dart';
 import 'emoji_picker.dart';
 import 'formatting_bar.dart';
+import '../../notifications/push_routes.dart';
 import '../composer_target.dart';
 import '../emoji_data.dart';
 import '../emoji_shortcodes.dart';
@@ -66,11 +70,19 @@ class MessageComposer extends ConsumerStatefulWidget {
     required this.roomName,
     this.threadRootId,
     this.autofocus = false,
+    this.onAutofocus,
     this.tourTarget = false,
+    this.jumpAnswers,
   });
+
+  /// Where the message list above asks for a jumped-to message to be answered.
+  final JumpAnswerLink? jumpAnswers;
 
   /// Whether the box takes the focus as soon as it appears.
   final bool autofocus;
+
+  /// Called once [autofocus] has been acted on.
+  final VoidCallback? onAutofocus;
 
   /// Whether the first-start tour points at this composer's plus: the room's
   /// own chat, not a thread, a call's chat or a search preview beside it.
@@ -86,7 +98,8 @@ class MessageComposer extends ConsumerStatefulWidget {
   ConsumerState<MessageComposer> createState() => _MessageComposerState();
 }
 
-class _MessageComposerState extends ConsumerState<MessageComposer> {
+class _MessageComposerState extends ConsumerState<MessageComposer>
+    implements JumpAnswerHandler, LiveComposer {
   /// Where this composer's draft, target, files and poll are kept.
   String get _scope =>
       composerScopeKey(widget.roomId, threadRootId: widget.threadRootId);
@@ -156,6 +169,9 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   @override
   void initState() {
     super.initState();
+    widget.jumpAnswers?.attach(this);
+    _live.all.add(this);
+    windowViewId;
 
     final room = ref.read(clientProvider).getRoomById(widget.roomId);
     if (room != null) {
@@ -201,6 +217,15 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
         _closedByBlur = true;
       }
     });
+    // The field's own autofocus gives way to whatever has the focus already,
+    // such as the room's composer when a thread opens beside it.
+    if (widget.autofocus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (onTop) _focus.requestFocus();
+        widget.onAutofocus?.call();
+      });
+    }
     // Restores what was typed here before. `ChatPanel` gives this widget a
     // `ValueKey(roomId)`, so `initState` runs once per room rather than the
     // `State` being reused across them — which is what used to carry one
@@ -221,7 +246,59 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     }
   }
 
+  /// Kept for [dispose], which may not use `ref` any more.
+  late final _live = ref.read(liveComposersProvider);
+
+  @override
+  String get scope => _scope;
+
+  @override
+  bool get hasUnsent => _controller.text.trim().isNotEmpty || _voice.isActive;
+
+  @override
+  bool get focused => _focus.hasFocus;
+
+  @override
+  void answer(Event? event) {
+    if (!onTop) return;
+    // The text field comes back from behind the note that recording failed.
+    _voice.dismissError();
+    answerIn(ref, _scope, event);
+    _focus.requestFocus();
+  }
+
+  @override
+  late final int? windowViewId = ChatWindowScope.viewIdOf(context);
+
+  @override
+  bool get closing => !(_route?.isActive ?? true);
+
+  /// Whether nothing, such as a dialog, lies over the page this is on.
+  bool get onTop => _route?.isCurrent ?? true;
+
+  /// Kept, because [onTop] is also asked while this is being taken down.
+  ModalRoute<Object?>? _route;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _route = ModalRoute.of(context);
+  }
+
   bool get _editing => ref.read(composerTargetProvider(_scope)) is EditTarget;
+
+  /// Whether leaving the room would lose something: a draft is kept, unless
+  /// the settings say otherwise, but neither an edit nor a recording, nor
+  /// what is being got ready to send.
+  bool get _unsaved {
+    if (_recordingVoice || _sending) return true;
+    var draft = _controller.text;
+    if (ref.read(composerTargetProvider(_scope)) case EditTarget(:final text)) {
+      if (_controller.text != text) return true;
+      draft = _stashedDraft ?? '';
+    }
+    return draft.trim().isNotEmpty && !ref.read(chatPrefsProvider).keepDrafts;
+  }
 
   /// Replaces the whole text and puts the caret at the end.
   void _setText(String text) {
@@ -247,13 +324,12 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
       _shortcodes.kept = _stashedNames;
       _setText(draft);
       _refreshSuggestions();
-      if (ref.read(chatPrefsProvider).keepDrafts) {
-        ref.read(messageDraftsProvider.notifier).set(_scope, draft);
-      }
+      _keepDraft(draft);
     }
     // Choosing "Reply" or "Edit" on a message is a request to type; the caret
     // should already be there.
-    if (next != null && next != previous) _focus.requestFocus();
+    // A preview on its way out must not take it, though.
+    if (next != null && next != previous && onTop) _focus.requestFocus();
   }
 
   /// Held here rather than built inline: a fresh instance on every rebuild
@@ -265,11 +341,27 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
 
   @override
   void dispose() {
+    widget.jumpAnswers?.detach(this);
+    _live.all.remove(this);
     _voice.dispose();
     unawaited(_typing?.dispose());
     _controller.dispose();
     _focus.dispose();
     super.dispose();
+  }
+
+  /// Follows what another composer with the same draft, such as the search
+  /// preview's, has typed or sent. Its text would otherwise be there unseen.
+  void _onDraftChanged(String? previous, String next) {
+    if (!mounted || !ref.read(chatPrefsProvider).keepDrafts) return;
+    if (_editing) {
+      if (_stashedDraft == (previous ?? '')) _stashedDraft = next;
+    } else if (_controller.text == (previous ?? '') &&
+        _controller.text != next) {
+      _setText(next);
+      // It pointed into the old text.
+      if (_mention != null) setState(() => _mention = null);
+    }
   }
 
   /// Records the draft, so it survives this widget being taken down.
@@ -279,13 +371,22 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   /// account-sync provider rebuilds the whole shell. Neither is navigation the
   /// user would describe as leaving the room.
   void _onChanged(String text) {
+    _live.touches++;
     _typing?.onChanged(text);
     _refreshSuggestions();
     // The text of a message being edited is not a draft of a new one.
     if (_editing) return;
-    if (!ref.read(chatPrefsProvider).keepDrafts) return;
-    ref.read(messageDraftsProvider.notifier).set(_scope, text);
-    ref.read(keptEmojiNamesProvider)[_scope] = {..._shortcodes.kept};
+    _keepDraft(text);
+  }
+
+  void _keepDraft(String text) {
+    final drafts = ref.read(messageDraftsProvider.notifier);
+    // One from before the setting was switched off on another computer is
+    // still there. It must not come back once it was changed or deleted.
+    if (ref.read(chatPrefsProvider).keepDrafts || drafts.hasDraft(_scope)) {
+      drafts.set(_scope, text);
+      ref.read(keptEmojiNamesProvider)[_scope] = {..._shortcodes.kept};
+    }
   }
 
   /// Puts [text] in at the cursor (or the end), with a space on either side
@@ -312,6 +413,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
 
   Future<void> _send() async {
     if (_sending) return;
+    _live.touches++;
 
     final text = _controller.text;
     final attachments = ref.read(roomAttachmentsProvider(_scope));
@@ -425,6 +527,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   }
 
   void _sendVoiceDraft(VoiceDraft draft) {
+    _live.touches++;
     if (!mounted) return;
     final target = ref.read(composerTargetProvider(_scope));
     final inReplyTo = target is ReplyTarget ? target.event : null;
@@ -449,7 +552,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     List<PendingAttachment> attachments,
     String caption,
     Event? inReplyTo,
-  ) async {
+  ) => Transfers.instance.sending(() async {
     // Reading the bytes can fail if a staged file was moved or deleted while it
     // sat in the tray. Those are skipped rather than aborting the whole batch.
     final files = <MatrixFile>[];
@@ -482,7 +585,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
         threadRootId: widget.threadRootId,
       ),
     );
-  }
+  });
 
   Future<void> _pickFiles({bool media = false}) async {
     final picked = await pickAttachments(media: media);
@@ -777,11 +880,15 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
       composerTargetProvider(_scope),
       _onTargetChanged,
     );
+    ref.listen(roomDraftProvider(_scope), _onDraftChanged);
     ref.listen<ComposerInsertion?>(composerInsertProvider, (_, next) {
       if (next != null && next.roomId == _scope) _insert(next.text);
     });
 
-    return _floatingCard(context, target, suggestions, attachments, blocked);
+    return UnsavedInput(
+      unsaved: () => _unsaved,
+      child: _floatingCard(context, target, suggestions, attachments, blocked),
+    );
   }
 
   SpellCheckConfiguration _spellCheck(AppPalette colors) {
@@ -1112,6 +1219,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   }
 
   Future<void> _sendSticker(StickerChoice sticker) async {
+    _live.touches++;
     final target = ref.read(composerTargetProvider(_scope));
     final inReplyTo = target is ReplyTarget ? target.event : null;
     if (inReplyTo != null) {
@@ -1180,6 +1288,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   }
 
   Future<void> _shareLocation() async {
+    _live.touches++;
     final picked = await askForLocation(context);
     if (picked == null || !mounted) return;
     // Into the thread and as the reply, like everything else sent from here.

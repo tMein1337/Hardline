@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import '../../voice/call_controller_provider.dart';
 import '../widgets/identity_server_ui.dart';
 import 'dart:async';
 
@@ -8,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:matrix/matrix.dart' show Client, Profile;
 
 import '../../phone/phone_layout.dart';
 import '../../../core/providers/injected_providers.dart';
@@ -22,11 +24,12 @@ import '../../accounts/browser_session.dart';
 import '../../auth/login_screen.dart';
 import '../../chat/attachments/attachment_picker_source.dart';
 import '../../common/mx_avatar.dart';
+import '../../notifications/push_routes.dart';
 import '../../people/own_status.dart';
 import '../../people/person_actions.dart';
 import '../encryption/sign_out_keys_dialog.dart';
 import '../profile_controller.dart';
-import '../settings_screen.dart';
+import '../sync/settings_sync_ui.dart';
 import '../widgets/settings_layout.dart';
 import 'account_extras.dart';
 import '../../../l10n/l10n.dart';
@@ -73,8 +76,8 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
 
   void _changed() => setState(() => _saved = false);
 
-  String get _savedName =>
-      ref.read(ownProfileProvider).value?.displayName ?? '';
+  /// As last heard: a profile that could not be had says nothing of it.
+  String _savedName = '';
 
   void _reset() {
     final status = ref.read(ownStatusProvider);
@@ -85,8 +88,8 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
 
   bool get _dirty {
     final status = ref.read(ownStatusProvider);
-    return _name.text.trim() != _savedName ||
-        _message.text.trim() != status.message ||
+    return _name.text.trim() != _savedName.trim() ||
+        _message.text.trim() != status.message.trim() ||
         _kind != status.kind;
   }
 
@@ -114,8 +117,30 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
     });
   }
 
+  /// Takes over what changed elsewhere (quiet hours set the status, say)
+  /// where nothing was changed here.
+  void _follow(OwnStatus? before, OwnStatus now) {
+    if (!_loaded || before == null) return;
+    if (_kind == before.kind) setState(() => _kind = now.kind);
+    if (_message.text.trim() == before.message.trim() &&
+        before.message != now.message) {
+      _message.text = now.message;
+    }
+  }
+
+  void _followName(Profile? now) {
+    if (now == null) return;
+    final before = _savedName;
+    final name = now.displayName ?? '';
+    if (name == before) return;
+    setState(() => _savedName = name);
+    if (_loaded && _name.text.trim() == before.trim()) _name.text = name;
+  }
+
   @override
   Widget build(BuildContext context) {
+    ref.listen(ownStatusProvider, _follow);
+    ref.listen(ownProfileProvider, (_, now) => _followName(now.value));
     final userId = ref.watch(ownUserIdProvider);
     final profile = ref.watch(ownProfileProvider).value;
     final status = ref.watch(ownStatusProvider);
@@ -123,6 +148,7 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
     final colors = context.colors;
     if (!_loaded && profile != null) {
       _loaded = true;
+      _savedName = profile.displayName ?? '';
       _reset();
     }
     _kind ??= status.kind;
@@ -135,6 +161,7 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SettingsLabel(l10n.profile),
+        UnsavedInput(unsaved: () => dirty, child: const SizedBox.shrink()),
         SettingsCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -296,6 +323,9 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
         SettingsLabel(l10n.accountsComputer),
         const _Accounts(),
         const SizedBox(height: 24),
+        SettingsLabel(l10n.settingsSync),
+        const SettingsSyncSection(),
+        const SizedBox(height: 24),
         SettingsLabel(l10n.more),
         SettingsMoreHeader(
           tapKey: const Key('account_more'),
@@ -402,7 +432,11 @@ class _Accounts extends ConsumerWidget {
             Align(
               alignment: Alignment.centerLeft,
               child: OutlinedButton.icon(
-                onPressed: () => LoginScreen.addAccount(context, ref),
+                onPressed: () async {
+                  if (!await askBeforeLeaving(context, ref)) return;
+                  if (!context.mounted) return;
+                  await LoginScreen.addAccount(context, ref);
+                },
                 icon: const Icon(Icons.add, size: 18),
                 label: Text(l10n.addAccount),
               ),
@@ -426,26 +460,54 @@ class _AccountRow extends ConsumerWidget {
       key: Key('account_log_out_${entry.userId}'),
       onPressed: () async {
         // Before any wait: this row can be gone after it.
+        final navigator = Navigator.of(context);
+        final settings = ModalRoute.of(context);
         final actions = ref.read(accountActionsProvider.notifier);
-        final confirmKeys = confirmKeysFrom(context);
+        final client = ref.read(clientProvider);
+        final call = ref.read(callControllerProvider);
+        final ask = confirmKeysFrom(
+          context,
+          gather: (client) => actions.gatherKeys(client, entry.storageKey),
+        );
+        // Asked once, also when keeping the settings takes another try.
+        var confirmed = false;
+        Future<bool> confirmKeys(Client client) async =>
+            confirmed = confirmed || await ask(client);
+
+        final choice = await askSignOut(
+          context,
+          ref,
+          userId: entry.userId,
+          account: current ? null : entry.label,
+        );
+        if (choice == null) return;
         if (current) {
-          final choice = await confirmSignOut(context);
-          if (choice == null || !context.mounted) return;
-          if (!await confirmKeys(ref.read(clientProvider))) return;
-          if (context.mounted) Navigator.of(context).pop();
-          await actions.signOutActive(
-            keepSettings: choice.keepSettings,
-            keysConfirmed: true,
-          );
-        } else {
-          final choice = await confirmSignOut(context, account: entry.label);
-          if (choice == null) return;
-          await actions.signOutOther(
-            entry.storageKey,
-            keepSettings: choice.keepSettings,
-            confirmKeys: confirmKeys,
-          );
+          if (!await confirmKeys(client)) return;
+          // Closed already, there is nothing left to close.
+          if (settings != null && settings.isActive) {
+            settings.isCurrent
+                ? navigator.pop()
+                : navigator.removeRoute(settings);
+          }
         }
+        if (!navigator.mounted) return;
+        await signOutKeeping(
+          navigator.context,
+          inCall: current && call.isInCall,
+          account: entry.label,
+          keep: choice.keepSettings,
+          signOut: ({required keepSettings}) => current
+              ? actions.signOutActive(
+                  keepSettings: keepSettings,
+                  keysConfirmed: true,
+                  storageKey: entry.storageKey,
+                )
+              : actions.signOutOther(
+                  entry.storageKey,
+                  keepSettings: keepSettings,
+                  confirmKeys: confirmKeys,
+                ),
+        );
       },
       child: Text(l10n.logOut3, style: TextStyle(color: colors.danger)),
     );
@@ -483,6 +545,11 @@ class _AccountRow extends ConsumerWidget {
                 (!kIsWeb || canSwitchTo(entry.storageKey)))
               OutlinedButton(
                 onPressed: () async {
+                  if (!await askBeforeLeaving(context, ref)) return;
+                  if (!context.mounted ||
+                      !(ModalRoute.of(context)?.isCurrent ?? false)) {
+                    return;
+                  }
                   // Pop first: switching tears down every provider this
                   // screen reads.
                   Navigator.of(context).pop();
