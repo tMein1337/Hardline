@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/chat/composer_target.dart';
+import 'package:hardline/features/chat/widgets/emoji_picker.dart';
 import 'package:hardline/features/chat/widgets/message_actions.dart';
 import 'package:hardline/features/chat/widgets/message_tile.dart';
 import 'package:hardline/features/common/context_card.dart';
@@ -330,15 +331,25 @@ void main() {
     expect(labels(tester), contains('Copy text'));
   });
 
-  testWidgets('Add reaction opens the picker where the menu was', (
-    tester,
-  ) async {
+  Future<Rect> pickerFor(WidgetTester tester, Offset at) async {
     await pump(tester, message());
-    const at = Offset(500, 30);
     await rightClick(tester, at);
     await tester.tap(find.byKey(const Key('message_menu_react')));
     await tester.pumpAndSettle();
+    return tester.getRect(find.byType(EmojiPicker));
+  }
 
-    expect(tester.getTopLeft(find.byKey(const Key('reaction_picker'))), at);
+  testWidgets('Add reaction opens the picker where the menu was', (
+    tester,
+  ) async {
+    const at = Offset(500, 30);
+    expect((await pickerFor(tester, at)).topLeft, at);
+  });
+
+  testWidgets('at the right edge the picker opens to the left, as the menu', (
+    tester,
+  ) async {
+    const at = Offset(1100, 30);
+    expect((await pickerFor(tester, at)).topRight, at);
   });
 }
