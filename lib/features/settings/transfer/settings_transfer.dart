@@ -11,7 +11,6 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderOrFamily;
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/app_info.dart';
 import '../../../core/providers/injected_providers.dart';
@@ -101,22 +100,6 @@ void reloadSettings(
   }
 }
 
-/// Gives [use] the preferences as they are stored now, with what another
-/// Hardline window has changed. Afterwards, also when [use] fails, everything
-/// is read again: which controllers are behind can't be told from the cache.
-Future<T> withStoredSettings<T>(
-  ProviderContainer providers,
-  Future<T> Function(SharedPreferences prefs) use,
-) async {
-  final prefs = providers.read(prefsProvider);
-  await prefs.reload();
-  try {
-    return await use(prefs);
-  } finally {
-    reloadSettings(_readersOf.keys, providers.invalidate);
-  }
-}
-
 /// The account signed in in this window, if any.
 String? _userId(ProviderContainer providers) {
   try {
@@ -147,13 +130,11 @@ Future<void> exportSettingsFile(BuildContext context) async {
       suggestedName: 'hardline-$today$kSettingsFileExtension',
     );
     if (path == null) return;
-    final text = await withStoredSettings(
-      providers,
-      (prefs) async => encodeSettingsFile(
-        prefs,
-        accountUserId: options.withAccount ? userId : null,
-        appVersion: kAppVersion,
-      ),
+    await providers.read(chatBackgroundsProvider.notifier).store();
+    final text = encodeSettingsFile(
+      providers.read(prefsProvider),
+      accountUserId: options.withAccount ? userId : null,
+      appVersion: kAppVersion,
     );
     await writeChosenText(path, text);
     messenger.showSnackBar(SnackBar(content: Text(l10n.savedPath(path))));
@@ -196,10 +177,14 @@ Future<void> importSettingsFile(BuildContext context) async {
   if (go != true) return;
 
   try {
-    await withStoredSettings(
-      providers,
-      (prefs) => applySettingsFile(prefs, file, userId: userId),
+    // It writes and shows what differs from the loaded preferences.
+    await providers.read(chatBackgroundsProvider.notifier).store();
+    final result = await applySettingsFile(
+      providers.read(prefsProvider),
+      file,
+      userId: userId,
     );
+    reloadSettings(result.changedKeys, providers.invalidate);
     messenger.showSnackBar(SnackBar(content: Text(l10n.settingsImported)));
   } catch (error) {
     messenger.showSnackBar(SnackBar(content: Text(_describe(error))));

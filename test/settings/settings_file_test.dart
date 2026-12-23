@@ -14,7 +14,6 @@ import 'package:hardline/features/settings/system/system_prefs.dart';
 import 'package:hardline/features/settings/transfer/settings_file.dart';
 import 'package:hardline/features/settings/transfer/settings_transfer.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 const _me = '@me:example.org';
 const _other = '@other:example.org';
@@ -254,33 +253,12 @@ void main() {
         },
       }),
     );
-    await withStoredSettings(
-      container,
-      (prefs) => applySettingsFile(prefs, file),
-    );
+    final result = await applySettingsFile(prefs, file);
+    reloadSettings(result.changedKeys, container.invalidate);
 
     expect(container.read(skinToneProvider), 2);
     expect(container.read(searchIndexEnabledProvider), isFalse);
     expect(container.read(systemPrefsProvider).language, 'de');
-  });
-
-  test('what another window changed shows even if an import fails', () async {
-    final container = ProviderContainer(
-      overrides: [prefsProvider.overrideWithValue(await _prefs({}))],
-    );
-    addTearDown(container.dispose);
-    expect(container.read(skinToneProvider), 0);
-    await SharedPreferencesStorePlatform.instance.setValue(
-      'Int',
-      'flutter.emoji_skin_tone_v1',
-      2,
-    );
-
-    await expectLater(
-      withStoredSettings<void>(container, (_) async => throw StateError('')),
-      throwsStateError,
-    );
-    expect(container.read(skinToneProvider), 2);
   });
 
   test('every key a file can hold is reloaded after an import', () {

@@ -185,15 +185,10 @@ class ChatBackgrounds {
 
 /// A picture taken off the list, with what it takes to put it back.
 class RemovedImage {
-  RemovedImage._({
-    required this.path,
-    required this.index,
-    required this._global,
-    required this._overrides,
-  });
+  RemovedImage._(this.path);
 
   final String path;
-  final int index;
+  int _index = 0;
 
   /// The background everywhere, if it showed the picture and none has been
   /// chosen since.
@@ -201,7 +196,20 @@ class RemovedImage {
 
   /// The rooms and spaces that showed it and have not been given another
   /// background since.
-  final Map<String, ChatBackground> _overrides;
+  Map<String, ChatBackground> _overrides = {};
+
+  /// Notes what goes when the picture is taken out of [from]. Where it has
+  /// gone already, what was noted before still holds.
+  void _takeFrom(ChatBackgrounds from) {
+    final index = from.images.indexOf(path);
+    if (index < 0) return;
+    _index = index;
+    _global = from.global.showsImage(path) ? from.global : null;
+    _overrides = {
+      for (final MapEntry(:key, :value) in from.overrides.entries)
+        if (value.showsImage(path)) key: value,
+    };
+  }
 }
 
 class ChatBackgroundsController extends Notifier<ChatBackgrounds> {
@@ -212,7 +220,8 @@ class ChatBackgroundsController extends Notifier<ChatBackgrounds> {
 
   Future<void>? _refreshing;
 
-  /// The changes made while [_refreshing], to go on top of what it reads.
+  /// The changes made while [_refreshing], to go on top of what it reads. They
+  /// run once more for that, so all a change does is inside it.
   final _meanwhile = <ChatBackgrounds Function(ChatBackgrounds)>[];
 
   @override
@@ -281,24 +290,32 @@ class ChatBackgroundsController extends Notifier<ChatBackgrounds> {
     _save();
   }
 
+  /// Puts what [refresh] took over into the preferences this window has
+  /// loaded, for what reads or replaces the setting there.
+  Future<void> store() async {
+    await refresh();
+    final known = ref.read(prefsProvider).getString(_key);
+    final now = jsonEncode(state.toJson());
+    if (now != (known ?? jsonEncode(const ChatBackgrounds().toJson()))) _save();
+  }
+
   void _save() => unawaited(
     ref.read(prefsProvider).setString(_key, jsonEncode(state.toJson())),
   );
 
   /// Shows [kind] in the room or space [id], or everywhere without one. Like
   /// [setDim] it changes only what it says, on whatever a refresh reads.
-  void choose(String? id, ChatBackdrop kind, {String? imagePath}) {
-    _forgetRemoved(id);
-    _change((current) {
-      final next = (current.overrides[id] ?? current.global).copyWith(
-        kind: kind,
-        imagePath: imagePath,
-      );
-      return id == null
-          ? current.copyWith(global: next)
-          : current.copyWith(overrides: {...current.overrides, id: next});
-    });
-  }
+  void choose(String? id, ChatBackdrop kind, {String? imagePath}) =>
+      _change((current) {
+        _forgetRemoved(id);
+        final next = (current.overrides[id] ?? current.global).copyWith(
+          kind: kind,
+          imagePath: imagePath,
+        );
+        return id == null
+            ? current.copyWith(global: next)
+            : current.copyWith(overrides: {...current.overrides, id: next});
+      });
 
   /// Dims the background of [id], or the one everywhere. A room or space
   /// without its own has none to dim.
@@ -315,13 +332,10 @@ class ChatBackgroundsController extends Notifier<ChatBackgrounds> {
 
   /// Gives the room or space [id] back the background it would have without
   /// its own.
-  void reset(String id) {
+  void reset(String id) => _change((current) {
     _forgetRemoved(id);
-    _change(
-      (current) =>
-          current.copyWith(overrides: {...current.overrides}..remove(id)),
-    );
-  }
+    return current.copyWith(overrides: {...current.overrides}..remove(id));
+  });
 
   /// A background chosen since a picture was removed stays on Undo.
   void _forgetRemoved(String? id) {
@@ -345,20 +359,11 @@ class ChatBackgroundsController extends Notifier<ChatBackgrounds> {
   /// What showed it goes back to its default. For [restoreImage], gives what
   /// changed, or null if the picture was not on the list.
   RemovedImage? removeImage(String path) {
-    final before = state;
-    final index = before.images.indexOf(path);
-    if (index < 0) return null;
-    final removed = RemovedImage._(
-      path: path,
-      index: index,
-      global: before.global.showsImage(path) ? before.global : null,
-      overrides: {
-        for (final MapEntry(:key, :value) in before.overrides.entries)
-          if (value.showsImage(path)) key: value,
-      },
-    );
-    _change(
-      (current) => ChatBackgrounds(
+    if (!state.images.contains(path)) return null;
+    final removed = RemovedImage._(path);
+    _change((current) {
+      removed._takeFrom(current);
+      return ChatBackgrounds(
         global: current.global.showsImage(path)
             ? current.global.copyWith(kind: const ChatBackground().kind)
             : current.global,
@@ -370,8 +375,8 @@ class ChatBackgroundsController extends Notifier<ChatBackgrounds> {
           for (final image in current.images)
             if (image != path) image,
         ],
-      ),
-    );
+      );
+    });
     _removals.add(removed);
     return removed;
   }
@@ -388,7 +393,7 @@ class ChatBackgroundsController extends Notifier<ChatBackgrounds> {
         images: current.images.contains(removed.path)
             ? current.images
             : ([...current.images]..insert(
-                removed.index.clamp(0, current.images.length),
+                removed._index.clamp(0, current.images.length),
                 removed.path,
               )),
       ),

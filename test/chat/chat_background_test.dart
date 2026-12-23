@@ -281,6 +281,66 @@ void main() {
     expect(now.overrides, {'!r:x': dots.copyWith(dim: 0.7)});
   });
 
+  test('Undo knows what another window had just chosen', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final container = ProviderContainer(
+      overrides: [prefsProvider.overrideWithValue(prefs)],
+    );
+    addTearDown(container.dispose);
+    final controller = container.read(chatBackgroundsProvider.notifier)
+      ..addImage('/a.png');
+    await pumpEventQueue();
+    const a = ChatBackground(kind: ChatBackdrop.image, imagePath: '/a.png');
+    await SharedPreferencesStorePlatform.instance.setValue(
+      'String',
+      'flutter.chat_backgrounds_v1',
+      jsonEncode(
+        const ChatBackgrounds(
+          global: a,
+          overrides: {'!one:x': a, '!two:x': a},
+          images: ['/a.png'],
+        ),
+      ),
+    );
+    // All of it before the other window's choice has been read.
+    final reading = controller.refresh();
+    final removed = controller.removeImage('/a.png')!;
+    controller.reset('!two:x');
+    await reading;
+    var now = container.read(chatBackgroundsProvider);
+    expect(now.global.kind, ChatBackdrop.aurora);
+    expect(now.overrides, isEmpty);
+
+    controller.restoreImage(removed);
+    now = container.read(chatBackgroundsProvider);
+    expect(now.global, a);
+    expect(now.overrides, {'!one:x': a});
+    expect(now.images, ['/a.png']);
+  });
+
+  test('what a refresh took over is stored for an export', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final container = ProviderContainer(
+      overrides: [prefsProvider.overrideWithValue(prefs)],
+    );
+    addTearDown(container.dispose);
+    final controller = container.read(chatBackgroundsProvider.notifier);
+    await controller.store();
+    expect(prefs.containsKey('chat_backgrounds_v1'), isFalse);
+
+    await SharedPreferencesStorePlatform.instance.setValue(
+      'String',
+      'flutter.chat_backgrounds_v1',
+      jsonEncode({
+        'images': ['/b.png'],
+      }),
+    );
+    await controller.store();
+    expect(prefs.getString('chat_backgrounds_v1'), contains('/b.png'));
+  });
+
   test('a reset in another window is taken over', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
