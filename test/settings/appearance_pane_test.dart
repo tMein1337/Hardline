@@ -200,6 +200,54 @@ void main() {
     });
   }
 
+  for (final size in const [Size(692, 560), Size(390, 700), Size(1240, 700)]) {
+    testWidgets('Tab and Shift+Tab only stop in view at $size', (tester) async {
+      debugPhoneLayoutEverywhere = size.width < 600;
+      addTearDown(() => debugPhoneLayoutEverywhere = false);
+      await pump(tester, size: size);
+      await ownTheme(tester);
+      final fold = find.text(l10n.importExportEditThemes);
+      await tester.ensureVisible(fold);
+      await tester.pump();
+      await tester.tap(fold);
+      await tester.pumpAndSettle();
+      final position = tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position;
+      Focus.of(
+        tester.element(
+          find.descendant(
+            of: find.byKey(const Key('slot_editor_custom')),
+            matching: find.byType(Text),
+          ),
+        ),
+      ).requestFocus();
+      position.jumpTo(position.maxScrollExtent);
+      await tester.pump();
+
+      for (var i = 0; i < 60; i++) {
+        final back = i >= 30;
+        if (back) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        if (back) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.pump();
+        final node = FocusManager.instance.primaryFocus!;
+        final inCard = find
+            .ancestor(
+              of: find.byElementPredicate((e) => e == node.context),
+              matching: editor,
+            )
+            .evaluate()
+            .isNotEmpty;
+        final top = size.width < 1000 && !inCard
+            ? tester.getRect(editor).bottom
+            : 0;
+        expect(node.rect.top, greaterThan(top - 1), reason: 'stop $i');
+        expect(node.rect.bottom, lessThan(size.height + 1), reason: 'stop $i');
+      }
+    });
+  }
+
   testWidgets('Tab goes down the page in one column', (tester) async {
     await pump(tester, size: const Size(692, 560));
     await ownTheme(tester);

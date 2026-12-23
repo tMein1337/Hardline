@@ -272,7 +272,7 @@ class SettingsPane extends StatelessWidget {
   static Widget _page(FocusTraversalPolicy policy, List<Widget> slivers) =>
       FocusTraversalGroup(
         policy: policy,
-        child: CustomScrollView(slivers: slivers),
+        child: _FocusInView(child: CustomScrollView(slivers: slivers)),
       );
 
   static Widget _headingSliver(Widget heading, {double gap = 0}) =>
@@ -286,6 +286,53 @@ class SettingsPane extends StatelessWidget {
   static Widget _pinnedSliver(Widget child, {required bool pins}) => pins
       ? PinnedHeaderSliver(child: child)
       : SliverToBoxAdapter(child: child);
+}
+
+/// Scrolls to whatever in [child] gets the focus.
+///
+/// Tab only ever scrolls in its own direction. From something pinned, or round
+/// the end of the page, the next field can be the other way.
+class _FocusInView extends StatefulWidget {
+  const _FocusInView({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_FocusInView> createState() => _FocusInViewState();
+}
+
+class _FocusInViewState extends State<_FocusInView> {
+  FocusNode? _last;
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addListener(_onFocus);
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeListener(_onFocus);
+    super.dispose();
+  }
+
+  void _onFocus() {
+    final node = FocusManager.instance.primaryFocus;
+    if (node == _last) return;
+    _last = node;
+    final context = node?.context;
+    if (node is FocusScopeNode || context == null || !context.mounted) return;
+    if (context.findAncestorStateOfType<_FocusInViewState>() != this) return;
+    for (final policy in const [
+      ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+    ]) {
+      Scrollable.ensureVisible(context, alignmentPolicy: policy);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// Pins [child] while it leaves at least half of the pane to the page.
