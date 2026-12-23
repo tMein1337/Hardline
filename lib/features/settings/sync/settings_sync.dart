@@ -382,6 +382,9 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   int _voiceChanges = 0;
   DateTime? _voiceChangedAt;
 
+  /// Muted here because push-to-talk went off, and by nobody.
+  bool _mutedForVoice = false;
+
   /// Whether push-to-talk was switched during a call just now: whatever is
   /// said next must not take the place of that.
   bool get voiceJustChanged {
@@ -415,6 +418,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     _sending = _again = _undoing = _stopped = false;
     _voiceChanges = 0;
     _voiceChangedAt = null;
+    _mutedForVoice = false;
     _client = ref.watch(clientProvider);
     _prefs = ref.watch(prefsProvider);
     ref.onDispose(() {
@@ -580,7 +584,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
     int? undo;
     var gone = false;
     var hasKey = true;
-    await _changeTo(() => _isOn, (key) async {
+    await _changeTo(() => _isOn && (!lead || _owner == _userId), (key) async {
       hasKey = key != null;
       if (key == null) return;
       _stopped = false;
@@ -814,21 +818,25 @@ class SettingsSync extends Notifier<SettingsSyncState> {
   bool get waitsForKey => ref.read(voicePrefsProvider).pushToTalkActive;
 
   /// Has the app read the [written] preferences. Push-to-talk that goes off
-  /// with them must not open the microphone in the middle of a call: it is
-  /// muted then, for whoever sits here to open. Either way they are told:
-  /// nobody hears them any more.
+  /// with them must not open the microphone, neither in the middle of a call
+  /// nor in the next one: it is muted then, for whoever sits here to open.
+  /// Either way they are told: nobody hears them any more.
   void _useWritten(Iterable<String> written) {
     final voice = written.any((key) => key.startsWith('voice_prefs_v1'));
     final waited = voice && waitsForKey;
     reloadSettings(written, ref.invalidate);
     if (!voice || waited == waitsForKey) return;
-    final call = ref.read(callControllerProvider);
-    if (!call.isInCall) return;
     _voiceChanges++;
     _voiceChangedAt = DateTime.now();
-    if (waited && !call.micMuted) {
-      unawaited(call.setMicMuted(true, persist: false));
-    }
+    // With push-to-talk back on, the key does it again.
+    final mute = waited
+        ? !ref.read(voicePrefsProvider).selfMuted
+        : _mutedForVoice;
+    _mutedForVoice = waited && mute;
+    if (!mute) return;
+    unawaited(ref.read(voicePrefsProvider.notifier).setSelfMuted(waited));
+    final call = ref.read(callControllerProvider);
+    if (call.isInCall) unawaited(call.applySelfMute(waited));
   }
 
   void _putBack(Map<String, Object?> settings) {

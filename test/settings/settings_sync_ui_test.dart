@@ -439,6 +439,24 @@ void main() {
     }
   });
 
+  testWidgets('the question names only what the group has', (tester) async {
+    final sync = _FakeSync(
+      const SettingsSyncState(
+        verified: true,
+        ready: true,
+        groups: {SyncGroup.chat},
+        copies: {SyncGroup.chat, SyncGroup.appearance},
+      ),
+      different: true,
+    );
+    await show(tester, sync);
+    await tester.tap(find.byKey(const Key('settings_sync')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('room directory servers'), findsOneWidget);
+    expect(find.textContaining('chat backgrounds'), findsNothing);
+    expect(find.textContaining('your own themes'), findsNothing);
+  });
+
   testWidgets('an offer does nothing to another account', (tester) async {
     final sync = _FakeSync(
       const SettingsSyncState(verified: true, ready: true),

@@ -119,13 +119,12 @@ class _Client extends FakeMatrixClient {
 
 class _FakeCall extends Fake implements LiveKitCallController {
   @override
-  bool get isInCall => true;
+  bool isInCall = true;
   @override
   bool micMuted = false;
 
   @override
-  Future<void> setMicMuted(bool muted, {bool persist = true}) async =>
-      micMuted = muted;
+  Future<void> applySelfMute(bool muted) async => micMuted = muted;
 }
 
 class _Computer {
@@ -1273,6 +1272,21 @@ void main() {
     expect(readSyncOwner(a.prefs), isNull);
   });
 
+  test('taking the lead says when it failed', () async {
+    final a = await computer();
+    await a.turnOn(useCopy: true);
+    final work = await computer(me: _work, sharing: a);
+    await work.turnOn(useCopy: true);
+    expect(work.state.peopleOnly, isTrue);
+    _StorePerComputer.onRead = () => throw StateError('full');
+    addTearDown(() => _StorePerComputer.onRead = null);
+    await expectLater(
+      work.run(() => work.sync.turnOn(useCopy: true, lead: true)),
+      throwsStateError,
+    );
+    expect(readSyncOwner(a.prefs), _me);
+  });
+
   test('a leader whose session is gone does not count', () async {
     final a = await computer(
       settings: {
@@ -1799,6 +1813,20 @@ void main() {
     await a.run(a.sync.refresh);
     await b.update();
     expect(b.state.voiceChanges, told + 1);
+    expect(call.micMuted, isFalse);
+    // Not in a call, the next one starts muted.
+    call.isInCall = false;
+    bool muted() =>
+        b._zone.run(() => b.container.read(voicePrefsProvider).selfMuted);
+    expect(muted(), isFalse);
+    await a.run(
+      () => a.container.read(voicePrefsProvider.notifier).setPushToTalk(false),
+    );
+    await a.run(a.sync.refresh);
+    await b.update();
+    expect(muted(), isTrue);
+    expect(b.state.voiceChanges, told + 2);
+    expect(call.micMuted, isFalse);
   });
 
   test('what only a newer Hardline knows is not replaced', () {

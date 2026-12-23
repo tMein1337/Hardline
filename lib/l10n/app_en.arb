@@ -4981,7 +4981,19 @@
   "sharedSettings": "Themes, chat, privacy and calls",
   "askAgainDeleted": "The synced copy was deleted, and there is a new one now.",
   "askAgainKeys": "Your encryption keys were renewed, and another computer synced first.",
-  "useSyncedRemoves": "Entries the copy does not have, such as pins, chat backgrounds or trusted sites, are removed here.",
+  "useSyncedRemoves": "Entries the copy does not have are removed here ({what}).",
+  "@useSyncedRemoves": {
+    "placeholders": {
+      "what": {}
+    }
+  },
+  "syncEntriesBackgrounds": "chat backgrounds",
+  "syncEntriesServers": "room directory servers",
+  "syncEntriesSites": "trusted sites",
+  "syncEntriesPins": "pinned chats",
+  "syncOwnThemes": "your own themes",
+  "syncOwnTemplates": "your own preview templates",
+  "syncOwnSites": "your own link preview sites",
   "useSyncedUndo": "You can undo this until you switch accounts or close Hardline.",
   "turnOff": "Turn off",
   "couldNotKeepSettings": "Could not keep the settings of {account}, perhaps because your homeserver did not answer. Try again, or log out and delete them.",
@@ -5008,8 +5020,18 @@
   "signOutUnsentLost": "Your last settings changes are not in the synced copy yet. Your other computers will not get them, and without the box below those of this account are deleted here too.",
   "useSyncedAllAccounts": "The other accounts here use them too, except for pinned chats and people.",
   "useThisComputersRemoves": "Entries this computer does not have are removed there.",
-  "useSyncedCombines": "Themes, templates and link preview sites of your own are combined on all computers, whichever you choose.",
-  "useSyncedCombinesOnly": "\"Use synced\" also combines themes, templates and link preview sites of your own on all computers.",
+  "useSyncedCombines": "Combined on all computers, whichever you choose: {what}.",
+  "@useSyncedCombines": {
+    "placeholders": {
+      "what": {}
+    }
+  },
+  "useSyncedCombinesOnly": "\"Use synced\" also combines on all computers: {what}.",
+  "@useSyncedCombinesOnly": {
+    "placeholders": {
+      "what": {}
+    }
+  },
   "syncNotAsked": "Nothing was changed: there was a question, and the settings were closed.",
   "stillSignedIn": "Still signed in",
   "logOutWithoutSettings": "Delete and log out",

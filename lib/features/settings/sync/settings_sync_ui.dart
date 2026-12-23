@@ -428,6 +428,21 @@ String _labels(Set<SyncGroup> groups) => [
     if (groups.contains(group)) _label(group),
 ].join(', ');
 
+/// What joining [groups] can remove here, see [hasEntries].
+String _entries(Set<SyncGroup> groups) => [
+  if (groups.contains(SyncGroup.appearance)) l10n.syncEntriesBackgrounds,
+  if (groups.contains(SyncGroup.chat)) l10n.syncEntriesServers,
+  if (groups.contains(SyncGroup.privacy)) l10n.syncEntriesSites,
+  if (groups.contains(SyncGroup.people)) l10n.syncEntriesPins,
+].join(', ');
+
+/// What joining [groups] combines, see [hasCreations].
+String _creations(Set<SyncGroup> groups) => [
+  if (groups.contains(SyncGroup.appearance)) l10n.syncOwnThemes,
+  if (groups.contains(SyncGroup.chat)) l10n.syncOwnTemplates,
+  if (groups.contains(SyncGroup.privacy)) l10n.syncOwnSites,
+].join(', ');
+
 String _undoHint(SyncUndo undo) => [
   if (undo.group case final group?)
     l10n.undoTurnsGroupOff(_label(group))
@@ -578,11 +593,11 @@ Future<_Answer?> _ask(
                 [
                   if (both.isNotEmpty)
                     l10n.useSyncedReplacesGroup(_labels(both)),
-                  if (removes) l10n.useSyncedRemoves,
+                  if (removes) l10n.useSyncedRemoves(_entries(both)),
                   if (both.any(hasCreations))
                     useOwn
-                        ? l10n.useSyncedCombines
-                        : l10n.useSyncedCombinesOnly,
+                        ? l10n.useSyncedCombines(_creations(both))
+                        : l10n.useSyncedCombinesOnly(_creations(both)),
                   if (sync.otherAccounts &&
                       both.any((group) => group != SyncGroup.people))
                     l10n.useSyncedAllAccounts,
