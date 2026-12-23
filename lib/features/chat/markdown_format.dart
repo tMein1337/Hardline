@@ -9,11 +9,13 @@
 // GitHub's alert blocks — plus inline HTML and `||spoilers||`, which Element
 // and most other clients send too, and `$$LaTeX$$`.
 //
-// Not `:shortcode:` emoji: the composer turns those into emoji as they are
-// typed, and one still there is meant as text.
+// Not `:shortcode:` emoji: the composer turns those into emoji itself, and one
+// still there is meant as text.
 //
 // The body stays the text as typed. That is what clients without HTML show,
 // and what this client loads back into the composer to edit.
+import 'dart:convert' show HtmlEscape, HtmlEscapeMode;
+import 'dart:ui' show TextRange;
 
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
@@ -78,11 +80,345 @@ final _extensions = md.ExtensionSet(
   ],
 );
 
+/// Whether something written after [before] would be inside code: a code
+/// block, or backticks that are open and may yet be closed.
+bool endsInMarkdownCode(String before) {
+  final (:code, :prose) = _textIn('$before$_codeMark');
+  if (code.contains(_codeMark) || _openCodeTag.hasMatch(prose)) return true;
+
+  // Backticks pair up within a paragraph. One after a letter opens nothing
+  // before another, or before a full stop: in "geht`s" it stands for an
+  // apostrophe. Nor does one before a space or behind a backslash.
+  final text = before.replaceAll(_closedFence, '\n\n');
+  final paragraph = text.substring(text.lastIndexOf(_blankLine) + 1);
+  int? open;
+  for (final run in _backticks.allMatches(paragraph)) {
+    final length = run.end - run.start;
+    if (open == length) {
+      open = null;
+    } else if (open == null &&
+        _notCode.matchAsPrefix(paragraph, run.start) == null) {
+      open = length;
+    }
+  }
+  return open != null;
+}
+
+final _blankLine = RegExp(r'\n[ \t]*\n');
+final _backticks = RegExp('`+');
+final _notCode = RegExp(
+  r'(?<=[\p{L}\p{N}])`+(?=[\p{L}.,;!?)])|`+(?=\s)|(?<=(?<!\\)\\)`(?!`)',
+  unicode: true,
+);
+
+/// A whole fenced block, quoted or in a list or not.
+final _closedFence = RegExp(
+  r'^[ \t>*+-]*(`{3,}|~{3,})[^`\n]*\n(?:.*\n)*?[ \t>]*\1[`~]*[ \t]*$',
+  multiLine: true,
+);
+
+/// Which of [ranges] of [text], in order and apart, are read as text: not code,
+/// and not where a link leads, its title or an HTML tag.
+///
+/// Reads the text once however many there are.
+List<TextRange> shownInMarkdown(String text, List<TextRange> ranges) {
+  if (ranges.isEmpty) return const [];
+  // What a reference or a footnote is called has to stay the same everywhere.
+  final labels = {
+    for (final match in _definition.allMatches(text)) match[1]!.toLowerCase(),
+  };
+  final named = [
+    if (labels.isNotEmpty)
+      for (final match in _label.allMatches(text))
+        if (labels.contains(match[1]!.toLowerCase())) match,
+  ];
+  final marked = StringBuffer();
+  var cursor = 0;
+  for (final (index, range) in ranges.indexed) {
+    marked
+      ..write(text.substring(cursor, range.start))
+      ..write('$_codeMark$index$_codeMark');
+    cursor = range.end;
+  }
+  marked.write(text.substring(cursor));
+  final shown = _textIn(
+    '$marked',
+  ).prose.replaceAll(_codeTags, '').replaceAll(_htmlTag, '');
+  return [
+    for (final (index, range) in ranges.indexed)
+      if (shown.contains('$_codeMark$index$_codeMark') &&
+          !named.any((m) => m.start < range.start && range.end < m.end))
+        range,
+  ];
+}
+
+final _definition = RegExp(r'^ {0,3}\[([^\[\]]+)\]:', multiLine: true);
+final _label = RegExp(r'\[([^\[\]]+)\]');
+
+const _codeMark = '\u{E010}';
+
+/// Code written as HTML, which the Markdown package passes on as text.
+final _codeTags = RegExp(
+  r'<(code|pre)\b[^>]*>.*?</\1>',
+  caseSensitive: false,
+  dotAll: true,
+);
+final _openCodeTag = RegExp(
+  r'<(code|pre)\b[^>]*>(?!.*</\1>)',
+  caseSensitive: false,
+  dotAll: true,
+);
+final _htmlTag = RegExp('</?[a-z][^<>]*>', caseSensitive: false);
+
+/// What [text] shows, code and the rest apart.
+({String code, String prose}) _textIn(String text) {
+  final code = StringBuffer();
+  final prose = StringBuffer();
+  void read(md.Node node) {
+    if (node is! md.Element) {
+      prose.write(node.textContent);
+    } else if (node.tag == 'code') {
+      code.writeln(node.textContent);
+    } else if (node.tag == 'img') {
+      prose.write(node.attributes['alt'] ?? '');
+    } else {
+      node.children?.forEach(read);
+    }
+  }
+
+  try {
+    md.Document(
+      extensionSet: _extensions,
+      inlineSyntaxes: [_MathsSyntax()],
+    ).parse(text).forEach(read);
+  } on Error {
+    // The package fails on some texts, such as `[a\`. That is no code.
+    return (code: '', prose: text);
+  }
+  return (code: '$code', prose: '$prose');
+}
+
 /// Private-use characters around a mention's index while Markdown runs, so a
 /// name like `@snake_case_fan` is not read as emphasis.
 const _tokenStart = '';
 const _tokenEnd = '';
 final _token = RegExp('$_tokenStart(\\d+)$_tokenEnd');
+
+/// Stands between a Markdown mark and an emoji while Markdown runs, see
+/// [_render].
+const _punctuation = '\u{2E42}\u{E011}\u{2E42}';
+
+/// [text] with [separator] where a mark that opens or closes beside an emoji
+/// would otherwise not be read as one.
+String _separateMarks(String text, String separator) {
+  final at = <int>{};
+  // Each with where to put a separator once it turns out to be closed.
+  final open = <({String run, int? before})>[];
+
+  /// Closes the mark at [index] of [open], and drops those inside it.
+  void close(int index) {
+    if (open[index].before case final before?) at.add(before);
+    open.length = index;
+  }
+
+  for (final match in _marksOrCode.allMatches(text)) {
+    final group = match.namedGroup('marks');
+    if (group == null) {
+      // Code, or a mark behind a backslash. A blank line ends every mark.
+      if (match[0]!.startsWith('\n')) open.clear();
+      continue;
+    }
+    bool beside(RegExp before, RegExp after, {required bool left}) => left
+        ? before.matchAsPrefix(text, match.start) != null
+        : after.matchAsPrefix(text, match.end) != null;
+    bool space(bool left) => beside(_spaceBefore, _spaceAfter, left: left);
+    bool letter(bool left) => beside(_letterBefore, _letterAfter, left: left);
+    bool emoji(bool left) => beside(_emojiBefore, _emojiAfter, left: left);
+
+    if (space(true) && space(false)) continue;
+    final runs = [for (final run in _run.allMatches(group)) run[0]!];
+    final underscore = runs.first.startsWith('_');
+    // Part of a word, as in snake_case.
+    if (runs.length == 1 &&
+        underscore &&
+        letter(true) &&
+        (letter(false) ||
+            emoji(false) &&
+                _closesLater.matchAsPrefix(text, match.end) != null)) {
+      continue;
+    }
+
+    // Closes what is open, innermost first. The rest opens.
+    var closed = 0;
+    if (!space(true)) {
+      // A spoiler closes whatever stray marks are in it.
+      final spoiler = open.indexWhere((mark) => mark.run == '||');
+      if (spoiler >= 0 && runs.contains('||')) {
+        close(spoiler);
+        closed = runs.indexOf('||') + 1;
+      }
+      for (final run in runs.skip(closed)) {
+        // Not one from before the spoiler this is in.
+        final index = open.lastIndexWhere(
+          (mark) => mark.run == run || mark.run == '||',
+        );
+        if (index < 0 || open[index].run != run) break;
+        close(index);
+        closed++;
+      }
+    }
+    // A single mark between an emoji and a letter is read rightly as it is,
+    // but for the SDK's spoilers.
+    bool needed(bool left) =>
+        runs.length > 1 ||
+        underscore ||
+        runs.first == '||' ||
+        !(letter(left) || emoji(left));
+    if (closed < runs.length && !space(false)) {
+      final before = closed == 0 && emoji(true) && needed(false);
+      for (final run in runs.skip(closed)) {
+        open.add((run: run, before: before ? match.start : null));
+      }
+    }
+    if (closed == runs.length && emoji(false) && needed(true)) {
+      at.add(match.end);
+    }
+  }
+
+  final separated = StringBuffer();
+  var copied = 0;
+  for (final index in at.toList()..sort()) {
+    separated
+      ..write(text.substring(copied, index))
+      ..write(separator);
+    copied = index;
+  }
+  return '$separated${text.substring(copied)}';
+}
+
+/// Another `_` further on that closes, with none before it that opens.
+final _closesLater = RegExp(r'(?:(?!\s_)[^\n])*?[^\s_]_(?=\s|$)');
+
+/// Marks, or what hides them: code, an address, a backslash or a blank line.
+final _marksOrCode = RegExp(
+  r'\\.|(?<=^|\n)(?<fence>```|~~~)[^]*?(?:\n\k<fence>|$)'
+  r'|(?<ticks>`+)(?!`)(?:(?!\n[ \t]*\n)[^])*?(?<!`)\k<ticks>(?!`)'
+  r'|\n[ \t]*\n|://[^\s|]*|\]\([^\s)]*'
+  r'|(?<marks>(?:[*_~]|\|\|)+)',
+);
+final _run = RegExp(r'\*+|_+|~+|\|\|');
+final _spaceBefore = RegExp(r'(?<=^|\s)');
+final _spaceAfter = RegExp(r'(?=$|\s)');
+final _letterBefore = RegExp(r'(?<=[\p{L}\p{N}])', unicode: true);
+final _letterAfter = RegExp(r'(?=[\p{L}\p{N}])', unicode: true);
+final _emojiBefore = RegExp('(?<=$_emoji)', unicode: true);
+final _emojiAfter = RegExp('(?=$_emoji)', unicode: true);
+
+const _emoji =
+    r'[\p{Extended_Pictographic}\u{200D}\u{FE0F}\u{1F1E6}-\u{1F1FF}'
+    r'\u{1F3FB}-\u{1F3FF}\u{10FE00}-\u{10FEFF}]';
+
+/// Emoji such as 1️⃣ and *️⃣, which are a character of their own with a key
+/// around it. Private-use characters take their place while Markdown runs, or
+/// two stars would be emphasis.
+final _keycap = RegExp('([0-9#*])(\u{FE0F}?)\u{20E3}', unicode: true);
+final _keycapToken = RegExp(
+  '[\u{10FE00}-\u{10FEFF}]|%F4%8F%B[89AB]%[89AB][0-9A-F]',
+  unicode: true,
+);
+
+String _hideKeycaps(String text) => text.replaceAllMapped(
+  _keycap,
+  (match) => String.fromCharCode(
+    0x10FE00 + match[1]!.codeUnitAt(0) + (match[2]!.isEmpty ? 0 : 0x80),
+  ),
+);
+
+/// The HTML for [text].
+///
+/// Whether marks beside an emoji open and close depends on taking it for a
+/// letter, as the package does, or for punctuation: `a**😄**b` needs the one,
+/// `||It ends!||😱` the other. Of the readings, the one that hides the most
+/// spoilers and then leaves the fewest marks standing is what was meant.
+String _render(String text) {
+  final hidden = _hideKeycaps(text);
+  final readings = {
+    // First, as it wins a draw: read as a letter, an emoji between two spoilers
+    // can make one of them.
+    if (_marks.hasMatch(hidden)) _separateMarks(hidden, _punctuation),
+    hidden,
+    if (_marks.hasMatch(hidden)) ...{
+      hidden.replaceAllMapped(
+        _emojiRun,
+        (match) => '$_punctuation${match[0]}$_punctuation',
+      ),
+    },
+  };
+  String? best;
+  var spoilers = 0;
+  var fewest = 0;
+  for (final reading in readings) {
+    final String html;
+    try {
+      html = _emojiAsWritten(
+        md.markdownToHtml(
+          reading,
+          extensionSet: _extensions,
+          inlineSyntaxes: [_MathsSyntax(), _SpoilerSyntax()],
+        ),
+      );
+    } on Error {
+      continue;
+    }
+    final left = _marks.allMatches(html).length;
+    final hides = 'data-mx-spoiler'.allMatches(html).length;
+    if (best == null ||
+        hides > spoilers ||
+        hides == spoilers && left < fewest) {
+      best = html;
+      spoilers = hides;
+      fewest = left;
+    }
+  }
+  // Where the package fails, the text goes out as it is.
+  return best ?? const HtmlEscape(HtmlEscapeMode.element).convert(text);
+}
+
+final _marks = RegExp(r'[*_~|]');
+final _emojiRun = RegExp('$_emoji+', unicode: true);
+
+/// The commands that send what follows as it is.
+final literalCommand = RegExp(
+  r'^\s*/(plain|html|sendraw)\s',
+  caseSensitive: false,
+);
+
+/// [text] for the SDK, which runs Markdown itself in captions, `/me` and
+/// `/send`: a space does there what [_punctuation] does here. Other commands
+/// take a name or the like, which stays as it is.
+String spaceMarksFromEmoji(String text) =>
+    text.startsWith('/') &&
+        !text.startsWith('//') &&
+        !markdownCommand.hasMatch(text)
+    ? text
+    : _emojiAsWritten(_separateMarks(_hideKeycaps(text), ' '));
+
+/// The commands whose text the SDK reads as Markdown.
+final markdownCommand = RegExp(r'^/(me|send)\s', caseSensitive: false);
+
+/// Undoes [_hideKeycaps] and takes [_punctuation] out, in addresses as well.
+String _emojiAsWritten(String html) => html
+    .replaceAll(_punctuation, '')
+    .replaceAll(Uri.encodeFull(_punctuation), '')
+    .replaceAllMapped(_keycapToken, (match) {
+      final encoded = match[0]!.startsWith('%');
+      final token = encoded ? Uri.decodeFull(match[0]!) : match[0]!;
+      final code = token.runes.first - 0x10FE00;
+      final keycap =
+          '${String.fromCharCode(code & 0x7F)}'
+          '${code >= 0x80 ? '\u{FE0F}' : ''}\u{20E3}';
+      return encoded ? Uri.encodeFull(keycap) : keycap;
+    });
 
 /// Tags that start a block. Line breaks next to them are layout, not text.
 const _blockTags = {
@@ -116,11 +452,7 @@ String? markdownToMatrixHtml(
   }
   source.write(body.substring(cursor));
 
-  final rendered = md.markdownToHtml(
-    source.toString(),
-    extensionSet: _extensions,
-    inlineSyntaxes: [_MathsSyntax(), _SpoilerSyntax()],
-  );
+  final rendered = _render(source.toString());
 
   final fragment = html_parser.parseFragment(rendered);
   _adapt(fragment, used, inCode: false);

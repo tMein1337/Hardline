@@ -13,6 +13,9 @@ import 'package:hardline/core/matrix/key_backup.dart';
 import 'package:hardline/features/chat/message_item.dart';
 import 'package:hardline/features/chat/timeline_controller.dart';
 import 'package:hardline/features/settings/encryption/encryption_setup.dart';
+import 'package:hardline/features/settings/encryption/room_keys.dart';
+import 'package:matrix/encryption/utils/pickle_key.dart';
+import 'package:matrix/encryption/utils/stored_inbound_group_session.dart';
 import 'package:matrix/matrix.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:vodozemac/vodozemac.dart' as vod;
@@ -142,6 +145,52 @@ void main() {
       );
       return key;
     }
+
+    test('keys not backed up move to a newer session', () async {
+      final userId = client.userID!;
+      final keys = client.encryption!.keyManager;
+      final all = [
+        // More than the SDK hands out at once.
+        for (var i = 0; i < 60; i++)
+          vod.InboundGroupSession(vod.GroupSession().sessionKey),
+      ];
+      _OldSession old() => _OldSession([
+        // Damaged: it must not hold up the others.
+        StoredInboundGroupSession(
+          roomId: _roomId,
+          sessionId: 'damaged',
+          pickle: 'not a pickle',
+          content: '{}',
+          indexes: '{}',
+          allowedAtIndex: '{}',
+          senderKey: client.identityKey,
+          senderClaimedKeys: '{}',
+        ),
+        for (final key in all)
+          StoredInboundGroupSession(
+            roomId: _roomId,
+            sessionId: key.sessionId,
+            pickle: key.toPickleEncrypted(userId.toPickleKey()),
+            content: jsonEncode(keyContent(key)),
+            indexes: '{}',
+            allowedAtIndex: '{}',
+            senderKey: client.identityKey,
+            senderClaimedKeys: '{}',
+          ),
+      ]);
+      bool has(vod.InboundGroupSession key) =>
+          keys.getInboundGroupSession(_roomId, key.sessionId) != null;
+      expect(
+        await moveRoomKeys(from: old(), to: client, userId: '@other:x'),
+        isFalse,
+      );
+      expect(all.any(has), isFalse);
+      expect(
+        await moveRoomKeys(from: old(), to: client, userId: userId),
+        isTrue,
+      );
+      expect(all.every(has), isTrue);
+    });
 
     void putInBackup(vod.InboundGroupSession key) {
       final (ciphertext, mac, ephemeral) = vod.PkEncryption.fromPublicKey(
@@ -339,4 +388,21 @@ void main() {
       });
     });
   });
+}
+
+/// What an earlier session of the account left on this computer.
+class _OldSession extends Fake implements DatabaseApi {
+  _OldSession(this.waiting);
+
+  final List<StoredInboundGroupSession> waiting;
+
+  @override
+  Future<List<StoredInboundGroupSession>>
+  getInboundGroupSessionsToUpload() async => waiting.take(50).toList();
+
+  @override
+  Future<void> markInboundGroupSessionAsUploaded(
+    String roomId,
+    String sessionId,
+  ) async => waiting.removeWhere((entry) => entry.sessionId == sessionId);
 }

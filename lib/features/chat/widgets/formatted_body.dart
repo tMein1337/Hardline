@@ -3,6 +3,7 @@
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../phone/phone_layout.dart';
@@ -18,6 +19,8 @@ import '../code_highlight.dart';
 import '../matrix_html.dart';
 import '../message_links.dart';
 import 'link_menu.dart';
+import 'message_menu.dart';
+import 'selection_lines.dart';
 import 'maths.dart';
 import 'message_link_opener.dart';
 import '../../../l10n/l10n.dart';
@@ -68,19 +71,44 @@ class _FormattedBodyState extends ConsumerState<FormattedBody> {
   /// theme change mid-press does not dispose the one being pressed.
   final _recognizers = <TapGestureRecognizer>[];
 
+  final _focus = FocusNode(debugLabel: 'message text', skipTraversal: true);
+  MessageSelection? _menu;
+  String? _selected;
+
+  /// Losing the focus takes the selection away, without a word to
+  /// `onSelectionChanged`. Not while another window has it: Flutter keeps the
+  /// selection for the return.
+  void _forgetSelection() {
+    if (!_focus.hasFocus &&
+        SchedulerBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+      _selected = null;
+    }
+  }
+
+  /// The selected text, for the message's right-click menu.
+  String? _readSelection() => _selected;
+
   /// Spoilers clicked open, by position in the document.
   final _revealed = <int>{};
 
   @override
   void initState() {
     super.initState();
+    _focus.addListener(_forgetSelection);
     _fragment = parseMatrixHtml(widget.html);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _menu = MessageSelection.maybeOf(context)?..attach(_readSelection);
   }
 
   @override
   void didUpdateWidget(FormattedBody oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.html != widget.html) {
+      _selected = null;
       _fragment = parseMatrixHtml(widget.html);
       _disposeRecognizers();
       _revealed.clear();
@@ -89,6 +117,8 @@ class _FormattedBodyState extends ConsumerState<FormattedBody> {
 
   @override
   void dispose() {
+    _menu?.detach(_readSelection);
+    _focus.dispose();
     _disposeRecognizers();
     super.dispose();
   }
@@ -109,7 +139,7 @@ class _FormattedBodyState extends ConsumerState<FormattedBody> {
       mentions: widget.mentions,
       recognizer: (index, onTap, [link]) {
         while (_recognizers.length <= index) {
-          _recognizers.add(TapGestureRecognizer());
+          _recognizers.add(RightClickRecognizer());
         }
         return _recognizers[index]
           ..onTap = onTap
@@ -128,7 +158,12 @@ class _FormattedBodyState extends ConsumerState<FormattedBody> {
     final blocks = renderer.blocks(_fragment.nodes, widget.style, 0);
     final suffix = widget.suffix;
     if (suffix != null) {
-      blocks.add(Text(suffix.trim(), style: widget.suffixStyle));
+      // Not part of the message, so not of what is copied from it either.
+      blocks.add(
+        SelectionContainer.disabled(
+          child: Text(suffix.trim(), style: widget.suffixStyle),
+        ),
+      );
     }
 
     final body = Column(
@@ -139,7 +174,11 @@ class _FormattedBodyState extends ConsumerState<FormattedBody> {
     );
     // On a phone, holding a message opens its sheet, which has Copy text.
     if (isPhoneLayout(context)) return body;
-    return SelectionArea(child: body);
+    return SelectionArea(
+      focusNode: _focus,
+      onSelectionChanged: (content) => _selected = content?.plainText,
+      child: SelectionLines(child: body),
+    );
   }
 }
 
@@ -214,7 +253,11 @@ class _Renderer {
       ];
       run = [];
       if (_isBlank(spans)) return;
-      out.add(Text.rich(TextSpan(style: style, children: spans)));
+      out.add(
+        SelectionLine(
+          child: Text.rich(TextSpan(style: style, children: spans)),
+        ),
+      );
     }
 
     for (final node in nodes) {
@@ -406,34 +449,36 @@ class _Renderer {
     final header = style.copyWith(fontWeight: FontWeight.w700);
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      child: Table(
-        defaultColumnWidth: const IntrinsicColumnWidth(),
-        border: TableBorder.all(color: colors.divider),
-        children: [
-          for (final row in rows)
-            TableRow(
-              children: [
-                for (var i = 0; i < width; i++)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
+      child: SelectionLines(
+        child: Table(
+          defaultColumnWidth: const IntrinsicColumnWidth(),
+          border: TableBorder.all(color: colors.divider),
+          children: [
+            for (final row in rows)
+              TableRow(
+                children: [
+                  for (var i = 0; i < width; i++)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      child: i < row.length
+                          ? _column([
+                              ...blocks(
+                                row[i].$1.nodes,
+                                row[i].$2 ? header : style,
+                                0,
+                              ),
+                              if (row[i].$1.nodes.isEmpty)
+                                const SizedBox.shrink(),
+                            ])
+                          : const SizedBox.shrink(),
                     ),
-                    child: i < row.length
-                        ? _column([
-                            ...blocks(
-                              row[i].$1.nodes,
-                              row[i].$2 ? header : style,
-                              0,
-                            ),
-                            if (row[i].$1.nodes.isEmpty)
-                              const SizedBox.shrink(),
-                          ])
-                        : const SizedBox.shrink(),
-                  ),
-              ],
-            ),
-        ],
+                ],
+              ),
+          ],
+        ),
       ),
     );
   }

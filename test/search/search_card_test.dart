@@ -2,10 +2,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/chat/composer_target.dart';
+import 'package:hardline/features/chat/widgets/message_composer.dart';
+import 'package:hardline/features/chat/widgets/suggestion_card.dart';
 import 'package:hardline/features/search/search_card.dart';
 import 'package:hardline/features/search/search_index.dart';
 import 'package:hardline/features/search/search_indexer.dart';
@@ -13,6 +17,7 @@ import 'package:hardline/features/search/search_query.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
+import 'package:matrix/matrix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -74,18 +79,22 @@ void main() {
     WidgetTester tester, {
     SearchScope scope = SearchScope.everywhere,
     Size size = const Size(1300, 900),
+    Map<String, Object> prefs = const {},
+    IndexerState? indexer,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    SharedPreferences.setMockInitialValues({});
-    final prefs = await SharedPreferences.getInstance();
+    SharedPreferences.setMockInitialValues(prefs);
+    final stored = await SharedPreferences.getInstance();
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          prefsProvider.overrideWithValue(prefs),
+          prefsProvider.overrideWithValue(stored),
           clientProvider.overrideWithValue(client),
           searchIndexProvider.overrideWith((ref) async => index),
+          if (indexer != null)
+            searchIndexerProvider.overrideWith(() => _FixedIndexer(indexer)),
         ],
         child: MaterialApp(
           theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
@@ -209,6 +218,68 @@ void main() {
     expect(find.text('Open ↵'), findsNothing);
   });
 
+  for (final (height, lines) in [(600.0, 0), (780.0, 9), (1080.0, 9)]) {
+    testWidgets('the emoji list fits above the composer at $height', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        size: Size(1300, height),
+        prefs: {'chat_prefs_v1': '{"showFormattingBar":true}'},
+      );
+      await type(tester, 'deploy finished');
+      final room = client.getRoomById(_builds)!;
+      ProviderScope.containerOf(tester.element(find.byType(SearchCard)))
+          .read(composerTargetsProvider.notifier)
+          .replyTo(
+            Event(
+              type: EventTypes.Message,
+              content: {'msgtype': 'm.text', 'body': 'The deploy finished'},
+              senderId: _lena,
+              eventId: r'$2',
+              room: room,
+              originServerTs: DateTime(2026),
+            ),
+          );
+      await tester.pump();
+      final field = find.descendant(
+        of: find.byType(MessageComposer),
+        matching: find.byType(EditableText),
+      );
+      await tester.showKeyboard(field);
+      tester.testTextInput.enterText('${'line\n' * lines}:sm');
+      await tester.pump();
+      await tester.pump();
+
+      // An overflow fails the test by itself.
+      expect(find.byType(SuggestionCard), findsOneWidget);
+      expect(
+        tester.getRect(find.byType(SuggestionCard)).top,
+        greaterThan(
+          tester.getRect(find.byKey(const Key('search_preview_jump'))).bottom,
+        ),
+      );
+
+      // Walking through it keeps the chosen row in view.
+      for (var i = 0; i < 5; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pump();
+        await tester.pump();
+        final card = tester.getRect(find.byType(SuggestionCard));
+        final row = tester.getRect(
+          find.descendant(
+            of: find.byType(SuggestionCard),
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is Semantics && widget.properties.selected == true,
+            ),
+          ),
+        );
+        expect(row.center.dy, inInclusiveRange(card.top, card.bottom));
+      }
+    });
+  }
+
   testWidgets('the room preview offers Open', (tester) async {
     await pump(tester);
     await type(tester, 'lob');
@@ -231,4 +302,40 @@ void main() {
     );
     expect(container.read(searchIndexerProvider).available, isFalse);
   });
+
+  for (final size in const [Size(1300, 900), Size(500, 700)]) {
+    testWidgets('the footer note is never cut off at ${size.width}', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        size: size,
+        indexer: const IndexerState(available: true, enabled: true, rooms: 12),
+      );
+      final note = find.byKey(const Key('search_index_note'));
+      expect(
+        tester.widget<Text>(note).data,
+        'Encrypted rooms searched on this computer · 12 rooms indexed',
+      );
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.descendant(of: note, matching: find.byType(RichText)),
+      );
+      expect(paragraph.didExceedMaxLines, isFalse);
+      final card = tester.getRect(find.byKey(const Key('search_card')));
+      final rect = tester.getRect(note);
+      expect(rect.left, greaterThanOrEqualTo(card.left));
+      expect(rect.right, lessThanOrEqualTo(card.right));
+      expect(rect.bottom, lessThanOrEqualTo(card.bottom));
+      expect(tester.takeException(), isNull);
+    });
+  }
+}
+
+class _FixedIndexer extends SearchIndexer {
+  _FixedIndexer(this._state);
+
+  final IndexerState _state;
+
+  @override
+  IndexerState build() => _state;
 }

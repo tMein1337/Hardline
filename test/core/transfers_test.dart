@@ -275,4 +275,13 @@ void main() {
     await tester.pump();
     expect(running.paused, isFalse);
   });
+
+  test('files count as uploading from the first to the last', () async {
+    final done = Completer<void>();
+    final sending = Transfers.instance.sending(() => done.future);
+    expect(Transfers.instance.isUploading, isTrue);
+    done.completeError(Exception('down'));
+    await expectLater(sending, throwsException);
+    expect(Transfers.instance.isUploading, isFalse);
+  });
 }

@@ -138,6 +138,10 @@ void main() {
           friend: [dm],
         },
       );
+      client.getRoomById(dm)!.roomAccountData['m.marked_unread'] = BasicEvent(
+        type: 'm.marked_unread',
+        content: {'unread': true},
+      );
       await pumpApp(tester, const PhoneShell());
       final c = containerOf(tester);
       await c.read(pinnedDmsProvider.notifier).toggle(dm);
@@ -145,6 +149,19 @@ void main() {
       await tester.pumpAndSettle();
       final cell = find.byKey(const Key('phone_pinned_dm_$dm'));
       expect(cell, findsOneWidget);
+      // Marked unread by hand: a dot, there is nothing to count.
+      final dot = find.descendant(
+        of: cell,
+        matching: find.byKey(const Key('avatar_marked_unread_$dm')),
+      );
+      expect(dot, findsOneWidget);
+      // Holding it opens the person, as on the rest of the avatar.
+      await tester.longPress(dot);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('person_menu_profile')), findsOneWidget);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('person_menu_profile')), findsNothing);
       await tester.tap(cell);
       await tester.pumpAndSettle();
       expect(c.read(selectedRoomIdProvider), dm);
@@ -319,6 +336,37 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.byType(PhoneChatPage), findsOneWidget);
+  });
+
+  testWidgets('the emoji list stays below the header above a keyboard', (
+    tester,
+  ) async {
+    await pumpApp(tester, const PhoneShell());
+    containerOf(tester)
+        .read(selectedRoomIdsProvider.notifier)
+        .select(spaceId: kHomeSpaceId, roomId: _loose);
+    await tester.pumpAndSettle();
+    tester.view.viewInsets = const FakeViewPadding(bottom: 494);
+    await tester.pump();
+    final field = find.descendant(
+      of: find.byKey(const Key('composer_field')),
+      matching: find.byType(EditableText),
+    );
+    await tester.showKeyboard(field);
+    tester.testTextInput.enterText('one\ntwo\nthree\n:sm');
+    // The header and the composer are measured, then laid out around.
+    for (var i = 0; i < 3; i++) {
+      await tester.pump();
+    }
+
+    // An overflow fails the test by itself.
+    expect(
+      tester.getRect(find.byKey(const Key('composer_suggestions'))).top,
+      greaterThanOrEqualTo(
+        tester.getRect(find.byKey(const Key('chat_header_card'))).bottom,
+      ),
+    );
+    expect(tester.getRect(field).bottom, lessThan(844 - 494));
   });
 
   testWidgets('a chat whose room is gone still has a way back', (tester) async {

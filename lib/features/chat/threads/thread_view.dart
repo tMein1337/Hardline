@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/app_splash.dart';
+import '../../common/short_space.dart';
 import '../../shell/floating/user_card.dart';
 import '../composer_target.dart';
 import '../message_item.dart';
@@ -34,6 +35,7 @@ class ThreadView extends ConsumerStatefulWidget {
     this.onBack,
     this.onClose,
     this.autofocus = false,
+    this.onAutofocus,
   });
 
   final String roomId;
@@ -47,6 +49,9 @@ class ThreadView extends ConsumerStatefulWidget {
 
   /// Whether the composer takes the focus straight away.
   final bool autofocus;
+
+  /// Called once [autofocus] has been acted on.
+  final VoidCallback? onAutofocus;
 
   @override
   ConsumerState<ThreadView> createState() => _ThreadViewState();
@@ -140,68 +145,75 @@ class _ThreadViewState extends ConsumerState<ThreadView> {
             ),
           ),
           Expanded(
-            child: ListenableBuilder(
-              listenable: controller,
-              builder: (context, _) {
-                final items = controller.threadItems(widget.rootId);
-                if (items.isEmpty) {
-                  if (!_loaded || controller.status == TimelineStatus.loading) {
-                    return AppSplash(transparent: true);
+            child: MessagesAndComposer(
+              messages: ListenableBuilder(
+                listenable: controller,
+                builder: (context, _) {
+                  final items = controller.threadItems(widget.rootId);
+                  if (items.isEmpty) {
+                    if (!_loaded ||
+                        controller.status == TimelineStatus.loading) {
+                      return AppSplash(transparent: true);
+                    }
+                    return Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Text(
+                        l10n.threadCouldNotLoaded,
+                        textAlign: TextAlign.center,
+                        style: context.text.subtitle,
+                      ),
+                    );
                   }
-                  return Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Text(
-                      l10n.threadCouldNotLoaded,
-                      textAlign: TextAlign.center,
-                      style: context.text.subtitle,
+                  return Scrollbar(
+                    controller: _scroll,
+                    child: ListView.builder(
+                      key: const Key('thread_messages'),
+                      controller: _scroll,
+                      reverse: true,
+                      padding: const EdgeInsets.only(bottom: 8),
+                      itemCount: items.length,
+                      itemBuilder: (context, index) {
+                        final item = items[index];
+                        return switch (item) {
+                          MessageItem() => MessageTile(
+                            key: ValueKey(item.key),
+                            event: item.event,
+                            original: item.original,
+                            edited: item.edited,
+                            reactions: item.reactions,
+                            showHeader: item.showHeader,
+                          ),
+                          SystemItem() => SystemEventTile(
+                            key: ValueKey(item.key),
+                            event: item.event,
+                            declinedBy: item.declinedBy,
+                          ),
+                          DateSeparatorItem() => DateSeparator(
+                            key: ValueKey(item.key),
+                            date: item.date,
+                          ),
+                        };
+                      },
                     ),
                   );
-                }
-                return Scrollbar(
-                  controller: _scroll,
-                  child: ListView.builder(
-                    key: const Key('thread_messages'),
-                    controller: _scroll,
-                    reverse: true,
-                    padding: const EdgeInsets.only(bottom: 8),
-                    itemCount: items.length,
-                    itemBuilder: (context, index) {
-                      final item = items[index];
-                      return switch (item) {
-                        MessageItem() => MessageTile(
-                          key: ValueKey(item.key),
-                          event: item.event,
-                          original: item.original,
-                          edited: item.edited,
-                          reactions: item.reactions,
-                          showHeader: item.showHeader,
-                        ),
-                        SystemItem() => SystemEventTile(
-                          key: ValueKey(item.key),
-                          event: item.event,
-                          declinedBy: item.declinedBy,
-                        ),
-                        DateSeparatorItem() => DateSeparator(
-                          key: ValueKey(item.key),
-                          date: item.date,
-                        ),
-                      };
-                    },
-                  ),
-                );
-              },
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-            child: MessageComposer(
-              key: ValueKey(
-                composerScopeKey(widget.roomId, threadRootId: widget.rootId),
+                },
               ),
-              roomId: widget.roomId,
-              roomName: roomName,
-              threadRootId: widget.rootId,
-              autofocus: widget.autofocus,
+              composer: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                child: MessageComposer(
+                  key: ValueKey(
+                    composerScopeKey(
+                      widget.roomId,
+                      threadRootId: widget.rootId,
+                    ),
+                  ),
+                  roomId: widget.roomId,
+                  roomName: roomName,
+                  threadRootId: widget.rootId,
+                  autofocus: widget.autofocus,
+                  onAutofocus: widget.onAutofocus,
+                ),
+              ),
             ),
           ),
         ],

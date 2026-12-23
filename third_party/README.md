@@ -67,6 +67,13 @@ itself, because the plugin keeps one process-wide instance.
   restart, and so every unmute, replaced it unwatched. The patch watches the
   new one too (`lib/src/track/local/local.dart`).
 
+## Why: people who left staying in the call
+
+- **livekit_client** handles participant updates concurrently. An update
+  still being applied when the same person disconnects put them back into the
+  room afterwards, and their tile stayed until the call ended. The patch
+  drops such an update (`lib/src/core/room.dart`).
+
 ## Updating
 
 To move to a newer upstream version: replace the directory with the new
