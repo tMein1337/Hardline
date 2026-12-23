@@ -221,7 +221,8 @@ class SettingsImportResult {
     required this.accountApplied,
   });
 
-  /// Preference keys that now hold something else than before.
+  /// Preference keys that now hold something else than this window knew,
+  /// whether from the file or from another Hardline window.
   final Set<String> changedKeys;
 
   /// False when the file had account settings for another account (or this
@@ -246,7 +247,15 @@ Future<SettingsImportResult> applySettingsFile(
   bool Function(String path)? directoryExists,
 }) async {
   final exists = directoryExists ?? (path) => Directory(path).existsSync();
-  final changed = <String>{};
+
+  // It writes what differs, so it has to compare with what is stored now.
+  // What another window has changed is new to this one too.
+  final known = {for (final key in prefs.getKeys()) key: prefs.get(key)};
+  await prefs.reload();
+  final changed = {
+    for (final key in {...known.keys, ...prefs.getKeys()})
+      if (!_same(known[key], prefs.get(key))) key,
+  };
 
   Future<void> write(String key, Object? value) async {
     final before = prefs.get(key);

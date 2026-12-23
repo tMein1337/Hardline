@@ -180,8 +180,6 @@ Future<void> importSettingsFile(BuildContext context) async {
 
   try {
     final prefs = providers.read(prefsProvider);
-    // It writes what differs, so it has to compare with what is stored now.
-    await prefs.reload();
     final result = await applySettingsFile(prefs, file, userId: userId);
     reloadSettings(result.changedKeys, providers.invalidate);
     messenger.showSnackBar(SnackBar(content: Text(l10n.settingsImported)));

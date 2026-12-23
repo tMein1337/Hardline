@@ -14,6 +14,7 @@ import 'package:hardline/features/settings/system/system_prefs.dart';
 import 'package:hardline/features/settings/transfer/settings_file.dart';
 import 'package:hardline/features/settings/transfer/settings_transfer.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 const _me = '@me:example.org';
 const _other = '@other:example.org';
@@ -98,6 +99,26 @@ void main() {
 
     expect(there.getString('chat_prefs_v1'), '{"x":1}');
     expect(there.getString('app_layout_v1'), '{}');
+  });
+
+  test('says what another window has already set to the same value', () async {
+    final file = decodeSettingsFile(
+      jsonEncode({
+        'format': kSettingsFileFormat,
+        'version': 1,
+        'settings': {'app_layout_v1': '{}'},
+      }),
+    );
+    final here = await _prefs({'app_layout_v1': '{"old":1}'});
+    await SharedPreferencesStorePlatform.instance.setValue(
+      'String',
+      'flutter.app_layout_v1',
+      '{}',
+    );
+
+    final result = await applySettingsFile(here, file);
+
+    expect(result.changedKeys, {'app_layout_v1'});
   });
 
   group('account settings', () {
