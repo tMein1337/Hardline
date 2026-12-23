@@ -325,6 +325,23 @@ void main() {
         await tester.pump();
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);
         expect(controller.text, 'one :smi');
+        // Escape is still the list's, not that of a reply or an edit.
+        await tester.showKeyboard(find.byKey(field));
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+        expect(find.byKey(card), findsNothing);
+      });
+
+      testWidgets('a long text scrolls in a low panel', (tester) async {
+        await pumpLow(tester, 120);
+        await type(tester, 'line\n' * 9);
+        // An overflow fails the test by itself.
+        final panel = tester.getRect(find.byType(ComposerBelow));
+        expect(
+          tester.getRect(find.byKey(field)).bottom,
+          lessThanOrEqualTo(panel.bottom),
+        );
       });
 
       testWidgets('the list scrolls in a low panel', (tester) async {

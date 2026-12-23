@@ -642,6 +642,11 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     // The completion owns these keys while it is open, and only then — Enter
     // must still send when it is closed, and Escape must still do nothing.
     final suggestions = _suggestions;
+    if (suggestions.isNotEmpty &&
+        event.logicalKey == LogicalKeyboardKey.escape) {
+      _closeSuggestions();
+      return KeyEventResult.handled;
+    }
     if (_listInSight) {
       switch (event.logicalKey) {
         case LogicalKeyboardKey.tab:
@@ -658,9 +663,6 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
           return KeyEventResult.handled;
         case LogicalKeyboardKey.arrowUp:
           _moveSuggestion(-1);
-          return KeyEventResult.handled;
-        case LogicalKeyboardKey.escape:
-          _closeSuggestions();
           return KeyEventResult.handled;
       }
     }
@@ -880,99 +882,125 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
                           ),
                         ),
                       ),
-                    if (note != null) ComposerSendNote(text: note),
-                    if (showBar)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(10, 4, 10, 0),
-                        child: FormattingBar(onFormat: _format),
-                      ),
                     ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 54),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        child: _recordingVoice
-                            ? VoiceRecorderBar(
-                                recording: _voice,
-                                onSend: () => unawaited(_stopAndSendVoice()),
-                                sendButton: (onPressed) => ComposerSendButton(
-                                  tooltip: l10n.sendVoiceMessage,
-                                  onPressed: onPressed,
+                      constraints: BoxConstraints(maxHeight: height),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (note != null) ComposerSendNote(text: note),
+                          if (showBar)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(10, 4, 10, 0),
+                              child: FormattingBar(onFormat: _format),
+                            ),
+                          // A long text scrolls before it is cut off.
+                          Flexible(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 54),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
                                 ),
-                              )
-                            : Row(
-                                crossAxisAlignment: CrossAxisAlignment.center,
-                                spacing: 6,
-                                children: [
-                                  Builder(
-                                    builder: (buttonContext) {
-                                      final add = ComposerIconButton(
-                                        key: const Key('composer_add'),
-                                        icon: Icons.add,
-                                        tooltip: l10n.add,
-                                        selected: _addMenuOpen,
-                                        turns: _addMenuOpen ? 0.125 : 0,
-                                        onPressed:
-                                            _sending || target is EditTarget
-                                            ? null
-                                            : () => _openAddMenu(buttonContext),
-                                      );
-                                      return widget.tourTarget
-                                          ? TourTarget(
-                                              step: TourStep.attach,
-                                              child: add,
-                                            )
-                                          : add;
-                                    },
-                                  ),
-                                  Expanded(child: field),
-                                  ComposerIconButton(
-                                    key: const Key('composer_formatting'),
-                                    icon: Icons.text_format,
-                                    tooltip: showBar
-                                        ? l10n.hideFormatting
-                                        : l10n.showFormatting,
-                                    selected: showBar,
-                                    onPressed: _toggleFormattingBar,
-                                  ),
-                                  Builder(
-                                    builder: (buttonContext) =>
-                                        ComposerIconButton(
-                                          key: const Key('composer_emoji'),
-                                          icon: Icons
-                                              .sentiment_satisfied_alt_outlined,
-                                          tooltip: l10n.emojiStickers,
-                                          selected: _emojiOpen,
-                                          onPressed: () =>
-                                              _openEmoji(buttonContext),
-                                        ),
-                                  ),
-                                  // Instead of a send button with nothing to send, as in
-                                  // most chat clients: the microphone is offered only
-                                  // while the box is empty.
-                                  if (canRecordVoiceMessages &&
-                                      !hasText &&
-                                      attachments.isEmpty &&
-                                      poll == null &&
-                                      target is! EditTarget)
-                                    ComposerIconButton(
-                                      key: const Key('composer_voice'),
-                                      icon: Icons.mic_none_rounded,
-                                      tooltip: l10n.recordVoiceMessage,
-                                      onPressed: _sending
-                                          ? null
-                                          : () => unawaited(_startVoice()),
-                                    ),
-                                  ComposerSendButton(
-                                    sending: _sending,
-                                    tooltip: blocked
-                                        ? l10n.removeFilesServerWill
-                                        : pollUnfinished
-                                        ? l10n.pollNeedsQuestionTwo
-                                        : l10n.send,
-                                    onPressed: canSend ? _send : null,
-                                  ),
-                                ],
+                                child: _recordingVoice
+                                    ? VoiceRecorderBar(
+                                        recording: _voice,
+                                        onSend: () =>
+                                            unawaited(_stopAndSendVoice()),
+                                        sendButton: (onPressed) =>
+                                            ComposerSendButton(
+                                              tooltip: l10n.sendVoiceMessage,
+                                              onPressed: onPressed,
+                                            ),
+                                      )
+                                    : Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.center,
+                                        spacing: 6,
+                                        children: [
+                                          Builder(
+                                            builder: (buttonContext) {
+                                              final add = ComposerIconButton(
+                                                key: const Key('composer_add'),
+                                                icon: Icons.add,
+                                                tooltip: l10n.add,
+                                                selected: _addMenuOpen,
+                                                turns: _addMenuOpen ? 0.125 : 0,
+                                                onPressed:
+                                                    _sending ||
+                                                        target is EditTarget
+                                                    ? null
+                                                    : () => _openAddMenu(
+                                                        buttonContext,
+                                                      ),
+                                              );
+                                              return widget.tourTarget
+                                                  ? TourTarget(
+                                                      step: TourStep.attach,
+                                                      child: add,
+                                                    )
+                                                  : add;
+                                            },
+                                          ),
+                                          Expanded(child: field),
+                                          ComposerIconButton(
+                                            key: const Key(
+                                              'composer_formatting',
+                                            ),
+                                            icon: Icons.text_format,
+                                            tooltip: showBar
+                                                ? l10n.hideFormatting
+                                                : l10n.showFormatting,
+                                            selected: showBar,
+                                            onPressed: _toggleFormattingBar,
+                                          ),
+                                          Builder(
+                                            builder: (buttonContext) =>
+                                                ComposerIconButton(
+                                                  key: const Key(
+                                                    'composer_emoji',
+                                                  ),
+                                                  icon: Icons
+                                                      .sentiment_satisfied_alt_outlined,
+                                                  tooltip: l10n.emojiStickers,
+                                                  selected: _emojiOpen,
+                                                  onPressed: () =>
+                                                      _openEmoji(buttonContext),
+                                                ),
+                                          ),
+                                          // Instead of a send button with nothing to send, as in
+                                          // most chat clients: the microphone is offered only
+                                          // while the box is empty.
+                                          if (canRecordVoiceMessages &&
+                                              !hasText &&
+                                              attachments.isEmpty &&
+                                              poll == null &&
+                                              target is! EditTarget)
+                                            ComposerIconButton(
+                                              key: const Key('composer_voice'),
+                                              icon: Icons.mic_none_rounded,
+                                              tooltip: l10n.recordVoiceMessage,
+                                              onPressed: _sending
+                                                  ? null
+                                                  : () => unawaited(
+                                                      _startVoice(),
+                                                    ),
+                                            ),
+                                          ComposerSendButton(
+                                            sending: _sending,
+                                            tooltip: blocked
+                                                ? l10n.removeFilesServerWill
+                                                : pollUnfinished
+                                                ? l10n.pollNeedsQuestionTwo
+                                                : l10n.send,
+                                            onPressed: canSend ? _send : null,
+                                          ),
+                                        ],
+                                      ),
                               ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],

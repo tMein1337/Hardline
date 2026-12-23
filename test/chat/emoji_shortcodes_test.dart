@@ -248,6 +248,7 @@ void main() {
       expect(close('```\na\n```\n:smile').text, '```\na\n```\n😄');
       expect(close('geht`s gut :smile').text, 'geht`s gut 😄');
       expect(close('`Widget`s :smile').text, '`Widget`s 😄');
+      expect(close(r'\:smile').text, r'\:smile:');
       expect(close('Jens` Auto :smile').text, 'Jens` Auto 😄');
       expect(close('it`s `code` :smile').text, 'it`s `code` 😄');
       expect(close('it`s `code :smile').text, 'it`s `code :smile:');

@@ -137,9 +137,10 @@ const _wordStart =
     r'(?<=^|[\s(\[{*_~|]|[\p{Extended_Pictographic}\u{200D}\u{FE0F}]'
     '|[\\u{1F3FB}-\\u{1F3FF}\\u{1F1E6}-\\u{1F1FF}]|$unspacedScript)';
 
-/// What may not come before the first colon of a finished name: the end of a word, unless it is
-/// of a script that puts no space after one.
-const _before = '(?<!(?!$unspacedScript)[\\p{L}\\p{N}:/])';
+/// What may not come before the first colon of a finished name: the end of a
+/// word, unless it is of a script that puts no space after one, and the
+/// backslash that keeps Markdown from reading the colon.
+const _before = '(?<!(?!$unspacedScript)[\\p{L}\\p{N}:/\\\\])';
 
 /// The emoji worth offering for [query], best first and each only once.
 ///
