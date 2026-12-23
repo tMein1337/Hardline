@@ -130,13 +130,16 @@ class RoomAdmin {
     });
   }
 
-  Future<String> nameOnServer(String roomId) async =>
-      (await _client.getRoomStateWithKey(
-        roomId,
-        EventTypes.RoomName,
-        '',
-      )).tryGet<String>('name') ??
-      '';
+  /// Null for a room without one, which is shown by its address or members.
+  Future<String?> nameOnServer(String roomId) async {
+    final content = await _client.getRoomStateWithKey(
+      roomId,
+      EventTypes.RoomName,
+      '',
+    );
+    final name = content.tryGet<String>('name');
+    return name == null || name.isEmpty ? null : name;
+  }
 
   Future<String> topicOnServer(String roomId) async =>
       (await _client.getRoomStateWithKey(

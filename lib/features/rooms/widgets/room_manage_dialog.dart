@@ -843,10 +843,10 @@ class _FollowedField {
 
   /// Sends the field with [request]. [ask] is what the server has afterwards,
   /// needed when the room said something meanwhile: that may be from before
-  /// this change or from after it.
+  /// this change or from after it. Null when that says nothing.
   Future<void> send(
     Future<void> Function() request, {
-    required Future<String> Function() ask,
+    required Future<String?> Function() ask,
   }) async {
     final value = text;
     final sent = controller.text;
@@ -858,10 +858,10 @@ class _FollowedField {
       while (heard != _heard) {
         heard = _heard;
         try {
-          current = await ask();
+          current = await ask() ?? _saved;
         } catch (_) {
-          // It was saved all the same, and the next change is heard again.
-          current = value;
+          // It was saved all the same, and this is the last that is known.
+          current = _saved;
         }
       }
     } finally {
@@ -869,7 +869,7 @@ class _FollowedField {
     }
     if (current != value && controller.text == sent) _show(current);
     _saved = current;
-    _sent = sent;
+    _sent = current == value ? sent : null;
   }
 
   /// Leaves the caret alone when there is nothing new.
