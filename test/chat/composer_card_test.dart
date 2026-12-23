@@ -15,6 +15,7 @@ import 'package:hardline/features/chat/timeline_controller.dart';
 import 'package:hardline/features/chat/timeline_provider.dart';
 import 'package:hardline/features/chat/widgets/composer_card.dart';
 import 'package:hardline/features/chat/widgets/emoji_picker.dart';
+import 'package:hardline/features/chat/widgets/composer_below.dart';
 import 'package:hardline/features/chat/widgets/message_composer.dart';
 import 'package:hardline/features/chat/widgets/suggestion_card.dart';
 import 'package:hardline/features/common/hoverable.dart';
@@ -266,6 +267,45 @@ void main() {
         await tester.enterText(find.byKey(field), text);
         await tester.pump();
       }
+
+      testWidgets('the list scrolls in a low panel', (tester) async {
+        await pump(tester);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+              home: const Scaffold(
+                body: Center(
+                  child: SizedBox(
+                    height: 260,
+                    child: ComposerBelow(
+                      messages: SizedBox(),
+                      composer: MessageComposer(
+                        roomId: _room,
+                        roomName: 'Lobby',
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        final field = find.byType(EditableText);
+        await tester.showKeyboard(field);
+        tester.testTextInput.enterText('one\ntwo\nthree\n:sm');
+        await tester.pump();
+        await tester.pump();
+
+        // An overflow fails the test by itself.
+        final panel = tester.getRect(find.byType(ComposerBelow));
+        expect(
+          tester.getRect(find.byType(SuggestionCard)).top,
+          greaterThanOrEqualTo(panel.top),
+        );
+        expect(tester.getRect(field).bottom, lessThan(panel.bottom));
+      });
 
       testWidgets('offers emoji, moved through and picked by keyboard', (
         tester,

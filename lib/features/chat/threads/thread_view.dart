@@ -15,6 +15,7 @@ import '../message_item.dart';
 import '../timeline_controller.dart';
 import '../timeline_provider.dart';
 import '../widgets/date_separator.dart';
+import '../widgets/composer_below.dart';
 import '../widgets/message_composer.dart';
 import '../widgets/message_tile.dart';
 import '../widgets/system_event_tile.dart';
@@ -140,68 +141,74 @@ class _ThreadViewState extends ConsumerState<ThreadView> {
             ),
           ),
           Expanded(
-            child: ListenableBuilder(
-              listenable: controller,
-              builder: (context, _) {
-                final items = controller.threadItems(widget.rootId);
-                if (items.isEmpty) {
-                  if (!_loaded || controller.status == TimelineStatus.loading) {
-                    return AppSplash(transparent: true);
+            child: ComposerBelow(
+              messages: ListenableBuilder(
+                listenable: controller,
+                builder: (context, _) {
+                  final items = controller.threadItems(widget.rootId);
+                  if (items.isEmpty) {
+                    if (!_loaded ||
+                        controller.status == TimelineStatus.loading) {
+                      return AppSplash(transparent: true);
+                    }
+                    return Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Text(
+                        l10n.threadCouldNotLoaded,
+                        textAlign: TextAlign.center,
+                        style: context.text.subtitle,
+                      ),
+                    );
                   }
-                  return Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Text(
-                      l10n.threadCouldNotLoaded,
-                      textAlign: TextAlign.center,
-                      style: context.text.subtitle,
+                  return Scrollbar(
+                    controller: _scroll,
+                    child: ListView.builder(
+                      key: const Key('thread_messages'),
+                      controller: _scroll,
+                      reverse: true,
+                      padding: const EdgeInsets.only(bottom: 8),
+                      itemCount: items.length,
+                      itemBuilder: (context, index) {
+                        final item = items[index];
+                        return switch (item) {
+                          MessageItem() => MessageTile(
+                            key: ValueKey(item.key),
+                            event: item.event,
+                            original: item.original,
+                            edited: item.edited,
+                            reactions: item.reactions,
+                            showHeader: item.showHeader,
+                          ),
+                          SystemItem() => SystemEventTile(
+                            key: ValueKey(item.key),
+                            event: item.event,
+                            declinedBy: item.declinedBy,
+                          ),
+                          DateSeparatorItem() => DateSeparator(
+                            key: ValueKey(item.key),
+                            date: item.date,
+                          ),
+                        };
+                      },
                     ),
                   );
-                }
-                return Scrollbar(
-                  controller: _scroll,
-                  child: ListView.builder(
-                    key: const Key('thread_messages'),
-                    controller: _scroll,
-                    reverse: true,
-                    padding: const EdgeInsets.only(bottom: 8),
-                    itemCount: items.length,
-                    itemBuilder: (context, index) {
-                      final item = items[index];
-                      return switch (item) {
-                        MessageItem() => MessageTile(
-                          key: ValueKey(item.key),
-                          event: item.event,
-                          original: item.original,
-                          edited: item.edited,
-                          reactions: item.reactions,
-                          showHeader: item.showHeader,
-                        ),
-                        SystemItem() => SystemEventTile(
-                          key: ValueKey(item.key),
-                          event: item.event,
-                          declinedBy: item.declinedBy,
-                        ),
-                        DateSeparatorItem() => DateSeparator(
-                          key: ValueKey(item.key),
-                          date: item.date,
-                        ),
-                      };
-                    },
-                  ),
-                );
-              },
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-            child: MessageComposer(
-              key: ValueKey(
-                composerScopeKey(widget.roomId, threadRootId: widget.rootId),
+                },
               ),
-              roomId: widget.roomId,
-              roomName: roomName,
-              threadRootId: widget.rootId,
-              autofocus: widget.autofocus,
+              composer: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                child: MessageComposer(
+                  key: ValueKey(
+                    composerScopeKey(
+                      widget.roomId,
+                      threadRootId: widget.rootId,
+                    ),
+                  ),
+                  roomId: widget.roomId,
+                  roomName: roomName,
+                  threadRootId: widget.rootId,
+                  autofocus: widget.autofocus,
+                ),
+              ),
             ),
           ),
         ],

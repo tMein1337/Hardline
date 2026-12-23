@@ -12,6 +12,7 @@ import '../../core/util/display_name.dart';
 import '../../theme/theme_context.dart';
 import '../activity/shared_rooms_provider.dart';
 import '../chat/composer_target.dart';
+import '../chat/widgets/composer_below.dart';
 import '../chat/widgets/message_composer.dart';
 import '../common/hoverable.dart';
 import '../common/mx_avatar.dart';
@@ -158,64 +159,49 @@ class _MessagePreviewState extends ConsumerState<_MessagePreview> {
           ),
         ),
         Expanded(
-          child: LayoutBuilder(
-            builder: (context, constraints) => Column(
+          child: ComposerBelow(
+            messages: FutureBuilder<List<IndexedMessage>>(
+              future: _context,
+              builder: (context, snapshot) {
+                final lines = snapshot.data ?? [_message];
+                return ListView(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                  children: [
+                    for (final line in lines)
+                      _ContextLine(
+                        message: line,
+                        hit: line.eventId == _message.eventId,
+                        words: widget.words,
+                      ),
+                  ],
+                );
+              },
+            ),
+            composer: Column(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: FutureBuilder<List<IndexedMessage>>(
-                    future: _context,
-                    builder: (context, snapshot) {
-                      final lines = snapshot.data ?? [_message];
-                      return ListView(
-                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                        children: [
-                          for (final line in lines)
-                            _ContextLine(
-                              message: line,
-                              hit: line.eventId == _message.eventId,
-                              words: widget.words,
-                            ),
-                        ],
-                      );
-                    },
+                Flexible(
+                  child: Focus(
+                    onFocusChange: (focused) =>
+                        unawaited(_replyOnFocus(focused)),
+                    skipTraversal: true,
+                    canRequestFocus: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
+                      child: MessageComposer(
+                        key: ValueKey('search_composer_${_message.roomId}'),
+                        roomId: _message.roomId,
+                        roomName: r.roomName,
+                      ),
+                    ),
                   ),
                 ),
-                // The composer's list of suggestions keeps to the height there is.
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxHeight: constraints.maxHeight),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Flexible(
-                        child: Focus(
-                          onFocusChange: (focused) =>
-                              unawaited(_replyOnFocus(focused)),
-                          skipTraversal: true,
-                          canRequestFocus: false,
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
-                            child: MessageComposer(
-                              key: ValueKey(
-                                'search_composer_${_message.roomId}',
-                              ),
-                              roomId: _message.roomId,
-                              roomName: r.roomName,
-                            ),
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-                        child: Text(
-                          l10n.enterSendsHereSearch,
-                          style: text.timestamp.copyWith(
-                            color: colors.textFaint,
-                          ),
-                        ),
-                      ),
-                    ],
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                  child: Text(
+                    l10n.enterSendsHereSearch,
+                    style: text.timestamp.copyWith(color: colors.textFaint),
                   ),
                 ),
               ],
