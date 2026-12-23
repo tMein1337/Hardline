@@ -13,6 +13,7 @@ import '../../core/matrix/key_backup.dart';
 import '../../core/matrix/transfers.dart';
 
 import 'chat_prefs.dart';
+import 'markdown_format.dart';
 import 'mentions.dart';
 import 'message_content.dart';
 import 'message_grouping.dart';
@@ -1533,7 +1534,7 @@ class TimelineController extends ChangeNotifier {
       // A doubled slash is the escape for a message that starts with one.
       if (body.startsWith('/') && !body.startsWith('//')) {
         await room.sendTextEvent(
-          body,
+          spaceMarksFromEmoji(body),
           inReplyTo: inReplyTo,
           threadRootEventId: threadRootId,
           threadLastEventId: _threadLastEventId(threadRootId),
@@ -1714,7 +1715,7 @@ class TimelineController extends ChangeNotifier {
     if (text.isNotEmpty && files.length > 1) {
       try {
         await room.sendTextEvent(
-          text,
+          spaceMarksFromEmoji(text),
           inReplyTo: replyTo,
           threadRootEventId: threadRootId,
           threadLastEventId: _threadLastEventId(threadRootId),

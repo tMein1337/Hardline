@@ -115,17 +115,11 @@ String? emojiShortcode(String emoji) {
 /// takes its text literally.
 bool _isText(String text, int at) {
   final before = text.substring(0, at);
-  return _literalCommand.hasMatch(before) ||
+  return literalCommand.hasMatch(before) ||
       _address.hasMatch(before) ||
       // What is sent has no spaces in front, which would make it code.
       endsInMarkdownCode(before.trimLeft());
 }
-
-/// The commands that send what follows as it is.
-final _literalCommand = RegExp(
-  r'^\s*/(plain|html|sendraw)\s',
-  caseSensitive: false,
-);
 
 final _address = RegExp(
   r'(://|(?<![\p{L}\p{N}])www\.)(?:[^\s()\[\]{}<>]|\([^\s()]*\)|\[[^\s\[\]]*\]|[(\[{])*$',
@@ -317,7 +311,7 @@ class EmojiShortcodeFormatter extends TextInputFormatter {
   String finish(String typed, {String before = ''}) {
     // As it is sent: four spaces in front would make it code.
     final text = typed.trim();
-    if (_literalCommand.hasMatch(text)) return text;
+    if (literalCommand.hasMatch(text)) return text;
 
     final mentioned = _mentioned(text);
     final names = [

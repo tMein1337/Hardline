@@ -139,6 +139,15 @@ void main() {
       );
     });
 
+    test('the SDK gets a space between a mark and an emoji', () {
+      expect(spaceMarksFromEmoji('/me ||Oh!||😱'), '/me ||Oh!|| 😱');
+      expect(spaceMarksFromEmoji('**Oh!**1️⃣'), '**Oh!** 1️⃣');
+      expect(spaceMarksFromEmoji('/plain **Oh!**😱'), '/plain **Oh!**😱');
+      expect(spaceMarksFromEmoji('**😄** 😄'), '**😄** 😄');
+      expect(spaceMarksFromEmoji('!**a😄**!'), '!**a😄**!');
+      expect(spaceMarksFromEmoji('!**😄**😄'), '!**😄** 😄');
+    });
+
     test('emoji names are left as typed: the composer has replaced them', () {
       expect(markdownToMatrixHtml(':rocket:'), isNull);
     });

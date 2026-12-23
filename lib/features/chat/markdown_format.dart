@@ -216,6 +216,28 @@ String _emojiForMarkdown(String text) => text
     )
     .replaceAll(_markBesideEmoji, _punctuation);
 
+/// The commands that send what follows as it is.
+final literalCommand = RegExp(
+  r'^\s*/(plain|html|sendraw)\s',
+  caseSensitive: false,
+);
+
+/// [text] for the SDK, which runs Markdown itself in commands and captions: a
+/// space after a mark that closes does there what [_punctuation] does here.
+String spaceMarksFromEmoji(String text) {
+  if (literalCommand.hasMatch(text)) return text;
+  return text.replaceAllMapped(_marksThenEmoji, (match) {
+    final marks = match[0]!;
+    final before = marks.allMatches(text.substring(0, match.start)).length;
+    return before.isOdd ? '$marks ' : marks;
+  });
+}
+
+final _marksThenEmoji = RegExp(
+  '(?<![*_~|])[*_~|]+(?=$_emoji|[0-9#*]\\u{FE0F}?\\u{20E3})',
+  unicode: true,
+);
+
 /// Undoes [_emojiForMarkdown], in addresses as well.
 String _emojiAsWritten(String html) => html
     .replaceAll(_punctuation, '')
