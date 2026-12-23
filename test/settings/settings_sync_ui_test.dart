@@ -648,7 +648,7 @@ void main() {
     final there = ValueNotifier(true);
     addTearDown(there.dispose);
     final sync = _FakeSync(
-      const SettingsSyncState(problem: SyncProblem.outdated),
+      const SettingsSyncState(verified: true, problem: SyncProblem.outdated),
     )..flushes = Completer();
     await show(
       tester,
@@ -898,11 +898,19 @@ void main() {
         verified: true,
         ready: true,
         on: true,
-        resets: true,
+        resetGroups: {SyncGroup.chat},
         groups: {SyncGroup.chat},
       ),
     );
     await show(tester, sync);
+    // The same for one group.
+    await tester.tap(find.byKey(const Key('settings_sync_what')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings_sync_chat')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('when you log out'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settings_sync')));
     await tester.pumpAndSettle();
     expect(find.textContaining('when you log out'), findsOneWidget);

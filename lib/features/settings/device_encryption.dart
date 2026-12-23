@@ -9,6 +9,7 @@ import '../../core/providers/injected_providers.dart';
 import '../../core/storage/hardline_store.dart';
 import '../../core/storage/store_cipher.dart';
 import '../../core/storage/system_key.dart';
+import '../accounts/account_actions.dart';
 import '../accounts/account_registry.dart';
 import '../accounts/active_client.dart';
 import '../../l10n/l10n.dart';
@@ -179,10 +180,22 @@ class DeviceEncryptionController extends Notifier<DeviceEncryptionState> {
       return false;
     }
 
-    // Before the first wait: opening the stores takes a moment, in which a
-    // second run could start.
+    // Before the first wait, in which a second run could start.
     state = DeviceEncryptionState(busy: true, message: l10n.verbStore(verb));
+    return ref
+        .read(accountActionsProvider.notifier)
+        .whileNoneEnds(
+          () => _moveAll(active, store, from: from, to: to, verb: verb),
+        );
+  }
 
+  Future<bool> _moveAll(
+    ActiveClient active,
+    HardlineStore store, {
+    required String? from,
+    required String? to,
+    required String verb,
+  }) async {
     // The registry is the list of accounts, but the live one is not always in
     // it: a first-ever launch runs on the default storage key before anything
     // has been registered.

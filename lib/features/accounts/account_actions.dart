@@ -271,6 +271,13 @@ class AccountActions extends Notifier<AccountActionState> {
   /// The last round of [_endReplaced], so that no two open the same store.
   Future<void> _ending = Future.value();
 
+  /// Runs [work] while no replaced session has its store open.
+  Future<T> whileNoneEnds<T>(Future<T> Function() work) {
+    final done = _ending.then((_) => work());
+    _ending = done.then((_) {}, onError: (_) {});
+    return done;
+  }
+
   /// Ends the replaced sessions of [userId], the live account, on the
   /// homeserver, and deletes what is stored of them.
   ///
@@ -482,6 +489,12 @@ class AccountActions extends Notifier<AccountActionState> {
       message: l10n.signingOut,
     );
     try {
+      // First: what comes next can take a while, and hides the way to mute.
+      try {
+        await _leaveCall();
+      } catch (error) {
+        debugPrint('Could not leave the call: $error');
+      }
       await _sendSettings();
       // Before anything is closed: all goes on when they cannot be kept.
       if (keepSettings && !await _sealSettings(active.client, userId)) {
@@ -489,12 +502,7 @@ class AccountActions extends Notifier<AccountActionState> {
         return false;
       }
       state = state.copyWith(keepsClient: false);
-      try {
-        await _leaveCall();
-      } catch (error) {
-        debugPrint('Could not leave the call: $error');
-      }
-      // Only now: until then push-to-talk and who is muted come from them.
+      // After the call: push-to-talk and who is muted come from them.
       await _removeSettings(userId, keepSettings: keepSettings);
       try {
         if (!keysConfirmed) await _backUpKeys(active.client);

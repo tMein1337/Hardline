@@ -117,7 +117,7 @@ class SettingsSyncState {
     this.again = false,
     this.stopped = false,
     this.voiceChanges = 0,
-    this.resets = false,
+    this.resetGroups = const {},
     this.leadsOthers = false,
     this.otherAccounts = false,
     this.newer = const {},
@@ -191,7 +191,10 @@ class SettingsSyncState {
 
   /// Whether this browser goes back to its settings from before sync when the
   /// account goes, sync still on or not.
-  final bool resets;
+  bool get resets => resetGroups.isNotEmpty;
+
+  /// The groups it goes back with, also those switched off since.
+  final Set<SyncGroup> resetGroups;
 
   /// Whether other accounts here sync less once this one does not sync.
   final bool leadsOthers;
@@ -234,7 +237,7 @@ class SettingsSyncState {
       other.again == again &&
       other.stopped == stopped &&
       other.voiceChanges == voiceChanges &&
-      other.resets == resets &&
+      setEquals(other.resetGroups, resetGroups) &&
       other.leadsOthers == leadsOthers &&
       other.otherAccounts == otherAccounts &&
       setEquals(other.newer, newer) &&
@@ -1503,7 +1506,7 @@ class SettingsSync extends Notifier<SettingsSyncState> {
       again: again,
       stopped: _stopped && !on,
       voiceChanges: _voiceChanges,
-      resets: browser && syncedSettingsHere(_prefs, _userId).isNotEmpty,
+      resetGroups: browser ? syncedSettingsHere(_prefs, _userId) : const {},
       ask:
           verified &&
           _isFresh &&

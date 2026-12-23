@@ -74,7 +74,8 @@ class _SettingsSyncSectionState extends ConsumerState<SettingsSyncSection> {
       if (!sent) ...[l10n.signOutUnsent, ?whyUnsent(sync.now, group)],
       if (group == null && state.leadsOthers) l10n.leadEnds,
       // Off, a browser still does not keep them for good.
-      if (group == null && state.resets) l10n.deleteSyncedCopyBrowser,
+      if (group == null ? state.resets : state.resetGroups.contains(group))
+        l10n.deleteSyncedCopyBrowser,
     ].join(' ');
     if (text.isEmpty) return true;
     if (!mounted && !sent) {
@@ -880,6 +881,7 @@ Future<SignOutChoice?> askSignOut(
 /// [only], those of that group.
 String? whyUnsent(SettingsSyncState sync, [SyncGroup? only]) =>
     switch (sync.problem) {
+      _ when !sync.verified => l10n.syncVerifyFirst,
       SyncProblem.refused => switch (sync.problemWith) {
         final group? when only != null && group != only => null,
         final group? => l10n.syncRefusedWhich(_label(group)),
