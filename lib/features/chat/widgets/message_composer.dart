@@ -127,9 +127,12 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
 
   /// Whether the SDK will send [name] in [text] as an emoticon of the room's
   /// packs, which it does in commands and in the caption of several files.
-  bool _isRoomEmoticon(String text, String name) {
-    final command = text.trimLeft();
-    if (!(command.startsWith('/') && !command.startsWith('//')) &&
+  /// Files can still be added while the text is typed.
+  bool _isRoomEmoticon(String text, String name, {required bool sending}) {
+    if (_editing) return false;
+    final command = text.startsWith('/') && !text.startsWith('//');
+    if (sending &&
+        !command &&
         ref.read(roomAttachmentsProvider(_scope)).length < 2) {
       return false;
     }

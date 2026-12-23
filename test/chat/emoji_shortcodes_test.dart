@@ -152,7 +152,8 @@ void main() {
       formatter = EmojiShortcodeFormatter(
         controller: controller,
         decorate: (emoji) => emoji,
-        reserved: (text, name) => text.startsWith('/me') && name == 'heart',
+        reserved: (text, name, {required sending}) =>
+            name == 'heart' && (!sending || text.startsWith('/me')),
         candidates: () => const [
           MentionCandidate(userId: '@a:x', displayName: 'Al :rocket:'),
         ],
@@ -221,6 +222,11 @@ void main() {
       expect(close('/me :smile').text, '/me 😄');
       expect(close('/me :heart').text, '/me :heart:');
       expect(formatter.finish('/me :heart:'), '/me :heart:');
+      expect(close('I :heart').text, 'I :heart:');
+      expect(formatter.finish('I :heart:'), 'I ❤️');
+      expect(close('    :smile').text, '    😄');
+      expect(formatter.finish('    :smile:'), '😄');
+      expect(close('a\n\n    :smile').text, 'a\n\n    :smile:');
       expect(formatter.finish('/home :tada:'), '/home 🎉');
       expect(emojiQuery('시간:sm', 5), isNotNull);
       expect(close('use `<code>` :smile').text, 'use `<code>` 😄');

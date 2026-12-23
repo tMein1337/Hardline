@@ -117,7 +117,8 @@ bool _isText(String text, int at) {
   final before = text.substring(0, at);
   return _literalCommand.hasMatch(before) ||
       _address.hasMatch(before) ||
-      endsInMarkdownCode(before);
+      // What is sent has no spaces in front, which would make it code.
+      endsInMarkdownCode(before.trimLeft());
 }
 
 /// The commands that send what follows as it is.
@@ -299,8 +300,9 @@ class EmojiShortcodeFormatter extends TextInputFormatter {
   final List<MentionCandidate> Function()? candidates;
 
   /// Whether a name in a text stands for something else, such as a room's own
-  /// emoticon.
-  final bool Function(String text, String name)? reserved;
+  /// emoticon: as the text is sent, or as it may yet be while it is typed.
+  final bool Function(String text, String name, {required bool sending})?
+  reserved;
 
   /// The names a Backspace brought back, which stay names until the text is
   /// sent or emptied.
@@ -310,9 +312,11 @@ class EmojiShortcodeFormatter extends TextInputFormatter {
   ({TextEditingValue typed, String name, String text, int start, int end})?
   _last;
 
-  /// [text] with the names that are left turned into emoji, for sending. Names
+  /// [typed] with the names that are left turned into emoji, for sending. Names
   /// that were in [before], the message being edited, stay.
-  String finish(String text, {String before = ''}) {
+  String finish(String typed, {String before = ''}) {
+    // As it is sent: four spaces in front would make it code.
+    final text = typed.trim();
     if (_literalCommand.hasMatch(text)) return text;
 
     final mentioned = _mentioned(text);
@@ -320,7 +324,7 @@ class EmojiShortcodeFormatter extends TextInputFormatter {
       for (final match in _finished(text))
         if (!mentioned(match) &&
             !kept.contains(match[0]) &&
-            !_isReserved(text, match) &&
+            !_isReserved(text, match, sending: true) &&
             !before.contains(match[0]!) &&
             !_address.hasMatch(text.substring(0, match.start)))
           TextRange(start: match.start, end: match.end),
@@ -359,8 +363,8 @@ class EmojiShortcodeFormatter extends TextInputFormatter {
     return _replace(oldValue, newValue) ?? newValue;
   }
 
-  bool _isReserved(String text, Match match) =>
-      reserved?.call(text, match[1]!) ?? false;
+  bool _isReserved(String text, Match match, {required bool sending}) =>
+      reserved?.call(text, match[1]!, sending: sending) ?? false;
 
   /// Tells whether a name in [text] is part of somebody mentioned there.
   bool Function(Match) _mentioned(String text) {
@@ -401,7 +405,7 @@ class EmojiShortcodeFormatter extends TextInputFormatter {
     final start = match.start;
     if (_isText(text, start) ||
         _mentioned(text)(match) ||
-        _isReserved(text, match)) {
+        _isReserved(text, match, sending: false)) {
       return null;
     }
     final emoji = emojiNamed(match[1]!)!;
