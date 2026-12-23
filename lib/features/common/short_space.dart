@@ -155,14 +155,21 @@ class _ComposerSuggestionsState extends State<ComposerSuggestions> {
     });
   }
 
-  /// Once the rows are gone, the field is what counts again.
+  /// Once the rows are gone, the field is what counts again: its bottom, or
+  /// where in it someone is typing.
   @override
   void deactivate() {
     final composer = _composer;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted && composer != null && composer.hasClients) {
-        composer.jumpTo(0);
-      }
+      if (mounted || composer == null || !composer.hasClients) return;
+      composer.jumpTo(0);
+      final field = FocusManager.instance.primaryFocus?.context
+          ?.findAncestorStateOfType<EditableTextState>();
+      final room = field?.context
+          .getInheritedWidgetOfExactType<_ComposerRoom>();
+      if (field == null || room?.scroll != composer) return;
+      final caret = field.textEditingValue.selection;
+      if (caret.isValid) field.bringIntoView(caret.extent);
     });
     super.deactivate();
   }

@@ -90,6 +90,45 @@ void main() {
       expect(rect(tester, const Key('field')).bottom, closeTo(116, 0.01));
     });
 
+    testWidgets('leave the cursor in a tall draft in view', (tester) async {
+      final draft = TextEditingController(text: 'line\n' * 12);
+      addTearDown(draft.dispose);
+      Widget composer({required bool suggest}) => Material(
+        child: MessagesAndComposer(
+          messages: const SizedBox.expand(),
+          composer: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (suggest)
+                const ComposerSuggestions(
+                  ids: ['a'],
+                  selected: 0,
+                  child: SizedBox(height: 36),
+                ),
+              TextField(controller: draft, maxLines: null, autofocus: true),
+            ],
+          ),
+        ),
+      );
+      double cursor() {
+        final field = tester
+            .state<EditableTextState>(find.byType(EditableText))
+            .renderEditable;
+        final caret = field.getLocalRectForCaret(draft.selection.extent);
+        return field.localToGlobal(caret.center).dy;
+      }
+
+      for (final offset in [0, draft.text.length]) {
+        await pump(tester, 116, composer(suggest: true));
+        await tester.pumpAndSettle();
+        draft.selection = TextSelection.collapsed(offset: offset);
+        await tester.pumpAndSettle();
+        await pump(tester, 116, composer(suggest: false));
+        await tester.pumpAndSettle();
+        expect(cursor(), inInclusiveRange(0, 116), reason: '$offset');
+      }
+    });
+
     testWidgets('scroll back for new ones', (tester) async {
       await pump(tester, 116, chat(0));
       await tester.pumpAndSettle();
