@@ -257,7 +257,9 @@ followed people, pinned chats, your status) go in only if you turn on
 `Include this account's settings`, and `Import…` takes them only into the same
 account. Like the preference store, the file holds no keys or tokens, but it
 does hold the overlay's program names, the sites you trust and the paths of
-your chat background pictures and of `Keep opened files`.
+your chat background pictures and of `Keep opened files`. `Import…` leaves out
+paths on a server (`\\server\share`), unless they are already set here:
+Windows would connect to that server, and may sign in there, just by looking.
 
 ### What is *not* stored
 
