@@ -83,7 +83,7 @@ final _extensions = md.ExtensionSet(
 /// Whether something written after [before] would be inside code: a code
 /// block, or backticks that are open and may yet be closed.
 bool endsInMarkdownCode(String before) {
-  if (_codeIn('$before$_codeMark').contains(_codeMark)) return true;
+  if (_textIn('$before$_codeMark').code.contains(_codeMark)) return true;
 
   // Backticks pair up within a paragraph. One right after a letter opens
   // nothing: in "geht`s" and "Jens` Auto" it stands for an apostrophe.
@@ -110,10 +110,11 @@ final _afterWord = RegExp(r'(?<=[\p{L}\p{N}])', unicode: true);
 /// The first or last line of a fenced block, quoted or in a list or not.
 final _fenceLine = RegExp(r'^[ \t>*+-]*`{3,}[^`\n]*$', multiLine: true);
 
-/// Which of [ranges] of [text], in order and apart, are not inside code.
+/// Which of [ranges] of [text], in order and apart, are read as text: not code,
+/// and not where a link leads, its title or an HTML tag.
 ///
 /// Reads the text once however many there are.
-List<TextRange> outsideMarkdownCode(String text, List<TextRange> ranges) {
+List<TextRange> shownInMarkdown(String text, List<TextRange> ranges) {
   if (ranges.isEmpty) return const [];
   final marked = StringBuffer();
   var cursor = 0;
@@ -124,21 +125,24 @@ List<TextRange> outsideMarkdownCode(String text, List<TextRange> ranges) {
     cursor = range.end;
   }
   marked.write(text.substring(cursor));
-  final code = _codeIn('$marked');
+  final shown = _textIn('$marked').prose.replaceAll(_htmlTag, '');
   return [
     for (final (index, range) in ranges.indexed)
-      if (!code.contains('$_codeMark$index$_codeMark')) range,
+      if (shown.contains('$_codeMark$index$_codeMark')) range,
   ];
 }
 
 const _codeMark = '\u{E010}';
+final _htmlTag = RegExp('</?[a-z][^<>]*>', caseSensitive: false);
 
-/// The text of all the code in [text].
-String _codeIn(String text) {
+/// What [text] shows, code and the rest apart.
+({String code, String prose}) _textIn(String text) {
   final code = StringBuffer();
+  final prose = StringBuffer();
   void read(md.Node node) {
-    if (node is! md.Element) return;
-    if (node.tag == 'code') {
+    if (node is! md.Element) {
+      prose.write(node.textContent);
+    } else if (node.tag == 'code') {
       code.writeln(node.textContent);
     } else {
       node.children?.forEach(read);
@@ -149,7 +153,7 @@ String _codeIn(String text) {
     extensionSet: _extensions,
     inlineSyntaxes: [_MathsSyntax()],
   ).parse(text).forEach(read);
-  return code.toString();
+  return (code: '$code', prose: '$prose');
 }
 
 /// Private-use characters around a mention's index while Markdown runs, so a

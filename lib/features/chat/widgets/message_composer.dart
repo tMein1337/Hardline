@@ -807,19 +807,12 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
         (hasText || attachments.isNotEmpty || poll != null);
 
     return Column(
+      // From the bottom up: what does not fit is cut off at the top, and the
+      // text field stays.
+      verticalDirection: VerticalDirection.up,
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (suggestions.isNotEmpty)
-          // Gives way, and scrolls, where the composer's height is limited.
-          Flexible(
-            child: SuggestionCard(
-              key: const Key('composer_suggestions'),
-              header: _emoji == null ? null : l10n.emoji,
-              suggestions: suggestions,
-              selected: _suggestionIndex.clamp(0, suggestions.length - 1),
-            ),
-          ),
         FloatingCard(
           key: const Key('composer_card'),
           child: Column(
@@ -933,6 +926,16 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
             ],
           ),
         ),
+        if (suggestions.isNotEmpty)
+          // Gives way, and scrolls, where the composer's height is limited.
+          Flexible(
+            child: SuggestionCard(
+              key: const Key('composer_suggestions'),
+              header: _emoji == null ? null : l10n.emoji,
+              suggestions: suggestions,
+              selected: _suggestionIndex.clamp(0, suggestions.length - 1),
+            ),
+          ),
       ],
     );
   }

@@ -233,7 +233,7 @@ String withSentEmoji(String body, String? html) {
   final spellings = [for (final emoji in named) _anySpelling(emoji)]
     ..sort((a, b) => b.length.compareTo(a.length));
   final tokens = RegExp(
-    '$_linkTarget|:([a-z0-9_+-]+)(?=:)|(${spellings.join('|')})',
+    ':([a-z0-9_+-]+)(?=:)|(${spellings.join('|')})',
     unicode: true,
   );
   final sent = <TextRange>[];
@@ -255,7 +255,7 @@ String withSentEmoji(String body, String? html) {
   final restored = StringBuffer();
   var copied = 0;
   var read = 0;
-  for (final range in outsideMarkdownCode(body, sent)) {
+  for (final range in shownInMarkdown(body, sent)) {
     final written = range.textInside(body);
     final isName = written.startsWith(':');
     final emoji = isName
@@ -275,9 +275,6 @@ String withSentEmoji(String body, String? html) {
   }
   return '$restored${body.substring(copied)}';
 }
-
-/// Where a Markdown link leads, which its HTML does not show.
-const _linkTarget = r'(?<=\])\([^\s)]*';
 
 /// The known names between colons in [body].
 Iterable<String> _namesIn(String body) sync* {

@@ -123,9 +123,19 @@ class _SuggestionRow extends StatefulWidget {
 
 class _SuggestionRowState extends State<_SuggestionRow> {
   @override
+  void initState() {
+    super.initState();
+    // Typing on puts a new row first while the list may still be scrolled.
+    if (widget.selected) _scrollIntoView();
+  }
+
+  @override
   void didUpdateWidget(_SuggestionRow oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!widget.selected || oldWidget.selected) return;
+    if (widget.selected && !oldWidget.selected) _scrollIntoView();
+  }
+
+  void _scrollIntoView() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       for (final policy in [

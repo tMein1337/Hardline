@@ -169,6 +169,13 @@ void main() {
       '🚀 https://a.b/:rocket:',
     );
     expect(withSentEmoji(':man: :man_technologist:', '👨 👨‍💻'), '👨 👨‍💻');
+    for (final link in [
+      '[x]: https://a.b/:tada:\n\n',
+      '[a](https://b "t :tada:") ',
+      '<b title=":tada:">a</b> ',
+    ]) {
+      expect(withSentEmoji('$link:tada:', '<p>🎉</p>'), '$link🎉');
+    }
     expect(withSentEmoji(':man::computer:', '👨💻'), '👨💻');
     expect(
       withSentEmoji('[a](https://b/:rocket:) :rocket:', '<a href="x">a</a> 🚀'),

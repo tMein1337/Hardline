@@ -305,6 +305,23 @@ void main() {
           greaterThanOrEqualTo(panel.top),
         );
         expect(tester.getRect(field).bottom, lessThan(panel.bottom));
+
+        // Typing on after walking down starts at the top again, in view.
+        for (var i = 0; i < 6; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+          await tester.pump();
+        }
+        tester.testTextInput.enterText('one\ntwo\nthree\n:sma');
+        await tester.pump();
+        await tester.pump();
+        final row = tester.getRect(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is Semantics && widget.properties.selected == true,
+          ),
+        );
+        final card = tester.getRect(find.byType(SuggestionCard));
+        expect(row.center.dy, inInclusiveRange(card.top, card.bottom));
       });
 
       testWidgets('offers emoji, moved through and picked by keyboard', (
