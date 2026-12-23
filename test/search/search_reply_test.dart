@@ -12,6 +12,8 @@ import 'package:hardline/features/activity/activity_navigation.dart';
 import 'package:hardline/features/chat/composer_target.dart';
 import 'package:hardline/features/chat/highlight_provider.dart';
 import 'package:hardline/features/chat/message_drafts.dart';
+import 'package:hardline/features/chat/threads/open_thread.dart';
+import 'package:hardline/features/chat/threads/threads_tab.dart';
 import 'package:hardline/features/chat/widgets/message_composer.dart';
 import 'package:hardline/features/search/search_card.dart';
 import 'package:hardline/features/search/search_index.dart';
@@ -322,5 +324,58 @@ void main() {
       tester.widget<EditableText>(thread).focusNode.hasPrimaryFocus,
       isTrue,
     );
+  });
+
+  testWidgets('a jump out of the preview is not undone by its fetch', (
+    tester,
+  ) async {
+    client.gate = Completer();
+    await pump(tester);
+    container
+        .read(composerTargetsProvider.notifier)
+        .replyTo(
+          Event.fromMatrixEvent(
+            message(r'$other'),
+            client.getRoomById(_builds)!,
+          ),
+        );
+    await search(tester);
+    await tester.tap(preview);
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('search_preview_jump')));
+    await settle(tester);
+    client.gate!.complete();
+    await settle(tester);
+    expect(container.read(composerTargetsProvider), isEmpty);
+    expect(container.read(highlightedEventProvider)!.answer, isTrue);
+  });
+
+  testWidgets('a thread opened to type in takes the caret only once', (
+    tester,
+  ) async {
+    await pump(tester);
+    container
+        .read(openThreadsProvider.notifier)
+        .open(_builds, r'$root', focus: true);
+    Future<bool> shownWithCaret() async {
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            key: UniqueKey(),
+            theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+            home: const Scaffold(body: ThreadsTab(roomId: _builds)),
+          ),
+        ),
+      );
+      await settle(tester);
+      return tester
+          .widget<EditableText>(find.byType(EditableText))
+          .focusNode
+          .hasPrimaryFocus;
+    }
+
+    expect(await shownWithCaret(), isTrue);
+    expect(await shownWithCaret(), isFalse);
   });
 }

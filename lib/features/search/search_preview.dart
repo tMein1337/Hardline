@@ -13,6 +13,7 @@ import '../../core/util/display_name.dart';
 import '../../theme/theme_context.dart';
 import '../activity/shared_rooms_provider.dart';
 import '../chat/composer_target.dart';
+import '../chat/highlight_provider.dart';
 import '../chat/jump_answer.dart';
 import '../chat/widgets/message_composer.dart';
 import '../common/hoverable.dart';
@@ -122,6 +123,8 @@ class _MessagePreviewState extends ConsumerState<_MessagePreview> {
     final targets = providers.read(composerTargetsProvider.notifier);
     final live = providers.read(liveComposersProvider);
     final touches = live.touches;
+    final jumps = providers.read(highlightedEventProvider.notifier);
+    final jumpsBefore = jumps.count;
     targets.clear(roomId);
     Event? event;
     try {
@@ -130,6 +133,8 @@ class _MessagePreviewState extends ConsumerState<_MessagePreview> {
     } catch (error) {
       debugPrint('search: could not fetch ${_message.eventId}: $error');
     }
+    // The card closed with a jump: what is answered now is up to that.
+    if (jumps.count != jumpsBefore) return;
     if (providers.read(composerTargetsProvider)[roomId] != null) return;
     if (mounted && event != null && canAnswer(event)) {
       targets.replyTo(event);

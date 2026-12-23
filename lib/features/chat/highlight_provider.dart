@@ -71,6 +71,9 @@ class HighlightRequest {
 class HighlightedEvent extends Notifier<HighlightRequest?> {
   int _seq = 0;
 
+  /// How many jumps there have been, to tell whether one came in between.
+  int get count => _seq;
+
   @override
   HighlightRequest? build() => null;
 

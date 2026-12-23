@@ -39,6 +39,14 @@ class OpenThreads extends Notifier<Map<String, OpenThread>> {
     roomId: OpenThread(rootId, serial: ++_serial, focus: focus),
   };
 
+  /// The composer of the thread open in [roomId] has the caret it was opened
+  /// for. Shown again later, it does not take it a second time.
+  void focusTaken(String roomId, int serial) {
+    final open = state[roomId];
+    if (open == null || open.serial != serial || !open.focus) return;
+    state = {...state, roomId: OpenThread(open.rootId, serial: serial)};
+  }
+
   /// Back to the list of threads.
   void close(String roomId) {
     if (!state.containsKey(roomId)) return;

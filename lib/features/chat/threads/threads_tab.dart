@@ -65,6 +65,9 @@ class ThreadsTab extends ConsumerWidget {
         roomId: roomId,
         rootId: open.rootId,
         autofocus: open.focus,
+        onAutofocus: () => ref
+            .read(openThreadsProvider.notifier)
+            .focusTaken(roomId, open.serial),
         onBack: () => ref.read(openThreadsProvider.notifier).close(roomId),
       );
     }

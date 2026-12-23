@@ -62,6 +62,7 @@ class MessageComposer extends ConsumerStatefulWidget {
     required this.roomName,
     this.threadRootId,
     this.autofocus = false,
+    this.onAutofocus,
     this.tourTarget = false,
     this.jumpAnswers,
   });
@@ -71,6 +72,9 @@ class MessageComposer extends ConsumerStatefulWidget {
 
   /// Whether the box takes the focus as soon as it appears.
   final bool autofocus;
+
+  /// Called once [autofocus] has been acted on.
+  final VoidCallback? onAutofocus;
 
   /// Whether the first-start tour points at this composer's plus: the room's
   /// own chat, not a thread, a call's chat or a search preview beside it.
@@ -163,7 +167,9 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     // such as the room's composer when a thread opens beside it.
     if (widget.autofocus) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && onTop) _focus.requestFocus();
+        if (!mounted) return;
+        if (onTop) _focus.requestFocus();
+        widget.onAutofocus?.call();
       });
     }
     // Restores what was typed here before. `ChatPanel` gives this widget a
