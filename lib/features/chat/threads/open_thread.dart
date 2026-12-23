@@ -79,8 +79,6 @@ Future<void> openThread(
   Event? answer,
 }) async {
   final scope = composerScopeKey(roomId, threadRootId: rootId);
-  // Opening builds a new composer, which starts with the stored draft.
-  answerIn(ref, scope, answer, rebuilt: true);
   final callInSide =
       ref.read(callInSideCardProvider) &&
       ref.read(callControllerProvider).isInCall;
@@ -90,6 +88,8 @@ Future<void> openThread(
       !callInSide &&
       !isPhoneLayout(context) &&
       !ChatWindowScope.of(context)) {
+    // Opening builds a new composer, which starts with the stored draft.
+    answerIn(ref, scope, answer, rebuilt: true);
     ref
         .read(openThreadsProvider.notifier)
         .open(roomId, rootId, focus: focusComposer);
@@ -100,6 +100,7 @@ Future<void> openThread(
     return;
   }
 
+  answerIn(ref, scope, answer);
   await showDialog<void>(
     context: context,
     builder: (dialogContext) {

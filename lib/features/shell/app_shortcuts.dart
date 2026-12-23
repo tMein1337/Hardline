@@ -10,6 +10,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../search/search_card.dart';
 import '../search/search_prefs.dart';
 import '../search/search_query.dart';
+import '../voice/call_controller_provider.dart';
+import '../voice/floating/pip_card.dart';
+import '../voice/floating/side_call.dart';
 import 'recent_rooms.dart';
 import 'room_navigation.dart';
 import 'chat_windows.dart';
@@ -36,6 +39,19 @@ class AppShortcuts extends ConsumerStatefulWidget {
   @override
   ConsumerState<AppShortcuts> createState() => _AppShortcutsState();
 }
+
+/// Every room whose chat is open somewhere: in the main window, in a window
+/// of its own, or next to its call.
+final _shownRoomIdsProvider = Provider<Set<String>>((ref) {
+  final call = ref.watch(callControllerProvider);
+  ref.watch(callStatusTickProvider);
+  final beside = ref.watch(sideChatShownProvider) ? call.roomId : null;
+  return {
+    ...ref.watch(visibleRoomIdsProvider),
+    ...ref.watch(roomsInWindowsProvider),
+    ?beside,
+  };
+});
 
 class _AppShortcutsState extends ConsumerState<AppShortcuts> {
   @override
@@ -104,14 +120,16 @@ class _AppShortcutsState extends ConsumerState<AppShortcuts> {
   @override
   Widget build(BuildContext context) {
     // A reply only a jump suggested ends with leaving the room.
-    ref.listen(visibleRoomIdsProvider, (before, now) {
+    ref.listen(_shownRoomIdsProvider, (before, now) {
       for (final roomId in (before ?? const <String>{}).difference(now)) {
-        answerIn(ref, roomId, null);
+        // What the composer holds goes with it, but for a stored draft.
+        answerIn(ref, roomId, null, rebuilt: true);
         if (ref.read(openThreadsProvider)[roomId] case final thread?) {
           answerIn(
             ref,
             composerScopeKey(roomId, threadRootId: thread.rootId),
             null,
+            rebuilt: true,
           );
         }
       }

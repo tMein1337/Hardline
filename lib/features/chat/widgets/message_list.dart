@@ -636,7 +636,9 @@ class _MessageListState extends ConsumerState<MessageList> {
     if (plain) endSuggestion();
     if (index >= 0) await _scrollToHighlight(index, gone);
     if (gone()) return;
-    if (!answers(widget.roomId)) return endSuggestion();
+    if (widget.jumpAnswers == null || !answers(widget.roomId)) {
+      return endSuggestion();
+    }
     _focusPane();
     widget.jumpAnswers?.answer(controller.knownOriginal(eventId));
   }
