@@ -22,6 +22,12 @@ class _FloatingAppearanceState extends ConsumerState<_FloatingAppearance> {
   _ColorView _view = _ColorView.simple;
   String _query = '';
 
+  /// The side editor's height, which the text size and the language decide.
+  double? _editorHeight;
+
+  /// The smallest preview worth pinning.
+  static const _minPreviewHeight = 100.0;
+
   bool get _editsBase =>
       _view == _ColorView.simple && simpleColorSlots.containsKey(_slot);
 
@@ -62,32 +68,57 @@ class _FloatingAppearanceState extends ConsumerState<_FloatingAppearance> {
     final library = ref.watch(themeLibraryProvider);
     final active = library.byId(theme.presetId) ?? library.entries.firstOrNull;
 
+    Widget editor({required bool compact}) => _SlotEditor(
+      entry: active!,
+      slot: _slot,
+      compact: compact,
+      canRevert:
+          !_editsBase &&
+          ColorSlot.isInherited(_slot) &&
+          active.colors.containsKey(_slot),
+      onPick: (color) => _apply(active, color),
+      onCustom: () => _custom(active),
+      onRevert: () =>
+          ref.read(themeLibraryProvider.notifier).inheritSlot(active.id, _slot),
+    );
+
     return SettingsPane(
       title: l10n.appearance,
       floatingDescription: false,
+      pinAsideFrom: switch (_editorHeight) {
+        final height? =>
+          height + _minPreviewHeight + 20 + 32 * settingsTextScale(context),
+        // Measured in the first frame.
+        null => double.infinity,
+      },
       aside: active == null
           ? null
           : Column(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 SettingsLabel(l10n.livePreview),
-                const _LivePreview(),
+                // Clears the Esc pill once pinned.
+                const SizedBox(height: 6),
+                // Gives way to the editor in a low window.
+                const Flexible(
+                  child: Align(
+                    alignment: Alignment.topLeft,
+                    heightFactor: 1,
+                    child: _LivePreview(),
+                  ),
+                ),
                 const SizedBox(height: 14),
-                _SlotEditor(
-                  entry: active,
-                  slot: _slot,
-                  canRevert:
-                      !_editsBase &&
-                      ColorSlot.isInherited(_slot) &&
-                      active.colors.containsKey(_slot),
-                  onPick: (color) => _apply(active, color),
-                  onCustom: () => _custom(active),
-                  onRevert: () => ref
-                      .read(themeLibraryProvider.notifier)
-                      .inheritSlot(active.id, _slot),
+                MeasureSize(
+                  onChange: (size) {
+                    if (!mounted || size.height == _editorHeight) return;
+                    setState(() => _editorHeight = size.height);
+                  },
+                  child: editor(compact: false),
                 ),
               ],
             ),
+      pinnedCard: active == null ? null : editor(compact: true),
       children: [
         ..._webLanguage(),
         SettingsLabel(l10n.layout),
@@ -147,7 +178,13 @@ class _FloatingAppearanceState extends ConsumerState<_FloatingAppearance> {
           slots: slots,
           labels: labels,
           selected: _slot,
-          onSelect: (slot) => setState(() => _slot = slot),
+          onSelect: (slot) {
+            // The keyboard of the search takes the room the pinned card needs.
+            if (isPhoneLayout(context)) {
+              FocusManager.instance.primaryFocus?.unfocus();
+            }
+            setState(() => _slot = slot);
+          },
         );
 
     // A phone has no room for the name and the choice side by side.
@@ -624,6 +661,7 @@ class _SlotEditor extends StatelessWidget {
   const _SlotEditor({
     required this.entry,
     required this.slot,
+    required this.compact,
     required this.canRevert,
     required this.onPick,
     required this.onCustom,
@@ -632,10 +670,19 @@ class _SlotEditor extends StatelessWidget {
 
   final ThemeEntry entry;
   final String slot;
+
+  /// One card with a small preview in it, for where there is no second
+  /// column.
+  final bool compact;
   final bool canRevert;
   final ValueChanged<Color> onPick;
   final VoidCallback onCustom;
   final VoidCallback onRevert;
+
+  /// From this width on the compact card has room for everything beside a
+  /// preview of useful size; below it the colors go underneath.
+  static double _besideWidth(BuildContext context) =>
+      246 + 260 * settingsTextScale(context);
 
   @override
   Widget build(BuildContext context) {
@@ -645,10 +692,25 @@ class _SlotEditor extends StatelessWidget {
     final phone = isPhoneLayout(context);
     final chipSize = phone ? kPhoneTouchTarget : 30.0;
     final buttons = [
-      if (canRevert) ...[
-        TextButton(onPressed: onRevert, child: Text(l10n.revert)),
-        const SizedBox(width: 6),
-      ],
+      // Always there, so the editor keeps its size from slot to slot.
+      AppTooltip(
+        message: l10n.revert,
+        child: IconButton(
+          key: const Key('slot_editor_revert'),
+          onPressed: canRevert ? onRevert : null,
+          constraints: BoxConstraints.tightFor(
+            width: chipSize,
+            height: chipSize,
+          ),
+          style: IconButton.styleFrom(
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          padding: EdgeInsets.zero,
+          iconSize: 18,
+          color: colors.textMuted,
+          icon: Icon(Icons.undo, semanticLabel: l10n.revert),
+        ),
+      ),
       TextButton(
         key: const Key('slot_editor_custom'),
         onPressed: onCustom,
@@ -657,102 +719,209 @@ class _SlotEditor extends StatelessWidget {
     ];
     final hex =
         '#${(value.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
-    final editor = Container(
-      key: const Key('slot_editor'),
-      padding: const EdgeInsets.all(16),
+    final name = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          simpleColorSlots[slot] ?? ColorSlot.labelOf(slot),
+          key: const Key('slot_editor_name'),
+          maxLines: compact ? 1 : 2,
+          overflow: TextOverflow.ellipsis,
+          style: context.text.messageBody.copyWith(
+            color: colors.textHeader,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        Text(
+          hex,
+          style: context.text.timestamp.copyWith(
+            fontFamily: AppTypography.monoFamily,
+            fontFamilyFallback: AppTypography.monoFamilyFallback,
+            fontSize: context.text.sized(12),
+            color: colors.textMuted,
+          ),
+        ),
+      ],
+    );
+    Widget swatch(double size) => Container(
+      width: size,
+      height: size,
       decoration: BoxDecoration(
-        color: colors.textHeader.withValues(alpha: 0.04),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colors.textHeader.withValues(alpha: 0.06)),
+        color: value,
+        borderRadius: BorderRadius.circular(size / 4 + 1),
+        border: Border.all(color: colors.textHeader.withValues(alpha: 0.15)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: value,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: colors.textHeader.withValues(alpha: 0.15),
-                  ),
+    );
+    final chips = [
+      for (final (i, chip) in ColorChips.all.indexed)
+        _Pressable(
+          key: Key('color_chip_$i'),
+          onTap: () => onPick(chip),
+          builder: (hovered) => AnimatedContainer(
+            duration: const Duration(milliseconds: 120),
+            width: chipSize,
+            height: chipSize,
+            decoration: BoxDecoration(
+              color: chip,
+              borderRadius: BorderRadius.circular(9),
+              border: Border.all(
+                color: colors.textHeader.withValues(
+                  alpha: hovered ? 0.6 : 0.15,
                 ),
+                width: hovered ? 2 : 1,
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+            ),
+          ),
+        ),
+    ];
+    final hint = Text(
+      locked ? l10n.builtThemesCanTChanged : l10n.clickColorSlotLeft,
+      style: context.text.timestamp.copyWith(
+        color: colors.textMuted,
+        height: 1.5,
+      ),
+    );
+    Widget inert(Widget child) => locked
+        ? IgnorePointer(child: Opacity(opacity: 0.5, child: child))
+        : child;
+
+    if (compact) {
+      // A built-in theme takes no color, so the card says so instead.
+      final choices = locked
+          ? hint
+          : phone
+          // A narrow browser window on a computer drags with the mouse.
+          ? ScrollConfiguration(
+              behavior: ScrollConfiguration.of(
+                context,
+              ).copyWith(dragDevices: PointerDeviceKind.values.toSet()),
+              child: SingleChildScrollView(
+                key: const Key('color_chip_strip'),
+                scrollDirection: Axis.horizontal,
+                child: Row(spacing: 8, children: chips),
+              ),
+            )
+          : Wrap(spacing: 8, runSpacing: 8, children: chips);
+      return Container(
+        key: const Key('slot_editor'),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          // Opaque even where the theme's cards are not: the page scrolls by
+          // right under it.
+          color: Color.alphaBlend(
+            colors.cardSurface,
+            colors.timelineBackground.withValues(alpha: 1),
+          ),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: colors.cardBorder),
+          boxShadow: [
+            BoxShadow(
+              color: colors.scrim.withValues(alpha: 0.28),
+              blurRadius: 28,
+              offset: const Offset(0, 10),
+            ),
+          ],
+        ),
+        child: LayoutBuilder(
+          builder: (context, constraints) =>
+              phone || constraints.maxWidth < _besideWidth(context)
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 10,
                   children: [
-                    Text(
-                      simpleColorSlots[slot] ?? ColorSlot.labelOf(slot),
-                      style: context.text.messageBody.copyWith(
-                        color: colors.textHeader,
-                        fontWeight: FontWeight.w600,
-                      ),
+                    Row(
+                      spacing: 12,
+                      children: [
+                        SizedBox(
+                          width: math.min(150, constraints.maxWidth * 0.43),
+                          child: const _LivePreview(),
+                        ),
+                        Expanded(
+                          child: inert(
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                name,
+                                const SizedBox(height: 6),
+                                Wrap(
+                                  spacing: 6,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: buttons.reversed.toList(),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    Text(
-                      hex,
-                      style: context.text.timestamp.copyWith(
-                        fontFamily: AppTypography.monoFamily,
-                        fontFamilyFallback: AppTypography.monoFamilyFallback,
-                        fontSize: context.text.sized(12),
-                        color: colors.textMuted,
+                    choices,
+                  ],
+                )
+              : Row(
+                  spacing: 16,
+                  children: [
+                    const SizedBox(width: 230, child: _LivePreview()),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 14,
+                        children: [
+                          inert(
+                            Row(
+                              children: [
+                                swatch(36),
+                                const SizedBox(width: 10),
+                                Expanded(child: name),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  spacing: 6,
+                                  children: buttons,
+                                ),
+                              ],
+                            ),
+                          ),
+                          choices,
+                        ],
                       ),
                     ),
                   ],
                 ),
-              ),
-              if (!phone) ...buttons,
-            ],
-          ),
-          // Beside them, the name would have no room left.
-          if (phone) ...[
-            const SizedBox(height: 8),
-            Wrap(alignment: WrapAlignment.end, children: buttons),
-          ],
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final (i, chip) in ColorChips.all.indexed)
-                _Pressable(
-                  key: Key('color_chip_$i'),
-                  onTap: () => onPick(chip),
-                  builder: (hovered) => AnimatedContainer(
-                    duration: const Duration(milliseconds: 120),
-                    width: chipSize,
-                    height: chipSize,
-                    decoration: BoxDecoration(
-                      color: chip,
-                      borderRadius: BorderRadius.circular(9),
-                      border: Border.all(
-                        color: colors.textHeader.withValues(
-                          alpha: hovered ? 0.6 : 0.15,
-                        ),
-                        width: hovered ? 2 : 1,
-                      ),
-                    ),
-                  ),
+        ),
+      );
+    }
+
+    return inert(
+      Container(
+        key: const Key('slot_editor'),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: colors.textHeader.withValues(alpha: 0.04),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: colors.textHeader.withValues(alpha: 0.06)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                swatch(44),
+                const SizedBox(width: 12),
+                Expanded(child: name),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 6,
+                  children: buttons,
                 ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(
-            locked ? l10n.builtThemesCanTChanged : l10n.clickColorSlotLeft,
-            style: context.text.timestamp.copyWith(
-              color: colors.textMuted,
-              height: 1.5,
+              ],
             ),
-          ),
-        ],
+            const SizedBox(height: 12),
+            Wrap(spacing: 8, runSpacing: 8, children: chips),
+            const SizedBox(height: 12),
+            hint,
+          ],
+        ),
       ),
     );
-    if (!locked) return editor;
-    return IgnorePointer(child: Opacity(opacity: 0.5, child: editor));
   }
 }
 

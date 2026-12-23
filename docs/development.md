@@ -112,6 +112,10 @@ individual rule below.
   expected. Copying a specific product's palette, proportions, iconography or
   motion is not, and will be rejected regardless of how well it is implemented.
 - **English**, to match the existing comments.
+- **A settings preview that must stay in view is pinned by `SettingsPane`.**
+  `pinAsideFrom` keeps the second column still while the first one scrolls;
+  `pinnedCard` is its stand-in at the top where there is one column. Without
+  them the aside scrolls along. Appearance is the example.
 - Prefer a **small, focused pull request** with a message that says why.
 
 ## Interface design changes
