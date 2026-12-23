@@ -226,19 +226,27 @@ class AudioLevelSampler {
   /// tick then finds no track, reports nothing, and the meter sits on "join a
   /// call" for the whole call. Which is exactly what it did.
   Future<void> start(lk.Room room) async {
+    final quieted = _quieted;
     await stop();
     _room = room;
-    _quiet = false;
+    // Unless the call was hung up meanwhile.
+    _quiet = quieted != _quieted;
     _timer = Timer.periodic(_micInterval, (_) => unawaited(_sample()));
   }
 
   bool _quiet = false;
 
+  /// How often [quiet] was called.
+  int _quieted = 0;
+
   /// Ends the reporting at once, and until the next [start].
   ///
   /// For a call that is ending: nobody is shown as speaking in it any more.
   /// The gate goes on until [stop], because the microphone is still open.
-  void quiet() => _quiet = true;
+  void quiet() {
+    _quiet = true;
+    _quieted++;
+  }
 
   void _reportMic(MicLevel level) {
     if (!_quiet) onMicLevel(level);

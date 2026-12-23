@@ -454,7 +454,7 @@ class LiveKitCallController extends ChangeNotifier {
 
     try {
       await room.postLoad();
-      final unknown = await refreshCallMembers(room);
+      await refreshCallMembers(room);
       ensureCurrent();
       timer.step('loading the room');
 
@@ -465,7 +465,7 @@ class LiveKitCallController extends ChangeNotifier {
 
       // Whether this join is the one that starts the call. Read here, before
       // our own membership is published, because afterwards it never is.
-      final wasEmpty = unknown.isEmpty && liveMembershipsOf(room).isEmpty;
+      final wasEmpty = liveMembershipsOf(room).isEmpty;
 
       // Reuse the SFU everyone else is already on. Picking our own focus would
       // put us in a different LiveKit room with the same name on a different
@@ -667,6 +667,7 @@ class LiveKitCallController extends ChangeNotifier {
       _activeFocus = focus;
       membershipSent = true;
       final sentDeafened = _deafened;
+      final publishedAt = DateTime.now();
       final membershipEventId = await _publishMembership(room, focus);
       ensureCurrent();
       timer.step('publishing the membership');
@@ -713,7 +714,7 @@ class LiveKitCallController extends ChangeNotifier {
       //  * `logAudioDevices` is diagnostics, and enumerates both device lists
       //    again to produce them.
       unawaited(_armDelayedLeave(room, focus));
-      _outlive(matrixRoomId);
+      _outlive(matrixRoomId, publishedAt);
       unawaited(logAudioDevices());
 
       // Something on the membership changed while it was being sent.
@@ -908,17 +909,21 @@ class LiveKitCallController extends ChangeNotifier {
     Future<void>? disarmed;
     if (matrixRoomId != null) {
       final withdrawal = _clearMembership(matrixRoomId);
-      if (delayedLeave != null) {
-        _leaveMayFireUntil[matrixRoomId] = DateTime.now().add(
+      final stillArmed = (
+        roomId: matrixRoomId,
+        until: DateTime.now().add(
           kDelayedLeaveAfter + const Duration(seconds: 2),
-        );
-      }
-      disarmed = _disarmAfter(
-        matrixRoomId,
-        withdrawal,
-        _membershipWrites.settled(matrixRoomId),
-        delayedLeave,
+        ),
       );
+      if (delayedLeave != null) _stillArmed.add(stillArmed);
+      disarmed =
+          _disarmAfter(
+            withdrawal,
+            _membershipWrites.settled(matrixRoomId),
+            delayedLeave,
+          ).then((done) {
+            if (done) _stillArmed.remove(stillArmed);
+          });
       try {
         await withdrawal.timeout(_clearMembershipTimeout);
       } catch (error, stack) {
@@ -966,40 +971,44 @@ class LiveKitCallController extends ChangeNotifier {
     timer?.step('cancelling the delayed leave');
   }
 
-  /// Until when the scheduled withdrawal of a call that is over may still fire,
-  /// by room. Entries go once it is cancelled.
-  final _leaveMayFireUntil = <String, DateTime>{};
+  /// The scheduled withdrawals of calls that are over, and until when each may
+  /// still fire. Gone from here once cancelled.
+  final _stillArmed = <({String roomId, DateTime until})>{};
   Timer? _outliveOldLeave;
 
   /// Publishes again once an old scheduled withdrawal can no longer clear the
-  /// membership of the call just joined. Nothing would tell us if it did.
-  void _outlive(String matrixRoomId) {
-    final until = _leaveMayFireUntil.remove(matrixRoomId);
-    if (until == null) return;
-    final left = until.difference(DateTime.now());
-    if (left.isNegative) return;
+  /// membership sent at [publishedAt]. Nothing would tell us if it did.
+  void _outlive(String matrixRoomId, DateTime publishedAt) {
+    _stillArmed.removeWhere((old) => old.until.isBefore(publishedAt));
+    DateTime? last;
+    for (final old in _stillArmed) {
+      if (old.roomId != matrixRoomId) continue;
+      if (last == null || old.until.isAfter(last)) last = old.until;
+    }
+    if (last == null) return;
+    final left = last.difference(DateTime.now());
     _outliveOldLeave?.cancel();
-    _outliveOldLeave = Timer(left, () => unawaited(_republishMembership()));
+    _outliveOldLeave = Timer(
+      left.isNegative ? Duration.zero : left,
+      () => unawaited(_republishMembership()),
+    );
   }
 
   /// Cancels the scheduled withdrawal once [withdrawal] has gone through and
-  /// no earlier publish can list us again, which [settled] tells.
-  Future<void> _disarmAfter(
-    String matrixRoomId,
+  /// no earlier publish can list us again, which [settled] tells. Returns
+  /// whether it can no longer fire.
+  Future<bool> _disarmAfter(
     Future<void> withdrawal,
     Future<bool> settled,
     DelayedLeave? delayedLeave,
   ) async {
     try {
       await withdrawal;
-      if (delayedLeave == null || !await settled) return;
-      final until = _leaveMayFireUntil[matrixRoomId];
-      if (await delayedLeave.disarm() &&
-          _leaveMayFireUntil[matrixRoomId] == until) {
-        _leaveMayFireUntil.remove(matrixRoomId);
-      }
+      if (delayedLeave == null) return true;
+      return await settled && await delayedLeave.disarm();
     } catch (error) {
       debugPrint('[voice] the delayed leave stays armed: $error');
+      return false;
     }
   }
 

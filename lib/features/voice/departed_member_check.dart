@@ -84,84 +84,50 @@ class DepartedMemberCheck {
   }
 }
 
-/// Asks the server whether [userId] is in [room], and takes over a yes.
-Future<void> _ask(Room room, String userId) async {
-  final client = room.client;
-  final known = room.getState(EventTypes.RoomMember, userId);
-  final Map<String, Object?> content;
-  try {
-    content = await client.getRoomStateWithKey(
-      room.id,
-      EventTypes.RoomMember,
-      userId,
-    );
-  } on MatrixException catch (error) {
-    const refusals = {MatrixError.M_FORBIDDEN, MatrixError.M_NOT_FOUND};
-    if (refusals.contains(error.error)) return;
-    rethrow;
-  }
-  bool holds(StrippedStateEvent? state) =>
-      identical(room.getState(EventTypes.RoomMember, userId), state);
-  // A sync that was faster is as recent as this answer or more so.
-  if (content['membership'] != 'join' || !holds(known)) return;
-  final user = User(
-    userId,
-    room: room,
-    membership: 'join',
-    displayName: content.tryGet<String>('displayname', TryGet.silent),
-    avatarUrl: content.tryGet<String>('avatar_url', TryGet.silent),
-  );
-  // Announces itself, so the call and the lists pick it up.
-  room.setState(user);
-  await client.database.transaction(() async {
-    // A sync may have brought a ban while this waited its turn.
-    if (!holds(user)) return;
-    await client.database.storeEventUpdate(
-      room.id,
-      user,
-      EventUpdateType.state,
-      client,
-    );
-  });
-}
-
 /// Brings up to date who of [room]'s call is in the room, before a join.
 ///
 /// The SDK does not put member events into the memory of a room that has not
 /// been loaded yet, and loading it leaves them out. Somebody banned meanwhile
-/// would still count as in the call, and be sent the media key.
+/// would still count as in the call, be sent the media key, and have a say in
+/// the call server, which is handed a token.
 ///
-/// The server is asked about everybody known as gone, for at most [patience].
-/// Returns whom it did not answer for. They may well be in the call, so it is
-/// not to be announced as a new one. They get no key and no say in the call
-/// server, though: whoever was removed could name one that collects tokens.
-Future<Set<String>> refreshCallMembers(
+/// Throws when it stays open whether somebody is in the call: joining without
+/// them could start a second call on another server. Somebody last known as
+/// gone does not stop a join while others are there. In any case the server
+/// has been silent for [patience] then, and a join needs it to answer.
+Future<void> refreshCallMembers(
   Room room, {
-  Duration patience = const Duration(seconds: 3),
+  Duration patience = const Duration(seconds: 10),
 }) async {
   final userIds = {
     for (final call in unexpiredMembershipsOf(room)) call.userId,
   };
-  final answered = await Future.wait([
-    for (final userId in userIds) _refresh(room, userId, patience),
+  (Object, StackTrace)? open;
+  await Future.wait([
+    for (final userId in userIds)
+      () async {
+        var stored = true;
+        try {
+          await _readStored(room, userId).timeout(patience ~/ 4);
+        } catch (error) {
+          stored = false;
+          debugPrint('[voice] reading a stored member failed: $error');
+        }
+        if (stored && isInRoom(room, userId)) return;
+        try {
+          await _ask(room, userId).timeout(patience);
+        } catch (error, stack) {
+          debugPrint('[voice] asking about a member failed: $error');
+          if (!stored) rethrow;
+          open = (error, stack);
+        }
+      }(),
   ]);
-  return {
-    for (final (index, userId) in userIds.indexed)
-      if (!answered[index]) userId,
-  };
-}
-
-/// Whether it is known now if [userId] is in [room].
-Future<bool> _refresh(Room room, String userId, Duration patience) async {
-  try {
-    // Without a limit: it is local, and who the database has as gone must not
-    // be taken for present.
-    await _readStored(room, userId);
-    if (!isInRoom(room, userId)) await _ask(room, userId).timeout(patience);
-    return true;
-  } catch (error) {
-    debugPrint('[voice] asking about a member failed: $error');
-    return false;
+  if (open case (
+    final error,
+    final stack,
+  ) when liveMembershipsOf(room).isEmpty) {
+    Error.throwWithStackTrace(error, stack);
   }
 }
 
@@ -186,6 +152,49 @@ Future<void> _readStored(Room room, String userId) async {
     final known = room.getState(EventTypes.RoomMember, userId);
     if (known?.content['membership'] == stored.content['membership']) return;
     room.setState(stored);
+  });
+}
+
+/// Asks the server whether [userId] is in [room], and takes over the answer.
+Future<void> _ask(Room room, String userId) async {
+  final client = room.client;
+  final known = room.getState(EventTypes.RoomMember, userId);
+  Map<String, Object?> content;
+  try {
+    content = await client.getRoomStateWithKey(
+      room.id,
+      EventTypes.RoomMember,
+      userId,
+    );
+  } on MatrixException catch (error) {
+    const refusals = {MatrixError.M_FORBIDDEN, MatrixError.M_NOT_FOUND};
+    if (!refusals.contains(error.error)) rethrow;
+    content = const {'membership': 'leave'};
+  }
+  bool holds(StrippedStateEvent? state) =>
+      identical(room.getState(EventTypes.RoomMember, userId), state);
+  // A sync that was faster is as recent as this answer or more so.
+  if (!holds(known)) return;
+  final membership = content.tryGet<String>('membership') ?? 'leave';
+  if (known?.content['membership'] == membership) return;
+  final user = User(
+    userId,
+    room: room,
+    membership: membership,
+    displayName: content.tryGet<String>('displayname', TryGet.silent),
+    avatarUrl: content.tryGet<String>('avatar_url', TryGet.silent),
+  );
+  // Announces itself, so the call and the lists pick it up.
+  room.setState(user);
+  await client.database.transaction(() async {
+    // A sync may have brought a ban while this waited its turn.
+    if (!holds(user)) return;
+    await client.database.storeEventUpdate(
+      room.id,
+      user,
+      EventUpdateType.state,
+      client,
+    );
   });
 }
 

@@ -86,6 +86,16 @@ void main() {
     expect(audible, isEmpty);
   });
 
+  test('going quiet while it starts holds', () async {
+    final starting = sampler.start(_Room(_Track()));
+    sampler.quiet();
+    await starting;
+    levels.clear();
+
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(levels, isEmpty);
+  });
+
   test('a reading that ends in the call reports who is heard', () async {
     final track = _Track();
     await sampler.start(_Room(track));

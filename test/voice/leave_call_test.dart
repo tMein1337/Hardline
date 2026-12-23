@@ -216,15 +216,36 @@ void main() {
       expect(client.asked, 1);
     });
 
-    for (final (answer, shown) in [('ban', 0), ('join', 1), (null, 0)]) {
+    for (final (answer, shown) in [('ban', 0), ('join', 1)]) {
       test('only the store knows, the server says $answer', () async {
         client.storeUser(User(_bob, room: room, membership: 'leave'));
         client.answer = answer;
-        final unknown = await refreshCallMembers(room);
+        await refreshCallMembers(room);
         expect(liveMembershipsOf(room), hasLength(shown));
-        expect(unknown, answer == null ? {_bob} : isEmpty);
       });
     }
+
+    test('stops a join while nobody can say if they are there', () async {
+      member('leave');
+      client.answer = null;
+      await expectLater(refreshCallMembers(room), throwsA(anything));
+
+      // Somebody else is there, so the call and its server are known.
+      const eve = '@eve:example.org';
+      client.state(
+        _a,
+        kCallMemberEventType,
+        {
+          'application': kCallApplication,
+          'device_id': 'E',
+          'created_ts': DateTime.now().millisecondsSinceEpoch,
+        },
+        stateKey: MatrixRtcMembership.stateKeyFor(userId: eve, deviceId: 'E'),
+        sender: eve,
+      );
+      await refreshCallMembers(room);
+      expect(liveMembershipsOf(room).map((call) => call.userId), [eve]);
+    });
 
     test('is asked about by a join, however they are known as gone', () async {
       member('invite');
