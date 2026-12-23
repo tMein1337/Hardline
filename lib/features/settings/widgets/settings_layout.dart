@@ -190,36 +190,34 @@ class SettingsPane extends StatelessWidget {
         ),
       ),
     );
-    return CustomScrollView(
-      slivers: [
-        _headingSliver(heading),
-        SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          sliver: SliverCrossAxisGroup(
-            slivers: [
-              SliverConstrainedCrossAxis(
-                maxExtent: floatingMainWidth + floatingColumnGap,
-                sliver: SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      0,
-                      _headingGap,
-                      floatingColumnGap,
-                      48,
-                    ),
-                    child: main,
+    return _page(ReadingOrderTraversalPolicy(), [
+      _headingSliver(heading),
+      SliverPadding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        sliver: SliverCrossAxisGroup(
+          slivers: [
+            SliverConstrainedCrossAxis(
+              maxExtent: floatingMainWidth + floatingColumnGap,
+              sliver: SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    0,
+                    _headingGap,
+                    floatingColumnGap,
+                    48,
                   ),
+                  child: main,
                 ),
               ),
-              _pinnedSliver(
-                pins ? _AlwaysRevealed(child: aside) : aside,
-                pins: pins,
-              ),
-            ],
-          ),
+            ),
+            _pinnedSliver(
+              pins ? _AlwaysRevealed(child: aside) : aside,
+              pins: pins,
+            ),
+          ],
         ),
-      ],
-    );
+      ),
+    ]);
   }
 
   /// One column: [card] stays at the top, [main] scrolls under it.
@@ -242,31 +240,34 @@ class SettingsPane extends StatelessWidget {
     );
     // By position, Tab would skip the card once fields have scrolled off above
     // it.
-    return FocusTraversalGroup(
-      policy: WidgetOrderTraversalPolicy(),
-      child: CustomScrollView(
-        slivers: [
-          _headingSliver(heading, gap: _headingGap - _pinMargin),
-          _PinnedCardSliver(
-            paneHeight: constraints.maxHeight,
-            child: Padding(
-              padding: const EdgeInsets.all(_pinMargin),
-              child: column(card, math.min(room, floatingMainWidth)),
-            ),
-          ),
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(
-              12,
-              _headingGap - _pinMargin,
-              12,
-              48,
-            ),
-            sliver: SliverToBoxAdapter(child: column(main, floatingMainWidth)),
-          ),
-        ],
+    return _page(WidgetOrderTraversalPolicy(), [
+      _headingSliver(heading, gap: _headingGap - _pinMargin),
+      _PinnedCardSliver(
+        paneHeight: constraints.maxHeight,
+        child: Padding(
+          padding: const EdgeInsets.all(_pinMargin),
+          child: column(card, math.min(room, floatingMainWidth)),
+        ),
       ),
-    );
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(
+          12,
+          _headingGap - _pinMargin,
+          12,
+          48,
+        ),
+        sliver: SliverToBoxAdapter(child: column(main, floatingMainWidth)),
+      ),
+    ]);
   }
+
+  /// The same widgets for both forms, so the page keeps its place when the
+  /// window is resized from one to the other.
+  static Widget _page(FocusTraversalPolicy policy, List<Widget> slivers) =>
+      FocusTraversalGroup(
+        policy: policy,
+        child: CustomScrollView(slivers: slivers),
+      );
 
   static Widget _headingSliver(Widget heading, {double gap = 0}) =>
       SliverPadding(

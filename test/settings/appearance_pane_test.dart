@@ -231,6 +231,21 @@ void main() {
     expect(tester.getTopLeft(editor).dy, before - 300);
   });
 
+  testWidgets('the page keeps its place when the columns change', (
+    tester,
+  ) async {
+    await pump(tester, size: const Size(1100, 700));
+    await scrollToFullColors(tester);
+    for (final width in [1000.0, 1100.0]) {
+      tester.view.physicalSize = Size(width, 700);
+      await tester.pumpAndSettle();
+      final position = tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position;
+      expect(position.pixels, greaterThan(300), reason: 'at $width');
+    }
+  });
+
   testWidgets('a mouse can drag to the last color on a phone', (tester) async {
     debugPhoneLayoutEverywhere = true;
     addTearDown(() => debugPhoneLayoutEverywhere = false);
