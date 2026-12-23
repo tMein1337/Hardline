@@ -10,6 +10,7 @@ import '../../core/providers/injected_providers.dart';
 import '../activity/activity_navigation.dart';
 import '../chat/composer_insert.dart';
 import '../rooms/room_list_item.dart';
+import '../voice/floating/side_call.dart';
 import '../voice/join_voice_action.dart';
 import '../../l10n/l10n.dart';
 import '../common/notice.dart';
@@ -40,24 +41,36 @@ Future<String?> messagePerson(BuildContext context, String userId) async {
 /// Opens the direct chat with [userId] and joins its call, with the same
 /// consent step as every other way into a call.
 Future<void> callPerson(BuildContext context, String userId) async {
+  // Opening the chat may close the page this was asked from, and joining may
+  // have a question to ask after that.
+  final host = Navigator.of(context, rootNavigator: true).context;
   final roomId = await messagePerson(context, userId);
-  if (roomId == null || !context.mounted) return;
+  if (roomId == null || !host.mounted) return;
   final client = ProviderScope.containerOf(
-    context,
+    host,
     listen: false,
   ).read(clientProvider);
   final room = client.getRoomById(roomId);
   if (room == null) return;
-  await joinVoiceCall(
-    context,
-    roomId,
-    RoomListItem.from(room).voiceJoinability,
-  );
+  await joinVoiceCall(host, roomId, RoomListItem.from(room).voiceJoinability);
 }
 
-/// Types `@name` into the composer of [roomId].
-void mentionPerson(WidgetRef ref, String roomId, String displayName) =>
-    ref.read(composerInsertProvider.notifier).insert(roomId, '@$displayName');
+/// Types `@name` into the composer of [roomId], bringing its chat on screen
+/// first. [context] has to be mounted, and in the window it was asked for in.
+void mentionPerson(
+  BuildContext context,
+  WidgetRef ref,
+  String roomId,
+  String displayName,
+) {
+  showChatOf(context, ref, roomId);
+  // Once the chat is there: before that, a composer that is about to go could
+  // take the text with it.
+  final insert = ref.read(composerInsertProvider.notifier);
+  WidgetsBinding.instance
+    ..addPostFrameCallback((_) => insert.insert(roomId, '@$displayName'))
+    ..ensureVisualUpdate();
+}
 
 Future<void> copyUserId(BuildContext context, String userId) async {
   final notices = Notices.maybeOf(context);

@@ -399,12 +399,8 @@ class VoicePrefsState {
 
   /// Whether double-clicking a channel joins the call running in it.
   ///
-  /// **Off by default, and not only out of caution.** A `GestureDetector`
-  /// carrying both `onTap` and `onDoubleTap` holds every single tap for the
-  /// double-tap timeout before firing it, so switching rooms would feel
-  /// sluggish for everybody — including everybody who never wanted this. The
-  /// room list only wires the second gesture when this is on, so the cost is
-  /// paid by the people who asked for it and by nobody else.
+  /// Off by default: joining opens the microphone, which a stray second
+  /// click should not do to somebody who never asked for this.
   final bool doubleClickToJoin;
 
   /// Whether a short cue plays when you join or leave a call.

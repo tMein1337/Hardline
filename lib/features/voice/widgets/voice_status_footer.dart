@@ -28,19 +28,23 @@ import '../../common/notice.dart';
 /// Collapses to nothing when not in a call, so the sidebar is unchanged for
 /// anyone who never joins one.
 class VoiceStatusFooter extends ConsumerWidget {
-  const VoiceStatusFooter({super.key});
+  const VoiceStatusFooter({super.key, this.last = false});
+
+  /// Whether the card ends here, as in Information-rich. In Simple the
+  /// account follows.
+  final bool last;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final controller = ref.watch(callControllerProvider);
-    // The big call view brings its own controls; the tile is for when you
-    // look at something else and the call carries on out of sight.
+    // The tile stays while the call fills the base plate, but the big view
+    // already shows the microphone card.
     final onStage = ref.watch(callOnStageProvider);
 
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
-        if (controller.status == CallStatus.idle || onStage) {
+        if (controller.status == CallStatus.idle) {
           return const SizedBox.shrink();
         }
 
@@ -63,8 +67,9 @@ class VoiceStatusFooter extends ConsumerWidget {
           label: label,
           color: color,
           roomName: roomName,
+          last: last,
         );
-        if (!controller.showMicBlocked) return tile;
+        if (!controller.showMicBlocked || onStage) return tile;
         return Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -212,12 +217,14 @@ class _FloatingCallTile extends ConsumerWidget {
     required this.label,
     required this.color,
     required this.roomName,
+    required this.last,
   });
 
   final LiveKitCallController controller;
   final String label;
   final Color color;
   final String? roomName;
+  final bool last;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -227,10 +234,15 @@ class _FloatingCallTile extends ConsumerWidget {
 
     return Container(
       key: const Key('call_tile'),
-      // The account card below keeps its own 8 px all round, so this only
-      // needs its top and sides.
-      margin: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-      padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
+      // The account tile below brings the gap between the two. Where the card
+      // ends here, the gap is the same on every side, and the buttons start
+      // where the avatar in the account card below does.
+      margin: last
+          ? const EdgeInsets.all(6)
+          : const EdgeInsets.fromLTRB(8, 8, 8, 0),
+      padding: last
+          ? const EdgeInsets.all(8)
+          : const EdgeInsets.fromLTRB(10, 8, 8, 8),
       decoration: ShapeDecoration(
         color: colors.listItemHover,
         shape: context.shapes.row(),

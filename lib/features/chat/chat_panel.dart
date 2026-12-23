@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -20,6 +22,7 @@ import '../spaces/space_summary.dart';
 import '../voice/call_controller_provider.dart';
 import '../voice/call_view_provider.dart';
 import '../voice/floating/call_stage.dart';
+import 'jump_answer.dart';
 import 'widgets/chat_drop_target.dart';
 import 'widgets/chat_header.dart';
 import 'widgets/empty_chat_view.dart';
@@ -119,6 +122,7 @@ class _FloatingChat extends ConsumerStatefulWidget {
 }
 
 class _FloatingChatState extends ConsumerState<_FloatingChat> {
+  final _jumpAnswers = JumpAnswerLink();
   double _headerHeight = 56;
   double _composerHeight = 72;
 
@@ -150,43 +154,61 @@ class _FloatingChatState extends ConsumerState<_FloatingChat> {
       context,
       roomId: roomId,
       roomName: header.name,
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: MessageList(
-              key: ValueKey(roomId),
-              roomId: roomId,
-              roomName: header.name,
-              padding: EdgeInsets.only(
-                top: safe.top + _headerHeight + 2 * margin,
-                bottom: safe.bottom + _composerHeight + margin + 8,
+      child: LayoutBuilder(
+        builder: (context, constraints) => Stack(
+          children: [
+            Positioned.fill(
+              child: MessageList(
+                key: ValueKey(roomId),
+                roomId: roomId,
+                roomName: header.name,
+                jumpAnswers: _jumpAnswers,
+                padding: EdgeInsets.only(
+                  top: safe.top + _headerHeight + 2 * margin,
+                  bottom: safe.bottom + _composerHeight + margin + 8,
+                ),
               ),
             ),
-          ),
-          Positioned(
-            left: margin,
-            right: margin,
-            bottom: safe.bottom + margin,
-            child: MeasureSize(
-              onChange: _setComposer,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (!phone) TypingIndicator(roomId: roomId),
-                  MessageComposer(
-                    key: ValueKey(roomId),
-                    roomId: roomId,
-                    roomName: header.name,
-                    // Not in a chat window: the tour's card is in the main
-                    // window, and the ring would show there without it.
-                    tourTarget: !ChatWindowScope.of(context),
+            Positioned(
+              left: margin,
+              right: margin,
+              bottom: safe.bottom + margin,
+              child: ConstrainedBox(
+                // Up to the header, so that the list of suggestions stays in
+                // sight. A very low window has no room for that.
+                constraints: BoxConstraints(
+                  maxHeight: math.max(
+                    160,
+                    constraints.maxHeight -
+                        (safe.top + _headerHeight + 2 * margin) -
+                        (safe.bottom + margin),
                   ),
-                ],
+                ),
+                child: MeasureSize(
+                  onChange: _setComposer,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (!phone) TypingIndicator(roomId: roomId),
+                      Flexible(
+                        child: MessageComposer(
+                          key: ValueKey(roomId),
+                          roomId: roomId,
+                          roomName: header.name,
+                          jumpAnswers: _jumpAnswers,
+                          // Not in a chat window: the tour's card is in the main
+                          // window, and the ring would show there without it.
+                          tourTarget: !ChatWindowScope.of(context),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
 

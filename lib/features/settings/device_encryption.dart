@@ -5,9 +5,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../bootstrap/matrix_bootstrap.dart';
+import '../../core/providers/injected_providers.dart';
 import '../../core/storage/hardline_store.dart';
 import '../../core/storage/store_cipher.dart';
 import '../../core/storage/system_key.dart';
+import '../accounts/account_actions.dart';
 import '../accounts/account_registry.dart';
 import '../accounts/active_client.dart';
 import '../../l10n/l10n.dart';
@@ -171,6 +173,19 @@ class DeviceEncryptionController extends Notifier<DeviceEncryptionState> {
   }) async {
     if (state.busy) return false;
 
+    // Before the first wait, in which a second run could start.
+    state = DeviceEncryptionState(busy: true, message: l10n.verbStore(verb));
+    return ref
+        .read(accountActionsProvider.notifier)
+        .whileNoneEnds(() => _moveAll(from: from, to: to, verb: verb));
+  }
+
+  Future<bool> _moveAll({
+    required String? from,
+    required String? to,
+    required String verb,
+  }) async {
+    // Only now: another account may have been opened during the wait.
     final active = ref.read(activeClientProvider);
     final store = active.client.database;
     if (store is! HardlineStore) {
@@ -184,14 +199,15 @@ class DeviceEncryptionController extends Notifier<DeviceEncryptionState> {
     final keys = <String>{
       active.storageKey,
       ...ref.read(accountRegistryProvider).entries.map((e) => e.storageKey),
+      ...await replacedStores(ref.read(prefsProvider), from),
     };
 
-    state = DeviceEncryptionState(
-      busy: true,
-      message: keys.length == 1
-          ? l10n.verbStore(verb)
-          : '$verb ${keys.length} stores…',
-    );
+    if (keys.length > 1) {
+      state = DeviceEncryptionState(
+        busy: true,
+        message: '$verb ${keys.length} stores…',
+      );
+    }
 
     // Every other store is re-keyed through a file handle of its own, which
     // must not happen under a window that has it open. Holding the locks for

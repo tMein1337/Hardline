@@ -15,9 +15,11 @@ import '../../accounts/browser_session.dart';
 import '../../chat/widgets/link_confirmation.dart';
 import '../device_encryption.dart';
 import '../security_prefs.dart';
+import '../sync/sync_store.dart';
 import '../widgets/passphrase_prompt.dart';
 import '../widgets/settings_layout.dart';
 import '../../../l10n/l10n.dart';
+import '../../notifications/web_push.dart';
 
 /// The safeguards that stand between a stray click and something leaving the
 /// app, and the lock on what it has already written down.
@@ -97,6 +99,10 @@ class _StayLoggedInState extends ConsumerState<_StayLoggedIn> {
       activeClientProvider.select((active) => active.storageKey),
     );
     final stay = staysLoggedIn(storageKey);
+    final userId = ref.watch(clientProvider).userID;
+    final removesSynced =
+        userId != null &&
+        syncedSettingsHere(ref.watch(prefsProvider), userId).isNotEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -104,9 +110,16 @@ class _StayLoggedInState extends ConsumerState<_StayLoggedIn> {
           key: const Key('security_stay_logged_in'),
           value: stay,
           title: l10n.stayLoggedIn,
-          subtitle: stay ? l10n.stayLoggedInOn : l10n.stayLoggedInOff,
-          onChanged: (value) =>
-              setState(() => setStaysLoggedIn(storageKey, value)),
+          subtitle: stay
+              ? l10n.stayLoggedInOn
+              : removesSynced
+              ? '${l10n.stayLoggedInOff} ${l10n.signOutRemovesSynced}'
+              : l10n.stayLoggedInOff,
+          onChanged: (value) {
+            setState(() => setStaysLoggedIn(storageKey, value));
+            // Signed out as Hardline closes, there is nothing left to push.
+            if (!value) ref.read(webPushProvider.notifier).stop();
+          },
         ),
         SettingsDetails(l10n.stayLoggedInDetails, label: l10n.whatThisProtects),
       ],

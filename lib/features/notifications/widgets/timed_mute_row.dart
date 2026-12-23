@@ -8,6 +8,7 @@ import '../../phone/phone_layout.dart';
 import '../../../l10n/l10n.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/hoverable.dart';
+import '../../settings/widgets/settings_dialog.dart';
 import '../notification_rules.dart';
 import '../timed_mute.dart';
 import '../../common/notice.dart';
@@ -19,10 +20,19 @@ import '../../common/notice.dart';
 /// [host] is where a failure is reported, should this sit in a card that
 /// closes.
 class TimedMuteRow extends ConsumerWidget {
-  const TimedMuteRow({super.key, required this.roomId, required this.host});
+  const TimedMuteRow({
+    super.key,
+    required this.roomId,
+    required this.host,
+    this.asSetting = false,
+  });
 
   final String roomId;
   final BuildContext host;
+
+  /// Drawn like the rows of a settings page rather than those of a menu: the
+  /// label on the left, the buttons on the right.
+  final bool asSetting;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -43,6 +53,31 @@ class TimedMuteRow extends ConsumerWidget {
     final label = mute == null
         ? l10n.muteFor
         : l10n.mutedUntil(formatMuteEnd(mute.until, ref.read(clockProvider)()));
+    if (asSetting) {
+      return SettingsActionRow(
+        title: label,
+        trailing: Wrap(
+          alignment: WrapAlignment.end,
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            if (mute == null)
+              for (final duration in MuteDuration.values)
+                TextButton(
+                  key: Key('timed_mute_${duration.name}'),
+                  onPressed: () => run(() => mutes.mute(roomId, duration)),
+                  child: Text(duration.label),
+                )
+            else
+              TextButton(
+                key: const Key('timed_mute_end'),
+                onPressed: () => run(() => mutes.unmute(roomId)),
+                child: Text(l10n.timedMuteEnd),
+              ),
+          ],
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(top: 6),
       child: Wrap(

@@ -75,12 +75,16 @@ void _noop() {}
 /// The card is laid over everything, rounded in the theme's corner style, and
 /// kept inside the window: near the right or bottom edge it opens to the left
 /// or upwards instead of being cut off.
+///
+/// With [beside] it opens next to that area instead, level with its top, and
+/// slides up as far as it has to.
 Future<T?> showContextCard<T>(
   BuildContext context, {
   required WidgetBuilder builder,
   Offset? at,
   double width = 240,
   bool above = false,
+  Rect? beside,
 }) {
   // A phone has no pointer to open at: the card is a sheet from the bottom.
   if (isPhoneLayout(context)) {
@@ -90,6 +94,7 @@ Future<T?> showContextCard<T>(
   final box = context.findRenderObject() as RenderBox?;
   final anchor =
       at ??
+      beside?.topRight ??
       (above && box != null && box.hasSize
           ? box.localToGlobal(Offset.zero)
           : null) ??
@@ -109,6 +114,7 @@ Future<T?> showContextCard<T>(
       anchor: anchor - origin,
       width: width,
       above: above,
+      beside: beside?.shift(-origin),
       child: builder(dialogContext),
     ),
     transitionBuilder: (context, animation, _, child) {
@@ -147,18 +153,25 @@ class _Placed extends StatelessWidget {
     required this.anchor,
     required this.width,
     required this.above,
+    required this.beside,
     required this.child,
   });
 
   final Offset anchor;
   final double width;
   final bool above;
+  final Rect? beside;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     return CustomSingleChildLayout(
-      delegate: _PlaceDelegate(anchor: anchor, width: width, above: above),
+      delegate: _PlaceDelegate(
+        anchor: anchor,
+        width: width,
+        above: above,
+        beside: beside,
+      ),
       child: child,
     );
   }
@@ -169,6 +182,7 @@ class _PlaceDelegate extends SingleChildLayoutDelegate {
     required this.anchor,
     required this.width,
     this.above = false,
+    this.beside,
   });
 
   final Offset anchor;
@@ -178,7 +192,13 @@ class _PlaceDelegate extends SingleChildLayoutDelegate {
   /// opened it: for buttons at the bottom of the window, like the composer's.
   final bool above;
 
+  /// Opens next to this area, on the right where there is room.
+  final Rect? beside;
+
   static const _margin = 8.0;
+
+  /// Between [beside] and the card, the same as between the floating cards.
+  static const _besideGap = 12.0;
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
@@ -197,8 +217,15 @@ class _PlaceDelegate extends SingleChildLayoutDelegate {
     var y = above ? anchor.dy - child.height - _margin : anchor.dy;
     // Flip rather than slide where there is room on the other side, so the
     // card stays next to the pointer.
-    if (x + child.width > size.width - _margin) x = anchor.dx - child.width;
-    if (!above && y + child.height > size.height - _margin) {
+    if (beside case final area?) {
+      x = area.right + _besideGap;
+      if (x + child.width > size.width - _margin) {
+        x = area.left - _besideGap - child.width;
+      }
+    } else if (x + child.width > size.width - _margin) {
+      x = anchor.dx - child.width;
+    }
+    if (!above && beside == null && y + child.height > size.height - _margin) {
       y = anchor.dy - child.height;
     }
     return Offset(
@@ -215,7 +242,10 @@ class _PlaceDelegate extends SingleChildLayoutDelegate {
 
   @override
   bool shouldRelayout(_PlaceDelegate old) =>
-      old.anchor != anchor || old.width != width || old.above != above;
+      old.anchor != anchor ||
+      old.width != width ||
+      old.above != above ||
+      old.beside != beside;
 }
 
 /// The surface of a context card: the theme's menu colour, blurred behind,

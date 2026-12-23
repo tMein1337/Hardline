@@ -8,6 +8,7 @@ import '../../phone/phone_layout.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../theme/theme_context.dart';
+import '../../chat/backgrounds/background_picker.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
 import '../../common/unread_badge.dart';
@@ -27,7 +28,7 @@ import '../../../l10n/l10n.dart';
 ///
 /// Group rooms get a `#` prefix, which is what a Matrix room alias literally
 /// starts with; direct chats get the other person's avatar instead.
-class RoomListTile extends StatelessWidget {
+class RoomListTile extends ConsumerWidget {
   const RoomListTile({
     super.key,
     required this.room,
@@ -41,12 +42,8 @@ class RoomListTile extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
-  /// Joins the call, when the setting for it is on.
-  ///
-  /// Null otherwise, and that is load-bearing rather than tidy: a
-  /// `GestureDetector` holding both gestures delays every single tap by the
-  /// double-tap timeout, so passing a handler unconditionally would make
-  /// switching rooms feel slow for everybody who never asked for this.
+  /// Joins the call, when the setting for it is on and one is running
+  /// (`joinOnDoubleClick`). The first click still opens the room at once.
   final VoidCallback? onDoubleTap;
 
   /// Whether this direct chat is pinned to the spaces dock: a small pin says
@@ -55,7 +52,7 @@ class RoomListTile extends StatelessWidget {
   final bool pinnedToDock;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     final shapes = context.shapes;
     // Rows a finger can hit, with the pictures to match.
@@ -65,6 +62,7 @@ class RoomListTile extends StatelessWidget {
       key: Key('room_tile_${room.id}'),
       onTap: onTap,
       onDoubleTap: onDoubleTap,
+      held: ref.watch(backgroundCardRoomProvider.select((id) => id == room.id)),
       // A channel manages itself; a direct chat is really a person, so it
       // opens the person. Both are right-click, because both are "tell me
       // about this row" — it is the row that differs, not the gesture.
@@ -159,18 +157,7 @@ class RoomListTile extends StatelessWidget {
                 ] else if (room.markedUnread) ...[
                   // Marked unread by hand: nothing to count, so a dot.
                   const SizedBox(width: 6),
-                  AppTooltip(
-                    message: l10n.markedUnread,
-                    child: Container(
-                      key: Key('room_marked_unread_${room.id}'),
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: colors.unreadBadge,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                  ),
+                  MarkedUnreadDot(key: Key('room_marked_unread_${room.id}')),
                 ],
               ],
             ),

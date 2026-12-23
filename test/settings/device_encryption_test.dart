@@ -154,6 +154,16 @@ void main() {
     );
   });
 
+  test('a second change does not start while the first one runs', () async {
+    await start(passphrase: 'the first one!');
+    final encryption = container.read(deviceEncryptionProvider.notifier);
+    final first = encryption.changePassphrase('the second one!');
+    expect(container.read(deviceEncryptionProvider).busy, isTrue);
+    expect(await encryption.changePassphrase('the third one!'), isFalse);
+    expect(await first, isTrue);
+    expect(container.read(devicePassphraseProvider), 'the second one!');
+  });
+
   test('disabling puts the store back to a plain file', () async {
     await start(passphrase: 'the first one!');
     expect(container.read(deviceEncryptionEnabledProvider), isTrue);

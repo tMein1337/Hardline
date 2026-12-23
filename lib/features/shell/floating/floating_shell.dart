@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -12,10 +13,13 @@ import '../../../theme/app_layout.dart';
 import '../../../theme/theme_context.dart';
 import '../../accounts/account_windows.dart';
 import '../split_chat_area.dart';
+import '../../voice/call_controller_provider.dart';
 import '../../voice/floating/pip_card.dart';
+import '../../voice/livekit_call_controller.dart' show CallStatus;
 import 'fill_cards.dart';
 import 'first_start_tour.dart';
 import '../../chat/backgrounds/chat_background.dart';
+import '../../rooms/room_cards_open.dart';
 import '../selection_providers.dart';
 import 'floating_card.dart';
 import 'room_card.dart';
@@ -28,6 +32,12 @@ import 'user_card.dart';
 /// The room card never gets shorter than this to make room for the cards
 /// below it.
 const kMinRoomCardHeight = 180.0;
+
+/// What the call tile adds to that while a call runs.
+const kCallTileHeight = 90.0;
+
+/// The account card and the gaps above it. The call tile never takes this.
+const kMinFillHeight = 90.0;
 
 /// How long the pointer rests on the left edge before the dock comes out.
 const kDockOpenDelay = Duration(milliseconds: 300);
@@ -115,7 +125,10 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
       } else if (!_clickOpen) {
         _closeTimer ??= Timer(kDockCloseDelay, () {
           _closeTimer = null;
-          if (mounted) setState(() => _peek = false);
+          // The pointer is on a card of a room's in here; build picks this
+          // up again once that has closed.
+          if (!mounted || ref.read(roomCardsOpenProvider) > 0) return;
+          setState(() => _peek = false);
         });
       }
       return;
@@ -162,6 +175,11 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
   Widget build(BuildContext context) {
     final prefs = ref.watch(shellPrefsProvider);
     final rich = widget.layout == AppLayout.informationRich;
+    // As if the pointer had just left; if it is still on the dock, the shell
+    // hears of it again now that nothing covers it.
+    ref.listen(roomCardsOpenProvider, (_, open) {
+      if (open == 0 && _peek) _pointerAt(null, openZone: 0);
+    });
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -319,28 +337,15 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
                     child: AnimatedOpacity(
                       opacity: sideOpen ? 1 : 0,
                       duration: const Duration(milliseconds: 200),
-                      child: Column(
-                        children: [
-                          Expanded(
-                            flex: 3,
-                            child: SideCard(
-                              onClose: () => ref
-                                  .read(shellPrefsProvider.notifier)
-                                  .update(
-                                    (p) => wide
-                                        ? p.copyWith(sideCardOpenWide: false)
-                                        : p.copyWith(sideCardOpen: false),
-                                  ),
+                      child: _SideColumn(
+                        showSecond: rich && prefs.showSecondSideCard,
+                        onClose: () => ref
+                            .read(shellPrefsProvider.notifier)
+                            .update(
+                              (p) => wide
+                                  ? p.copyWith(sideCardOpenWide: false)
+                                  : p.copyWith(sideCardOpen: false),
                             ),
-                          ),
-                          if (rich && prefs.showSecondSideCard) ...[
-                            const SizedBox(height: kCardMargin),
-                            const Expanded(
-                              flex: 2,
-                              child: SideCard(second: true),
-                            ),
-                          ],
-                        ],
                       ),
                     ),
                   ),
@@ -434,21 +439,24 @@ class _LeftGroup extends ConsumerWidget {
   final bool roomOut;
   final bool rich;
 
-  /// The cards below span the dock's width too, because the dock is pinned
-  /// and only as tall as its entries.
+  /// The cards below span the dock's width too, because the dock is pinned:
+  /// it ends above them, level with the room card.
   final bool wideFill;
   final bool dockHidden;
   final VoidCallback onSpaceName;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(callStatusTickProvider);
+    final inCall = ref.watch(callControllerProvider).status != CallStatus.idle;
+    final textScale = math.max(1.0, context.text.scale);
     final dock = IgnorePointer(
       ignoring: dockT < 0.5,
       child: Opacity(
         opacity: dockT,
         child: Transform.translate(
           offset: Offset(-18 * (1 - dockT), 0),
-          child: SpaceDock(fitContent: rich),
+          child: const SpaceDock(),
         ),
       ),
     );
@@ -468,6 +476,9 @@ class _LeftGroup extends ConsumerWidget {
         roomWidth: roomWidth,
         wideFill: wideFill,
         rich: rich,
+        minRoomHeight:
+            kMinRoomCardHeight + (inCall ? kCallTileHeight * textScale : 0),
+        minFillHeight: kMinFillHeight * textScale,
       ),
       children: [
         LayoutId(
@@ -495,12 +506,16 @@ class _LeftLayout extends MultiChildLayoutDelegate {
     required this.roomWidth,
     required this.wideFill,
     required this.rich,
+    required this.minRoomHeight,
+    required this.minFillHeight,
   });
 
   final double dockT;
   final double roomWidth;
   final bool wideFill;
   final bool rich;
+  final double minRoomHeight;
+  final double minFillHeight;
 
   @override
   void performLayout(Size size) {
@@ -510,12 +525,16 @@ class _LeftLayout extends MultiChildLayoutDelegate {
     var fillHeight = 0.0;
     if (hasChild(_Slot.fill)) {
       final width = wideFill ? fullWidth : roomWidth;
+      final minRoom = math.min(
+        minRoomHeight,
+        math.max(kMinRoomCardHeight, size.height - minFillHeight),
+      );
       final fill = layoutChild(
         _Slot.fill,
         BoxConstraints(
           minWidth: width,
           maxWidth: width,
-          maxHeight: (size.height - kMinRoomCardHeight).clamp(0, size.height),
+          maxHeight: (size.height - minRoom).clamp(0, size.height),
         ),
       );
       fillHeight = fill.height;
@@ -532,14 +551,10 @@ class _LeftLayout extends MultiChildLayoutDelegate {
     );
     positionChild(_Slot.room, Offset(roomX, 0));
 
-    final dockMax = wideFill
-        ? (size.height - fillHeight).clamp(0.0, size.height)
-        : size.height;
+    final dockHeight = wideFill ? roomHeight : size.height;
     layoutChild(
       _Slot.dock,
-      rich
-          ? BoxConstraints(maxWidth: kDockWidth, maxHeight: dockMax)
-          : BoxConstraints.tightFor(width: kDockWidth, height: dockMax),
+      BoxConstraints.tightFor(width: kDockWidth, height: dockHeight),
     );
     positionChild(_Slot.dock, Offset.zero);
   }
@@ -549,7 +564,9 @@ class _LeftLayout extends MultiChildLayoutDelegate {
       old.dockT != dockT ||
       old.roomWidth != roomWidth ||
       old.wideFill != wideFill ||
-      old.rich != rich;
+      old.rich != rich ||
+      old.minRoomHeight != minRoomHeight ||
+      old.minFillHeight != minFillHeight;
 }
 
 /// Information-rich: the edge to drag, "Live now", "For you", then the
@@ -589,7 +606,8 @@ class _FillColumnState extends ConsumerState<_FillColumn> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (hasCards) ...[
-          _FillEdge(
+          _CardGapDrag(
+            key: const Key('fill_edge'),
             enabled: prefs.dragFillEdge,
             onStart: () {
               final box =
@@ -633,11 +651,91 @@ class _FillColumnState extends ConsumerState<_FillColumn> {
   }
 }
 
-/// The gap above the fill cards, which can be dragged to share the height
-/// between them and the room card. Double-click hands it back to the
-/// automatic rule.
-class _FillEdge extends StatefulWidget {
-  const _FillEdge({
+/// The side card and — in Information-rich — the second one below it. The gap
+/// between them can be dragged to share the height.
+class _SideColumn extends ConsumerStatefulWidget {
+  const _SideColumn({required this.showSecond, required this.onClose});
+
+  final bool showSecond;
+  final VoidCallback onClose;
+
+  @override
+  ConsumerState<_SideColumn> createState() => _SideColumnState();
+}
+
+class _SideColumnState extends ConsumerState<_SideColumn> {
+  double _dragTop = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final first = SideCard(onClose: widget.onClose);
+    final prefs = ref.watch(shellPrefsProvider);
+    final notifier = ref.read(shellPrefsProvider.notifier);
+    // Larger text needs more height; the rows around smaller text stay.
+    final least = kMinSideCardHeight * math.max(1, context.text.scale);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final space = (constraints.maxHeight - kCardMargin).clamp(
+          0.0,
+          double.infinity,
+        );
+        double topFor(double split) =>
+            sideCardTopHeight(space: space, split: split, least: least);
+        final top = topFor(
+          prefs.dragFillEdge ? prefs.sideSplit : kDefaultSideSplit,
+        );
+        return Column(
+          children: [
+            SizedBox(
+              height: widget.showSecond ? top : constraints.maxHeight,
+              child: first,
+            ),
+            if (widget.showSecond) ...[
+              _CardGapDrag(
+                key: const Key('side_split_edge'),
+                // Too short to share: what was dragged before stays.
+                enabled: prefs.dragFillEdge && space > 2 * least,
+                onStart: () => _dragTop = top,
+                onDrag: (dy) {
+                  _dragTop += dy;
+                  final split = topFor(_dragTop / space) / space;
+                  notifier.update(
+                    (p) => p.copyWith(sideSplit: split),
+                    commit: false,
+                  );
+                },
+                onEnd: () => notifier.update((p) => p),
+                onReset: () => notifier.update(
+                  (p) => p.copyWith(sideSplit: kDefaultSideSplit),
+                ),
+              ),
+              const Expanded(child: SideCard(second: true)),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// How tall the upper of two side cards is when they share [space] and it
+/// takes [split] of it: each keeps [least], or half of what there is when
+/// both do not fit.
+@visibleForTesting
+double sideCardTopHeight({
+  required double space,
+  required double split,
+  required double least,
+}) {
+  if (space <= 2 * least) return space / 2;
+  return (space * split).clamp(least, space - least).toDouble();
+}
+
+/// The gap between two cards above each other, which can be dragged to share
+/// the height between them. Double-click hands it back to the automatic rule.
+class _CardGapDrag extends StatefulWidget {
+  const _CardGapDrag({
+    super.key,
     required this.enabled,
     required this.onStart,
     required this.onDrag,
@@ -652,22 +750,24 @@ class _FillEdge extends StatefulWidget {
   final VoidCallback onReset;
 
   @override
-  State<_FillEdge> createState() => _FillEdgeState();
+  State<_CardGapDrag> createState() => _CardGapDragState();
 }
 
-class _FillEdgeState extends State<_FillEdge> {
+class _CardGapDragState extends State<_CardGapDrag> {
   bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
     if (!widget.enabled) return const SizedBox(height: kCardMargin);
     return MouseRegion(
-      key: const Key('fill_edge'),
       cursor: SystemMouseCursors.resizeRow,
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
+        // Measured from where the button went down, so the gap stays under
+        // the pointer.
+        dragStartBehavior: DragStartBehavior.down,
         onVerticalDragStart: (_) => widget.onStart(),
         onVerticalDragUpdate: (d) => widget.onDrag(d.delta.dy),
         onVerticalDragEnd: (_) => widget.onEnd(),

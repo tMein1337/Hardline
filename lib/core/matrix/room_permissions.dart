@@ -100,18 +100,9 @@ enum RoomPermission {
     RoomPermission.permissions => l10n.changeThesePermissions,
   };
 
-  String? get detail => switch (this) {
-    RoomPermission.sendMessages => l10n.everythingNotChangeRoom,
-    RoomPermission.invite => null,
-    RoomPermission.kick => l10n.theyCanComeBack,
-    RoomPermission.ban => l10n.liftBan,
-    RoomPermission.redact => l10n.everybodyCanAlwaysRemove,
-    RoomPermission.describe => null,
-    RoomPermission.manageRooms => l10n.whichRoomsSpaceLists,
-    RoomPermission.calls => l10n.beingCallChangeRoom,
-    RoomPermission.settings => l10n.whoCanJoinWho,
-    RoomPermission.permissions => l10n.changeWhatRoleSomebody,
-  };
+  /// What the label leaves open, where it does.
+  String? get detail =>
+      this == RoomPermission.settings ? l10n.suchAsWhoCanJoin : null;
 
   final List<_Key> _keys;
 

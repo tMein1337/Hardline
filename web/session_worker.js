@@ -21,7 +21,9 @@
 // browser stop the worker sooner, the next start of the app ends it.
 //
 // It handles no requests: no `fetch` listener, so the app loads as it would
-// without it.
+// without it. Push notifications are the worker's other job, in a file of
+// their own.
+importScripts("push_worker.js");
 
 // Without a reload to wait for, everything, the logout included, stays well
 // below what browsers let a worker spend on one event (Firefox stops it after
@@ -143,11 +145,14 @@ async function settle(session, leaver, tab, since, before) {
   // The database goes only once the session is over. If the logout does not
   // get through (offline, the server down), it stays, and the next start of
   // the app finds the token there, ends the session and then deletes it.
-  if (!(await logOut(session))) return;
+  const end = await logOut(session);
+  if (end === "failed") return;
+  const expired = end === "expired";
+  if (expired) await noteExpired(session.database);
   await deleteDatabase(session.database);
   // Other tabs may still list the account; they drop it.
   for (const page of await pages()) {
-    page.postMessage({ type: "gone", database: session.database });
+    page.postMessage({ type: "gone", database: session.database, expired });
   }
 }
 
@@ -159,9 +164,12 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** Whether the session is over: ended now, or no longer valid (401). */
+/**
+ * "over": ended now, or no longer valid (401). "expired": only the token ran
+ * out, so that nothing here can end the session. Or "failed".
+ */
 async function logOut({ homeserver, token }) {
-  if (!homeserver || !token) return true;
+  if (!homeserver || !token) return "over";
   try {
     // The path is kept: a homeserver may live below one.
     const base = homeserver.endsWith("/") ? homeserver : homeserver + "/";
@@ -172,9 +180,12 @@ async function logOut({ homeserver, token }) {
       credentials: "omit",
       signal: AbortSignal.timeout(FETCH_MS),
     });
-    return response.ok || response.status === 401;
+    if (response.ok) return "over";
+    if (response.status !== 401) return "failed";
+    const answer = await response.json().catch(() => null);
+    return answer?.soft_logout === true ? "expired" : "over";
   } catch (_) {
-    return false;
+    return "failed";
   }
 }
 

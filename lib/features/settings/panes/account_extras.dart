@@ -11,6 +11,9 @@ import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
 import '../../accounts/account_actions.dart';
 import '../../accounts/active_client.dart';
+import '../sync/settings_sync.dart';
+import '../sync/settings_sync_ui.dart';
+import '../sync/sync_store.dart';
 import '../widgets/settings_layout.dart';
 import '../widgets/text_prompt.dart';
 import '../widgets/uia_password_prompt.dart';
@@ -221,9 +224,18 @@ class DeactivateAccountRow extends ConsumerWidget {
     // deactivated, not whichever one is live by then.
     final actions = ref.read(accountActionsProvider.notifier);
     final storageKey = ref.read(activeClientProvider).storageKey;
+    final userId = client.userID;
     final erase = await showDialog<bool>(
       context: context,
-      builder: (_) => const DeactivateDialog(),
+      builder: (_) => DeactivateDialog(
+        alsoLost: [
+          if (ref.read(settingsSyncProvider).hasCopy) l10n.syncedCopyGoesToo,
+          if (userId != null && leadsOthers(ref.read(prefsProvider), userId))
+            l10n.leadEnds,
+          if (userId != null && resetsBrowser(ref, userId))
+            l10n.signOutRemovesSynced,
+        ],
+      ),
     );
     if (erase == null || !context.mounted) return;
     try {
@@ -247,7 +259,10 @@ class DeactivateAccountRow extends ConsumerWidget {
 /// Asks once more, and whether to erase. Pops with the erase choice, or
 /// null when cancelled.
 class DeactivateDialog extends StatefulWidget {
-  const DeactivateDialog({super.key});
+  const DeactivateDialog({super.key, this.alsoLost = const []});
+
+  /// What else goes with this account, as sentences.
+  final List<String> alsoLost;
 
   @override
   State<DeactivateDialog> createState() => _DeactivateDialogState();
@@ -272,6 +287,7 @@ class _DeactivateDialogState extends State<DeactivateDialog> {
     );
 
     return AlertDialog(
+      scrollable: true,
       title: Text(l10n.deactivateAccount2),
       content: SizedBox(
         width: 420,
@@ -281,6 +297,7 @@ class _DeactivateDialogState extends State<DeactivateDialog> {
           children: [
             point(l10n.leaveEveryRoomCan),
             point(l10n.userIDCannotRegistered),
+            for (final text in widget.alsoLost) point(text),
             point(l10n.cannotUndone),
             const SizedBox(height: 8),
             CheckboxListTile(

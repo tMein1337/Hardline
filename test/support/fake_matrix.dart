@@ -3,6 +3,8 @@
 
 import 'dart:typed_data';
 
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 // `Visibility` is both a Flutter widget and a Matrix enum; see the same note
 // in `create_room_dialog.dart`.
@@ -42,6 +44,13 @@ class FakeMatrixClient extends Client {
   /// `refuse['kick'] = MatrixException...` makes every kick fail; removing the
   /// entry lets them through again.
   final Map<String, Object> refuse = {};
+
+  /// What reading a room's stored state fails with, when it does.
+  set storeFailure(Object failure) =>
+      (database as _NoDatabase).failure = failure;
+
+  /// The same for one exact [calls] line.
+  final Map<String, Object> refuseLines = {};
 
   /// Members the server knows about and this client has not loaded.
   ///
@@ -135,6 +144,25 @@ class FakeMatrixClient extends Client {
     );
   }
 
+  bool _hasStoredState(String roomId) =>
+      (database as _NoDatabase).storedState.containsKey(roomId);
+
+  /// Puts one state event in the store only: the room does not have it until
+  /// [Room.postLoad], as after a start.
+  void storedState(String roomId, String type, Map<String, Object?> content) =>
+      (database as _NoDatabase).storedState
+          .putIfAbsent(roomId, () => [])
+          .add(
+            MatrixEvent(
+              type: type,
+              content: content,
+              senderId: me,
+              stateKey: '',
+              eventId: '\$stored${++_events}',
+              originServerTs: DateTime(2026),
+            ),
+          );
+
   /// Puts somebody in a room, or changes how they stand in it.
   void member(
     String roomId,
@@ -181,7 +209,12 @@ class FakeMatrixClient extends Client {
 
   /// [event] set in [room] and brought by a sync, as the server would.
   void stateEvent(Room room, MatrixEvent event, {bool limited = false}) {
-    room.setState(Event.fromMatrixEvent(event, room));
+    // The SDK drops what is not important while a room is partly loaded.
+    if (!room.partial ||
+        importantStateEvents.contains(event.type) ||
+        !_hasStoredState(room.id)) {
+      room.setState(Event.fromMatrixEvent(event, room));
+    }
     onSync.add(
       SyncUpdate(
         nextBatch: 's${++_syncs}',
@@ -203,7 +236,7 @@ class FakeMatrixClient extends Client {
   void _request(String line) {
     calls.add(line);
     final verb = line.split(' ').first;
-    final refusal = refuse[verb];
+    final refusal = refuseLines[line] ?? refuse[verb];
     if (refusal != null) throw refusal;
   }
 
@@ -211,10 +244,33 @@ class FakeMatrixClient extends Client {
   static MatrixException forbidden([String message = 'You are not allowed']) =>
       MatrixException.fromJson({'errcode': 'M_FORBIDDEN', 'error': message});
 
+  /// Holds back the answer to state that is sent until it completes.
+  Completer<void>? stateGate;
+
   /// State sent while this is set waits in [heldState] for its sync: a
   /// test runs each one when the server would have answered.
   bool holdState = false;
   final heldState = <void Function()>[];
+
+  @override
+  Future<Map<String, Object?>> getRoomStateWithKey(
+    String roomId,
+    String eventType,
+    String stateKey, {
+    Format? format,
+  }) async {
+    // Asked for by the SDK itself, for whoever it does not know yet.
+    if (eventType == EventTypes.RoomMember) {
+      return super.getRoomStateWithKey(
+        roomId,
+        eventType,
+        stateKey,
+        format: format,
+      );
+    }
+    _request('read $roomId $eventType');
+    return getRoomById(roomId)!.getState(eventType, stateKey)!.content;
+  }
 
   @override
   Future<String> setRoomStateWithKey(
@@ -224,6 +280,7 @@ class FakeMatrixClient extends Client {
     Map<String, Object?> body,
   ) async {
     _request('state $roomId $eventType${stateKey.isEmpty ? '' : ' $stateKey'}');
+    await stateGate?.future;
     final eventId = '\$event${++_events}';
     void apply() {
       final room = getRoomById(roomId)!;
@@ -317,6 +374,35 @@ class FakeMatrixClient extends Client {
     _request('kick $roomId $userId');
     _membership(roomId, userId, Membership.leave);
   }
+
+  @override
+  Future<Capabilities> getCapabilities() async => Capabilities(
+    mRoomVersions: RoomVersionsCapability(
+      default$: '12',
+      available: {
+        '10': RoomVersionAvailable.stable,
+        '11': RoomVersionAvailable.stable,
+        '12': RoomVersionAvailable.stable,
+      },
+    ),
+  );
+
+  @override
+  Future<String> upgradeRoom(
+    String roomId,
+    String newVersion, {
+    List<String>? additionalCreators,
+  }) async {
+    _request('upgrade $roomId $newVersion');
+    return roomId;
+  }
+
+  @override
+  Future<void> leaveRoom(String roomId, {String? reason}) async =>
+      _request('leave $roomId');
+
+  @override
+  Future<void> forgetRoom(String roomId) async => _request('forget $roomId');
 
   @override
   Future<void> ban(String roomId, String userId, {String? reason}) async {
@@ -620,6 +706,23 @@ class _NoDatabase extends Fake implements DatabaseApi {
   @override
   Future<List<User>> getUsers(Room room) async => const [];
 
+  /// State in the store that the room does not hold yet, by room.
+  final Map<String, List<MatrixEvent>> storedState = {};
+
+  @override
+  Future<List<Event>> getUnimportantRoomEventStatesForRoom(
+    List<String> events,
+    Room room,
+  ) async {
+    if (failure case final failure?) throw failure;
+    return [
+      for (final event in storedState[room.id] ?? const <MatrixEvent>[])
+        Event.fromMatrixEvent(event, room),
+    ];
+  }
+
+  Object? failure;
+
   @override
   Future<User?> getUser(String userId, Room room) async => null;
 
@@ -634,6 +737,9 @@ class _NoDatabase extends Fake implements DatabaseApi {
     EventUpdateType type,
     Client client,
   ) async {}
+
+  @override
+  Future<void> forgetRoom(String roomId) async {}
 
   /// Sending a message writes its local echo through here.
   @override

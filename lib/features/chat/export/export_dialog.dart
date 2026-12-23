@@ -6,6 +6,7 @@ import 'package:matrix/matrix.dart';
 
 import '../../../core/util/display_name.dart';
 import '../../../theme/theme_context.dart';
+import '../../notifications/push_routes.dart';
 import '../../settings/widgets/settings_layout.dart';
 import '../attachments/attachment_picker_source.dart';
 import '../attachments/safe_filename.dart';
@@ -89,6 +90,7 @@ class _ExportDialogState extends State<_ExportDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            UnsavedInput(unsaved: () => _busy, child: const SizedBox.shrink()),
             Text(l10n.format, style: context.text.fieldLabel),
             const SizedBox(height: 6),
             SettingsChoice<ExportFormat>(

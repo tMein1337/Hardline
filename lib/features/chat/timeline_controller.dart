@@ -13,6 +13,7 @@ import '../../core/matrix/key_backup.dart';
 import '../../core/matrix/transfers.dart';
 
 import 'chat_prefs.dart';
+import 'markdown_format.dart';
 import 'mentions.dart';
 import 'message_content.dart';
 import 'message_grouping.dart';
@@ -1533,7 +1534,7 @@ class TimelineController extends ChangeNotifier {
       // A doubled slash is the escape for a message that starts with one.
       if (body.startsWith('/') && !body.startsWith('//')) {
         await room.sendTextEvent(
-          body,
+          spaceMarksFromEmoji(body),
           inReplyTo: inReplyTo,
           threadRootEventId: threadRootId,
           threadLastEventId: _threadLastEventId(threadRootId),
@@ -1696,7 +1697,7 @@ class TimelineController extends ChangeNotifier {
     Event? inReplyTo,
     bool replyEach = false,
     String? threadRootId,
-  }) async {
+  }) => Transfers.instance.sending(() async {
     if (files.isEmpty) return;
 
     final room = client.getRoomById(roomId);
@@ -1714,7 +1715,7 @@ class TimelineController extends ChangeNotifier {
     if (text.isNotEmpty && files.length > 1) {
       try {
         await room.sendTextEvent(
-          text,
+          spaceMarksFromEmoji(text),
           inReplyTo: replyTo,
           threadRootEventId: threadRootId,
           threadLastEventId: _threadLastEventId(threadRootId),
@@ -1758,7 +1759,7 @@ class TimelineController extends ChangeNotifier {
         debugPrint('Could not send an attachment to $roomId: $error');
       }
     }
-  }
+  });
 
   /// Sends a recorded voice message (MSC3245): an Ogg/Opus `m.audio` with
   /// its duration and waveform, marked so other clients draw a player.
@@ -1767,7 +1768,7 @@ class TimelineController extends ChangeNotifier {
     VoiceDraft draft, {
     Event? inReplyTo,
     String? threadRootId,
-  }) async {
+  }) => Transfers.instance.sending(() async {
     final room = client.getRoomById(roomId);
     if (room == null) return;
     _showSent(threadRootId);
@@ -1801,7 +1802,7 @@ class TimelineController extends ChangeNotifier {
       // As for files: the local echo carries the error and the retry.
       debugPrint('Could not send a voice message to $roomId: $error');
     }
-  }
+  });
 
   /// Sends a sticker from an image pack.
   Future<void> sendSticker({

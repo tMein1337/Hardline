@@ -12,6 +12,7 @@ import '../../theme/theme_context.dart';
 import '../activity/activity_navigation.dart';
 import '../common/hoverable.dart';
 import '../common/mx_avatar.dart';
+import '../notifications/push_routes.dart';
 import '../people/person_actions.dart';
 import '../people/person_cards.dart';
 import '../shell/chat_windows.dart';
@@ -124,7 +125,8 @@ void _run(BuildContext context, WidgetRef ref, SearchAction action) {
         ref.read(splitViewProvider.notifier).openBeside(roomId);
       }
     case JumpAction(:final roomId, :final eventId):
-      jumpToMessage(ref, roomId, eventId);
+      // Not on a phone, where the keyboard would cover the message.
+      jumpToMessage(ref, roomId, eventId, answer: !isPhoneLayout(context));
     case JoinCallAction(:final call):
       unawaited(
         joinFromActivity(
@@ -583,28 +585,31 @@ class _SearchField extends StatelessWidget {
             const SizedBox(width: 6),
           ],
           Expanded(
-            child: TextField(
-              key: const Key('search_input'),
-              controller: controller,
-              focusNode: focusNode,
-              autofocus: true,
-              onChanged: onChanged,
-              style: context.text.messageBody.copyWith(
-                fontSize: context.text.sized(16),
-              ),
-              decoration: InputDecoration(
-                isDense: true,
-                filled: false,
-                contentPadding: EdgeInsets.zero,
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                hintText: filters.isEmpty
-                    ? l10n.searchRoomsPeopleMessages
-                    : l10n.search,
-                hintStyle: context.text.messageBody.copyWith(
+            child: UnsavedInput(
+              unsaved: () => false,
+              child: TextField(
+                key: const Key('search_input'),
+                controller: controller,
+                focusNode: focusNode,
+                autofocus: true,
+                onChanged: onChanged,
+                style: context.text.messageBody.copyWith(
                   fontSize: context.text.sized(16),
-                  color: colors.textFaint,
+                ),
+                decoration: InputDecoration(
+                  isDense: true,
+                  filled: false,
+                  contentPadding: EdgeInsets.zero,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  hintText: filters.isEmpty
+                      ? l10n.searchRoomsPeopleMessages
+                      : l10n.search,
+                  hintStyle: context.text.messageBody.copyWith(
+                    fontSize: context.text.sized(16),
+                    color: colors.textFaint,
+                  ),
                 ),
               ),
             ),
@@ -1287,20 +1292,19 @@ class _Footer extends ConsumerWidget {
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: context.colors.cardBorder)),
       ),
-      child: Row(
-        children: [
-          Text(l10n.chooseOpenTabScope, style: style),
-          const Spacer(),
-          Flexible(
-            child: Text(
-              note,
-              key: const Key('search_index_note'),
-              style: style,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ],
+      // The note is never cut off: it moves below the keys when both do not
+      // fit on one line, and wraps when it is too long for a line of its own.
+      child: SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          spacing: 24,
+          runSpacing: 4,
+          children: [
+            Text(l10n.chooseOpenTabScope, style: style),
+            Text(note, key: const Key('search_index_note'), style: style),
+          ],
+        ),
       ),
     );
   }

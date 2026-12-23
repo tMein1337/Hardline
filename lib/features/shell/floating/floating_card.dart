@@ -83,6 +83,31 @@ class FloatingCard extends StatelessWidget {
   }
 }
 
+/// Where the row at [context] is, as wide as the floating card it sits in: a
+/// card opened beside this is clear of the list and level with the row.
+///
+/// Null while the row is not on screen, or not in a floating card.
+Rect? rowInFloatingCard(BuildContext context) {
+  final row = context.findRenderObject();
+  if (row is! RenderBox || !row.hasSize) return null;
+  RenderBox? card;
+  context.visitAncestorElements((element) {
+    if (element.widget is! FloatingCard) return true;
+    card = element.findRenderObject() as RenderBox?;
+    return false;
+  });
+  final box = card;
+  if (box == null || !box.hasSize) return null;
+  final cardRect = box.localToGlobal(Offset.zero) & box.size;
+  final rowRect = row.localToGlobal(Offset.zero) & row.size;
+  return Rect.fromLTRB(
+    cardRect.left,
+    rowRect.top,
+    cardRect.right,
+    rowRect.bottom,
+  );
+}
+
 /// The small caps title at the top of a card section ("Rooms", "Live now").
 class CardSectionTitle extends StatelessWidget {
   const CardSectionTitle(this.text, {super.key, this.trailing});

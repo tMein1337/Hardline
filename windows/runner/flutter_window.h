@@ -79,6 +79,16 @@ class FlutterWindow : public Win32Window {
   // out. (OnDestroy resets it first as well.)
   std::unique_ptr<ChatWindowHost> chat_windows_;
 
+  // `hardline/exit`: asks Dart to finish up (hang up, above all) before the
+  // window closes. The engine does so itself only for the last window of the
+  // process, and it counts hidden ones, the call overlay's among them.
+  void RequestExit();
+  void FinishExitRequest();
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      exit_channel_;
+  bool exit_requested_ = false;
+  bool exit_answered_ = false;
+
   // While the chat windows are being closed before this one.
   bool closing_chat_windows_ = false;
 };

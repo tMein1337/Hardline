@@ -7,9 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
-import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
 import '../../rooms/room_members.dart';
+import '../../settings/widgets/settings_dialog.dart';
 import '../../../l10n/l10n.dart';
 
 /// Invites somebody to a room or a space, by user id.
@@ -79,11 +79,12 @@ class InvitePeopleDialog extends ConsumerStatefulWidget {
 class _InvitePeopleDialogState extends ConsumerState<InvitePeopleDialog> {
   final _input = TextEditingController();
 
-  /// Everybody invited in this sitting, and how it went. Null means it worked.
+  /// Everybody invited in this sitting, and how it went.
   ///
-  /// Kept rather than replaced so inviting five people leaves five lines
-  /// saying what happened to each, instead of only the last one.
-  final _results = <String, String?>{};
+  /// Kept rather than replaced so inviting five people leaves five rows
+  /// saying what happened to each, instead of only the last one. By what was
+  /// invited, so trying again replaces the row that failed.
+  final _results = <String, _Outcome>{};
 
   bool _busy = false;
   String? _error;
@@ -103,63 +104,96 @@ class _InvitePeopleDialogState extends ConsumerState<InvitePeopleDialog> {
       // account already knows, that is plainly who was meant — pressing Enter
       // on "ali" with one Alice on offer should not be answered with a
       // lecture about what a user id starts with.
-      final known = _suggestions();
-      if (known.length == 1) return _inviteId(known.single.userId);
+      // Everybody it could mean, also whoever has a row already: with one of
+      // two left in the list, the other may still be the one meant.
+      final known = _known();
+      if (known.length == 1) return _invitePerson(known.single);
       setState(() => _error = problem);
       return;
     }
     await _inviteId(userId);
   }
 
+  /// Whether [key] was invited in this sitting, which the row says already.
+  bool _alreadyInvited(String key) {
+    final outcome = _results[key];
+    if (outcome == null || outcome.failure != null) return false;
+    setState(_input.clear);
+    return true;
+  }
+
   /// Invites by email through the identity server: to the account the
   /// address belongs to when the server knows it, otherwise with an email
   /// that carries the invitation until the address is registered.
-  Future<void> _inviteEmail(String email) async {
-    if (_busy) return;
+  Future<void> _inviteEmail(String email, {bool again = false}) async {
+    if (_busy || _alreadyInvited(email)) return;
     setState(() {
       _busy = true;
       _error = null;
     });
-    final session = await openIdentitySession(context, ref);
+    final session = await openIdentitySession(
+      context,
+      ref,
+      onProblem: (problem) {
+        if (mounted) setState(() => _error = problem);
+      },
+    );
     if (!mounted) return;
     if (session == null) {
       setState(() => _busy = false);
       return;
     }
     String? failure;
-    var label = email;
+    var name = email;
+    String? id;
     try {
       final userId = await session.lookupEmail(email);
       if (userId != null) {
-        label = '$email ($userId)';
-        // As in _inviteId: a room that is gone must not read as "invited".
+        id = userId;
+        // As in _invitePerson: a room that is gone must not read as "invited".
         final room = ref.read(clientProvider).getRoomById(widget.roomId);
         if (room == null) throw StateError(l10n.roomNoLongerHere);
         await room.invite(userId);
       } else {
         await session.inviteEmail(widget.roomId, email);
-        label = l10n.emailEmail(email);
+        name = l10n.emailEmail(email);
       }
     } catch (error) {
       failure = _describe(error);
     }
     if (!mounted) return;
     setState(() {
-      _results[label] = failure;
+      _results[email] = _Outcome(
+        name: name,
+        id: id,
+        failure: failure,
+        retry: () => _inviteEmail(email, again: true),
+      );
       _busy = false;
-      _input.clear();
+      // By then the field may hold the next one.
+      if (!again) _input.clear();
     });
   }
 
   /// People already known to this account whom the text could mean.
-  List<KnownPerson> _suggestions() => invitableMatching(
+  List<KnownPerson> _known() => invitableMatching(
     ref.read(clientProvider),
     roomId: widget.roomId,
     query: _input.text,
   );
 
-  Future<void> _inviteId(String userId) async {
-    if (_busy) return;
+  /// The same without those who have a row saying how their invitation went.
+  List<KnownPerson> _suggestions() => [
+    for (final person in _known())
+      if (!_results.containsKey(person.userId)) person,
+  ];
+
+  Future<void> _inviteId(String userId) =>
+      _invitePerson(KnownPerson(userId: userId, name: userId, avatarMxc: null));
+
+  Future<void> _invitePerson(KnownPerson person, {bool again = false}) async {
+    final userId = person.userId;
+    if (_busy || _alreadyInvited(userId)) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -176,165 +210,227 @@ class _InvitePeopleDialogState extends ConsumerState<InvitePeopleDialog> {
 
     if (!mounted) return;
     setState(() {
-      _results[userId] = failure;
+      _results[userId] = _Outcome(
+        name: person.name,
+        id: userId,
+        avatarMxc: person.avatarMxc,
+        failure: failure,
+        retry: () => _invitePerson(person, again: true),
+      );
       _busy = false;
-      _input.clear();
+      // By then the field may hold the next one.
+      if (!again) _input.clear();
     });
   }
 
   String _describe(Object error) {
     final text = error.toString();
-    if (text.contains('M_FORBIDDEN')) {
-      return l10n.notAllowedMayNot;
-    }
-    if (text.contains(l10n.notValidUser)) {
-      return l10n.noSuchUserServer;
-    }
-    if (text.contains(l10n.alreadyRoom) || text.contains('M_BAD_STATE')) {
+    // The server's words first: it answers these with M_FORBIDDEN as well,
+    // which on its own would read as this account not being allowed to.
+    if (text.contains('banned')) return l10n.bannedLiftFirst;
+    if (text.contains('already in the room') || text.contains('M_BAD_STATE')) {
       return l10n.alreadyHereAlreadyInvited;
     }
+    if (text.contains('M_FORBIDDEN')) return l10n.notAllowedMayNot;
+    if (text.contains('not a valid user')) return l10n.noSuchUserServer;
     return text;
   }
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    final noun = widget.isSpace ? 'space' : 'room';
+    final typed = _input.text.trim();
+    // Offered, never required: the field still takes any id. These are only
+    // the people whose id is already sitting in a room this account shares
+    // with them, which is nearly everybody anybody wants to invite, and needs
+    // no directory to find.
+    final suggestions = _suggestions();
+    // Somebody not known here, but complete enough to be invited.
+    final stranger =
+        typed.isNotEmpty &&
+        !_results.containsKey(typed) &&
+        !suggestions.any((person) => person.userId == typed) &&
+        (InvitePeopleDialog.looksLikeEmail(typed) ||
+            InvitePeopleDialog.validateUserId(typed) == null);
 
-    return AlertDialog(
-      backgroundColor: colors.floatingSurface,
-      title: Text(
-        l10n.inviteRoomName(widget.roomName),
-        style: context.text.title,
-      ),
-      content: SizedBox(
-        width: 420,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              widget.isSpace ? l10n.theyWillAbleSee : l10n.theyWillAbleRead,
-              style: context.text.subtitle,
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _input,
-              autofocus: true,
-              enabled: !_busy,
-              style: context.text.inputText,
-              decoration: InputDecoration(
-                labelText: l10n.userIDEmail,
-                hintText: '@alice:example.org',
-                suffixIcon: IconButton(
-                  tooltip: l10n.inviteToThisKind(noun),
-                  icon: const Icon(Icons.person_add_alt, size: 18),
-                  onPressed: _busy ? null : _invite,
-                ),
-              ),
-              onChanged: (_) => setState(() => _error = null),
-              onSubmitted: (_) => _invite(),
-            ),
-            // Offered, never required: the field still takes any id. These
-            // are only the people whose id is already sitting in a room this
-            // account shares with them — which is nearly everybody anybody
-            // wants to invite, and needs no directory to find.
-            for (final person in _suggestions())
-              Hoverable(
-                onTap: _busy ? null : () => _inviteId(person.userId),
-                builder: (context, hovered) => Container(
-                  key: Key('invite_suggestion_${person.userId}'),
-                  margin: const EdgeInsets.only(top: 4),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: hovered ? colors.listItemHover : null,
-                    borderRadius: BorderRadius.circular(
-                      context.metrics.rowRadius,
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      MxAvatar(
-                        name: person.name,
-                        seed: person.userId,
-                        mxcUri: person.avatarMxc,
-                        size: 22,
-                      ),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          person.name,
-                          style: context.text.subtitle.copyWith(
-                            color: colors.textPrimary,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      // The id beside the name, because two people can share
-                      // a name and this is an invitation going to one of them.
-                      Flexible(
-                        child: Text(
-                          person.userId,
-                          style: context.text.timestamp,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            if (_error case final message?) ...[
-              const SizedBox(height: 8),
-              Text(
-                message,
-                style: context.text.timestamp.copyWith(color: colors.danger),
-              ),
-            ],
-            if (_results.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              for (final entry in _results.entries)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        entry.value == null
-                            ? Icons.check_circle_outline
-                            : Icons.error_outline,
-                        size: 14,
-                        color: entry.value == null
-                            ? colors.success
-                            : colors.danger,
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          entry.value == null
-                              ? '${entry.key} — invited'
-                              : '${entry.key} — ${entry.value}',
-                          style: context.text.timestamp,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ],
-        ),
-      ),
+    return SettingsDialog(
+      width: 420,
+      title: l10n.inviteRoomName(widget.roomName),
       actions: [
         TextButton(
           onPressed: _busy ? null : () => Navigator.of(context).pop(),
-          child: Text(l10n.done, style: TextStyle(color: colors.accent)),
+          child: Text(l10n.done),
         ),
+      ],
+      children: [
+        TextField(
+          controller: _input,
+          autofocus: true,
+          enabled: !_busy,
+          style: context.text.inputText,
+          decoration: settingsFieldDecoration(
+            context,
+            hint: l10n.nameUserIDEmail,
+          ),
+          onChanged: (_) => setState(() => _error = null),
+          onSubmitted: (_) => _invite(),
+        ),
+        if (_error case final message?)
+          Text(
+            message,
+            style: settingsNoteStyle(
+              context,
+            ).copyWith(color: context.colors.danger),
+          ),
+        if (_results.isNotEmpty || suggestions.isNotEmpty || stranger)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final MapEntry(:key, value: outcome) in _results.entries)
+                _InviteRow(
+                  key: Key('invite_result_$key'),
+                  name: outcome.name,
+                  seed: outcome.id ?? outcome.name,
+                  avatarMxc: outcome.avatarMxc,
+                  subtitle: outcome.failure ?? outcome.id,
+                  failed: outcome.failure != null,
+                  trailing: outcome.failure == null
+                      ? const _InvitedMark()
+                      : TextButton(
+                          onPressed: _busy ? null : outcome.retry,
+                          child: Text(l10n.tryAgain),
+                        ),
+                ),
+              for (final person in suggestions)
+                _InviteRow(
+                  key: Key('invite_suggestion_${person.userId}'),
+                  name: person.name,
+                  seed: person.userId,
+                  avatarMxc: person.avatarMxc,
+                  subtitle: person.userId,
+                  trailing: TextButton(
+                    onPressed: _busy ? null : () => _invitePerson(person),
+                    child: Text(l10n.invite),
+                  ),
+                ),
+              if (stranger)
+                _InviteRow(
+                  key: const Key('invite_typed'),
+                  name: typed,
+                  seed: typed,
+                  trailing: TextButton(
+                    onPressed: _busy ? null : _invite,
+                    child: Text(l10n.invite),
+                  ),
+                ),
+            ],
+          ),
       ],
     );
   }
+}
+
+/// How one invitation went.
+class _Outcome {
+  const _Outcome({
+    required this.name,
+    required this.id,
+    required this.failure,
+    required this.retry,
+    this.avatarMxc,
+  });
+
+  final String name;
+  final String? id;
+  final String? avatarMxc;
+
+  /// Null when it worked.
+  final String? failure;
+  final VoidCallback retry;
+}
+
+/// Somebody who can be invited, or has been.
+class _InviteRow extends StatelessWidget {
+  const _InviteRow({
+    super.key,
+    required this.name,
+    required this.seed,
+    required this.trailing,
+    this.avatarMxc,
+    this.subtitle,
+    this.failed = false,
+  });
+
+  final String name;
+  final String seed;
+  final String? avatarMxc;
+
+  /// The id, because two people can share a name and this is an invitation
+  /// going to one of them; or why it did not work.
+  final String? subtitle;
+  final bool failed;
+  final Widget trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 46),
+      child: Row(
+        spacing: 12,
+        children: [
+          MxAvatar(name: name, seed: seed, mxcUri: avatarMxc, size: 32),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  name,
+                  style: context.text.messageBody.copyWith(
+                    fontWeight: FontWeight.w500,
+                    color: colors.textHeader,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (subtitle case final line? when line != name)
+                  Text(
+                    line,
+                    style: failed
+                        ? settingsNoteStyle(
+                            context,
+                          ).copyWith(color: colors.danger)
+                        : context.text.timestamp.copyWith(
+                            color: colors.textMuted,
+                          ),
+                    maxLines: failed ? 3 : 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+              ],
+            ),
+          ),
+          trailing,
+        ],
+      ),
+    );
+  }
+}
+
+class _InvitedMark extends StatelessWidget {
+  const _InvitedMark();
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: 6,
+    children: [
+      Icon(Icons.check, size: 15, color: context.colors.textHeader),
+      Text(
+        l10n.invited,
+        style: settingsNoteStyle(
+          context,
+        ).copyWith(color: context.colors.textPrimary),
+      ),
+    ],
+  );
 }

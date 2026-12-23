@@ -9,10 +9,12 @@ import 'package:path/path.dart' as p;
 import '../../core/matrix/room_capabilities.dart' as capabilities;
 import '../../core/matrix/room_permissions.dart';
 import '../../core/matrix/space_children.dart';
+import '../../core/matrix/transfers.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/providers/matrix_tick_provider.dart';
 import '../../core/util/display_name.dart';
 import '../../l10n/l10n.dart';
+import '../voice/call_controller_provider.dart';
 import 'package:file_selector/file_selector.dart' show XFile;
 
 /// One step of taking a space apart, so the dialog can say where it got to.
@@ -78,7 +80,7 @@ enum RoomAccess {
 String describeJoinRule(JoinRules? rule) => switch (rule) {
   JoinRules.knock => l10n.peopleAskJoinSomebody,
   JoinRules.knockRestricted => l10n.membersSpaceCanJoin,
-  null => l10n.notSetHomeserverTreats,
+  null => RoomAccess.inviteOnly.label,
   _ => RoomAccess.of(rule)?.label ?? rule.text,
 };
 
@@ -108,9 +110,14 @@ extension HistoryVisibilityLabel on HistoryVisibility {
 /// that each partly succeed, and that is worth reading in one place rather
 /// than interleaved with widgets.
 class RoomAdmin {
-  const RoomAdmin(this._client);
+  const RoomAdmin(this._client, {this.hangUp});
 
   final Client _client;
+
+  /// Ends the call in a room, if this client is in it. Run before leaving the
+  /// room: afterwards the server refuses to let us withdraw from the call, and
+  /// everyone else keeps seeing us in it.
+  final Future<void> Function(String roomId)? hangUp;
 
   Room _require(String roomId) {
     final room = _client.getRoomById(roomId);
@@ -130,13 +137,35 @@ class RoomAdmin {
     });
   }
 
+  /// Null for a room without one, which is shown by its address or members.
+  Future<String?> nameOnServer(String roomId) async {
+    final content = await _client.getRoomStateWithKey(
+      roomId,
+      EventTypes.RoomName,
+      '',
+    );
+    final name = content.tryGet<String>('name');
+    return name == null || name.isEmpty ? null : name;
+  }
+
+  Future<String> topicOnServer(String roomId) async =>
+      (await _client.getRoomStateWithKey(
+        roomId,
+        EventTypes.RoomTopic,
+        '',
+      )).tryGet<String>('topic') ??
+      '';
+
   /// Uploads [bytes] and makes them the room's picture.
   Future<void> setAvatar(
     String roomId, {
     required Uint8List bytes,
     required String filename,
   }) async {
-    await _require(roomId).setAvatar(MatrixFile(bytes: bytes, name: filename));
+    final room = _require(roomId);
+    await Transfers.instance.sending(
+      () => room.setAvatar(MatrixFile(bytes: bytes, name: filename)),
+    );
   }
 
   /// The same, from a file the user picked.
@@ -261,6 +290,7 @@ class RoomAdmin {
   /// difference between this and [dismantle].
   Future<void> leave(String roomId) async {
     final room = _require(roomId);
+    await hangUp?.call(roomId);
     await room.leave();
     // Forgotten as well, so it does not sit in the account as a room this
     // client has left. Leaving without forgetting is how a space you walked
@@ -370,6 +400,7 @@ class RoomAdmin {
     }
 
     onStep?.call(DismantleStep.leaving);
+    await hangUp?.call(roomId);
     await room.leave();
     await room.forget();
 
@@ -396,7 +427,28 @@ class RoomAdmin {
 }
 
 final roomAdminProvider = Provider<RoomAdmin>(
-  (ref) => RoomAdmin(ref.watch(clientProvider)),
+  (ref) => RoomAdmin(
+    ref.watch(clientProvider),
+    hangUp: (roomId) async {
+      final call = ref.read(callControllerProvider);
+      if (call.roomId == roomId) await call.leave();
+    },
+  ),
+);
+
+/// Loads the rest of a room's state from the store.
+///
+/// At startup the SDK holds only the state a room list needs, and until the
+/// rest is loaded it also ignores changes to it that sync brings. Opening a
+/// timeline loads it; a space has no timeline, so its join rule, topic and
+/// guest access would read as unset here, and changing them would show nothing.
+///
+/// Not tried again on a failure: what there is gets shown then, and waiting
+/// for further attempts would leave the dialog empty meanwhile.
+final roomStateLoadProvider = FutureProvider.autoDispose.family<void, String>(
+  (ref, roomId) async =>
+      ref.watch(clientProvider).getRoomById(roomId)?.postLoad(),
+  retry: (_, _) => null,
 );
 
 /// Whether a room is in the homeserver's public directory.
@@ -460,6 +512,7 @@ class ClaimedParent {
 class RoomAdminInfo {
   const RoomAdminInfo({
     required this.name,
+    required this.fullName,
     required this.topic,
     required this.alias,
     required this.avatarMxc,
@@ -491,16 +544,34 @@ class RoomAdminInfo {
     this.canUpgrade = false,
     this.replacementRoomId,
     this.canAddRooms = false,
+    this.memberCountKnown = true,
+    this.nameEvent,
+    this.topicEvent,
   });
 
+  /// Made safe to show: shortened, and without invisible characters.
   final String name;
+
+  /// As the room has it, which is what somebody renaming it edits. Saving
+  /// [name] instead would shorten it for everybody.
+  final String fullName;
+
   final String topic;
+
+  /// The state events [fullName] and [topic] came from. A new one means that
+  /// somebody set it again, even if it says the same as before.
+  final Object? nameEvent;
+  final Object? topicEvent;
 
   /// Empty when the space has no published address.
   final String alias;
 
   final String? avatarMxc;
   final int memberCount;
+
+  /// False when the server gave no number, and [memberCount] is only those
+  /// this client happens to know.
+  final bool memberCountKnown;
 
   /// Rooms inside it. Always zero for a room, which is not a container.
   final int childCount;
@@ -628,6 +699,9 @@ final roomAdminInfoProvider = Provider.family<RoomAdminInfo?, String>((
 
   return RoomAdminInfo(
     name: displaySafeName(room.getLocalizedDisplayname()),
+    fullName: room.getLocalizedDisplayname(),
+    nameEvent: room.getState(EventTypes.RoomName),
+    topicEvent: room.getState(EventTypes.RoomTopic),
     topic: room.topic,
     alias: room.canonicalAlias,
     avatarMxc: room.avatar?.toString(),
@@ -635,6 +709,7 @@ final roomAdminInfoProvider = Provider.family<RoomAdminInfo?, String>((
     // members held locally are only the ones who have spoken lately. Falling
     // back to those is "as far as this client knows", which is honest enough
     // for a line that exists to give a sense of scale.
+    memberCountKnown: room.summary.mJoinedMemberCount != null,
     memberCount:
         room.summary.mJoinedMemberCount ??
         room.getParticipants(const [Membership.join]).length,

@@ -24,6 +24,7 @@ import '../../spaces/space_summary.dart';
 import '../room_admin.dart';
 import '../../../core/matrix/room_capabilities.dart';
 import '../../spaces/widgets/add_existing_rooms_dialog.dart';
+import '../room_cards_open.dart';
 import '../room_tags.dart';
 import 'room_manage_dialog.dart';
 import '../../../l10n/l10n.dart';
@@ -33,22 +34,36 @@ import '../../common/notice.dart';
 ///
 /// A card at the mouse with the everyday actions and a way into the full
 /// settings.
+///
+/// [context] is the room's own entry in a list. That can go while the menu is
+/// open, when the room moves out of view, so the actions run from the
+/// navigator instead.
 Future<void> openRoomMenu(BuildContext context, String roomId) {
-  return showContextCard(
+  final host = Navigator.of(context).context;
+  return whileRoomCardOpen(
     context,
-    width: 232,
-    builder: (_) => _RoomMenu(roomId: roomId, host: context),
+    () => showContextCard(
+      context,
+      width: 232,
+      builder: (_) => _RoomMenu(roomId: roomId, host: host, row: context),
+    ),
   );
 }
 
 class _RoomMenu extends ConsumerWidget {
-  const _RoomMenu({required this.roomId, required this.host});
+  const _RoomMenu({
+    required this.roomId,
+    required this.host,
+    required this.row,
+  });
 
   final String roomId;
 
-  /// Where the card was opened from; the card itself is closed by the time
-  /// an action runs.
+  /// Where an action runs from; the card itself is closed by then.
   final BuildContext host;
+
+  /// The room's entry, for what opens beside it. It may be gone by then.
+  final BuildContext row;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -73,8 +88,11 @@ class _RoomMenu extends ConsumerWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          // A space holds no messages of its own to be notified about.
+          // A space holds no messages of its own to read or be notified
+          // about.
           if (!isSpace) ...[
+            ContextMenuRow(action: readStateAction(host, room)),
+            const ContextDivider(),
             _NotifyChoice(roomId: roomId, host: host),
             const ContextDivider(),
           ],
@@ -107,6 +125,7 @@ class _RoomMenu extends ConsumerWidget {
             if (!host.mounted) return;
             showRoomBackgroundCard(
               host,
+              row: row,
               id: roomId,
               name: displaySafeName(room.getLocalizedDisplayname()),
             );
@@ -206,21 +225,44 @@ class _NotifyChoice extends ConsumerWidget {
   }
 }
 
-/// Read state and placement of a room in your own list: what the room menu
+/// Runs [change], and reports a failure where the menu was opened from.
+void _runRoomChange(BuildContext host, Future<void> Function() change) {
+  final notices = Notices.maybeOf(host);
+  change().catchError((Object error) {
+    notices?.failed(l10n.couldNotChangeRoom(error));
+  });
+}
+
+/// Marks the room read, or unread when there is nothing to read.
+///
+/// The first action of the room menu and of a direct chat's person menu: it
+/// is the one used most, so it is not looked for further down.
+CardAction readStateAction(BuildContext host, Room room) {
+  final unread =
+      room.notificationCount > 0 || room.hasNewMessages || room.markedUnread;
+  return unread
+      ? CardAction(
+          key: const Key('room_menu_read'),
+          label: l10n.markRead,
+          icon: Icons.done_all,
+          onTap: () => _runRoomChange(host, () => markRoomRead(room)),
+        )
+      : CardAction(
+          key: const Key('room_menu_unread'),
+          label: l10n.markUnread,
+          icon: Icons.mark_chat_unread_outlined,
+          onTap: () => _runRoomChange(host, () => room.markUnread(true)),
+        );
+}
+
+/// Opening and placement of a room in your own list: what the room menu
 /// and a direct chat's person menu both offer, so they cannot drift apart.
 ///
 /// Built from the room as it is when the card opens. [host] is where a
 /// failure is reported, since the card has closed by then.
 List<CardAction> roomListActions(BuildContext host, Room room) {
-  void run(Future<void> Function() change) {
-    final notices = Notices.maybeOf(host);
-    change().catchError((Object error) {
-      notices?.failed(l10n.couldNotChangeRoom(error));
-    });
-  }
+  void run(Future<void> Function() change) => _runRoomChange(host, change);
 
-  final unread =
-      room.notificationCount > 0 || room.hasNewMessages || room.markedUnread;
   final placement = placementOf(room);
   final providers = ProviderScope.containerOf(host, listen: false);
   return [
@@ -247,20 +289,6 @@ List<CardAction> roomListActions(BuildContext host, Room room) {
               room.id,
               roomName: displaySafeName(room.getLocalizedDisplayname()),
             ),
-      ),
-    if (unread)
-      CardAction(
-        key: const Key('room_menu_read'),
-        label: l10n.markRead,
-        icon: Icons.done_all,
-        onTap: () => run(() => markRoomRead(room)),
-      )
-    else
-      CardAction(
-        key: const Key('room_menu_unread'),
-        label: l10n.markUnread,
-        icon: Icons.mark_chat_unread_outlined,
-        onTap: () => run(() => room.markUnread(true)),
       ),
     CardAction(
       key: const Key('room_menu_favourite'),

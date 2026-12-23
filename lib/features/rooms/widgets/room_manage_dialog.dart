@@ -1,46 +1,49 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import '../../chat/packs/pack_editor.dart';
-import '../../chat/packs/pack_store.dart';
-import '../room_upgrade.dart';
-import '../../spaces/widgets/add_existing_rooms_dialog.dart';
-import '../../common/app_tooltip.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:matrix/matrix.dart' show HistoryVisibility;
 
 import '../../../core/providers/injected_providers.dart';
-import '../../../core/providers/matrix_tick_provider.dart';
+import '../../../l10n/l10n.dart';
 import '../../../theme/theme_context.dart';
 import '../../activity/widgets/user_context_menu.dart';
 import '../../chat/attachments/attachment_picker_source.dart';
+import '../../common/notice.dart';
+import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
-import '../../settings/widgets/settings_layout.dart';
+import '../../phone/phone_layout.dart';
+import '../../settings/settings_screen.dart' show FloatingSettingsTheme;
+import '../../settings/widgets/settings_dialog.dart';
 import '../../shell/selection_providers.dart';
-import '../../spaces/space_hierarchy_provider.dart';
 import '../../spaces/space_summary.dart';
 import '../../spaces/widgets/invite_people_dialog.dart';
-import '../../notifications/notification_rules.dart';
-import '../../notifications/widgets/timed_mute_row.dart';
+import '../../notifications/push_routes.dart';
 import '../room_admin.dart';
-import '../room_tags.dart';
+import '../room_upgrade.dart';
+import 'room_access_section.dart';
+import 'room_general_section.dart';
 import 'room_members_section.dart';
 import 'room_permissions_section.dart';
-import '../../../l10n/l10n.dart';
-import '../../common/notice.dart';
+import 'room_personal_section.dart';
 
-/// The three pages of the dialog.
+/// The pages of the dialog.
 enum RoomManageSection {
-  settings,
+  general,
+
+  /// Yours alone, and only a chat has it: a space has no messages to notify
+  /// about and no place in the list.
+  personal,
+  access,
   members,
   permissions;
 
   const RoomManageSection();
 
   String get label => switch (this) {
-    RoomManageSection.settings => l10n.settings,
+    RoomManageSection.general => l10n.general,
+    RoomManageSection.personal => l10n.onlyForYou,
+    RoomManageSection.access => l10n.whoCanJoin,
     RoomManageSection.members => l10n.members,
     RoomManageSection.permissions => l10n.permissions,
   };
@@ -79,16 +82,19 @@ class RoomManageDialog extends ConsumerStatefulWidget {
   const RoomManageDialog({
     super.key,
     required this.roomId,
-    this.initialSection = RoomManageSection.settings,
+    this.initialSection,
   });
 
   final String roomId;
-  final RoomManageSection initialSection;
+
+  /// The page to open on. Without one that is the first, or on a phone the
+  /// list of them.
+  final RoomManageSection? initialSection;
 
   static Future<void> show(
     BuildContext context,
     String roomId, {
-    RoomManageSection section = RoomManageSection.settings,
+    RoomManageSection? section,
   }) => showDialog(
     context: context,
     builder: (_) => RoomManageDialog(roomId: roomId, initialSection: section),
@@ -99,16 +105,30 @@ class RoomManageDialog extends ConsumerStatefulWidget {
 }
 
 class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
-  final _name = TextEditingController();
-  final _topic = TextEditingController();
+  final _name = _FollowedField();
+  final _topic = _FollowedField();
 
-  late RoomManageSection _section = widget.initialSection;
+  late RoomManageSection? _section = widget.initialSection;
 
   /// Seeded once. Re-seeding on every rebuild would fight the cursor, since
   /// the info provider recomputes on every sync tick.
   bool _seeded = false;
 
   bool _busy = false;
+
+  /// Whether what is going on reports for itself, also without this dialog.
+  bool _reportsItself = false;
+
+  /// Whether the dialog has to stay until the change under way is through.
+  bool get _locked => _busy && !_reportsItself;
+
+  /// Whether a chat was opened under this page, which goes as soon as nothing
+  /// would be lost with it.
+  bool _makeWay = false;
+
+  /// Whether it was said why the page is still here.
+  bool _toldWhy = false;
+
   String? _error;
   String? _saved;
 
@@ -124,7 +144,8 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
   /// The one place a request is made from this dialog and its pages, so there
   /// is one place that decides what "busy" disables and how a refusal reads.
   Future<bool> _run(Future<void> Function() change, {String? done}) async {
-    if (_busy) return false;
+    // Asked by a menu, too, that was left open when the page made way.
+    if (!mounted || _busy) return false;
     setState(() {
       _busy = true;
       _error = null;
@@ -132,36 +153,104 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
     });
     try {
       await change();
-      if (mounted) setState(() => _saved = done);
+      if (mounted) {
+        setState(() => _saved = done);
+        _giveWay();
+      }
       return true;
     } catch (error) {
-      if (mounted) setState(() => _error = _describe(error));
+      _failed(error);
       return false;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
+  /// Says why a change did not go through, in the chat that was opened
+  /// meanwhile if there is one.
+  void _failed(Object error) {
+    if (!mounted) return;
+    if (_makeWay && !_edited) {
+      Notices.maybeOf(context)?.failed(_describe(error));
+      return _closeSelf();
+    }
+    setState(() {
+      _busy = false;
+      _saved = null;
+      _error = _describe(error);
+    });
+    _giveWay();
+  }
+
+  /// Uncovers the chat that was opened under this page, unless that would
+  /// throw away what is typed and not saved: then it turns to the page where
+  /// that can be saved or discarded, and goes after that.
+  void _giveWay() {
+    if (!_makeWay) return;
+    if (!_edited) return _closeSelf();
+    if (_toldWhy) return;
+    setState(() {
+      _toldWhy = true;
+      _section = RoomManageSection.general;
+      _saved = l10n.chatOpenBehind;
+    });
+  }
+
   Future<void> _save(RoomAdminInfo info) async {
-    final name = _name.text.trim();
-    if (name.isEmpty) {
-      setState(() => _error = l10n.needsAName(info.isSpace ? 'space' : 'room'));
+    final name = _name.text;
+    // Another client may have set a name of nothing but spaces, which is no
+    // reason to refuse a new topic.
+    if (name.isEmpty && _name.edited) {
+      setState(() => _error = l10n.needsAName(_kind(info)));
       return;
     }
 
+    // Decided before anything is sent: sync may move the saved values on
+    // while the first request is on its way.
+    final topic = _topic.text;
+    final renamed = _name.edited;
+    final described = _topic.edited;
     await _run(() async {
       final admin = ref.read(roomAdminProvider);
       // Only what changed. Each is a state event and a round trip, and
       // rewriting a topic nobody touched would put a pointless entry in
-      // everybody's timeline.
-      if (name != info.name) await admin.rename(widget.roomId, name);
-      if (_topic.text.trim() != info.topic) {
-        await admin.setTopic(widget.roomId, _topic.text.trim());
+      // everybody's timeline. Each is remembered once it is through, so that
+      // a refusal of the second does not forget the first.
+      if (renamed) {
+        await _name.send(
+          () => admin.rename(widget.roomId, name),
+          ask: () => admin.nameOnServer(widget.roomId),
+        );
       }
-    }, done: l10n.saved);
+      if (described) {
+        await _topic.send(
+          () => admin.setTopic(widget.roomId, topic),
+          ask: () => admin.topicOnServer(widget.roomId),
+        );
+      }
+    });
+  }
+
+  bool get _edited => _name.edited || _topic.edited;
+
+  /// Keeps up with a change made elsewhere.
+  void _follow(RoomAdminInfo? before, RoomAdminInfo? now) {
+    if (!_seeded || before == null || now == null) return;
+    final named =
+        before.fullName != now.fullName ||
+        !identical(before.nameEvent, now.nameEvent);
+    final described =
+        before.topic != now.topic ||
+        !identical(before.topicEvent, now.topicEvent);
+    if (!named && !described) return;
+    setState(() {
+      if (named) _name.follow(now.fullName);
+      if (described) _topic.follow(now.topic);
+    });
   }
 
   Future<void> _changePicture() async {
+    if (!mounted) return;
     final path = await ref.read(roomAvatarPickerProvider)();
     if (path == null || !mounted) return;
     await _run(
@@ -170,32 +259,11 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
     );
   }
 
-  Future<void> _removeFromSpace(RoomAdminInfo info, RoomParent parent) async {
-    final noun = info.isSpace ? 'space' : 'room';
-    final confirmed = await _confirm(
-      title: l10n.takeOutName(parent.name),
-      body: l10n.takeOutOfSpaceBody(noun, parent.name),
-      action: l10n.takeOut,
-    );
-    if (!confirmed || !mounted) return;
-
-    await _run(() async {
-      await ref
-          .read(roomAdminProvider)
-          .removeFromSpace(parent.id, widget.roomId);
-      ref.invalidate(spaceHierarchyProvider(parent.id));
-    }, done: l10n.takenOutName(parent.name));
-  }
-
-  Future<void> _joinClaimedParent(ClaimedParent parent) => _run(() async {
-    await ref.read(clientProvider).joinRoom(parent.id, via: parent.via);
-  }, done: l10n.joinedWillAppearRail);
+  static String _kind(RoomAdminInfo info) => info.isSpace ? 'space' : 'chat';
 
   Future<void> _leave(RoomAdminInfo info) async {
     final confirmed = await _confirm(
-      title: info.isDirect
-          ? l10n.leaveChat
-          : l10n.leaveThisKind(info.isSpace ? 'space' : 'room'),
+      title: info.isDirect ? l10n.leaveChat : l10n.leaveNameQuestion(info.name),
       body: info.isDirect
           ? l10n.conversationStaysThemThey
           : info.alias.isEmpty
@@ -211,14 +279,41 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
       if (!mounted) return;
       _closeAndGoHome();
     } catch (error) {
-      if (mounted) {
-        setState(() {
-          _busy = false;
-          _error = _describe(error);
-        });
-      }
+      _failed(error);
     }
   }
+
+  /// Runs [flow], which reports for itself, and closes when it went through.
+  /// What went wrong is said here for as long as the dialog is open, since it
+  /// covers the app's notices.
+  ///
+  /// From here rather than from the page, which may be turned meanwhile.
+  Future<void> _closeAfter(
+    Future<bool> Function(void Function(String) onProblem) flow,
+  ) async {
+    final notices = Notices.maybeOf(context);
+    setState(() {
+      _busy = _reportsItself = true;
+      _error = null;
+      _saved = null;
+    });
+    final done = await flow((problem) {
+      if (!mounted) return notices?.failed(problem);
+      setState(() => _error = problem);
+    });
+    if (!mounted) return;
+    setState(() => _busy = _reportsItself = false);
+    if (done) _closeSelf();
+  }
+
+  Future<bool> _followUpgrade(void Function(String) onProblem) async {
+    final room = ref.read(clientProvider).getRoomById(widget.roomId);
+    if (room == null) return false;
+    return followTombstone(context, room, onProblem: onProblem);
+  }
+
+  /// On the page over the whole window, which a small dialog is not.
+  final _pageKey = GlobalKey();
 
   Future<void> _delete(RoomAdminInfo info) async {
     final confirmed = await showDialog<bool>(
@@ -227,13 +322,15 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
     );
     if (confirmed != true || !mounted) return;
 
+    final notices = Notices.maybeOf(context);
+    final providers = ProviderScope.containerOf(context, listen: false);
     setState(() {
-      _busy = true;
+      _busy = _reportsItself = true;
       _error = null;
     });
 
     try {
-      final problems = await ref
+      final problems = await providers
           .read(roomAdminProvider)
           .dismantle(
             widget.roomId,
@@ -241,37 +338,42 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
               if (mounted) setState(() => _saved = '${step.label}…');
             },
           );
-      if (!mounted) return;
-
-      if (problems.isEmpty) {
+      if (mounted) {
         _closeAndGoHome();
-        return;
+      } else if (providers.read(selectedSpaceIdProvider) == widget.roomId) {
+        providers.read(selectedSpaceIdProvider.notifier).select(kHomeSpaceId);
       }
+      if (problems.isEmpty) return;
 
       // Gone from this account either way — the leave at the end succeeded or
       // the whole thing threw. What is left to say is which parts the server
       // refused, and that is worth showing rather than swallowing.
-      final notices = Notices.maybeOf(context);
-      _closeAndGoHome();
       notices?.failed(
         l10n.removedButPartsFailed(
-          info.isSpace ? 'space' : 'room',
+          _kind(info),
           problems.length,
           problems.first,
         ),
       );
     } catch (error) {
-      if (mounted) {
-        setState(() {
-          _busy = false;
-          _error = _describe(error);
-        });
-      }
+      if (!mounted) return notices?.failed(_describe(error));
+      _reportsItself = false;
+      _failed(error);
     }
   }
 
+  /// Closes this dialog with the menus and questions opened over it, and
+  /// nothing when it is on its way out already.
+  void _closeSelf() {
+    final route = ModalRoute.of(context);
+    if (route == null || !route.isActive) return;
+    Navigator.of(context)
+      ..popUntil((above) => above == route)
+      ..pop();
+  }
+
   void _closeAndGoHome() {
-    Navigator.of(context).pop();
+    _closeSelf();
     // The rail entry is about to disappear; leaving it selected would show an
     // empty column with nothing to explain it.
     ref.read(selectedSpaceIdProvider.notifier).select(kHomeSpaceId);
@@ -283,15 +385,20 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
     required String action,
   }) => confirmRoomChange(context, title: title, body: body, action: action);
 
-  /// The line under the name: how many people, and what it contains.
-  static String _summary(RoomAdminInfo info) {
-    final members =
-        '${info.memberCount} '
-        '${info.memberCount == 1 ? "member" : "members"}';
-    if (!info.isSpace) return members;
-    return '$members · ${info.childCount} '
-        '${info.childCount == 1 ? "room" : "rooms"}';
-  }
+  Future<void> _invite(RoomAdminInfo info) => InvitePeopleDialog.show(
+    context,
+    roomId: widget.roomId,
+    roomName: info.name,
+    isSpace: info.isSpace,
+  );
+
+  void _open(RoomManageSection? section) => setState(() {
+    _section = section;
+    // What one page said about its last change is not about the page being
+    // turned to.
+    _error = null;
+    _saved = null;
+  });
 
   String _describe(Object error) {
     final text = error.toString();
@@ -301,457 +408,864 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
     return text;
   }
 
+  // Not while something is under way: how it went would be lost.
   @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
+  Widget build(BuildContext context) =>
+      PopScope(canPop: !_locked, child: _content(context));
+
+  Widget _content(BuildContext context) {
+    // What the state says is only known once all of it is loaded. A load that
+    // fails still shows what there is.
+    ref.listen(roomStateLoadProvider(widget.roomId), (_, load) {
+      if (load.isLoading) return;
+      ref.invalidate(roomAdminInfoProvider(widget.roomId));
+      // Said, because a rule or topic that could not be read looks like one
+      // that is not set.
+      if (load.error case final error?) {
+        setState(() => _error = l10n.couldNotLoadError(error));
+      }
+    });
+    ref.listen<RoomAdminInfo?>(roomAdminInfoProvider(widget.roomId), _follow);
+    // Over the whole window it would hide the chat somebody just went to, from
+    // a member's profile say. A flow that opens a room itself closes it too.
+    ref.listen(roomsOpenedProvider, (_, _) {
+      if (_pageKey.currentContext == null) return;
+      _makeWay = true;
+      _toldWhy = false;
+      if (!_locked) _giveWay();
+    });
+    final loading = ref.watch(roomStateLoadProvider(widget.roomId)).isLoading;
     final info = ref.watch(roomAdminInfoProvider(widget.roomId));
 
     if (info == null) {
-      return AlertDialog(
-        backgroundColor: colors.floatingSurface,
-        content: Text(l10n.roomNoLongerHere, style: context.text.messageBody),
+      return SettingsDialog(
+        title: l10n.roomNoLongerHere,
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
             child: Text(l10n.close),
           ),
         ],
+        children: const [],
       );
     }
 
-    if (!_seeded) {
+    if (!_seeded && !loading) {
       _seeded = true;
-      _name.text = info.name;
-      _topic.text = info.topic;
+      _name.seed(info.fullName);
+      _topic.seed(info.topic);
     }
 
     // A direct chat has two people in it and nothing to configure: no member
     // list worth the name, and permissions between two people who both hold
-    // all of them. It keeps the one page it always had.
-    final sections = info.isDirect
-        ? const [RoomManageSection.settings]
-        : RoomManageSection.values;
+    // all of them.
+    if (info.isDirect) {
+      return UnsavedInput(unsaved: () => _busy, child: _direct(context, info));
+    }
+
+    final sections = [
+      for (final section in RoomManageSection.values)
+        if (section != RoomManageSection.personal || !info.isSpace) section,
+    ];
+    // Where the list of pages and a page do not fit side by side, they take
+    // turns.
+    if (isPhoneLayout(context) || MediaQuery.sizeOf(context).width < 640) {
+      return _paged(context, info, sections, loading);
+    }
+
     final section = sections.contains(_section)
-        ? _section
-        : RoomManageSection.settings;
-
-    // As tall as the window allows and no taller than it needs. The member
-    // list scrolls inside whatever this comes to.
-    final height = (MediaQuery.sizeOf(context).height - 280).clamp(
-      220.0,
-      560.0,
-    );
-
-    return AlertDialog(
-      backgroundColor: colors.floatingSurface,
-      title: Row(
-        children: [
-          MxAvatar(
-            name: info.name,
-            seed: widget.roomId,
-            mxcUri: info.avatarMxc,
-            size: 32,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  info.name,
-                  style: context.text.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                Row(
+        ? _section!
+        : RoomManageSection.general;
+    return Dialog(
+      insetPadding: const EdgeInsets.all(24),
+      clipBehavior: Clip.antiAlias,
+      child: FloatingSettingsTheme(
+        child: SizedBox(
+          width: 760,
+          height: 620,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _Nav(
+                roomId: widget.roomId,
+                info: info,
+                sections: sections,
+                selected: section,
+                onSelected: _open,
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Flexible(
-                      child: Text(
-                        _summary(info),
-                        style: context.text.timestamp,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(26, 20, 20, 14),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              section.label,
+                              key: const Key('room_manage_title'),
+                              style: context.text.title.copyWith(
+                                fontSize: context.text.sized(20),
+                                fontWeight: FontWeight.w700,
+                                color: context.colors.textHeader,
+                              ),
+                            ),
+                          ),
+                          _CloseButton(
+                            onTap: _locked
+                                ? null
+                                : () => Navigator.of(context).pop(),
+                          ),
+                        ],
                       ),
                     ),
-                    if (info.isEncrypted) ...[
-                      const SizedBox(width: 6),
-                      Icon(Icons.lock, size: 11, color: colors.textFaint),
-                    ],
+                    Expanded(
+                      child: _page(context, info, section, loading, side: 26),
+                    ),
+                    ..._footer(context, info, section, side: 26),
                   ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
-      ),
-      content: SizedBox(
-        width: 520,
-        height: height,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (sections.length > 1) ...[
-              SettingsChoice<RoomManageSection>(
-                // With the keyboard open, the page below needs every line.
-                wrap: false,
-                values: sections,
-                selected: section,
-                labelOf: (value) => value.label,
-                onChanged: (value) => setState(() {
-                  _section = value;
-                  // What one page said about its last change is not about
-                  // the page being turned to.
-                  _error = null;
-                  _saved = null;
-                }),
-              ),
-              const SizedBox(height: 12),
-            ],
-            Expanded(
-              child: switch (section) {
-                RoomManageSection.settings => SingleChildScrollView(
-                  child: _settings(context, info),
-                ),
-                RoomManageSection.members => RoomMembersSection(
-                  roomId: widget.roomId,
-                  isSpace: info.isSpace,
-                  busy: _busy,
-                  run: _run,
-                ),
-                RoomManageSection.permissions => SingleChildScrollView(
-                  child: RoomPermissionsSection(
-                    roomId: widget.roomId,
-                    info: info,
-                    busy: _busy,
-                    run: _run,
-                  ),
-                ),
-              },
-            ),
-            if (_saved case final message?) ...[
-              const SizedBox(height: 8),
-              Text(
-                message,
-                key: const Key('room_manage_saved'),
-                style: context.text.timestamp.copyWith(color: colors.success),
-              ),
-            ],
-            if (_error case final message?) ...[
-              const SizedBox(height: 8),
-              Text(
-                message,
-                key: const Key('room_manage_error'),
-                style: context.text.timestamp.copyWith(color: colors.danger),
-              ),
-            ],
-          ],
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: _busy ? null : () => Navigator.of(context).pop(),
-          child: Text(l10n.close, style: TextStyle(color: colors.accent)),
+    );
+  }
+
+  /// One page's content, scrolling inside the height it is given.
+  Widget _page(
+    BuildContext context,
+    RoomAdminInfo info,
+    RoomManageSection section,
+    bool loading, {
+    required double side,
+    bool withLeave = true,
+  }) {
+    // Drawn a moment later rather than with "not set" everywhere.
+    if (loading) return const SizedBox.shrink();
+    final padding = EdgeInsets.fromLTRB(side, 4, side, 24);
+    if (section == RoomManageSection.members) {
+      return RoomMembersSection(
+        roomId: widget.roomId,
+        isSpace: info.isSpace,
+        busy: _busy,
+        run: _run,
+        side: side,
+        onInvite: info.canInvite ? () => _invite(info) : null,
+      );
+    }
+    return SingleChildScrollView(
+      // Each page starts at its top.
+      key: ValueKey(section),
+      padding: padding,
+      child: switch (section) {
+        RoomManageSection.personal => RoomPersonalSection(
+          roomId: widget.roomId,
+          busy: _busy,
+          run: _run,
+        ),
+        RoomManageSection.access => RoomAccessSection(
+          roomId: widget.roomId,
+          info: info,
+          busy: _busy,
+          run: _run,
+        ),
+        RoomManageSection.permissions => RoomPermissionsSection(
+          roomId: widget.roomId,
+          info: info,
+          busy: _busy,
+          run: _run,
+        ),
+        _ => RoomGeneralSection(
+          roomId: widget.roomId,
+          info: info,
+          busy: _busy,
+          run: _run,
+          name: _name.controller,
+          topic: _topic.controller,
+          onEdited: () => setState(() => _error = null),
+          onPickPicture: _changePicture,
+          onUpgrade: () => _closeAfter(
+            (onProblem) =>
+                upgradeRoomFlow(context, widget.roomId, onProblem: onProblem),
+          ),
+          onFollowUpgrade: () => _closeAfter(_followUpgrade),
+          onLeave: withLeave ? () => _leave(info) : null,
+          onDelete: withLeave ? () => _delete(info) : null,
+        ),
+      },
+    );
+  }
+
+  /// How the last change went, and the bar that saves name and topic.
+  List<Widget> _footer(
+    BuildContext context,
+    RoomAdminInfo info,
+    RoomManageSection? section, {
+    required double side,
+  }) => [
+    // Not only around the fields, which go with their page.
+    UnsavedInput(
+      unsaved: () => _busy || _edited,
+      child: const SizedBox.shrink(),
+    ),
+    if (_status(context) case final status?)
+      Padding(padding: EdgeInsets.fromLTRB(side, 8, side, 12), child: status),
+    if (section == RoomManageSection.general &&
+        info.canDescribe &&
+        _seeded &&
+        _edited)
+      _SaveBar(
+        busy: _busy,
+        onDiscard: () {
+          setState(() {
+            _error = null;
+            _name.discard();
+            _topic.discard();
+          });
+          _giveWay();
+        },
+        onSave: () => _save(info),
+      ),
+  ];
+
+  Widget? _status(BuildContext context) {
+    final failed = _error != null;
+    final message = _error ?? _saved;
+    if (message == null) return null;
+    final color = failed ? context.colors.danger : context.colors.textMuted;
+    return Row(
+      spacing: 8,
+      children: [
+        Icon(
+          failed ? Icons.error_outline : Icons.check,
+          size: 15,
+          color: color,
+        ),
+        Expanded(
+          child: Text(
+            message,
+            key: Key(failed ? 'room_manage_error' : 'room_manage_saved'),
+            style: settingsNoteStyle(
+              context,
+            ).copyWith(fontSize: context.text.sized(13), color: color),
+          ),
         ),
       ],
     );
   }
 
-  Widget _settings(BuildContext context, RoomAdminInfo info) {
-    final colors = context.colors;
-    final noun = info.isSpace ? 'space' : 'room';
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+  /// A person before it is a room: what is yours about the chat, and the way
+  /// to the person.
+  Widget _direct(BuildContext context, RoomAdminInfo info) => SettingsDialog(
+    width: 400,
+    status: _status(context),
+    header: Row(
+      spacing: 12,
       children: [
-        if (info.alias.isNotEmpty) _Address(alias: info.alias),
-
-        // Yours alone, so first: it is the one thing here anybody can change.
-        if (!info.isSpace) ...[
-          _PlacementSetting(roomId: widget.roomId, busy: _busy, run: _run),
-          const SizedBox(height: 12),
-        ],
-
-        for (final parent in info.parents)
-          _ParentRow(
-            parent: parent,
-            onRemove: _busy ? null : () => _removeFromSpace(info, parent),
+        MxAvatar(
+          name: info.name,
+          seed: info.directUserId ?? widget.roomId,
+          mxcUri: info.avatarMxc,
+          size: 40,
+        ),
+        Expanded(
+          child: Text(
+            info.name,
+            style: context.text.title.copyWith(
+              fontSize: context.text.sized(18),
+              fontWeight: FontWeight.w700,
+              color: context.colors.textHeader,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
-        for (final parent in info.claimedParents)
-          _ClaimedParentRow(
-            parent: parent,
-            onJoin: _busy ? null : () => _joinClaimedParent(parent),
+        ),
+      ],
+    ),
+    trailing: info.directUserId == null
+        ? null
+        : TextButton(
+            onPressed: () {
+              // This dialog is gone by the time something is picked there.
+              final host = Navigator.of(context, rootNavigator: true).context;
+              Navigator.of(context).pop();
+              UserContextMenu.show(
+                host,
+                userId: info.directUserId!,
+                displayName: info.name,
+                avatarMxc: info.avatarMxc,
+              );
+            },
+            child: Text(l10n.profile),
           ),
-
-        // A direct chat is a person before it is a room. Renaming one is
-        // possible and almost never what anybody means, so the person is
-        // offered instead of the name and topic fields.
-        if (info.isDirect && info.directUserId != null) ...[
-          const SizedBox(height: 12),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton.icon(
-              onPressed: () {
-                Navigator.of(context).pop();
-                UserContextMenu.show(
-                  context,
-                  userId: info.directUserId!,
-                  displayName: info.name,
-                  avatarMxc: info.avatarMxc,
-                );
-              },
-              icon: const Icon(Icons.person_outline, size: 18),
-              label: Text(l10n.aboutName(info.name)),
+    children: [
+      RoomPersonalSection(roomId: widget.roomId, busy: _busy, run: _run),
+      if (info.parents.isNotEmpty || info.claimedParents.isNotEmpty)
+        RoomParentRows(
+          roomId: widget.roomId,
+          info: info,
+          busy: _busy,
+          run: _run,
+        ),
+      if (info.canInvite)
+        SettingsActionRow(
+          title: l10n.invitePeople,
+          trailing: TextButton(
+            key: const Key('room_manage_invite'),
+            onPressed: _busy ? null : () => _invite(info),
+            child: Text(l10n.inviteEllipsis),
+          ),
+        ),
+      SettingsSection(
+        title: l10n.leave,
+        children: [
+          SettingsActionRow(
+            title: l10n.leaveKind('chat'),
+            trailing: DangerTextButton(
+              key: const Key('room_manage_leave'),
+              label: l10n.leaveEllipsis,
+              onPressed: _busy ? null : () => _leave(info),
             ),
           ),
-        ] else ...[
-          if (info.canSetAvatar) ...[
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                OutlinedButton.icon(
-                  key: const Key('room_manage_picture'),
-                  onPressed: _busy ? null : _changePicture,
-                  icon: const Icon(Icons.image_outlined, size: 18),
-                  label: Text(
-                    info.avatarMxc == null
-                        ? l10n.addPicture
-                        : l10n.changePicture,
-                  ),
-                ),
-                if (info.avatarMxc != null) ...[
-                  const SizedBox(width: 8),
-                  TextButton(
-                    onPressed: _busy
-                        ? null
-                        : () => _run(
-                            () => ref
-                                .read(roomAdminProvider)
-                                .removeAvatar(widget.roomId),
-                            done: l10n.pictureRemoved,
+        ],
+      ),
+    ],
+  );
+
+  /// The list of pages, or the one opened from it, over the whole window.
+  Widget _paged(
+    BuildContext context,
+    RoomAdminInfo info,
+    List<RoomManageSection> sections,
+    bool loading,
+  ) {
+    final kind = _kind(info);
+    final section = sections.contains(_section) ? _section : null;
+    return PopScope(
+      canPop: section == null,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _open(null);
+      },
+      child: Dialog.fullscreen(
+        backgroundColor: context.colors.floatingSurface,
+        child: Scaffold(
+          key: _pageKey,
+          backgroundColor: Colors.transparent,
+          body: FloatingSettingsTheme(
+            child: SafeArea(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 8, 14, 8),
+                    child: Row(
+                      spacing: 4,
+                      children: [
+                        SizedBox.square(
+                          dimension: kPhoneTouchTarget,
+                          child: IconButton(
+                            key: const Key('room_manage_back'),
+                            tooltip: l10n.back,
+                            icon: Icon(
+                              Icons.arrow_back_ios_new,
+                              size: 18,
+                              color: context.colors.textHeader,
+                            ),
+                            onPressed: section != null
+                                ? () => _open(null)
+                                : _locked
+                                ? null
+                                : () => Navigator.of(context).pop(),
                           ),
-                    child: Text(
-                      l10n.remove,
-                      style: TextStyle(color: colors.textMuted),
+                        ),
+                        Expanded(
+                          child: Text(
+                            section?.label ?? l10n.kindSettings(kind),
+                            key: const Key('room_manage_title'),
+                            style: context.text.title.copyWith(
+                              fontSize: context.text.sized(17),
+                              fontWeight: FontWeight.w700,
+                              color: context.colors.textHeader,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ],
-            ),
-          ],
-          if (info.canDescribe) ...[
-            const SizedBox(height: 12),
-            TextField(
-              key: const Key('room_manage_name'),
-              controller: _name,
-              enabled: !_busy,
-              style: context.text.inputText,
-              decoration: InputDecoration(labelText: l10n.name),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              key: const Key('room_manage_topic'),
-              controller: _topic,
-              enabled: !_busy,
-              maxLines: 3,
-              style: context.text.inputText,
-              decoration: InputDecoration(labelText: l10n.topic),
-            ),
-            const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerRight,
-              child: FilledButton(
-                key: const Key('room_manage_save'),
-                onPressed: _busy ? null : () => _save(info),
-                child: Text(l10n.save),
-              ),
-            ),
-          ] else ...[
-            const SizedBox(height: 8),
-            Text(
-              info.topic.isEmpty
-                  ? l10n.cannotChangeNameTopic(noun)
-                  : info.topic,
-              style: context.text.subtitle,
-            ),
-          ],
-
-          const SizedBox(height: 16),
-          _AccessSetting(
-            roomId: widget.roomId,
-            info: info,
-            busy: _busy,
-            run: _run,
-          ),
-
-          // A space holds no conversation, so there is no history for
-          // anybody to be shown or not shown.
-          if (!info.isSpace) ...[
-            const SizedBox(height: 16),
-            _HistorySetting(
-              roomId: widget.roomId,
-              info: info,
-              busy: _busy,
-              run: _run,
-            ),
-          ],
-
-          if (info.canPublish) ...[
-            const SizedBox(height: 8),
-            _DirectorySetting(roomId: widget.roomId, busy: _busy, run: _run),
-          ],
-          if (info.canChangeGuestAccess || info.guestsAllowed)
-            SettingsSwitchTile(
-              key: const Key('room_manage_guests'),
-              contentPadding: EdgeInsets.zero,
-              value: info.guestsAllowed,
-              title: l10n.guestsCanJoin,
-              subtitle: l10n.guestAccountsWhichSome,
-              onChanged: _busy || !info.canChangeGuestAccess
-                  ? null
-                  : (next) => _run(
-                      () => ref
-                          .read(roomAdminProvider)
-                          .setGuestAccess(widget.roomId, next),
-                    ),
-            ),
-        ],
-
-        if (!info.isDirect) ...[
-          const SizedBox(height: 12),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton.icon(
-              key: const Key('room_manage_pack'),
-              onPressed: () => showPackEditor(
-                context,
-                pack: PackRef.room(widget.roomId),
-                title: l10n.emojiStickersName(info.name),
-              ),
-              icon: const Icon(Icons.emoji_emotions_outlined, size: 18),
-              label: Text(l10n.emojiStickers),
-            ),
-          ),
-        ],
-        if (info.isSpace && info.canAddRooms) ...[
-          const SizedBox(height: 12),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton.icon(
-              key: const Key('room_manage_add_rooms'),
-              onPressed: _busy
-                  ? null
-                  : () => showAddExistingRooms(context, widget.roomId),
-              icon: const Icon(Icons.playlist_add, size: 18),
-              label: Text(l10n.addExistingRooms),
-            ),
-          ),
-        ],
-
-        // Anybody can choose this, whatever their power: it is about their
-        // own account, not the room. A space has no messages to notify about.
-        if (!info.isSpace) ...[
-          const SizedBox(height: 16),
-          _NotifySetting(roomId: widget.roomId, busy: _busy, run: _run),
-        ],
-
-        if (info.canInvite) ...[
-          const SizedBox(height: 12),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton.icon(
-              onPressed: _busy
-                  ? null
-                  : () => InvitePeopleDialog.show(
-                      context,
-                      roomId: widget.roomId,
-                      roomName: info.name,
-                      isSpace: info.isSpace,
-                    ),
-              icon: const Icon(Icons.person_add_alt, size: 18),
-              label: Text(l10n.invitePeople),
-            ),
-          ),
-        ],
-
-        if (!info.isDirect) ...[
-          const SizedBox(height: 16),
-          Text(l10n.roomVERSION, style: context.text.fieldLabel),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  info.replacementRoomId != null
-                      ? l10n.versionReplaced(info.roomVersion, noun)
-                      : l10n.versionRoomVersion(info.roomVersion),
-                  style: context.text.subtitle,
-                ),
-              ),
-              if (info.replacementRoomId != null)
-                TextButton(
-                  key: const Key('room_manage_follow_upgrade'),
-                  onPressed: () async {
-                    final room = ref
-                        .read(clientProvider)
-                        .getRoomById(widget.roomId);
-                    if (room == null) return;
-                    // Left open until it is done: the flow reports into
-                    // this dialog's context.
-                    await followTombstone(context, room);
-                    if (context.mounted) Navigator.of(context).pop();
-                  },
-                  child: Text(l10n.goNewOne),
-                )
-              else if (info.canUpgrade)
-                TextButton(
-                  key: const Key('room_manage_upgrade'),
-                  onPressed: _busy
-                      ? null
-                      : () async {
-                          final upgraded = await upgradeRoomFlow(
+                  Expanded(
+                    child: section == null
+                        ? _Overview(
+                            roomId: widget.roomId,
+                            info: info,
+                            loaded: ref
+                                .watch(roomStateLoadProvider(widget.roomId))
+                                .hasValue,
+                            sections: sections,
+                            onSelected: _open,
+                            onLeave: _busy ? null : () => _leave(info),
+                            onDelete: _busy ? null : () => _delete(info),
+                          )
+                        : _page(
                             context,
-                            widget.roomId,
-                          );
-                          if (upgraded && context.mounted) {
-                            Navigator.of(context).pop();
-                          }
-                        },
-                  child: Text(l10n.upgrade2),
-                ),
-            ],
-          ),
-        ],
-
-        const SizedBox(height: 16),
-        Divider(color: colors.divider),
-        const SizedBox(height: 8),
-
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            onPressed: _busy ? null : () => _leave(info),
-            icon: Icon(Icons.logout, size: 18, color: colors.textMuted),
-            label: Text(
-              info.isDirect ? l10n.leaveChat2 : l10n.leaveKind(noun),
-              style: TextStyle(color: colors.textMuted),
+                            info,
+                            section,
+                            loading,
+                            side: 16,
+                            withLeave: false,
+                          ),
+                  ),
+                  ..._footer(context, info, section, side: 16),
+                ],
+              ),
             ),
           ),
         ),
-        if (info.canDismantle)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: _busy ? null : () => _delete(info),
-              icon: Icon(Icons.delete_outline, size: 18, color: colors.danger),
-              label: Text(
-                l10n.deleteKind(noun),
-                style: TextStyle(color: colors.danger),
+      ),
+    );
+  }
+}
+
+/// A text field that shows what the room says, until somebody types in it.
+class _FollowedField {
+  final controller = TextEditingController();
+
+  /// What the room last said, or was last told.
+  String _saved = '';
+
+  /// The field as it was when it was last sent. As long as it has not been
+  /// typed in since, whatever the room says next may take its place.
+  String? _sent;
+
+  /// Until the answer is there, the field may hold the only copy of what is
+  /// being sent.
+  bool _sending = false;
+
+  /// How often the room has said something since the dialog opened.
+  int _heard = 0;
+
+  // Trimmed on both sides: a topic from another client may end in a newline.
+  String get text => controller.text.trim();
+  bool get edited => text != _saved.trim();
+
+  void seed(String value) => controller.text = _saved = value;
+
+  void discard() => _show(_saved);
+
+  void follow(String value) {
+    _heard++;
+    // Not trimmed here: a space just typed is the start of the next word.
+    final untouched = controller.text == _saved || controller.text == _sent;
+    _saved = value;
+    if (_sending) return;
+    if (untouched) _show(value);
+    _sent = null;
+  }
+
+  /// Sends the field with [request]. [ask] is what the server has afterwards,
+  /// needed when the room said something meanwhile: that may be from before
+  /// this change or from after it. Null when that says nothing.
+  Future<void> send(
+    Future<void> Function() request, {
+    required Future<String?> Function() ask,
+  }) async {
+    final value = text;
+    final sent = controller.text;
+    var heard = _heard;
+    var current = value;
+    _sending = true;
+    try {
+      await request();
+      while (heard != _heard) {
+        heard = _heard;
+        try {
+          current = await ask() ?? _saved;
+        } catch (_) {
+          // It was saved all the same, and this is the last that is known.
+          current = _saved;
+        }
+      }
+    } finally {
+      _sending = false;
+    }
+    if (current != value && controller.text == sent) _show(current);
+    _saved = current;
+    _sent = current == value ? sent : null;
+  }
+
+  /// Leaves the caret alone when there is nothing new.
+  void _show(String value) {
+    if (controller.text == value) return;
+    controller.value = TextEditingValue(
+      text: value,
+      selection: TextSelection.collapsed(offset: value.length),
+    );
+  }
+
+  void dispose() => controller.dispose();
+}
+
+/// The card on the left: whose settings these are, and the pages.
+class _Nav extends StatelessWidget {
+  const _Nav({
+    required this.roomId,
+    required this.info,
+    required this.sections,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final String roomId;
+  final RoomAdminInfo info;
+  final List<RoomManageSection> sections;
+  final RoomManageSection selected;
+  final ValueChanged<RoomManageSection> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Container(
+      width: 204,
+      margin: const EdgeInsets.fromLTRB(10, 10, 0, 10),
+      padding: const EdgeInsets.all(10),
+      decoration: ShapeDecoration(
+        color: colors.textHeader.withValues(alpha: 0.035),
+        shape: context.shapes.rounded(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 2,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(6, 4, 6, 12),
+            child: Row(
+              spacing: 10,
+              children: [
+                MxAvatar(
+                  name: info.name,
+                  seed: roomId,
+                  mxcUri: info.avatarMxc,
+                  size: 36,
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        info.name,
+                        style: context.text.title.copyWith(
+                          fontSize: context.text.sized(15),
+                          fontWeight: FontWeight.w700,
+                          color: colors.textHeader,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Row(
+                        spacing: 5,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              l10n.memberCount(info.memberCount),
+                              style: settingsNoteStyle(context),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (info.isEncrypted)
+                            Icon(
+                              Icons.lock_outline,
+                              size: 12,
+                              color: colors.textMuted,
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Flexible(
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 2,
+                children: [
+                  for (final section in sections)
+                    Semantics(
+                      button: true,
+                      selected: section == selected,
+                      child: Hoverable(
+                        key: Key('room_manage_nav_${section.name}'),
+                        focusable: true,
+                        onTap: () => onSelected(section),
+                        builder: (context, hovered) => AnimatedContainer(
+                          duration: const Duration(milliseconds: 160),
+                          height: 34,
+                          alignment: Alignment.centerLeft,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          decoration: ShapeDecoration(
+                            color: colors.textHeader.withValues(
+                              alpha: section == selected
+                                  ? 0.1
+                                  : hovered
+                                  ? 0.06
+                                  : 0,
+                            ),
+                            shape: context.shapes.row(),
+                          ),
+                          child: Text(
+                            section.label,
+                            style: context.text.messageBody.copyWith(
+                              fontWeight: section == selected
+                                  ? FontWeight.w600
+                                  : FontWeight.w400,
+                              color: section == selected || hovered
+                                  ? colors.textHeader
+                                  : colors.textPrimary,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A phone's first page: whose settings these are, the pages, the ways out.
+class _Overview extends StatelessWidget {
+  const _Overview({
+    required this.roomId,
+    required this.info,
+    required this.loaded,
+    required this.sections,
+    required this.onSelected,
+    required this.onLeave,
+    required this.onDelete,
+  });
+
+  final String roomId;
+  final RoomAdminInfo info;
+
+  /// Whether the room's state has been read, and not only what a list needs.
+  final bool loaded;
+  final List<RoomManageSection> sections;
+  final ValueChanged<RoomManageSection> onSelected;
+  final VoidCallback? onLeave;
+  final VoidCallback? onDelete;
+
+  String? _value(RoomManageSection section) => switch (section) {
+    RoomManageSection.access => switch (shownAccess(info, loaded: loaded)) {
+      RoomAccess.inviteOnly => l10n.invitedShort,
+      RoomAccess.askToJoin => l10n.onRequest,
+      final access => access?.label,
+    },
+    RoomManageSection.members => '${info.memberCount}',
+    _ => null,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final kind = info.isSpace ? 'space' : 'chat';
+    final counts = [
+      l10n.memberCount(info.memberCount),
+      if (info.isSpace) l10n.roomCount(info.childCount),
+    ].join(' · ');
+
+    Widget group(List<Widget> rows) => ClipPath(
+      clipper: ShapeBorderClipper(shape: context.shapes.rounded(16)),
+      child: ColoredBox(
+        color: colors.textHeader.withValues(alpha: 0.05),
+        child: Column(children: rows),
+      ),
+    );
+    Widget row(
+      String label, {
+      Key? key,
+      String? value,
+      bool danger = false,
+      VoidCallback? onTap,
+    }) => Semantics(
+      button: true,
+      child: Hoverable(
+        key: key,
+        focusable: true,
+        onTap: onTap,
+        builder: (context, hovered) => Container(
+          height: 50,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          color: colors.textHeader.withValues(alpha: hovered ? 0.06 : 0),
+          child: Row(
+            spacing: 8,
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: context.text.messageBody.copyWith(
+                    color: danger ? colors.danger : colors.textHeader,
+                  ),
+                ),
+              ),
+              if (value != null) SettingsValue(value),
+              if (!danger)
+                Icon(Icons.chevron_right, size: 18, color: colors.textMuted),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(14, 8, 14, 24),
+      children: [
+        Center(
+          child: MxAvatar(
+            name: info.name,
+            seed: roomId,
+            mxcUri: info.avatarMxc,
+            size: 76,
+            borderRadius: BorderRadius.circular(24),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          info.name,
+          textAlign: TextAlign.center,
+          style: context.text.title.copyWith(
+            fontSize: context.text.sized(18),
+            fontWeight: FontWeight.w700,
+            color: colors.textHeader,
+          ),
+        ),
+        Text(
+          counts,
+          textAlign: TextAlign.center,
+          style: settingsNoteStyle(context),
+        ),
+        const SizedBox(height: 18),
+        group([
+          for (final section in sections)
+            row(
+              section.label,
+              key: Key('room_manage_nav_${section.name}'),
+              value: _value(section),
+              onTap: () => onSelected(section),
+            ),
+        ]),
+        const SizedBox(height: 18),
+        group([
+          row(
+            l10n.leaveKindEllipsis(kind),
+            key: const Key('room_manage_leave'),
+            danger: true,
+            onTap: onLeave,
+          ),
+          if (info.canDismantle)
+            row(
+              l10n.deleteKindEllipsis(kind),
+              key: const Key('room_manage_delete'),
+              danger: true,
+              onTap: onDelete,
+            ),
+        ]),
       ],
+    );
+  }
+}
+
+class _CloseButton extends StatelessWidget {
+  const _CloseButton({required this.onTap});
+
+  /// Null while a change is on its way, whose end would go unsaid.
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return SizedBox.square(
+      dimension: 30,
+      child: IconButton(
+        key: const Key('room_manage_close'),
+        tooltip: l10n.close,
+        padding: EdgeInsets.zero,
+        onPressed: onTap,
+        style: ButtonStyle(
+          backgroundColor: WidgetStateProperty.resolveWith(
+            (states) => colors.textHeader.withValues(
+              alpha: states.contains(WidgetState.hovered) ? 0.15 : 0.08,
+            ),
+          ),
+          overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+          shape: const WidgetStatePropertyAll(CircleBorder()),
+        ),
+        icon: Icon(Icons.close, size: 16, color: colors.textHeader),
+      ),
+    );
+  }
+}
+
+/// Offers to keep what was typed. Only there while something is.
+class _SaveBar extends StatelessWidget {
+  const _SaveBar({
+    required this.busy,
+    required this.onDiscard,
+    required this.onSave,
+  });
+
+  final bool busy;
+  final VoidCallback onDiscard;
+  final VoidCallback onSave;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+      padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+      decoration: ShapeDecoration(
+        color: Color.alphaBlend(
+          colors.textHeader.withValues(alpha: 0.06),
+          colors.floatingSurface,
+        ),
+        shape: context.shapes.rounded(14),
+      ),
+      child: Row(
+        spacing: 8,
+        children: [
+          Expanded(
+            child: Text(
+              l10n.unsavedChanges,
+              style: context.text.subtitle.copyWith(
+                fontSize: context.text.sized(13),
+                color: colors.textPrimary,
+              ),
+            ),
+          ),
+          TextButton(
+            key: const Key('room_manage_discard'),
+            onPressed: busy ? null : onDiscard,
+            child: Text(l10n.discard),
+          ),
+          FilledButton(
+            key: const Key('room_manage_save'),
+            onPressed: busy ? null : onSave,
+            child: Text(l10n.save),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -766,459 +1280,26 @@ Future<bool> confirmRoomChange(
   required String body,
   required String action,
 }) async {
-  final colors = context.colors;
   final result = await showDialog<bool>(
     context: context,
-    builder: (context) => AlertDialog(
-      backgroundColor: colors.floatingSurface,
-      title: Text(title, style: context.text.title),
-      content: SizedBox(
-        width: 400,
-        child: Text(body, style: context.text.messageBody),
-      ),
+    builder: (context) => SettingsDialog(
+      title: title,
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
-          child: Text(l10n.cancel, style: TextStyle(color: colors.textMuted)),
+          child: Text(l10n.cancel),
         ),
-        TextButton(
+        FilledButton(
+          key: const Key('confirm_action'),
+          style: dangerButtonStyle(context),
           onPressed: () => Navigator.of(context).pop(true),
-          child: Text(action, style: TextStyle(color: colors.danger)),
+          child: Text(action),
         ),
       ],
+      children: [SettingsDialogText(body)],
     ),
   );
   return result ?? false;
-}
-
-class _Address extends StatelessWidget {
-  const _Address({required this.alias});
-
-  final String alias;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-
-    return Row(
-      children: [
-        Flexible(
-          child: Text(
-            alias,
-            style: context.text.timestamp,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        IconButton(
-          tooltip: l10n.copyAddress,
-          iconSize: 14,
-          visualDensity: VisualDensity.compact,
-          icon: Icon(Icons.copy_all_outlined, color: colors.textFaint),
-          onPressed: () async {
-            await Clipboard.setData(ClipboardData(text: alias));
-            if (!context.mounted) return;
-            Notices.maybeOf(context)?.done(l10n.addressCopied);
-          },
-        ),
-      ],
-    );
-  }
-}
-
-/// One space this room is filed under, with the way out of it.
-class _ParentRow extends StatelessWidget {
-  const _ParentRow({required this.parent, required this.onRemove});
-
-  final RoomParent parent;
-  final VoidCallback? onRemove;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-
-    return Row(
-      children: [
-        Icon(Icons.folder_outlined, size: 14, color: colors.textFaint),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Text(
-            l10n.name2(parent.name),
-            style: context.text.timestamp,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        // Only when this account can write to that space. It is not a
-        // question about the room being looked at, which is why somebody who
-        // runs the room may still not see this.
-        if (parent.canRemove)
-          TextButton(
-            key: Key('room_manage_detach_${parent.id}'),
-            onPressed: onRemove,
-            style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-            child: Text(
-              l10n.takeOut,
-              style: TextStyle(
-                color: colors.textMuted,
-                fontSize: context.text.sized(12),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-/// A space the room names as its parent, which this account is not in.
-class _ClaimedParentRow extends StatelessWidget {
-  const _ClaimedParentRow({required this.parent, required this.onJoin});
-
-  final ClaimedParent parent;
-  final VoidCallback? onJoin;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-
-    return Row(
-      children: [
-        Icon(Icons.folder_off_outlined, size: 14, color: colors.textFaint),
-        const SizedBox(width: 6),
-        Expanded(
-          child: AppTooltip(
-            // Worded as the room's claim, because that is all it is: nothing
-            // here can check the space lists it back without being in it.
-            message: l10n.roomSaysBelongsId(parent.id),
-            child: Text(
-              l10n.saysPartSpaceNot,
-              style: context.text.timestamp,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ),
-        TextButton(
-          key: Key('room_manage_join_parent_${parent.id}'),
-          onPressed: onJoin,
-          style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-          child: Text(
-            l10n.join2,
-            style: TextStyle(
-              color: colors.accent,
-              fontSize: context.text.sized(12),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// A heading, a line saying what the setting is now, and the choices.
-///
-/// The shape both the access and the history setting take. Somebody without
-/// the permission sees the first two and none of the third — the setting is
-/// still worth knowing, and a row of dead buttons says less than a sentence.
-class _ChoiceSetting<T> extends StatelessWidget {
-  const _ChoiceSetting({
-    super.key,
-    required this.heading,
-    required this.current,
-    required this.detail,
-    required this.options,
-    required this.selected,
-    required this.labelOf,
-    required this.onChanged,
-  });
-
-  final String heading;
-
-  /// What it is set to, in words. Shown when it cannot be changed, and when
-  /// it is something that is not among [options].
-  final String current;
-
-  /// What the current setting means for somebody.
-  final String? detail;
-
-  /// Empty when this account cannot change it.
-  final List<T> options;
-  final T? selected;
-  final String Function(T) labelOf;
-  final ValueChanged<T>? onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(heading.toUpperCase(), style: context.text.fieldLabel),
-        const SizedBox(height: 6),
-        if (options.isEmpty || selected == null) ...[
-          Text(current, style: context.text.subtitle),
-          const SizedBox(height: 6),
-        ],
-        if (options.isNotEmpty)
-          IgnorePointer(
-            ignoring: onChanged == null,
-            child: Opacity(
-              opacity: onChanged == null ? 0.5 : 1,
-              child: SettingsChoice<T?>(
-                values: options,
-                selected: selected,
-                labelOf: (value) => labelOf(value as T),
-                onChanged: (value) {
-                  if (value == null || value == selected) return;
-                  onChanged?.call(value);
-                },
-              ),
-            ),
-          ),
-        if (detail case final text?) ...[
-          const SizedBox(height: 6),
-          Text(text, style: context.text.timestamp),
-        ],
-      ],
-    );
-  }
-}
-
-/// Favourite, ordinary or low priority, and read or unread: where the room
-/// sits in your own list. Account data, so it follows you to other clients
-/// and nobody else sees it.
-class _PlacementSetting extends ConsumerWidget {
-  const _PlacementSetting({
-    required this.roomId,
-    required this.busy,
-    required this.run,
-  });
-
-  final String roomId;
-  final bool busy;
-  final RunChange run;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    ref.watch(matrixTickProvider);
-    final room = ref.watch(clientProvider).getRoomById(roomId);
-    if (room == null) return const SizedBox.shrink();
-    final unread =
-        room.notificationCount > 0 || room.hasNewMessages || room.markedUnread;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _ChoiceSetting<RoomPlacement>(
-          key: const Key('room_manage_placement'),
-          heading: l10n.list,
-          current: placementOf(room).label,
-          detail: l10n.onlySeeOtherApps,
-          options: RoomPlacement.values,
-          selected: placementOf(room),
-          labelOf: (placement) => placement.label,
-          onChanged: busy
-              ? null
-              : (placement) => run(() => setRoomPlacement(room, placement)),
-        ),
-        const SizedBox(height: 6),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            key: const Key('room_manage_unread'),
-            onPressed: busy
-                ? null
-                : () => run(
-                    () => unread ? markRoomRead(room) : room.markUnread(true),
-                  ),
-            icon: Icon(
-              unread ? Icons.done_all : Icons.mark_chat_unread_outlined,
-              size: 18,
-            ),
-            label: Text(unread ? l10n.markRead : l10n.markUnread),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _AccessSetting extends ConsumerWidget {
-  const _AccessSetting({
-    required this.roomId,
-    required this.info,
-    required this.busy,
-    required this.run,
-  });
-
-  final String roomId;
-  final RoomAdminInfo info;
-  final bool busy;
-  final RunChange run;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final current = RoomAccess.of(info.joinRule);
-
-    return _ChoiceSetting<RoomAccess>(
-      key: const Key('room_manage_access'),
-      heading: l10n.whoCanJoin,
-      current: describeJoinRule(info.joinRule),
-      detail: current?.detail,
-      options: info.canChangeAccess
-          ? [
-              RoomAccess.inviteOnly,
-              if (info.canAskToJoin || current == RoomAccess.askToJoin)
-                RoomAccess.askToJoin,
-              // Offered when there is a space to refer to — and kept on show
-              // when it is what the room is already set to, or the selection
-              // would vanish from under somebody who had it.
-              if (info.canRestrictToSpace || current == RoomAccess.spaceMembers)
-                RoomAccess.spaceMembers,
-              RoomAccess.public,
-            ]
-          : const [],
-      selected: current,
-      labelOf: (access) => access.label,
-      onChanged: busy
-          ? null
-          : (access) => run(
-              () => ref
-                  .read(roomAdminProvider)
-                  .setAccess(
-                    roomId,
-                    access,
-                    throughSpaceIds: [
-                      for (final parent in info.parents) parent.id,
-                    ],
-                  ),
-            ),
-    );
-  }
-}
-
-class _HistorySetting extends ConsumerWidget {
-  const _HistorySetting({
-    required this.roomId,
-    required this.info,
-    required this.busy,
-    required this.run,
-  });
-
-  final String roomId;
-  final RoomAdminInfo info;
-  final bool busy;
-  final RunChange run;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    // Unset is not "nothing": homeservers treat a room with no such event as
-    // `shared`, so that is what is shown as selected.
-    final current = info.history ?? HistoryVisibility.shared;
-
-    return _ChoiceSetting<HistoryVisibility>(
-      key: const Key('room_manage_history'),
-      heading: l10n.whatNewMembersCan,
-      current: current.label,
-      detail: current.detail,
-      options: info.canChangeHistory
-          ? const [
-              HistoryVisibility.shared,
-              HistoryVisibility.invited,
-              HistoryVisibility.joined,
-              HistoryVisibility.worldReadable,
-            ]
-          : const [],
-      selected: current,
-      labelOf: (visibility) => visibility.label,
-      onChanged: busy
-          ? null
-          : (visibility) => run(
-              () => ref.read(roomAdminProvider).setHistory(roomId, visibility),
-            ),
-    );
-  }
-}
-
-/// How much of the room notifies this account.
-class _NotifySetting extends ConsumerWidget {
-  const _NotifySetting({
-    required this.roomId,
-    required this.busy,
-    required this.run,
-  });
-
-  final String roomId;
-  final bool busy;
-  final RunChange run;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final level = ref.watch(roomNotifyLevelProvider(roomId));
-    final choice = _ChoiceSetting<RoomNotifyLevel>(
-      key: const Key('room_manage_notify'),
-      heading: l10n.notifyMeAbout,
-      current: level.longLabel,
-      detail: level.detail,
-      options: RoomNotifyLevel.values,
-      selected: level,
-      labelOf: (value) => value.longLabel,
-      onChanged: busy
-          ? null
-          : (value) => run(
-              () => ref
-                  .read(notificationRulesProvider)
-                  .setRoomLevel(roomId, value),
-            ),
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        choice,
-        TimedMuteRow(roomId: roomId, host: context),
-      ],
-    );
-  }
-}
-
-/// Whether the room is in the homeserver's public directory.
-class _DirectorySetting extends ConsumerWidget {
-  const _DirectorySetting({
-    required this.roomId,
-    required this.busy,
-    required this.run,
-  });
-
-  final String roomId;
-  final bool busy;
-  final RunChange run;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final listed = ref.watch(roomListedProvider(roomId));
-
-    // Nothing until the homeserver has answered. A switch drawn off and then
-    // flipped on a moment later is a switch somebody has already clicked.
-    return switch (listed) {
-      AsyncData(:final value) => SettingsSwitchTile(
-        key: const Key('room_manage_listed'),
-        contentPadding: EdgeInsets.zero,
-        value: value,
-        title: l10n.listedHomeserverSDirectory,
-        subtitle: value
-            ? l10n.anybodyBrowsingDirectoryCan
-            : l10n.canOnlyReachedAddress,
-        onChanged: busy
-            ? null
-            : (next) async {
-                await run(
-                  () => ref.read(roomAdminProvider).setListed(roomId, next),
-                );
-                ref.invalidate(roomListedProvider(roomId));
-              },
-      ),
-      _ => const SizedBox.shrink(),
-    };
-  }
 }
 
 /// The confirmation for taking a space apart.
@@ -1247,67 +1328,54 @@ class _DeleteConfirmationState extends State<_DeleteConfirmation> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     final info = widget.info;
     final matches = _typed.text.trim() == info.name;
+    final others = info.memberCount - 1;
 
-    return AlertDialog(
-      backgroundColor: colors.floatingSurface,
-      title: Text(l10n.deleteName(info.name), style: context.text.title),
-      content: SizedBox(
-        width: 440,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(l10n.will, style: context.text.messageBody),
-            const SizedBox(height: 6),
-            if (info.isSpace)
-              _Point(text: l10n.releaseChildRooms(info.childCount))
-            else if (info.parentNames.isNotEmpty)
-              _Point(
-                text: l10n.removeParentNamesIfHave(info.parentNames.join(", ")),
-              ),
-            if (info.alias.isNotEmpty)
-              _Point(text: l10n.removeAddressAliasSo(info.alias)),
-            _Point(
-              text: l10n.removeOtherMembers(
-                info.memberCount <= 1 ? 0 : info.memberCount - 1,
-              ),
-            ),
-            _Point(text: l10n.removeAccount),
-            const SizedBox(height: 12),
-            // The part every "delete room" button in every Matrix client is
-            // quietly wrong about.
-            Text(
-              l10n.deleteDoesNotErase(info.isSpace ? 'space' : 'room'),
-              style: context.text.timestamp.copyWith(color: colors.warning),
-            ),
-            const SizedBox(height: 16),
-            Text(l10n.typeNameConfirm, style: context.text.subtitle),
-            const SizedBox(height: 6),
-            TextField(
-              controller: _typed,
-              autofocus: true,
-              style: context.text.inputText,
-              decoration: InputDecoration(hintText: info.name),
-              onChanged: (_) => setState(() {}),
-              onSubmitted: (_) {
-                if (matches) Navigator.of(context).pop(true);
-              },
-            ),
-          ],
-        ),
-      ),
+    return SettingsDialog(
+      title: l10n.deleteName(info.name),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
-          child: Text(l10n.cancel, style: TextStyle(color: colors.textMuted)),
+          child: Text(l10n.cancel),
         ),
         FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: colors.danger),
+          key: const Key('confirm_delete'),
+          style: dangerButtonStyle(context),
           onPressed: matches ? () => Navigator.of(context).pop(true) : null,
           child: Text(l10n.delete),
+        ),
+      ],
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (info.isSpace && info.childCount > 0)
+              _Point(text: l10n.releaseChildRooms(info.childCount))
+            else if (!info.isSpace && info.parentNames.isNotEmpty)
+              _Point(text: l10n.takenOutOfNames(info.parentNames.join(', '))),
+            if (info.alias.isNotEmpty) _Point(text: l10n.addressStopsWorking),
+            if (!info.memberCountKnown)
+              _Point(text: l10n.removeEverybodyElse)
+            else if (others > 0)
+              _Point(text: l10n.removeOtherMembers(others)),
+          ],
+        ),
+        // The part every "delete room" button in every Matrix client is
+        // quietly wrong about.
+        SettingsDialogText(
+          l10n.deleteDoesNotErase(info.isSpace ? 'space' : 'chat'),
+          small: true,
+        ),
+        SettingsField(
+          fieldKey: const Key('delete_typed_name'),
+          label: l10n.typeNameConfirm(info.name),
+          controller: _typed,
+          autofocus: true,
+          onChanged: (_) => setState(() {}),
+          onSubmitted: (_) {
+            if (matches) Navigator.of(context).pop(true);
+          },
         ),
       ],
     );
@@ -1320,14 +1388,17 @@ class _Point extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 4),
-    child: Row(
+  Widget build(BuildContext context) {
+    final style = context.text.messageBody.copyWith(
+      height: 1.6,
+      color: context.colors.textPrimary,
+    );
+    return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('· ', style: context.text.subtitle),
-        Expanded(child: Text(text, style: context.text.subtitle)),
+        Text('•  ', style: style),
+        Expanded(child: Text(text, style: style)),
       ],
-    ),
-  );
+    );
+  }
 }

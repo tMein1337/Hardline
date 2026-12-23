@@ -251,6 +251,34 @@ void main() {
       },
     );
 
+    test('a name at the length limit still gets a number', () async {
+      await open();
+      final id = own();
+      final long = 'x' * kMaxThemeNameLength;
+      await notifier().rename(id, long);
+
+      final copyId = notifier().duplicate(id);
+      final copy = read().byId(copyId)!.name;
+      expect(copy, '${'x' * (kMaxThemeNameLength - 4)} (2)');
+      expect(copy, hasLength(kMaxThemeNameLength));
+    });
+
+    test('shortening a name never cuts an emoji in half', () async {
+      await open();
+      final id = own();
+      // The emoji sits exactly where the name is cut to fit the number.
+      final long = '${'x' * (kMaxThemeNameLength - 5)}🎨yyy';
+      await notifier().rename(id, long);
+      final copyId = notifier().duplicate(id);
+      expect(
+        read().byId(copyId)!.name,
+        '${'x' * (kMaxThemeNameLength - 5)} (2)',
+      );
+
+      await notifier().rename(id, '${'x' * (kMaxThemeNameLength - 1)}🎨');
+      expect(read().byId(id)!.name, 'x' * (kMaxThemeNameLength - 1));
+    });
+
     test('creating a theme under the name duplicate already gave it', () async {
       await open();
       final id = own();

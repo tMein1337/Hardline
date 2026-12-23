@@ -16,6 +16,7 @@ import '../rooms/directory/explore_rooms_card.dart';
 import '../rooms/invites_provider.dart';
 import '../rooms/room_list_item.dart';
 import '../rooms/room_tags.dart';
+import '../rooms/widgets/avatar_unread_mark.dart';
 import '../rooms/widgets/invite_card.dart';
 import '../rooms/widgets/room_list_tile.dart';
 import '../rooms/widgets/room_menu.dart';
@@ -31,6 +32,7 @@ import '../spaces/widgets/join_space_dialog.dart';
 import '../../l10n/l10n.dart';
 import 'phone_layout.dart';
 import 'phone_sheet.dart';
+import 'push_ask_card.dart';
 
 /// The Chats tab: the rooms of the space you are in, as one card, with the
 /// search above it. The space's name at the top opens the spaces.
@@ -116,6 +118,7 @@ class PhoneChatsTab extends ConsumerWidget {
             ),
           ),
         ),
+        const PushAskCard(),
         Expanded(
           child: Padding(
             padding: EdgeInsets.fromLTRB(8, 0, 8, bottom + 8),
@@ -624,19 +627,23 @@ class _PinnedDmCell extends ConsumerWidget {
                   size: size,
                 ),
               ),
-              if (room.notificationCount > 0)
-                Positioned(
-                  right: -4,
-                  top: -4,
-                  child: UnreadBadge(count: room.notificationCount),
-                ),
+              AvatarUnreadMark(
+                room: room,
+                badge: const Offset(-4, -4),
+                dot: const Offset(3, 2),
+                surface: colors.floatingSurface,
+                ringedBadge: false,
+              ),
             ],
           ),
           const SizedBox(height: 6),
           Text(
             room.name,
             style: context.text.timestamp.copyWith(
-              color: selected ? colors.textHeader : colors.textPrimary,
+              color: selected || room.hasUnread
+                  ? colors.textHeader
+                  : colors.textPrimary,
+              fontWeight: room.hasUnread ? FontWeight.w700 : null,
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,

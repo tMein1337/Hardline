@@ -49,6 +49,23 @@ void main() {
     room: room,
   );
 
+  test('an edit keeps emoji that were turned from names on sending', () {
+    final event = Event(
+      content: {
+        'msgtype': MessageTypes.Text,
+        'body': '**go** :rocket: `:tada:`',
+        'format': 'org.matrix.custom.html',
+        'formatted_body': '<strong>go</strong> 🚀 <code>:tada:</code>',
+      },
+      type: EventTypes.Message,
+      eventId: r'$1',
+      senderId: '@me:example.org',
+      originServerTs: DateTime(2026),
+      room: room,
+    );
+    expect(editableText(event), '**go** 🚀 `:tada:`');
+  });
+
   Future<ProviderContainer> pump(
     WidgetTester tester,
     Map<String, Event> known,

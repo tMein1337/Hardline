@@ -73,6 +73,11 @@ class RoomListItem {
   bool get hasUnread => notificationCount > 0 || markedUnread;
   bool get hasMention => highlightCount > 0;
 
+  /// What the room adds to a total of unread messages. Marked unread by hand
+  /// it has nothing to count, but still counts as one.
+  int get unreadTotal =>
+      notificationCount == 0 && markedUnread ? 1 : notificationCount;
+
   /// Whether to offer a call button at all.
   bool get canStartVoice =>
       voiceJoinability == VoiceJoinability.joinable ||

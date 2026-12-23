@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
@@ -15,6 +16,8 @@ import '../../../theme/theme_context.dart';
 import '../../chat/attachments/attachment_picker_source.dart';
 import '../../chat/link_previews/preview_template_prefs.dart';
 import '../../chat/link_previews/preview_templates.dart';
+import '../sync/settings_sync_ui.dart';
+import '../sync/sync_items.dart';
 import '../widgets/settings_layout.dart';
 import '../../../l10n/l10n.dart';
 import '../../common/notice.dart';
@@ -50,7 +53,7 @@ class PreviewTemplateSettings extends ConsumerWidget {
               onExport: () => _export(context, template),
               onDelete: template.builtIn
                   ? null
-                  : () => controller.remove(template.id),
+                  : () => unawaited(_delete(context, ref, template)),
             ),
           Wrap(
             spacing: 4,
@@ -78,6 +81,22 @@ class PreviewTemplateSettings extends ConsumerWidget {
         ],
       ),
     );
+  }
+
+  Future<void> _delete(
+    BuildContext context,
+    WidgetRef ref,
+    PreviewTemplate template,
+  ) async {
+    final controller = ref.read(previewTemplatesProvider.notifier);
+    if (await confirmDeletedElsewhere(
+      context,
+      ref,
+      SyncGroup.chat,
+      template.name,
+    )) {
+      controller.remove(template.id);
+    }
   }
 
   Future<void> _import(BuildContext context, WidgetRef ref) async {

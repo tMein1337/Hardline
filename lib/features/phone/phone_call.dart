@@ -18,6 +18,7 @@ import '../../core/providers/injected_providers.dart';
 import '../../core/util/display_name.dart';
 import '../../theme/theme_context.dart';
 import '../activity/activity_navigation.dart';
+import '../chat/backgrounds/chat_background.dart';
 import '../common/mx_avatar.dart';
 import '../common/notice.dart';
 import '../settings/settings_screen.dart';
@@ -115,6 +116,7 @@ class _PhoneCallStageState extends ConsumerState<PhoneCallStage> {
     final controller = ref.watch(callControllerProvider);
     final prefs = ref.watch(callViewPrefsProvider);
     final focused = ref.watch(focusedTileProvider);
+    final background = ref.watch(roomChatBackgroundProvider(widget.roomId));
     final safe = MediaQuery.paddingOf(context);
     final colors = context.colors;
 
@@ -150,22 +152,37 @@ class _PhoneCallStageState extends ConsumerState<PhoneCallStage> {
           body = _AudioGrid(entries: entries, roomId: widget.roomId);
         }
 
-        return ColoredBox(
+        // Black around video, the room's background around everything else.
+        // Painted here rather than left to the shell: the stage slides over
+        // the chat, which must not show through.
+        return Stack(
           key: const Key('phone_call_stage'),
-          color: colors.videoTileBackground,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SizedBox(height: safe.top),
-              NoticeAnchor(
-                child: _Header(roomId: widget.roomId, controller: controller),
+          fit: StackFit.expand,
+          children: [
+            if (body is _VideoView)
+              ColoredBox(color: colors.videoTileBackground)
+            else
+              RepaintBoundary(
+                child: ChatBackdropView(
+                  background: background,
+                  base: colors.timelineBackground,
+                ),
               ),
-              Expanded(child: body),
-              const SizedBox(height: 12),
-              PhoneCallControls(controller: controller),
-              SizedBox(height: math.max(safe.bottom, 12) + 4),
-            ],
-          ),
+            Column(
+              key: const ValueKey('phone_call_content'),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(height: safe.top),
+                NoticeAnchor(
+                  child: _Header(roomId: widget.roomId, controller: controller),
+                ),
+                Expanded(child: body),
+                const SizedBox(height: 12),
+                PhoneCallControls(controller: controller),
+                SizedBox(height: math.max(safe.bottom, 12) + 4),
+              ],
+            ),
+          ],
         );
       },
     );
@@ -981,7 +998,10 @@ class _PeopleSheet extends ConsumerWidget {
                         final member? when !person.isLocal =>
                           () => showPhoneSheet<void>(
                             context,
-                            builder: (_) => UserAudioMenu(participant: member),
+                            builder: (_) => UserAudioMenu(
+                              participant: member,
+                              roomId: roomId!,
+                            ),
                           ),
                         _ => null,
                       },

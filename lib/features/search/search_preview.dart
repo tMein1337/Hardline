@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:matrix/matrix.dart' show Event;
 
 import '../../core/matrix/room_buckets.dart';
 import '../../core/providers/injected_providers.dart';
@@ -12,9 +13,13 @@ import '../../core/util/display_name.dart';
 import '../../theme/theme_context.dart';
 import '../activity/shared_rooms_provider.dart';
 import '../chat/composer_target.dart';
+import '../chat/highlight_provider.dart';
+import '../chat/jump_answer.dart';
+import '../chat/threads/thread_summary.dart';
 import '../chat/widgets/message_composer.dart';
 import '../common/hoverable.dart';
 import '../common/mx_avatar.dart';
+import '../common/short_space.dart';
 import '../people/presence_provider.dart';
 import '../voice/voice_participants_provider.dart';
 import '../voice/widgets/stream_badges.dart';
@@ -94,6 +99,24 @@ class _MessagePreviewState extends ConsumerState<_MessagePreview> {
   Future<List<IndexedMessage>>? _context;
   int _seen = -1;
 
+  /// Kept for [dispose], which may not use `ref` any more.
+  late final LiveComposers _live;
+
+  /// [LiveComposers.touches] when this preview went away.
+  int? _touchesAtClose;
+
+  @override
+  void initState() {
+    super.initState();
+    _live = ref.read(liveComposersProvider);
+  }
+
+  @override
+  void dispose() {
+    _touchesAtClose = _live.touches;
+    super.dispose();
+  }
+
   IndexedMessage get _message => widget.result.message;
 
   void _load() {
@@ -106,16 +129,49 @@ class _MessagePreviewState extends ConsumerState<_MessagePreview> {
   }
 
   /// Replying is the default: the first time the composer is used, it answers
-  /// the hit, unless a reply or an edit is already set up in that room.
+  /// the hit, unless a reply somebody chose, an edit or something written for
+  /// another message is already in there.
   Future<void> _replyOnFocus(bool focused) async {
     if (!focused) return;
     final roomId = _message.roomId;
-    if (ref.read(composerTargetsProvider)[roomId] != null) return;
-    final room = ref.read(clientProvider).getRoomById(roomId);
-    final event = await room?.getEventById(_message.eventId);
-    if (event == null || !mounted) return;
-    if (ref.read(composerTargetsProvider)[roomId] != null) return;
-    ref.read(composerTargetsProvider.notifier).replyTo(event);
+    final before = ref.read(composerTargetsProvider)[roomId];
+    if (before?.event.eventId == _message.eventId) return;
+    if (before != null && !(before is ReplyTarget && before.automatic)) return;
+    // Asked before the message is fetched: what is typed here meanwhile is
+    // meant for it, and never for the one answered before. That one was only
+    // a suggestion, so it is not put back if this hit cannot be answered.
+    if (before != null && unsentIn(ref, roomId)) return;
+    // `ref` may be gone by the time the message is there.
+    final providers = ProviderScope.containerOf(context, listen: false);
+    final live = _live;
+    final touches = live.touches;
+    final targets = ref.read(composerTargetsProvider.notifier)..clear(roomId);
+    final jumps = ref.read(highlightedEventProvider.notifier);
+    final jumpsBefore = jumps.count;
+    Event? event;
+    try {
+      final room = ref.read(clientProvider).getRoomById(roomId);
+      event = await room?.getEventById(_message.eventId);
+    } catch (error) {
+      debugPrint('search: could not fetch ${_message.eventId}: $error');
+    }
+    final jumped = jumps.count != jumpsBefore;
+    if (jumped) {
+      // Closing with a jump leaves the answer to that, except for what was
+      // typed here before: it moves to the chat as unsent text, which the
+      // jump does not touch.
+      final typed = (_touchesAtClose ?? live.touches) != touches;
+      // Typed or sent in the chat since: that is past this answer.
+      final since = _touchesAtClose != null && _touchesAtClose != live.touches;
+      if (!typed || since || jumps.lastEventId != _message.eventId) return;
+      // The jump has opened the thread, with the caret there.
+      if (event != null && isThreadReply(event)) return;
+    } else if (!mounted) {
+      return;
+    }
+    if (event == null || !canAnswer(event)) return;
+    if (providers.read(composerTargetsProvider)[roomId] != null) return;
+    targets.replyTo(event, automatic: true);
   }
 
   @override
@@ -158,42 +214,53 @@ class _MessagePreviewState extends ConsumerState<_MessagePreview> {
           ),
         ),
         Expanded(
-          child: FutureBuilder<List<IndexedMessage>>(
-            future: _context,
-            builder: (context, snapshot) {
-              final lines = snapshot.data ?? [_message];
-              return ListView(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                children: [
-                  for (final line in lines)
-                    _ContextLine(
-                      message: line,
-                      hit: line.eventId == _message.eventId,
-                      words: widget.words,
-                    ),
-                ],
-              );
-            },
-          ),
-        ),
-        Focus(
-          onFocusChange: (focused) => unawaited(_replyOnFocus(focused)),
-          skipTraversal: true,
-          canRequestFocus: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
-            child: MessageComposer(
-              key: ValueKey('search_composer_${_message.roomId}'),
-              roomId: _message.roomId,
-              roomName: r.roomName,
+          child: MessagesAndComposer(
+            messages: FutureBuilder<List<IndexedMessage>>(
+              future: _context,
+              builder: (context, snapshot) {
+                final lines = snapshot.data ?? [_message];
+                return ListView(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                  children: [
+                    for (final line in lines)
+                      _ContextLine(
+                        message: line,
+                        hit: line.eventId == _message.eventId,
+                        words: widget.words,
+                      ),
+                  ],
+                );
+              },
             ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-          child: Text(
-            l10n.enterSendsHereSearch,
-            style: text.timestamp.copyWith(color: colors.textFaint),
+            composer: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Flexible(
+                  child: Focus(
+                    onFocusChange: (focused) =>
+                        unawaited(_replyOnFocus(focused)),
+                    skipTraversal: true,
+                    canRequestFocus: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
+                      child: MessageComposer(
+                        key: ValueKey('search_composer_${_message.roomId}'),
+                        roomId: _message.roomId,
+                        roomName: r.roomName,
+                      ),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                  child: Text(
+                    l10n.enterSendsHereSearch,
+                    style: text.timestamp.copyWith(color: colors.textFaint),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ],

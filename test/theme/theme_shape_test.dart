@@ -9,8 +9,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/theme/app_layout.dart';
 import 'package:hardline/theme/color_slots.dart';
+import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/shapes.dart';
+import 'package:hardline/theme/theme_builder.dart';
 import 'package:hardline/theme/theme_entry.dart';
 import 'package:hardline/theme/theme_file.dart';
 import 'package:hardline/theme/theme_shape.dart';
@@ -168,5 +170,34 @@ void main() {
       final container = await open({'app_layout_v1': 'cinema'});
       expect(container.read(layoutProvider), AppLayout.simple);
     });
+  });
+
+  // Dialogs, fields and buttons once took their corners from the density
+  // metrics, 2 to 6 px whatever the theme said, and looked square beside the
+  // cards behind them.
+  group('dialogs, fields and buttons follow the theme shape', () {
+    for (final shape in const [
+      ThemeShape.standard,
+      ThemeShape(cornerStyle: CornerStyle.circular, cardRadius: 0),
+    ]) {
+      test('card radius ${shape.cardRadius}', () {
+        final theme = buildThemeData(
+          AppPalettes.dark,
+          AppMetrics.standard,
+          shape: shape,
+        );
+        final shapes = AppShapes.from(shape);
+        final side = BorderSide(color: AppPalettes.dark.divider);
+        final field =
+            theme.inputDecorationTheme.enabledBorder! as OutlineInputBorder;
+
+        expect(
+          theme.dialogTheme.shape,
+          shapes.rounded(shapes.cardRadius, side),
+        );
+        expect(field.borderRadius, BorderRadius.circular(shapes.rowRadius));
+        expect(theme.filledButtonTheme.style!.shape!.resolve({}), shapes.row());
+      });
+    }
   });
 }

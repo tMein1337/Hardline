@@ -229,7 +229,7 @@ class _EncryptionSetupDialogState extends ConsumerState<EncryptionSetupDialog> {
             Container(
               decoration: BoxDecoration(
                 color: colors.inputBackground,
-                borderRadius: BorderRadius.circular(context.metrics.rowRadius),
+                borderRadius: BorderRadius.circular(context.shapes.rowRadius),
                 border: Border.all(color: colors.inputBorder),
               ),
               padding: const EdgeInsets.all(14),

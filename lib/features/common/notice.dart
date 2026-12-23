@@ -77,15 +77,17 @@ class Notices {
   static OverlayState? _overlayOf(BuildContext context) =>
       Navigator.maybeOf(context, rootNavigator: true)?.overlay;
 
-  /// Says that something worked. [action] offers to take it back.
-  void done(String text, {NoticeAction? action}) =>
-      _show(text, NoticeKind.done, action);
+  /// Says that something worked. [action] offers to take it back. [duration]
+  /// is for what takes longer than usual to read or to decide.
+  void done(String text, {NoticeAction? action, Duration? duration}) =>
+      _show(text, NoticeKind.done, action, duration);
 
-  void info(String text) => _show(text, NoticeKind.info, null);
+  void info(String text, {NoticeAction? action, Duration? duration}) =>
+      _show(text, NoticeKind.info, action, duration);
 
   /// [action] offers to try again.
-  void failed(String text, {NoticeAction? action}) =>
-      _show(text, NoticeKind.failed, action);
+  void failed(String text, {NoticeAction? action, Duration? duration}) =>
+      _show(text, NoticeKind.failed, action, duration);
 
   /// Takes the notice that offers [action] away, if it is still there.
   void withdraw(NoticeAction action) {
@@ -94,7 +96,12 @@ class Notices {
     if (current != null && identical(current.action, action)) _end(current);
   }
 
-  void _show(String text, NoticeKind kind, NoticeAction? action) {
+  void _show(
+    String text,
+    NoticeKind kind,
+    NoticeAction? action,
+    Duration? duration,
+  ) {
     if (!_overlay.mounted) return;
     // The new one takes the old one's place at once. Queued up, the answer to
     // the last click would show seconds after it.
@@ -108,7 +115,7 @@ class Notices {
       }
     }
     if (action != null) _dropAside();
-    _putOn(_Shown(text, kind, action, _area, _scope));
+    _putOn(_Shown(text, kind, action, duration, _area, _scope));
   }
 
   void _putOn(_Shown shown) {
@@ -150,11 +157,21 @@ class Notices {
 
 /// One notice, on screen or set aside.
 class _Shown {
-  _Shown(this.text, this.kind, this.action, this.area, this.scope);
+  _Shown(
+    this.text,
+    this.kind,
+    this.action,
+    this.duration,
+    this.area,
+    this.scope,
+  );
 
   final String text;
   final NoticeKind kind;
   final NoticeAction? action;
+
+  /// Null: as long as [noticeDuration] says.
+  final Duration? duration;
   final _NoticeAreaState? area;
   final FocusScopeNode scope;
   OverlayEntry? entry;
@@ -378,11 +395,12 @@ class _NoticeState extends State<_Notice> with SingleTickerProviderStateMixin {
     if (_held || _focus.hasFocus) return;
     final hasAction = widget.shown.action != null;
     _timer = Timer(
-      noticeDuration(
-        widget.shown.text,
-        widget.shown.kind,
-        hasAction: hasAction,
-      ),
+      widget.shown.duration ??
+          noticeDuration(
+            widget.shown.text,
+            widget.shown.kind,
+            hasAction: hasAction,
+          ),
       _leave,
     );
   }
