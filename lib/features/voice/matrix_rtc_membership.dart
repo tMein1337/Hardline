@@ -462,7 +462,15 @@ class MatrixRtcMembership {
 /// Most membership events in a synced room are empty tombstones from people who
 /// left, so this filters rather than maps: a room with twenty state events may
 /// well have nobody in the call.
-List<MatrixRtcMembership> liveMembershipsOf(Room room) {
+List<MatrixRtcMembership> liveMembershipsOf(Room room) => [
+  for (final membership in unexpiredMembershipsOf(room))
+    // Somebody who left the room, or was removed, can no longer withdraw
+    // their membership, so it would stand until it expires.
+    if (isInRoom(room, membership.userId)) membership,
+];
+
+/// [liveMembershipsOf], including people who are no longer in the room.
+List<MatrixRtcMembership> unexpiredMembershipsOf(Room room) {
   final states = room.states[kCallMemberEventType];
   if (states == null || states.isEmpty) return const [];
 
@@ -478,10 +486,6 @@ List<MatrixRtcMembership> liveMembershipsOf(Room room) {
     final sender = entry.value.senderId;
     final keyUser = MatrixRtcMembership.userIdFromStateKey(entry.key);
     if (keyUser != null && keyUser != sender) continue;
-
-    // Somebody who left the room, or was removed, can no longer withdraw
-    // their membership, so it would stand until it expires.
-    if (!isInRoom(room, sender)) continue;
 
     final membership = MatrixRtcMembership.fromContent(
       content: entry.value.content,

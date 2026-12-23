@@ -39,9 +39,9 @@ class _SlowClient extends FakeMatrixClient {
   }
 }
 
-/// Answers every question about a member with [answer].
+/// Answers every question about a member with [answer], or fails without one.
 class _Members extends FakeMatrixClient {
-  String answer = 'ban';
+  String? answer = 'ban';
   int asked = 0;
 
   @override
@@ -52,6 +52,7 @@ class _Members extends FakeMatrixClient {
     Format? format,
   }) async {
     asked++;
+    if (answer == null) throw TimeoutException('no answer');
     return {'membership': answer};
   }
 }
@@ -171,19 +172,29 @@ void main() {
       expect(liveMembershipsOf(room), isEmpty);
 
       client.answer = 'join';
-      DepartedMemberCheck(client).check();
-      await _settle();
+      await DepartedMemberCheck(client).check();
       expect(liveMembershipsOf(room), hasLength(1));
     });
 
     test('stays out if the server says so, and is asked about once', () async {
       member('ban');
-      final check = DepartedMemberCheck(client)..check();
-      await _settle();
-      check.check();
-      await _settle();
+      final check = DepartedMemberCheck(client);
+      await check.check();
+      await check.check();
       expect(liveMembershipsOf(room), isEmpty);
       expect(client.asked, 1);
+    });
+
+    test('is asked about again after a failure', () async {
+      member('leave');
+      final check = DepartedMemberCheck(client, retryAfter: Duration.zero);
+      client.answer = null;
+      await check.check();
+      expect(liveMembershipsOf(room), isEmpty);
+
+      client.answer = 'join';
+      await check.check();
+      expect(liveMembershipsOf(room), hasLength(1));
     });
 
     test('is news to the call, others are not', () {

@@ -18,6 +18,7 @@ import 'call_logging.dart';
 import 'live_participant.dart';
 import 'delayed_leave.dart';
 import 'livekit_token_service.dart';
+import 'departed_member_check.dart';
 import 'focus_policy.dart';
 import 'join_failure.dart';
 import 'audio_device_wake.dart';
@@ -27,6 +28,7 @@ import 'audio_level_sampler.dart';
 import 'call_view_prefs.dart';
 import 'matrix_rtc_membership.dart';
 import 'noise_gate.dart';
+import 'ordered_writes.dart';
 import 'push_to_talk.dart';
 import 'speaking_participants.dart';
 import 'sticky_events.dart';
@@ -120,6 +122,9 @@ const _membershipRefreshLead = Duration(minutes: 30);
 /// it disconnects anyway. The scheduled withdrawal or the stale-membership
 /// sweep then does the rest.
 const _clearMembershipTimeout = Duration(seconds: 5);
+
+/// How long the end of a hang-up waits for the scheduled one to be cancelled.
+const _disarmTimeout = Duration(seconds: 2);
 
 /// How long ICE is given to find a working path before the join is abandoned.
 ///
@@ -449,6 +454,7 @@ class LiveKitCallController extends ChangeNotifier {
 
     try {
       await room.postLoad();
+      await refreshCallMembers(room);
       ensureCurrent();
       timer.step('loading the room');
 
@@ -897,9 +903,10 @@ class LiveKitCallController extends ChangeNotifier {
     final delayedLeave = _delayedLeave;
     _delayedLeave = null;
     delayedLeave?.dispose();
+    Future<void>? disarmed;
     if (matrixRoomId != null) {
       final withdrawal = _clearMembership(matrixRoomId);
-      unawaited(_disarmAfter(withdrawal, delayedLeave));
+      disarmed = _disarmAfter(withdrawal, delayedLeave);
       try {
         await withdrawal.timeout(_clearMembershipTimeout);
       } catch (error, stack) {
@@ -940,12 +947,14 @@ class LiveKitCallController extends ChangeNotifier {
       debugPrint('[voice] disconnect failed: $error\n$stack');
     }
     _room = null;
+
+    // Before a rejoin, whose membership it would clear. Last, because the
+    // microphone is closed by now and one more slow request does no harm.
+    await disarmed?.timeout(_disarmTimeout, onTimeout: () {});
+    timer?.step('cancelling the delayed leave');
   }
 
   /// Cancels the scheduled withdrawal once [withdrawal] has gone through.
-  ///
-  /// Never awaited by [_teardown]: the microphone is still open there, and one
-  /// more slow request must not keep it so.
   Future<void> _disarmAfter(
     Future<void> withdrawal,
     DelayedLeave? delayedLeave,
@@ -2127,29 +2136,9 @@ class LiveKitCallController extends ChangeNotifier {
 
   /// Returns the membership's event id, which the ring references.
   Future<String> _publishMembership(Room room, LiveKitFocus focus) =>
-      _inOrder(room.id, () => _sendMembership(room, focus));
+      _membershipWrites.run(room.id, () => _sendMembership(room, focus));
 
-  /// The last write of our membership per room, for [_inOrder].
-  final _membershipWrites = <String, Future<void>>{};
-
-  /// Runs [write] once every earlier write of our membership in the room has
-  /// ended. They all go to one state key, where the last to arrive wins: a
-  /// slow publish must not list us again after the withdrawal, nor a slow
-  /// withdrawal remove us after a rejoin.
-  Future<T> _inOrder<T>(String matrixRoomId, Future<T> Function() write) async {
-    final previous = _membershipWrites[matrixRoomId];
-    final done = Completer<void>();
-    _membershipWrites[matrixRoomId] = done.future;
-    try {
-      await previous;
-      return await write();
-    } finally {
-      done.complete();
-      if (identical(_membershipWrites[matrixRoomId], done.future)) {
-        unawaited(_membershipWrites.remove(matrixRoomId));
-      }
-    }
-  }
+  final _membershipWrites = OrderedWrites();
 
   Future<String> _sendMembership(Room room, LiveKitFocus focus) async {
     final userId = client.userID!;
@@ -2228,7 +2217,7 @@ class LiveKitCallController extends ChangeNotifier {
     final deviceId = client.deviceID;
     if (userId == null || deviceId == null) return;
 
-    await _inOrder(
+    await _membershipWrites.run(
       matrixRoomId,
       () => client.setRoomStateWithKey(
         matrixRoomId,

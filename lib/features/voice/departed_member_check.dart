@@ -21,59 +21,101 @@ import 'matrix_rtc_membership.dart';
 /// and a clock set ahead would keep somebody banned in the call, media key
 /// included.
 ///
-/// Once per call membership: the answer stands until something new arrives.
+/// Once per call membership and departure; a question that failed is asked again
+/// after [retryAfter].
 class DepartedMemberCheck {
-  DepartedMemberCheck(this._client);
+  DepartedMemberCheck(
+    this._client, {
+    this.retryAfter = const Duration(minutes: 1),
+  });
 
   final Client _client;
-  final _asked = <String>{};
+  final Duration retryAfter;
 
-  void check() {
-    for (final room in _client.rooms) {
-      if (room.membership != Membership.join) continue;
-      final calls = room.states[kCallMemberEventType]?.values ?? const [];
-      for (final call in calls.toList()) {
-        if (call.content.isEmpty || isInRoom(room, call.senderId)) continue;
-        final id = call is Event ? call.eventId : call.stateKey;
-        if (!_asked.add('${room.id}|${call.senderId}|$id')) continue;
-        unawaited(_ask(room, call.senderId));
+  /// Per room and person, what was known when the server was asked.
+  final _asked = <(String, String), (StrippedStateEvent?, DateTime)>{};
+  DateTime _notBefore = DateTime.fromMillisecondsSinceEpoch(0);
+  bool _running = false;
+
+  Future<void> check() async {
+    if (_running || DateTime.now().isBefore(_notBefore)) return;
+    _running = true;
+    try {
+      for (final room in _client.rooms.toList()) {
+        if (room.membership != Membership.join) continue;
+        for (final call in unexpiredMembershipsOf(room)) {
+          final userId = call.userId;
+          if (isInRoom(room, userId)) continue;
+          final known = (
+            room.getState(EventTypes.RoomMember, userId),
+            call.createdTs,
+          );
+          if (_asked[(room.id, userId)] == known) continue;
+          // One after another, so a busy room does not send a burst.
+          await _ask(room, userId);
+          _asked[(room.id, userId)] = known;
+        }
       }
+    } catch (error) {
+      _notBefore = DateTime.now().add(retryAfter);
+      debugPrint('[voice] asking about a member failed: $error');
+    } finally {
+      _running = false;
     }
   }
 
   Future<void> _ask(Room room, String userId) async {
+    // Member events only reach the memory of a room that is loaded.
+    await room.postLoad();
     final known = room.getState(EventTypes.RoomMember, userId);
+    final Map<String, Object?> content;
     try {
-      final content = await _client.getRoomStateWithKey(
+      content = await _client.getRoomStateWithKey(
         room.id,
         EventTypes.RoomMember,
         userId,
       );
-      if (content['membership'] != 'join') return;
-      // A sync was faster, and is as recent as this answer or more so.
-      if (!identical(room.getState(EventTypes.RoomMember, userId), known)) {
-        return;
-      }
-      final user = User(
-        userId,
-        room: room,
-        membership: 'join',
-        displayName: content.tryGet<String>('displayname', TryGet.silent),
-        avatarUrl: content.tryGet<String>('avatar_url', TryGet.silent),
-      );
-      // Announces itself, so the call and the lists pick it up.
-      room.setState(user);
-      await _client.database.transaction(
-        () => _client.database.storeEventUpdate(
-          room.id,
-          user,
-          EventUpdateType.state,
-          _client,
-        ),
-      );
-    } catch (error) {
-      debugPrint('[voice] asking about a member of ${room.id} failed: $error');
+    } on MatrixException catch (error) {
+      if (error.error == MatrixError.M_LIMIT_EXCEEDED) rethrow;
+      return; // Refused, which asking again would not change.
     }
+    bool holds(StrippedStateEvent? state) =>
+        identical(room.getState(EventTypes.RoomMember, userId), state);
+    // A sync that was faster is as recent as this answer or more so.
+    if (content['membership'] != 'join' || !holds(known)) return;
+    final user = User(
+      userId,
+      room: room,
+      membership: 'join',
+      displayName: content.tryGet<String>('displayname', TryGet.silent),
+      avatarUrl: content.tryGet<String>('avatar_url', TryGet.silent),
+    );
+    // Announces itself, so the call and the lists pick it up.
+    room.setState(user);
+    await _client.database.transaction(() async {
+      // A sync may have brought a ban while this waited its turn.
+      if (!holds(user)) return;
+      await _client.database.storeEventUpdate(
+        room.id,
+        user,
+        EventUpdateType.state,
+        _client,
+      );
+    });
+  }
+}
+
+/// Takes over departures of people in [room]'s call that only the database has.
+///
+/// The SDK does not put member events into the memory of a room that has not
+/// been loaded yet, and loading it leaves them out. Somebody banned meanwhile
+/// would still count as in the call, and be sent the media key.
+Future<void> refreshCallMembers(Room room) async {
+  final userIds = {for (final call in liveMembershipsOf(room)) call.userId};
+  for (final userId in userIds) {
+    final stored = await room.client.database.getUser(userId, room);
+    if (stored == null || stored.membership == Membership.join) continue;
+    room.setState(stored);
   }
 }
 
@@ -84,5 +126,5 @@ final _departedMemberCheckProvider = Provider<DepartedMemberCheck>(
 /// Drives the check off the sync tick, like `staleMembershipSweepProvider`.
 final departedMemberCheckProvider = Provider<void>((ref) {
   ref.watch(matrixTickProvider);
-  ref.read(_departedMemberCheckProvider).check();
+  unawaited(ref.read(_departedMemberCheckProvider).check());
 });
