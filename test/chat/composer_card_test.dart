@@ -422,11 +422,41 @@ void main() {
         expect(sent.single, 'use `foo 😄');
       });
 
+      testWidgets('a name brought back stays one after a room change', (
+        tester,
+      ) async {
+        await pump(tester);
+        await type(tester, 'write :smile');
+        await type(tester, 'write :smile:');
+        await type(tester, 'write ');
+        expect(text(tester), 'write :smile:');
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+              home: const Scaffold(
+                body: MessageComposer(roomId: _room, roomName: 'Lobby'),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(text(tester), 'write :smile:');
+        await tester.showKeyboard(find.byKey(field));
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(sent.single, 'write :smile:');
+      });
+
       testWidgets('a key held after picking does nothing more', (tester) async {
         for (final key in [LogicalKeyboardKey.enter, LogicalKeyboardKey.tab]) {
           await pump(tester);
           await type(tester, 'nice :smile');
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.keyE);
           await tester.sendKeyDownEvent(key);
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.keyE);
           await tester.pump();
           expect(await tester.sendKeyRepeatEvent(key), isTrue);
           await tester.sendKeyUpEvent(key);

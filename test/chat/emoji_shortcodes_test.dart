@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/features/chat/emoji_data.dart';
 import 'package:hardline/features/chat/emoji_shortcodes.dart';
+import 'package:hardline/features/chat/mentions.dart';
 
 TextEditingValue _at(String text, [int? caret]) => TextEditingValue(
   text: text,
@@ -238,6 +239,16 @@ void main() {
       expect(
         formatter.finish('[a](http://b "x :tada:") **:smile:** :nope:'),
         '[a](http://b "x :tada:") **😄** :nope:',
+      );
+      expect(formatter.finish(':smile::tada: a:tada:'), '😄🎉 a:tada:');
+      expect(
+        formatter.finish(
+          '@Al :rocket: :rocket:',
+          candidates: [
+            MentionCandidate(userId: '@a:x', displayName: 'Al :rocket:'),
+          ],
+        ),
+        '@Al :rocket: 🚀',
       );
       expect(formatter.finish(':o: :x:', before: 'a :x:'), '⭕ :x:');
 

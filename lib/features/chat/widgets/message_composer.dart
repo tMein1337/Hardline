@@ -121,6 +121,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
   late final _shortcodes = EmojiShortcodeFormatter(
     controller: _controller,
     decorate: (emoji) => withSkinTone(emoji, ref.read(skinToneProvider)),
+    kept: ref.read(keptEmojiNamesProvider).putIfAbsent(_scope, () => {}),
   );
 
   /// What was in the box before an edit replaced it, given back when the edit
@@ -272,7 +273,14 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     final target = ref.read(composerTargetProvider(_scope));
 
     if (target is EditTarget) {
-      await _sendEdit(target, _shortcodes.finish(text, before: target.text));
+      await _sendEdit(
+        target,
+        _shortcodes.finish(
+          text,
+          before: target.text,
+          candidates: ref.read(mentionCandidatesProvider(widget.roomId)),
+        ),
+      );
       return;
     }
 
@@ -283,7 +291,11 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     // Nor send half a poll.
     if (poll != null && !poll.isComplete) return;
 
-    final finished = _shortcodes.finish(text);
+    final finished = _shortcodes.finish(
+      text,
+      candidates: ref.read(mentionCandidatesProvider(widget.roomId)),
+    );
+    ref.read(keptEmojiNamesProvider)[_scope]?.clear();
     // Cleared first so the field feels instant; the local echo appears in the
     // timeline before the request completes anyway.
     _controller.clear();
@@ -615,7 +627,9 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     if (event is KeyRepeatEvent && event.logicalKey == _pickedWith) {
       return KeyEventResult.handled;
     }
-    if (event is! KeyRepeatEvent) _pickedWith = null;
+    if (event is KeyDownEvent || event.logicalKey == _pickedWith) {
+      _pickedWith = null;
+    }
     // A key held down goes on moving through the list, and must not reach the
     // text behind it.
     if (event is KeyRepeatEvent && _listInSight) {

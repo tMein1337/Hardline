@@ -13,7 +13,7 @@ import 'package:markdown/markdown.dart' as md show emojis;
 
 import 'emoji_data.dart';
 import 'markdown_format.dart';
-import 'mentions.dart' show unspacedScript;
+import 'mentions.dart';
 
 /// An emoji offered for the `:…` being typed.
 ///
@@ -134,6 +134,25 @@ final _closed = RegExp(
   unicode: true,
 );
 
+/// The finished names in [text] that are known. One may follow right behind
+/// another, whose last colon is not in its way.
+Iterable<Match> _finished(String text) sync* {
+  for (var at = 0; ;) {
+    final next = at > 0 ? _name.matchAsPrefix(text, at) : null;
+    final match = next != null && emojiNamed(next[1]!) != null
+        ? next
+        : _closed
+              .allMatches(text, at)
+              .where((match) => emojiNamed(match[1]!) != null)
+              .firstOrNull;
+    if (match == null) return;
+    yield match;
+    at = match.end;
+  }
+}
+
+final _name = RegExp(':([a-z0-9_+-]+):', caseSensitive: false);
+
 /// Where a word can begin: at the start, after a space, an opening bracket, a
 /// Markdown mark that does not close or an emoji, and anywhere in a script without spaces.
 const _wordStart =
@@ -238,11 +257,11 @@ class EmojiShortcodeFormatter extends TextInputFormatter {
   EmojiShortcodeFormatter({
     required TextEditingController controller,
     required this.decorate,
-  }) {
+    Set<String>? kept,
+  }) : _kept = kept ?? {} {
     // Sending, an edit or a pick from a list set the text past [formatEditUpdate],
     // and moving the caret away ends it too.
     controller.addListener(() {
-      if (controller.text.isEmpty) _kept.clear();
       final last = _last;
       if (last != null &&
           (controller.text != last.text ||
@@ -256,19 +275,29 @@ class EmojiShortcodeFormatter extends TextInputFormatter {
   /// Puts the chosen skin tone on an emoji.
   final String Function(String emoji) decorate;
 
-  /// The names a Backspace brought back, which stay names.
-  final _kept = <String>{};
+  /// The names a Backspace brought back, which stay names until the message is
+  /// sent.
+  final Set<String> _kept;
 
   /// The last replacement, for as long as nothing else has changed the text.
   ({TextEditingValue typed, String name, String text, int start, int end})?
   _last;
 
   /// [text] with the names that are left turned into emoji, for sending. Names
-  /// that were in [before], the message being edited, stay.
-  String finish(String text, {String before = ''}) {
+  /// that were in [before], the message being edited, stay, and so do those in
+  /// the names of the people mentioned, found among [candidates].
+  String finish(
+    String text, {
+    String before = '',
+    List<MentionCandidate> candidates = const [],
+  }) {
+    final mentions = findMentions(text, candidates);
     final names = [
-      for (final match in _closed.allMatches(text))
-        if (emojiNamed(match[1]!) != null &&
+      for (final match in _finished(text))
+        if (!mentions.any(
+              (mention) =>
+                  match.start < mention.end && match.end > mention.start,
+            ) &&
             !_kept.contains(match[0]) &&
             !before.contains(match[0]!) &&
             !_address.hasMatch(text.substring(0, match.start)))
@@ -334,13 +363,12 @@ class EmojiShortcodeFormatter extends TextInputFormatter {
       return null;
     }
 
-    final match = _closed.allMatches(text.substring(0, caret)).lastOrNull;
+    final match = _finished(text.substring(0, caret)).lastOrNull;
     if (match == null || match.end != caret) return null;
     final start = match.start;
-    final emoji = emojiNamed(match[1]!);
-    if (emoji == null || _isText(text, start)) {
-      return null;
-    }
+    if (_isText(text, start)) return null;
+    final emoji = emojiNamed(match[1]!)!;
+    _kept.remove(match[0]);
 
     final shown = decorate(emoji);
     final end = start + shown.length;
