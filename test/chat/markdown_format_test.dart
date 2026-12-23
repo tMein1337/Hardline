@@ -181,6 +181,9 @@ void main() {
       expect(spaceMarksFromEmoji('!**a😄**!'), '!**a😄**!');
       for (final (typed, sent) in [
         ('||a||😱', '||a|| 😱'),
+        ('/me 😄_x', '/me 😄_x'),
+        ('/me _a_b_😄_', '/me _a_b_😄_'),
+        ('_a_😄 _b_', '_a_ 😄 _b_'),
         ('//||a!||😱', '//||a!|| 😱'),
         ('geht`s\n\n||a!||😱 it`s', 'geht`s\n\n||a!|| 😱 it`s'),
         ('```\n||a!||😱\n\n||a!||😱\n```', '```\n||a!||😱\n\n||a!||😱\n```'),
@@ -200,6 +203,10 @@ void main() {
         expect(spaceMarksFromEmoji(typed), sent);
       }
       expect(spaceMarksFromEmoji('!**😄**😄'), '!**😄**😄');
+    });
+
+    test('a text the package fails on goes out as it is', () {
+      expect(md(r'[C: :x:\'), isNull);
     });
 
     test('emoji names are left as typed: the composer has replaced them', () {

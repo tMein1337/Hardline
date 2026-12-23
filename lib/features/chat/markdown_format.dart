@@ -14,6 +14,7 @@
 //
 // The body stays the text as typed. That is what clients without HTML show,
 // and what this client loads back into the composer to edit.
+import 'dart:convert' show HtmlEscape, HtmlEscapeMode;
 import 'dart:ui' show TextRange;
 
 import 'package:html/dom.dart' as dom;
@@ -171,10 +172,15 @@ final _htmlTag = RegExp('</?[a-z][^<>]*>', caseSensitive: false);
     }
   }
 
-  md.Document(
-    extensionSet: _extensions,
-    inlineSyntaxes: [_MathsSyntax()],
-  ).parse(text).forEach(read);
+  try {
+    md.Document(
+      extensionSet: _extensions,
+      inlineSyntaxes: [_MathsSyntax()],
+    ).parse(text).forEach(read);
+  } on Error {
+    // The package fails on some texts, such as `[a\`. That is no code.
+    return (code: '', prose: text);
+  }
   return (code: '$code', prose: '$prose');
 }
 
@@ -191,16 +197,16 @@ const _punctuation = '\u{2E42}\u{E011}\u{2E42}';
 /// [text] with [separator] where a mark that opens or closes beside an emoji
 /// would otherwise not be read as one.
 String _separateMarks(String text, String separator) {
-  final separated = StringBuffer();
-  var copied = 0;
-  void insertAt(int at) {
-    separated
-      ..write(text.substring(copied, at))
-      ..write(separator);
-    copied = at;
+  final at = <int>{};
+  // Each with where to put a separator once it turns out to be closed.
+  final open = <({String run, int? before})>[];
+
+  /// Closes the mark at [index] of [open], and drops those inside it.
+  void close(int index) {
+    if (open[index].before case final before?) at.add(before);
+    open.length = index;
   }
 
-  final open = <String>[];
   for (final match in _marksOrCode.allMatches(text)) {
     final group = match.namedGroup('marks');
     if (group == null) {
@@ -219,7 +225,12 @@ String _separateMarks(String text, String separator) {
     final runs = [for (final run in _run.allMatches(group)) run[0]!];
     final underscore = runs.first.startsWith('_');
     // Part of a word, as in snake_case.
-    if (runs.length == 1 && underscore && letter(true) && letter(false)) {
+    if (runs.length == 1 &&
+        underscore &&
+        letter(true) &&
+        (letter(false) ||
+            emoji(false) &&
+                _closesLater.matchAsPrefix(text, match.end) != null)) {
       continue;
     }
 
@@ -227,20 +238,18 @@ String _separateMarks(String text, String separator) {
     var closed = 0;
     if (!space(true)) {
       // A spoiler closes whatever stray marks are in it.
-      if (open.contains('||') && runs.contains('||')) {
-        open.length = open.indexOf('||');
+      final spoiler = open.indexWhere((mark) => mark.run == '||');
+      if (spoiler >= 0 && runs.contains('||')) {
+        close(spoiler);
         closed = runs.indexOf('||') + 1;
       }
       for (final run in runs.skip(closed)) {
-        final at = open.lastIndexOf(run);
-        if (at < 0) break;
-        open.length = at;
+        final index = open.lastIndexWhere((mark) => mark.run == run);
+        if (index < 0) break;
+        close(index);
         closed++;
       }
     }
-    final opens = closed < runs.length && !space(false);
-    if (opens) open.addAll(runs.skip(closed));
-
     // A single mark between an emoji and a letter is read rightly as it is,
     // but for the SDK's spoilers.
     bool needed(bool left) =>
@@ -248,15 +257,30 @@ String _separateMarks(String text, String separator) {
         underscore ||
         runs.first == '||' ||
         !(letter(left) || emoji(left));
-    if (opens && closed == 0 && emoji(true) && needed(false)) {
-      insertAt(match.start);
+    if (closed < runs.length && !space(false)) {
+      final before = closed == 0 && emoji(true) && needed(false);
+      for (final run in runs.skip(closed)) {
+        open.add((run: run, before: before ? match.start : null));
+      }
     }
     if (closed == runs.length && emoji(false) && needed(true)) {
-      insertAt(match.end);
+      at.add(match.end);
     }
+  }
+
+  final separated = StringBuffer();
+  var copied = 0;
+  for (final index in at.toList()..sort()) {
+    separated
+      ..write(text.substring(copied, index))
+      ..write(separator);
+    copied = index;
   }
   return '$separated${text.substring(copied)}';
 }
+
+/// Another `_` further on that closes, with none before it that opens.
+final _closesLater = RegExp(r'(?:(?!\s_)[^\n])*?[^\s_]_(?=\s|$)');
 
 /// Marks, or what hides them: code, an address, a backslash or a blank line.
 final _marksOrCode = RegExp(
@@ -315,13 +339,18 @@ String _render(String text) {
   var spoilers = 0;
   var fewest = 0;
   for (final reading in readings) {
-    final html = _emojiAsWritten(
-      md.markdownToHtml(
-        reading,
-        extensionSet: _extensions,
-        inlineSyntaxes: [_MathsSyntax(), _SpoilerSyntax()],
-      ),
-    );
+    final String html;
+    try {
+      html = _emojiAsWritten(
+        md.markdownToHtml(
+          reading,
+          extensionSet: _extensions,
+          inlineSyntaxes: [_MathsSyntax(), _SpoilerSyntax()],
+        ),
+      );
+    } on Error {
+      continue;
+    }
     final left = _marks.allMatches(html).length;
     final hides = 'data-mx-spoiler'.allMatches(html).length;
     if (best == null ||
@@ -332,7 +361,8 @@ String _render(String text) {
       fewest = left;
     }
   }
-  return best!;
+  // Where the package fails, the text goes out as it is.
+  return best ?? const HtmlEscape(HtmlEscapeMode.element).convert(text);
 }
 
 final _marks = RegExp(r'[*_~|]');
