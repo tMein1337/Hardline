@@ -352,6 +352,23 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
     });
 
+    testWidgets('lets the background behind it show around the tiles', (
+      tester,
+    ) async {
+      await pump(tester);
+      final stage = tester.getRect(find.byType(CallStage));
+      final fills = find.descendant(
+        of: find.byType(CallStage),
+        matching: find.byWidgetPredicate(
+          (w) => w is ColoredBox && w.color.a == 1,
+        ),
+      );
+      for (final fill in fills.evaluate()) {
+        expect(tester.getRect(find.byWidget(fill.widget)), isNot(stage));
+      }
+      await tester.pump(const Duration(seconds: 3));
+    });
+
     testWidgets('the top bar shows the ping once there is one', (tester) async {
       await pump(
         tester,
