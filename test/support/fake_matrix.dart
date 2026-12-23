@@ -635,6 +635,9 @@ class _NoDatabase extends Fake implements DatabaseApi {
     Client client,
   ) async {}
 
+  @override
+  Future<void> forgetRoom(String roomId) async {}
+
   /// Sending a message writes its local echo through here.
   @override
   Future<void> storeRoomUpdate(

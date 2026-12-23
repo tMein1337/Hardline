@@ -13,6 +13,7 @@ import '../../core/providers/injected_providers.dart';
 import '../../core/providers/matrix_tick_provider.dart';
 import '../../core/util/display_name.dart';
 import '../../l10n/l10n.dart';
+import '../voice/call_controller_provider.dart';
 import 'package:file_selector/file_selector.dart' show XFile;
 
 /// One step of taking a space apart, so the dialog can say where it got to.
@@ -108,9 +109,14 @@ extension HistoryVisibilityLabel on HistoryVisibility {
 /// that each partly succeed, and that is worth reading in one place rather
 /// than interleaved with widgets.
 class RoomAdmin {
-  const RoomAdmin(this._client);
+  const RoomAdmin(this._client, {this.hangUp});
 
   final Client _client;
+
+  /// Ends the call in a room, if this client is in it. Run before leaving the
+  /// room: afterwards the server refuses to let us withdraw from the call, and
+  /// everyone else keeps seeing us in it.
+  final Future<void> Function(String roomId)? hangUp;
 
   Room _require(String roomId) {
     final room = _client.getRoomById(roomId);
@@ -261,6 +267,7 @@ class RoomAdmin {
   /// difference between this and [dismantle].
   Future<void> leave(String roomId) async {
     final room = _require(roomId);
+    await hangUp?.call(roomId);
     await room.leave();
     // Forgotten as well, so it does not sit in the account as a room this
     // client has left. Leaving without forgetting is how a space you walked
@@ -370,6 +377,7 @@ class RoomAdmin {
     }
 
     onStep?.call(DismantleStep.leaving);
+    await hangUp?.call(roomId);
     await room.leave();
     await room.forget();
 
@@ -396,7 +404,13 @@ class RoomAdmin {
 }
 
 final roomAdminProvider = Provider<RoomAdmin>(
-  (ref) => RoomAdmin(ref.watch(clientProvider)),
+  (ref) => RoomAdmin(
+    ref.watch(clientProvider),
+    hangUp: (roomId) async {
+      final call = ref.read(callControllerProvider);
+      if (call.roomId == roomId) await call.leave();
+    },
+  ),
 );
 
 /// Whether a room is in the homeserver's public directory.
