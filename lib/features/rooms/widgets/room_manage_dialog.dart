@@ -98,23 +98,14 @@ class RoomManageDialog extends ConsumerStatefulWidget {
 }
 
 class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
-  final _name = TextEditingController();
-  final _topic = TextEditingController();
+  final _name = _FollowedField();
+  final _topic = _FollowedField();
 
   late RoomManageSection _section = widget.initialSection;
 
   /// Seeded once. Re-seeding on every rebuild would fight the cursor, since
   /// the info provider recomputes on every sync tick.
   bool _seeded = false;
-
-  /// What the room last said, which is what a field is compared with to tell
-  /// whether somebody edited it.
-  String _savedName = '';
-
-  /// How often sync has brought a name or a topic since the dialog opened.
-  int _namesSeen = 0;
-  int _topicsSeen = 0;
-  String _savedTopic = '';
 
   bool _busy = false;
   String? _error;
@@ -151,43 +142,34 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
   }
 
   Future<void> _save(RoomAdminInfo info) async {
-    final name = _name.text.trim();
+    final name = _name.text;
     // Another client may have set a name of nothing but spaces, which is no
     // reason to refuse a new topic.
-    if (name.isEmpty && _nameEdited) {
+    if (name.isEmpty && _name.edited) {
       setState(() => _error = l10n.needsAName(info.isSpace ? 'space' : 'room'));
       return;
     }
 
     // Decided before anything is sent: sync may move the saved values on
     // while the first request is on its way.
-    final topic = _topic.text.trim();
-    final renamed = _nameEdited;
-    final described = _topicEdited;
-    final (namesSeen, topicsSeen) = (_namesSeen, _topicsSeen);
+    final topic = _topic.text;
+    final renamed = _name.edited;
+    final described = _topic.edited;
     await _run(() async {
       final admin = ref.read(roomAdminProvider);
       // Only what changed. Each is a state event and a round trip, and
       // rewriting a topic nobody touched would put a pointless entry in
       // everybody's timeline.
       if (renamed) {
-        await admin.rename(widget.roomId, name);
-        // Unless sync was faster, and may already know of a later one.
-        if (_namesSeen == namesSeen) _savedName = name;
+        await _name.send(() => admin.rename(widget.roomId, name));
       }
       if (described) {
-        await admin.setTopic(widget.roomId, topic);
-        if (_topicsSeen == topicsSeen) _savedTopic = topic;
+        await _topic.send(() => admin.setTopic(widget.roomId, topic));
       }
     }, done: l10n.saved);
   }
 
-  // Trimmed on both sides: a topic from another client may end in a newline.
-  bool get _nameEdited => _name.text.trim() != _savedName.trim();
-  bool get _topicEdited => _topic.text.trim() != _savedTopic.trim();
-
-  /// Keeps up with a change made elsewhere. A field somebody is typing in
-  /// keeps their text, and only what it is compared with moves on.
+  /// Keeps up with a change made elsewhere.
   void _follow(RoomAdminInfo? before, RoomAdminInfo? now) {
     if (!_seeded || before == null || now == null) return;
     final named =
@@ -198,16 +180,8 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
         !identical(before.topicEvent, now.topicEvent);
     if (!named && !described) return;
     setState(() {
-      if (named) {
-        if (!_nameEdited) _name.text = now.fullName;
-        _savedName = now.fullName;
-        _namesSeen++;
-      }
-      if (described) {
-        if (!_topicEdited) _topic.text = now.topic;
-        _savedTopic = now.topic;
-        _topicsSeen++;
-      }
+      if (named) _name.follow(now.fullName);
+      if (described) _topic.follow(now.topic);
     });
   }
 
@@ -361,7 +335,13 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
     // What the state says is only known once all of it is loaded. A load that
     // fails still shows what there is.
     ref.listen(roomStateLoadProvider(widget.roomId), (_, load) {
-      if (!load.isLoading) ref.invalidate(roomAdminInfoProvider(widget.roomId));
+      if (load.isLoading) return;
+      ref.invalidate(roomAdminInfoProvider(widget.roomId));
+      // Said, because a rule or topic that could not be read looks like one
+      // that is not set.
+      if (load.error case final error?) {
+        setState(() => _error = l10n.couldNotLoadError(error));
+      }
     });
     ref.listen<RoomAdminInfo?>(roomAdminInfoProvider(widget.roomId), _follow);
     final loading = ref.watch(roomStateLoadProvider(widget.roomId)).isLoading;
@@ -382,8 +362,8 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
 
     if (!_seeded && !loading) {
       _seeded = true;
-      _savedName = _name.text = info.fullName;
-      _savedTopic = _topic.text = info.topic;
+      _name.seed(info.fullName);
+      _topic.seed(info.topic);
     }
 
     // A direct chat has two people in it and nothing to configure: no member
@@ -607,7 +587,7 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
             const SizedBox(height: 12),
             TextField(
               key: const Key('room_manage_name'),
-              controller: _name,
+              controller: _name.controller,
               enabled: !_busy,
               style: context.text.inputText,
               decoration: InputDecoration(labelText: l10n.name),
@@ -615,7 +595,7 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
             const SizedBox(height: 10),
             TextField(
               key: const Key('room_manage_topic'),
-              controller: _topic,
+              controller: _topic.controller,
               enabled: !_busy,
               maxLines: 3,
               style: context.text.inputText,
@@ -817,6 +797,65 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
       ],
     );
   }
+}
+
+/// A text field that shows what the room says, until somebody types in it.
+class _FollowedField {
+  final controller = TextEditingController();
+
+  /// What the room last said, or was last told.
+  String _saved = '';
+
+  /// The field as it was when it was last sent. As long as it has not been
+  /// typed in since, whatever the room says next may take its place.
+  String? _sent;
+
+  /// How often the room has said something since the dialog opened.
+  int _heard = 0;
+
+  // Trimmed on both sides: a topic from another client may end in a newline.
+  String get text => controller.text.trim();
+  bool get edited => text != _saved.trim();
+
+  void seed(String value) => controller.text = _saved = value;
+
+  void discard() => _show(_saved);
+
+  void follow(String value) {
+    _heard++;
+    // Not trimmed here: a space just typed is the start of the next word.
+    if (controller.text == _saved || controller.text == _sent) _show(value);
+    _saved = value;
+    _sent = null;
+  }
+
+  Future<void> send(Future<void> Function() request) async {
+    final value = text;
+    final heard = _heard;
+    _sent = controller.text;
+    try {
+      await request();
+    } catch (_) {
+      _sent = null;
+      rethrow;
+    }
+    // Unless sync was faster, and may already know of a later one.
+    if (_heard == heard) _saved = value;
+  }
+
+  /// Leaves the caret where it is, as far as there is still text there.
+  void _show(String value) {
+    if (controller.text == value) return;
+    final caret = controller.selection.extentOffset;
+    controller.value = TextEditingValue(
+      text: value,
+      selection: TextSelection.collapsed(
+        offset: caret < 0 || caret > value.length ? value.length : caret,
+      ),
+    );
+  }
+
+  void dispose() => controller.dispose();
 }
 
 /// Asks before something that changes the room for other people.

@@ -197,6 +197,7 @@ void main() {
       await open(tester, roomId: _space);
 
       expect(find.text('Leave space'), findsOneWidget);
+      expect(find.textContaining('Could not load'), findsOneWidget);
     });
 
     testWidgets('a long name can be edited without being cut short', (
@@ -233,6 +234,28 @@ void main() {
       await settle(tester);
 
       expect(tester.widget<TextField>(field).controller!.text, 'Lobby');
+    });
+
+    testWidgets('typing on after a save is not disturbed by its echo', (
+      tester,
+    ) async {
+      client.addRoom(_room, name: 'Lobby', levels: {_me: 100});
+      await open(tester);
+      final field = find.byKey(const Key('room_manage_name'));
+      TextEditingController controller() =>
+          tester.widget<TextField>(field).controller!;
+
+      await tester.enterText(field, 'Foyer');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('room_manage_save')));
+      await tester.pump();
+      await tester.enterText(field, 'Foyer ');
+      client.state(_room, EventTypes.RoomName, {'name': 'Foyer'});
+      client.synced();
+      await settle(tester);
+
+      expect(controller().text, 'Foyer ');
+      expect(controller().selection.extentOffset, 6);
     });
 
     testWidgets('a room named with spaces only can be given a topic', (
