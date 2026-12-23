@@ -162,15 +162,19 @@ final _name = RegExp(':([a-z0-9_+-]+):', caseSensitive: false);
 const _digits = r':[0-9]+(?::|$)';
 
 /// Where a word can begin: at the start, after a space, an opening bracket, a
-/// Markdown mark that does not close or an emoji, and anywhere in a script without spaces.
+/// Markdown mark that does not close or an emoji, and anywhere in a script
+/// without spaces.
 const _wordStart =
-    r'(?<=^|[\s(\[{]|(?<![\p{L}\p{N}][*_~|]{0,3})[*_~|]|[\p{Extended_Pictographic}\u{200D}\u{FE0F}]'
+    r'(?<=^|[\s(\[{]|(?<![\p{L}\p{M}\p{N}][*_~|]{0,3})[*_~|]|[\p{Extended_Pictographic}\u{200D}\u{FE0F}]'
     '|[\\u{1F3FB}-\\u{1F3FF}\\u{1F1E6}-\\u{1F1FF}]|$unspacedScript(?!$_digits))';
 
 /// What may not come before the first colon of a finished name: the end of a
 /// word, unless it is of a script that puts no space after one, and the
-/// backslash that keeps Markdown from reading the colon.
-const _before = '(?<!(?!$unspacedScript(?!$_digits))[\\p{L}\\p{N}:/\\\\])';
+/// backslash that keeps Markdown from reading the colon. The marks that end an
+/// emoji are no part of a word.
+const _before =
+    '(?<!(?!$unspacedScript(?!$_digits)|[\\u{FE0F}\\u{20E3}])'
+    '[\\p{L}\\p{M}\\p{N}:/\\\\])';
 
 /// The emoji worth offering for [query], best first and each only once.
 ///

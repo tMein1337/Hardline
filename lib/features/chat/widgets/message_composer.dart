@@ -505,7 +505,16 @@ class _MessageComposerState extends ConsumerState<MessageComposer> {
     // text somebody had deliberately highlighted.
     final caret = selection.isCollapsed ? selection.baseOffset : -1;
     final mention = mentionQuery(_controller.text, caret);
-    final emoji = mention == null ? emojiQuery(_controller.text, caret) : null;
+    var emoji = mention == null ? emojiQuery(_controller.text, caret) : null;
+    // A name can have a `:…` of its own in it.
+    if (emoji != null &&
+        isTypingMention(
+          _controller.text,
+          caret,
+          ref.read(mentionCandidatesProvider(widget.roomId)),
+        )) {
+      emoji = null;
+    }
 
     if (mention == _mention && emoji == _emoji) return;
     setState(() {

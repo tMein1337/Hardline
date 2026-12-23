@@ -213,6 +213,17 @@ void main() {
       expect(emojiQuery('**Status**:ok', 13), isNull);
       expect(emojiQuery('**:ok', 5), isNotNull);
       expect(close('@Al :rocket').text, '@Al :rocket:');
+      expect(close('❤️:smile').text, '❤️😄');
+      expect(close('1️⃣:smile').text, '1️⃣😄');
+      expect(close('हिन्दी:x').text, 'हिन्दी:x:');
+      expect(close('cafe\u0301:x').text, 'cafe\u0301:x:');
+      const al = [MentionCandidate(userId: '@a:x', displayName: 'Al :rocket:')];
+      expect(isTypingMention('hi @al :roc', 11, al), isTrue);
+      expect(isTypingMention('hi @al so :roc', 14, al), isFalse);
+      expect(
+        formatter.finish('![:tada: a](https://a.b/c.png)'),
+        '![🎉 a](https://a.b/c.png)',
+      );
       expect(close('비율:100').text, '비율:100:');
       expect(emojiQuery('시간:10', 5), isNull);
       expect(emojiQuery('14 :10', 6), isNull);

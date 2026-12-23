@@ -164,6 +164,8 @@ final _htmlTag = RegExp('</?[a-z][^<>]*>', caseSensitive: false);
       prose.write(node.textContent);
     } else if (node.tag == 'code') {
       code.writeln(node.textContent);
+    } else if (node.tag == 'img') {
+      prose.write(node.attributes['alt'] ?? '');
     } else {
       node.children?.forEach(read);
     }
@@ -346,7 +348,9 @@ final literalCommand = RegExp(
 /// `/send`: a space does there what [_punctuation] does here. Other commands
 /// take a name or the like, which stays as it is.
 String spaceMarksFromEmoji(String text) =>
-    text.startsWith('/') && !markdownCommand.hasMatch(text)
+    text.startsWith('/') &&
+        !text.startsWith('//') &&
+        !markdownCommand.hasMatch(text)
     ? text
     : _emojiAsWritten(_separateMarks(_hideKeycaps(text), ' '));
 
