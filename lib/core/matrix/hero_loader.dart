@@ -17,16 +17,27 @@ import 'group_chats.dart';
 /// The `_attempted` set is load-bearing, not an optimisation. Loading heroes
 /// mutates the store, which produces a tick, which recomputes the room list,
 /// which would call this again — an unbounded loop burning CPU forever. Each
-/// room is therefore attempted exactly once per session: the loader is rebuilt
-/// when the signed-in user changes (see [heroLoaderProvider]).
+/// room is therefore attempted once per session, and a group chat once for each
+/// number of members it has: the loader is rebuilt when the signed-in user
+/// changes (see [heroLoaderProvider]).
 class HeroLoader {
   final Set<String> _attempted = {};
 
   void ensureLoaded(Iterable<Room> rooms) {
     for (final room in rooms) {
       // add() returns false if it was already present.
-      if (_attempted.add(room.id)) _load(room);
+      if (_attempted.add(_keyOf(room))) _load(room);
     }
+  }
+
+  /// A group chat is loaded again when its number of members changes: the SDK
+  /// keeps who came and went out of memory until the room is opened. Loading
+  /// changes neither number, so this does not loop.
+  static String _keyOf(Room room) {
+    if (!isGroupChat(room)) return room.id;
+    final summary = room.summary;
+    return '${room.id} ${summary.mJoinedMemberCount} '
+        '${summary.mInvitedMemberCount}';
   }
 
   Future<void> _load(Room room) async {
@@ -34,10 +45,11 @@ class HeroLoader {
       await room.loadHeroUsers();
       // A group chat's picture is made of its members.
       if (isGroupChat(room) && !groupHasHeroes(room)) {
-        await room.requestParticipants(const [
-          Membership.join,
-          Membership.invite,
-        ], true);
+        await room.requestParticipants(
+          const [Membership.join, Membership.invite],
+          true,
+          true,
+        );
       }
     } catch (error) {
       // Not worth surfacing: the room simply keeps its fallback name.

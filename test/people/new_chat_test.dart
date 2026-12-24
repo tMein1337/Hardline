@@ -222,6 +222,36 @@ void main() {
     await tester.pump(const Duration(seconds: 30));
   });
 
+  for (final refused in [false, true]) {
+    testWidgets('something opened on top meanwhile leaves nothing stuck, '
+        '${refused ? 'refused' : 'made'}', (tester) async {
+      if (refused) client.refuse['create'] = FakeMatrixClient.forbidden();
+      final gate = client.createGate = Completer<void>();
+      await open(tester);
+      await pick(tester, _alice);
+      await pick(tester, _bob);
+      await tester.tap(find.byKey(const Key('new_message_go')));
+      await tester.pump();
+      final above = find.text('above');
+      unawaited(
+        showDialog<void>(
+          context: tester.element(find.text('plus')),
+          builder: (_) => const Center(child: Text('above')),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      gate.complete();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(above, findsOneWidget);
+      Navigator.of(tester.element(above)).pop();
+      await tester.pumpAndSettle();
+      expect(find.byType(NewMessage), refused ? findsOneWidget : findsNothing);
+      if (refused) expect(canGo(tester), isTrue);
+    });
+  }
+
   testWidgets('large text fits', (tester) async {
     await open(tester, textScale: 1.5);
     await pick(tester, _alice);

@@ -225,7 +225,9 @@ class _NewMessageState extends ConsumerState<NewMessage> {
       _error = null;
     });
     final providers = ProviderScope.containerOf(context, listen: false);
-    // This can be dismissed while the homeserver takes its time.
+    // While the homeserver takes its time this can be dismissed, or something
+    // else can open on top of it.
+    final navigator = Navigator.of(context);
     final route = ModalRoute.of(context);
     try {
       final (:roomId, :failed) = await createGroupChat(
@@ -234,7 +236,9 @@ class _NewMessageState extends ConsumerState<NewMessage> {
         people: _picked.values.toList(),
       );
       await _arrived(providers.read(clientProvider), roomId);
-      if (mounted && (route?.isCurrent ?? false)) Navigator.of(context).pop();
+      if (route != null && route.isActive) {
+        route.isCurrent ? navigator.pop() : navigator.removeRoute(route);
+      }
       if (!host.mounted) return;
       openRoomIn(providers, roomId);
       if (failed.isEmpty) return;
@@ -248,7 +252,7 @@ class _NewMessageState extends ConsumerState<NewMessage> {
       );
     } catch (error) {
       final problem = l10n.couldNotStartChat(error);
-      if (!mounted || !(route?.isCurrent ?? false)) {
+      if (!mounted || !(route?.isActive ?? false)) {
         if (host.mounted) Notices.maybeOf(host)?.failed(problem);
         return;
       }

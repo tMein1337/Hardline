@@ -4,6 +4,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/matrix/group_chats.dart';
+import 'package:hardline/core/matrix/hero_loader.dart';
 import 'package:hardline/core/matrix/room_buckets.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/rooms/room_admin.dart';
@@ -83,6 +84,27 @@ void main() {
     client.member(_group, _alice, membership: Membership.leave);
     client.member(_group, _cleo, displayName: 'Cleo');
     expect(groupFaces(group).map((face) => face.userId), [_bob, _cleo]);
+  });
+
+  test('the members are loaded again when their number changes', () async {
+    final group = room(_group);
+    client.state(_group, EventTypes.RoomName, {'name': 'Raid night'});
+    group.summary
+      ..mJoinedMemberCount = 3
+      ..mInvitedMemberCount = 1;
+    final loader = HeroLoader();
+    int asked() => client.calls.where((c) => c.startsWith('members')).length;
+
+    loader.ensureLoaded([group]);
+    await pumpEventQueue();
+    loader.ensureLoaded([group]);
+    await pumpEventQueue();
+    expect(asked(), 1);
+
+    group.summary.mJoinedMemberCount = 5;
+    loader.ensureLoaded([group]);
+    await pumpEventQueue();
+    expect(asked(), 2);
   });
 
   test('its version is not upgraded: the marker would stay behind', () {
