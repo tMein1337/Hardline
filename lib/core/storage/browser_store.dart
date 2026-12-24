@@ -5,14 +5,15 @@ import 'dart:async';
 
 import 'package:matrix/matrix.dart';
 
-import '../matrix/group_chats.dart';
 import '../matrix/media_cache.dart';
+import 'group_marker_state.dart';
 import 'nested_transactions.dart';
 
 /// The web build's store: the SDK's own IndexedDB one, with nested
 /// transactions made safe (see [JoinsNestedTransactions]), and the account's
 /// [media] beside it, emptied whenever the store is.
-class BrowserStore extends MatrixSdkDatabase with JoinsNestedTransactions {
+class BrowserStore extends MatrixSdkDatabase
+    with JoinsNestedTransactions, RefilesGroupMarkers {
   BrowserStore._(super.name, {required this.media, super.maxFileSize})
     : super.buildWithoutOpen();
 
@@ -50,41 +51,6 @@ class BrowserStore extends MatrixSdkDatabase with JoinsNestedTransactions {
       unawaited(media.suspend());
     }
     return client;
-  }
-
-  /// Files a group chat's marker with the state that is read at the start,
-  /// when the room is opened and it was not: see
-  /// `HardlineStore._preloadGroupMarkers`, which can look for all of them.
-  @override
-  Future<List<Event>> getUnimportantRoomEventStatesForRoom(
-    List<String> events,
-    Room room,
-  ) async {
-    final states = await super.getUnimportantRoomEventStatesForRoom(
-      events,
-      room,
-    );
-    final misfiled = [
-      for (final state in states)
-        if (state.type == kGroupChatType) state,
-    ];
-    if (misfiled.isEmpty) return states;
-    if (room.getState(kGroupChatType) != null) {
-      // Filed again since: this one is out of date.
-      return [
-        for (final state in states)
-          if (state.type != kGroupChatType) state,
-      ];
-    }
-    for (final state in misfiled) {
-      await storeEventUpdate(
-        room.id,
-        state,
-        EventUpdateType.state,
-        room.client,
-      );
-    }
-    return states;
   }
 
   /// Signed in.

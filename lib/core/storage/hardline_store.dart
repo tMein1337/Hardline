@@ -73,8 +73,8 @@ class HardlineStore extends MatrixSdkDatabase with JoinsNestedTransactions {
   /// Moves group chat markers to the state the SDK reads at the start.
   ///
   /// It files an event by the `importantStateEvents` of the moment, so one
-  /// that came in before Hardline listed the marker there would only be read
-  /// once its room is opened, and the group be listed among the rooms.
+  /// that came in before Hardline listed the marker there would never be read,
+  /// and the group stay listed among the rooms.
   Future<void> _preloadGroupMarkers() async {
     const from = 'box_non_preload_room_states';
     const where = "WHERE k LIKE '%|$kGroupChatType|'";
