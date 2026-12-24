@@ -12,6 +12,7 @@ import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/people/new_chat.dart';
 import 'package:hardline/features/phone/phone_layout.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
+import 'package:hardline/features/spaces/space_summary.dart';
 import 'package:hardline/features/spaces/widgets/create_room_dialog.dart';
 import 'package:hardline/features/spaces/widgets/invite_people_dialog.dart';
 import 'package:hardline/theme/app_theme_state.dart';
@@ -123,6 +124,7 @@ void main() {
     await go(tester);
     expect(find.byType(NewMessage), findsNothing);
     expect(container.read(selectedRoomIdProvider), _dm);
+    expect(container.read(selectedSpaceIdProvider), kHomeSpaceId);
     expect(client.created, isEmpty);
   });
 

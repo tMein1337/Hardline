@@ -144,6 +144,17 @@ void main() {
     expect(asked(), 5);
   });
 
+  test('it is not called by one member while the others are not loaded', () {
+    final group = client.addRoom('!new:example.org');
+    client.state(group.id, kGroupChatType, {...kGroupChatContent});
+    group.summary
+      ..mHeroes = [_alice, _bob]
+      ..mJoinedMemberCount = 3
+      ..mInvitedMemberCount = 0;
+    client.member(group.id, _alice, displayName: 'Alice');
+    expect(group.shownName(), 'Alice, Bob');
+  });
+
   test('its version is not upgraded: the marker would stay behind', () {
     client.addRoom(
       '!own:example.org',

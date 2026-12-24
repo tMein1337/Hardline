@@ -42,20 +42,26 @@ List<GroupFace> groupFaces(Room room) => [
 
 List<String> _others(Room room) {
   final me = room.client.userID;
-  final members = [
+  final others = {
     for (final user in room.getParticipants(const [
       Membership.join,
       Membership.invite,
     ]))
       if (user.id != me) user.id,
-  ]..sort();
-  if (members.isNotEmpty) return members.take(5).toList();
-  // Until the members are loaded. Not before them: the server names no heroes
-  // while the room has a name, and those from earlier go out of date.
-  return [
-    for (final id in room.summary.mHeroes ?? const <String>[])
-      if (id.isNotEmpty && id != me) id,
-  ];
+  };
+  // Until all members are loaded: with one of them alone, the group would read
+  // as the direct chat with that person. Not after, because the server names
+  // no heroes while the room has a name, and those from earlier go out of date.
+  if (!room.participantListComplete) {
+    others.addAll([
+      for (final id in room.summary.mHeroes ?? const <String>[])
+        if (id.isNotEmpty &&
+            id != me &&
+            room.getState(EventTypes.RoomMember, id) == null)
+          id,
+    ]);
+  }
+  return (others.toList()..sort()).take(5).toList();
 }
 
 /// Everybody in the group and everybody invited to it.
