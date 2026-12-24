@@ -180,7 +180,11 @@ class _SplitChatAreaState extends ConsumerState<SplitChatArea> {
 
 /// One of the two chats: a click anywhere in it gives it the focus, and the
 /// one that has it is marked along its top edge.
-class _Pane extends ConsumerWidget {
+///
+/// The keyboard goes with it. A room opened in the other pane by a shortcut
+/// or the search takes the keyboard out of this one, or the next message
+/// would go to a chat that is no longer marked.
+class _Pane extends ConsumerStatefulWidget {
   const _Pane({
     super.key,
     required this.second,
@@ -193,14 +197,79 @@ class _Pane extends ConsumerWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_Pane> createState() => _PaneState();
+}
+
+class _PaneState extends ConsumerState<_Pane> {
+  final _node = FocusNode(
+    debugLabel: 'chat pane',
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
+
+  /// Set while something over the chat, such as the search, has the keyboard
+  /// and will hand it back to this pane, which is no longer the active one.
+  bool _refuse = false;
+
+  @override
+  void didUpdateWidget(_Pane old) {
+    super.didUpdateWidget(old);
+    if (widget.focused) {
+      _refuse = false;
+    } else if (old.focused) {
+      // After the frame: when the panes trade places, the field that has the
+      // keyboard has moved to the other one by then.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !widget.focused) _dropKeyboard();
+      });
+    }
+  }
+
+  void _dropKeyboard() {
+    if (_node.hasFocus) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      return;
+    }
+    final kept = FocusScope.of(context).focusedChild;
+    _refuse = kept != null && kept.ancestors.contains(_node);
+  }
+
+  void _onKeyboard(bool here) {
+    if (!here) return;
+    final split = ref.read(splitViewProvider);
+    if (split.secondFocused == widget.second) return;
+    // Still marked: the other pane became the active one just now.
+    if (_refuse || widget.focused) {
+      _refuse = false;
+      FocusManager.instance.primaryFocus?.unfocus();
+    } else {
+      // Tab, say.
+      ref.read(splitViewProvider.notifier).focus(second: widget.second);
+    }
+  }
+
+  @override
+  void dispose() {
+    _node.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final focused = widget.focused;
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: (_) =>
-          ref.read(splitViewProvider.notifier).focus(second: second),
+          ref.read(splitViewProvider.notifier).focus(second: widget.second),
       child: Stack(
         children: [
-          Positioned.fill(child: child),
+          Positioned.fill(
+            child: Focus(
+              focusNode: _node,
+              onFocusChange: _onKeyboard,
+              child: widget.child,
+            ),
+          ),
           Positioned(
             left: 0,
             right: 0,

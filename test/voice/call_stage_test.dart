@@ -385,6 +385,25 @@ void main() {
       await tester.pump();
     });
 
+    testWidgets('the bars fit the narrowest side', (tester) async {
+      await pump(
+        tester,
+        size: const Size(320, 700),
+        prefs: {
+          'call_view_v1': jsonEncode(
+            const CallViewPrefs(
+              alwaysShowTop: false,
+              pinButtons: true,
+            ).toJson(),
+          ),
+        },
+        onClose: () {},
+        onSwap: () {},
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.text('Lounge'), findsOneWidget);
+    });
+
     testWidgets('shows everyone with both bars, and the bars act', (
       tester,
     ) async {

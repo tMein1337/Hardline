@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/gestures.dart';
@@ -495,6 +496,75 @@ void main() {
       await tester.pumpAndSettle();
       expect(c.read(splitViewProvider).roomId, _b);
       expect(c.read(activeRoomIdProvider), isNull);
+    });
+
+    group('a room opened on the left takes the keyboard off the right', () {
+      Finder right() => find.descendant(
+        of: find.byKey(const Key('split_pane_second')),
+        matching: find.byWidgetPredicate(
+          (w) => w is EditableText && !w.readOnly,
+        ),
+      );
+      bool typing(WidgetTester tester) =>
+          tester.widget<EditableText>(right()).focusNode.hasFocus;
+
+      Future<ProviderContainer> typeRight(WidgetTester tester) async {
+        final c = await pump(tester);
+        await ctrlTap(tester, find.byKey(const Key('room_tile_$_b')));
+        await tester.tap(right());
+        await tester.pumpAndSettle();
+        expect(typing(tester), isTrue);
+        return c;
+      }
+
+      void open(ProviderContainer c) => c
+          .read(splitViewProvider.notifier)
+          .openFromList(spaceId: kOtherRoomsId, roomId: _a);
+
+      testWidgets('by shortcut', (tester) async {
+        final c = await typeRight(tester);
+        open(c);
+        await tester.pumpAndSettle();
+        expect(typing(tester), isFalse);
+        expect(c.read(activeRoomIdProvider), _a);
+      });
+
+      testWidgets('from a card that hands the keyboard back', (tester) async {
+        final c = await typeRight(tester);
+        final context = tester.element(find.byType(FloatingShell));
+        unawaited(
+          showDialog<void>(
+            context: context,
+            builder: (_) => const Material(child: TextField(autofocus: true)),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(typing(tester), isFalse);
+        Navigator.of(context).pop();
+        open(c);
+        await tester.pumpAndSettle();
+        expect(typing(tester), isFalse);
+        expect(c.read(activeRoomIdProvider), _a);
+        // Asked for, it comes back.
+        await tester.tap(right());
+        await tester.pumpAndSettle();
+        expect(typing(tester), isTrue);
+        expect(c.read(activeRoomIdProvider), _b);
+      });
+
+      testWidgets('but trading places keeps it', (tester) async {
+        final c = await typeRight(tester);
+        c.read(splitViewProvider.notifier).swap();
+        await tester.pumpAndSettle();
+        expect(c.read(activeRoomIdProvider), _b);
+        final left = find.descendant(
+          of: find.byKey(const Key('split_pane_first')),
+          matching: find.byWidgetPredicate(
+            (w) => w is EditableText && !w.readOnly,
+          ),
+        );
+        expect(tester.widget<EditableText>(left).focusNode.hasFocus, isTrue);
+      });
     });
 
     testWidgets('in portrait the side card makes way for the zone', (

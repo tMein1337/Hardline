@@ -247,7 +247,14 @@ class _Bar extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: kBareEdge),
                     child: child,
                   )
-                : Center(child: child),
+                : Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: kBareEdge),
+                    child: Center(
+                      // Beside another chat there may be less room than the
+                      // buttons take: smaller rather than cut off.
+                      child: FittedBox(fit: BoxFit.scaleDown, child: child),
+                    ),
+                  ),
           ),
         ),
       ),
@@ -948,77 +955,91 @@ class _TopBar extends ConsumerWidget {
       child: SizedBox(
         height: 44,
         width: double.infinity,
-        child: Row(
-          children: [
-            Icon(Icons.volume_up_outlined, size: 18, color: colors.textMuted),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Row(
-                children: [
-                  Flexible(
-                    child: Text(
-                      name,
-                      style: text.username.copyWith(
-                        fontSize: text.sized(15),
-                        color: colors.textHeader,
+        // Beside another chat the bar can get narrow: the name stays.
+        child: LayoutBuilder(
+          builder: (context, constraints) => Row(
+            children: [
+              Icon(Icons.volume_up_outlined, size: 18, color: colors.textMuted),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        name,
+                        style: text.username.copyWith(
+                          fontSize: text.sized(15),
+                          color: colors.textHeader,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
-                  ),
-                  if (room?.encrypted ?? false) ...[
-                    const SizedBox(width: 8),
-                    Icon(Icons.lock_outline, size: 13, color: colors.success),
+                    if (room?.encrypted ?? false) ...[
+                      const SizedBox(width: 8),
+                      Icon(Icons.lock_outline, size: 13, color: colors.success),
+                    ],
+                    if (constraints.maxWidth >= 340) ...[
+                      const SizedBox(width: 10),
+                      Flexible(
+                        child: Text(
+                          l10n.countCallElapsed(
+                            count,
+                            formatCallDuration(elapsed),
+                          ),
+                          style: text.timestamp.copyWith(
+                            fontSize: text.sized(13),
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
                   ],
-                  const SizedBox(width: 10),
-                  Text(
-                    l10n.countCallElapsed(count, formatCallDuration(elapsed)),
-                    style: text.timestamp.copyWith(fontSize: text.sized(13)),
-                  ),
-                ],
+                ),
               ),
-            ),
-            const _PingChip(),
-            const SizedBox(width: 6),
-            // The side card is the main window's; a chat window has none.
-            if (!ChatWindowScope.of(context))
-              _BarIcon(
-                key: const Key('call_top_side_card'),
-                icon: sideOpen
-                    ? Icons.view_sidebar
-                    : Icons.view_sidebar_outlined,
-                tooltip: l10n.sideCard,
-                selected: sideOpen,
-                onTap: () =>
-                    ref.read(shellPrefsProvider.notifier).toggleSideCard(),
-              ),
-            if (showPin && pinned != null) ...[
-              const SizedBox(width: 2),
-              _BarIcon(
-                key: const Key('call_top_pin'),
-                icon: pinned! ? Icons.push_pin : Icons.push_pin_outlined,
-                tooltip: pinned! ? l10n.unpinBar : l10n.pinBar,
-                selected: pinned!,
-                onTap: onPin,
-              ),
+              if (constraints.maxWidth >= 440) const _PingChip(),
+              const SizedBox(width: 6),
+              // The side card is the main window's; a chat window has none.
+              if (!ChatWindowScope.of(context))
+                _BarIcon(
+                  key: const Key('call_top_side_card'),
+                  icon: sideOpen
+                      ? Icons.view_sidebar
+                      : Icons.view_sidebar_outlined,
+                  tooltip: l10n.sideCard,
+                  selected: sideOpen,
+                  onTap: () =>
+                      ref.read(shellPrefsProvider.notifier).toggleSideCard(),
+                ),
+              if (showPin && pinned != null) ...[
+                const SizedBox(width: 2),
+                _BarIcon(
+                  key: const Key('call_top_pin'),
+                  icon: pinned! ? Icons.push_pin : Icons.push_pin_outlined,
+                  tooltip: pinned! ? l10n.unpinBar : l10n.pinBar,
+                  selected: pinned!,
+                  onTap: onPin,
+                ),
+              ],
+              if (onSwap case final swap?)
+                _BarIcon(
+                  key: const Key('split_swap'),
+                  icon: Icons.swap_horiz,
+                  tooltip: l10n.swapChats,
+                  selected: false,
+                  onTap: swap,
+                ),
+              if (onClose case final close?)
+                _BarIcon(
+                  key: const Key('split_close'),
+                  icon: Icons.close,
+                  tooltip: l10n.closeSplitChat,
+                  selected: false,
+                  onTap: close,
+                ),
             ],
-            if (onSwap case final swap?)
-              _BarIcon(
-                key: const Key('split_swap'),
-                icon: Icons.swap_horiz,
-                tooltip: l10n.swapChats,
-                selected: false,
-                onTap: swap,
-              ),
-            if (onClose case final close?)
-              _BarIcon(
-                key: const Key('split_close'),
-                icon: Icons.close,
-                tooltip: l10n.closeSplitChat,
-                selected: false,
-                onTap: close,
-              ),
-          ],
+          ),
         ),
       ),
     );
