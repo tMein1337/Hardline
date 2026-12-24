@@ -212,7 +212,11 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
         // In portrait the cards lie over the chat, and under the tour's mask
         // nobody can put them away: one the step is not about goes.
         final tourElsewhere = portrait && tourStep != null && !tourOnLeft;
-        final leftOut = (_peek || _clickOpen) && !tourElsewhere;
+        // They would cover where a chat dragged by its header can be let go.
+        final chatDragged =
+            portrait &&
+            ref.watch(paneDragProvider.select((drag) => drag != null));
+        final leftOut = (_peek || _clickOpen) && !tourElsewhere && !chatDragged;
         final dockOut = dockPinned || leftOut || dragging;
         final roomOut = !portrait || leftOut || dragging || tourOnLeft;
         final sideOpen =
@@ -237,12 +241,7 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
             ? kDockWidth + kCardMargin
             : 0.0;
         final sideBeside = sideOpen && !portrait;
-        // Over the chat in portrait, it would cover where a dragged chat can
-        // be let go.
-        final sideShown =
-            sideOpen &&
-            !(portrait &&
-                ref.watch(paneDragProvider.select((drag) => drag != null)));
+        final sideShown = sideOpen && !chatDragged;
         final (roomWidth, sideWidth) = cardWidths(
           window: constraints.maxWidth,
           room: prefs.roomCardWidth,

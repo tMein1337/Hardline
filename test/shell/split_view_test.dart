@@ -117,6 +117,15 @@ void main() {
       expect(c.read(selectedRoomIdProvider), _a);
     });
 
+    test('a room opened from elsewhere gets the focus', () async {
+      final c = await container();
+      c.read(splitViewProvider.notifier).openBeside(_b);
+      openRoomIn(c, _c);
+      expect(c.read(selectedRoomIdProvider), _c);
+      expect(c.read(activeRoomIdProvider), _c);
+      expect(c.read(splitViewProvider).roomId, _b);
+    });
+
     test('moving it back opens it in the first pane', () async {
       final c = await container();
       final split = c.read(splitViewProvider.notifier);
@@ -450,6 +459,24 @@ void main() {
       await tester.pumpAndSettle();
       expect(c.read(splitViewProvider).roomId, _a);
       expect(tester.state(composer), same(state));
+    });
+
+    testWidgets('a click that slips on the header\'s end moves nothing', (
+      tester,
+    ) async {
+      final c = await pump(tester);
+      final drag = await tester.startGesture(
+        tester.getCenter(find.byKey(const Key('chat_header_side_card'))),
+        kind: PointerDeviceKind.mouse,
+      );
+      await drag.moveBy(const Offset(8, 0));
+      await tester.pump();
+      await drag.moveBy(const Offset(4, 0));
+      await tester.pump();
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(c.read(splitViewProvider).isOpen, isFalse);
+      expect(c.read(selectedRoomIdProvider), _a);
     });
 
     testWidgets('in portrait the side card makes way for the zone', (

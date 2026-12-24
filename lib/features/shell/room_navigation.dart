@@ -151,8 +151,8 @@ bool stepToRoom(WidgetRef ref, int by) {
   );
   if (target == null) return false;
   ref
-      .read(selectedRoomIdsProvider.notifier)
-      .select(spaceId: spaceId, roomId: target);
+      .read(splitViewProvider.notifier)
+      .openFromList(spaceId: spaceId, roomId: target);
   return true;
 }
 
@@ -166,9 +166,8 @@ bool stepToUnread(WidgetRef ref, int by) {
     by,
   );
   if (place == null) return false;
-  ref.read(selectedSpaceIdProvider.notifier).select(place.spaceId);
   ref
-      .read(selectedRoomIdsProvider.notifier)
-      .select(spaceId: place.spaceId, roomId: place.roomId);
+      .read(splitViewProvider.notifier)
+      .open(spaceId: place.spaceId, roomId: place.roomId);
   return true;
 }

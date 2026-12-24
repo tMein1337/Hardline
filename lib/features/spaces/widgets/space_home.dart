@@ -16,6 +16,7 @@ import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
 import '../../rooms/room_admin.dart';
 import '../../shell/selection_providers.dart';
+import '../../shell/split_view.dart';
 import '../space_hierarchy_provider.dart';
 import '../space_list_provider.dart';
 import 'invite_people_dialog.dart';
@@ -403,8 +404,8 @@ class _RowState extends ConsumerState<_Row> {
 
   void _open() {
     ref
-        .read(selectedRoomIdsProvider.notifier)
-        .select(spaceId: widget.spaceId, roomId: widget.room.roomId);
+        .read(splitViewProvider.notifier)
+        .openFromList(spaceId: widget.spaceId, roomId: widget.room.roomId);
   }
 
   /// A space opens *as* a space — it becomes the rail selection rather than

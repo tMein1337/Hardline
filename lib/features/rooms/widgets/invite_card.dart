@@ -8,6 +8,7 @@ import '../../../theme/theme_context.dart';
 import '../../common/mx_avatar.dart';
 import '../../phone/phone_layout.dart';
 import '../../shell/selection_providers.dart';
+import '../../shell/split_view.dart';
 import '../../spaces/space_summary.dart';
 import '../invites_provider.dart';
 import '../../../l10n/l10n.dart';
@@ -58,8 +59,8 @@ class _InviteCardState extends ConsumerState<InviteCard> {
               ? ref.read(selectedSpaceIdProvider)
               : kHomeSpaceId;
           ref
-              .read(selectedRoomIdsProvider.notifier)
-              .select(spaceId: spaceId, roomId: invite.roomId);
+              .read(splitViewProvider.notifier)
+              .openFromList(spaceId: spaceId, roomId: invite.roomId);
         }
       } else {
         await actions.decline(invite.roomId);

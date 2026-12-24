@@ -66,6 +66,9 @@ class DragPointer {
   /// The pointer carrying the drag.
   int? _pointer;
 
+  /// Where that pointer went down.
+  Offset origin = Offset.zero;
+
   /// Whether the drag's pointer was cancelled rather than let go.
   bool cancelled = false;
 
@@ -76,6 +79,7 @@ class DragPointer {
   /// A drag is starting where a pointer went down: that pointer carries it.
   /// Both recognizers start a drag at the pointer's first position.
   void claimAt(Offset position) {
+    origin = position;
     int? best;
     var bestDistance = double.infinity;
     for (final MapEntry(key: pointer, value: down) in _downs.entries) {

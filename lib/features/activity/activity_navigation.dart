@@ -45,14 +45,8 @@ void _openRoom(T Function<T>(ProviderListenable<T>) read, String roomId) {
   // Asked for from a chat window (a link in it, say): the main window, which
   // shows the room, comes forward.
   windows.showMainIfBehind();
-  // Already beside the chat: it is read there, and the first pane stays.
-  if (read(splitViewProvider.notifier).showIfSecond(roomId)) return;
   final spaceId = placeOfRoom(read(clientProvider), roomId);
-
-  read(selectedSpaceIdProvider.notifier).select(spaceId);
-  read(
-    selectedRoomIdsProvider.notifier,
-  ).select(spaceId: spaceId, roomId: roomId);
+  read(splitViewProvider.notifier).open(spaceId: spaceId, roomId: roomId);
 }
 
 /// Opens the room of the call we are in, showing the call rather than the

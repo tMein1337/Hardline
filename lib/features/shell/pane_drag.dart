@@ -18,6 +18,9 @@ const _restingZoneWidth = 200.0;
 /// How near the right edge the pointer has to come to drop a chat there.
 const _rightCatchWidth = 240.0;
 
+/// How far the pointer has to have gone for letting go to move the chat.
+const _leastWay = 48.0;
+
 /// A chat on its way to the other side, dragged by its header.
 @immutable
 class PaneDragData {
@@ -247,13 +250,17 @@ class PaneDropZones extends ConsumerWidget {
               child: DragTarget<PaneDragData>(
                 key: const Key('pane_drop_target'),
                 hitTestBehavior: HitTestBehavior.translucent,
-                onWillAcceptWithDetails: (_) {
-                  ref.read(paneDragProvider.notifier).hover(true);
-                  return true;
+                // The header's own end lies in the zone: a click there that
+                // slipped a little is not meant to move the chat.
+                onMove: (details) {
+                  final drag = ref.read(paneDragProvider.notifier);
+                  final way = details.offset - drag.pointer.origin;
+                  drag.hover(way.distance >= _leastWay);
                 },
                 onLeave: (_) =>
                     ref.read(paneDragProvider.notifier).hover(false),
                 onAcceptWithDetails: (details) {
+                  if (!(ref.read(paneDragProvider)?.over ?? false)) return;
                   final notifier = ref.read(splitViewProvider.notifier);
                   if (details.data.fromSecond) {
                     notifier.moveToFirst();

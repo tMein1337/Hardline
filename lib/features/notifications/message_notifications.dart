@@ -48,12 +48,8 @@ final appFocusedProvider = Provider<bool Function()>(
 /// `openRoom` in `activity_navigation.dart` makes, from a provider rather than
 /// a widget.
 void _openRoom(Ref ref, String roomId) {
-  if (ref.read(splitViewProvider.notifier).showIfSecond(roomId)) return;
   final spaceId = placeOfRoom(ref.read(clientProvider), roomId);
-  ref.read(selectedSpaceIdProvider.notifier).select(spaceId);
-  ref
-      .read(selectedRoomIdsProvider.notifier)
-      .select(spaceId: spaceId, roomId: roomId);
+  ref.read(splitViewProvider.notifier).open(spaceId: spaceId, roomId: roomId);
 }
 
 /// Whether a message in [roomId] deserves a notification right now.

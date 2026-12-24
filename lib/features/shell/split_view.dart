@@ -104,6 +104,14 @@ class SplitView extends Notifier<SplitViewState> {
     _selectFirst(roomId);
   }
 
+  /// Opens [roomId] from anywhere else, such as a link or a notification: as
+  /// [openFromList], and with the list of [spaceId] beside it.
+  void open({required String spaceId, required String roomId}) {
+    if (showIfSecond(roomId)) return;
+    ref.read(selectedSpaceIdProvider.notifier).select(spaceId);
+    openFromList(spaceId: spaceId, roomId: roomId);
+  }
+
   /// When [roomId] is the one in the second pane, gives that the focus and
   /// answers true: whoever wanted to open it has nothing left to do.
   bool showIfSecond(String roomId) {
@@ -152,13 +160,10 @@ class SplitView extends Notifier<SplitViewState> {
   }
 
   /// A room picked in the room list: into the first pane, whichever has the
-  /// focus, or, when one of the two already shows it, just over to that one.
+  /// focus, or, when the second already shows it, just over to that one.
   void openFromList({required String spaceId, required String roomId}) {
-    if (state.isOpen) {
-      if (roomId == state.roomId) return focus(second: true);
-      focus(second: false);
-      if (roomId == ref.read(selectedRoomIdProvider)) return;
-    }
+    if (showIfSecond(roomId)) return;
+    focus(second: false);
     ref
         .read(selectedRoomIdsProvider.notifier)
         .select(spaceId: spaceId, roomId: roomId);

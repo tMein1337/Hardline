@@ -34,7 +34,7 @@ import '../search/search_card.dart' show JoinPill;
 import '../shell/floating/dock_entries_provider.dart';
 import '../shell/floating/fill_cards.dart' show liveCallRoomsProvider;
 import '../shell/floating/floating_card.dart';
-import '../shell/selection_providers.dart';
+import '../shell/split_view.dart';
 import '../spaces/space_hierarchy_provider.dart';
 import '../spaces/space_summary.dart';
 import '../spaces/widgets/invite_people_dialog.dart';
@@ -1242,10 +1242,9 @@ class _UnreadBody extends ConsumerWidget {
           _Row(
             key: Key('home_unread_${group.entry.id}'),
             onTap: () {
-              ref.read(selectedSpaceIdProvider.notifier).select(group.entry.id);
               ref
-                  .read(selectedRoomIdsProvider.notifier)
-                  .select(spaceId: group.entry.id, roomId: group.target.id);
+                  .read(splitViewProvider.notifier)
+                  .open(spaceId: group.entry.id, roomId: group.target.id);
             },
             leading: group.entry.isHome || group.entry.isOther
                 ? SizedBox(
@@ -1318,8 +1317,8 @@ class _SpaceUnreadBody extends ConsumerWidget {
           _Row(
             key: Key('home_unread_${room.id}'),
             onTap: () => ref
-                .read(selectedRoomIdsProvider.notifier)
-                .select(spaceId: spaceId, roomId: room.id),
+                .read(splitViewProvider.notifier)
+                .openFromList(spaceId: spaceId, roomId: room.id),
             leading: MxAvatar(
               name: room.name,
               seed: room.id,
