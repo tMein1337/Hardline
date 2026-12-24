@@ -428,7 +428,7 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
                               p.copyWith(roomCardWidth: kDefaultRoomCardWidth),
                         ),
                   ),
-                if (sideOpen)
+                if (sideShown)
                   _EdgeDrag(
                     key: const Key('side_card_edge'),
                     x: constraints.maxWidth - kCardMargin - sideWidth,

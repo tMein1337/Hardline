@@ -514,6 +514,8 @@ void main() {
       );
       await drag.moveBy(const Offset(20, 30));
       await tester.pumpAndSettle();
+      // Neither the card nor its edge is in the way.
+      expect(find.byKey(const Key('side_card_edge')), findsNothing);
       await drag.moveTo(area.centerRight - const Offset(80, 0));
       await tester.pumpAndSettle();
       await drag.up();
