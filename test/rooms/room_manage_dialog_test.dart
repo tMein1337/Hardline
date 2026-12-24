@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/features/activity/activity_navigation.dart';
+import 'package:hardline/core/matrix/group_chats.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/phone/phone_layout.dart';
 import 'package:hardline/core/matrix/room_permissions.dart';
@@ -236,6 +237,28 @@ void main() {
 
       expect(client.calls, isEmpty);
       expect(find.text('A chat needs a name.'), findsOneWidget);
+    });
+
+    testWidgets('a group chat can go without a name', (tester) async {
+      client.addRoom(_room, name: 'Raid', levels: {_me: 100});
+      client.state(_room, kGroupChatType, {...kGroupChatContent});
+      client.member(_room, '@alice:example.org', displayName: 'Alice');
+      client.member(_room, '@bob:example.org', displayName: 'Bob');
+      await open(tester);
+
+      final field = find.byKey(const Key('room_manage_name'));
+      await tester.enterText(field, '');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('room_manage_save')));
+      await settle(tester);
+
+      expect(client.getRoomById(_room)!.name, isEmpty);
+      // Its members are shown for a name, not filled in as one.
+      expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+      expect(
+        tester.widget<TextField>(field).decoration!.hintText,
+        'Alice, Bob',
+      );
     });
 
     testWidgets('who can join is changed by choosing', (tester) async {

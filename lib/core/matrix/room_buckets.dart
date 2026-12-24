@@ -3,6 +3,7 @@
 
 import 'package:matrix/matrix.dart';
 
+import 'group_chats.dart';
 import 'space_children.dart';
 
 /// Joined, non-space rooms keyed by id.
@@ -61,16 +62,16 @@ List<Room> roomsOfSpace(Client client, String spaceId) {
   ];
 }
 
-/// Direct chats, wherever they are filed. What Home lists in the floating
+/// Direct and group chats, wherever they are filed. What Home lists in the floating
 /// layouts.
 List<Room> directRooms(Client client) => [
   for (final room in joinedRoomsById(client).values)
-    if (room.isDirectChat) room,
+    if (isPeopleChat(room)) room,
 ];
 
-/// Rooms belonging to no space that are not direct chats: the floating
-/// layouts' "Other rooms".
+/// Rooms belonging to no space that are neither direct nor group chats: the
+/// floating layouts' "Other rooms".
 List<Room> otherRooms(Client client) => [
   for (final room in homeRooms(client))
-    if (!room.isDirectChat) room,
+    if (!isPeopleChat(room)) room,
 ];

@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/theme/app_theme_state.dart';
+import 'package:hardline/core/matrix/group_chats.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/activity/activity_navigation.dart';
 import 'package:hardline/features/common/context_card.dart';
@@ -385,6 +386,23 @@ void main() {
       expect(dock.top, room.top);
       expect(dock.bottom, room.bottom);
       expect(dock.bottom, lessThan(900 - 2 * kCardMargin));
+    });
+
+    testWidgets('a group chat has its members under its name', (tester) async {
+      const group = '!group:example.org';
+      client.addRoom(group, name: 'Raid night', members: [_friend, '@b:x']);
+      client.state(group, kGroupChatType, {...kGroupChatContent});
+      await pump(tester, textScale: 1.5);
+      ProviderScope.containerOf(
+        tester.element(find.byType(FloatingShell)),
+      ).read(selectedSpaceIdProvider.notifier).select(kHomeSpaceId);
+      await tester.pump();
+      final row = find.byKey(const Key('room_tile_$group'));
+      expect(
+        find.descendant(of: row, matching: find.text('3 members')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
     });
 
     group('two side cards', () {

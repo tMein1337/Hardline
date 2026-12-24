@@ -15,7 +15,7 @@ import '../../rooms/widgets/avatar_unread_mark.dart';
 import '../../rooms/widgets/room_menu.dart';
 import '../../common/app_tooltip.dart';
 import '../../common/hoverable.dart';
-import '../../common/mx_avatar.dart';
+import '../../rooms/widgets/room_avatar.dart';
 import '../../rooms/room_list_item.dart';
 import '../../spaces/space_summary.dart';
 import '../../voice/join_voice_action.dart';
@@ -42,7 +42,8 @@ const _kTilesPerRow = 4;
 const _kTopZoneMaxHeight = _kTileHeight * 2.5;
 
 /// The right-click menu of a pinned direct chat: the person, with pinning,
-/// or the room's menu when the other person is unknown (they left).
+/// or the room's menu for a group chat and when the other person is unknown
+/// (they left).
 void _openPersonMenu(BuildContext context, RoomListItem room) {
   final userId = room.directUserId;
   if (userId == null) {
@@ -340,10 +341,11 @@ class PinnedDmButton extends ConsumerWidget {
                           )
                         : null,
                     padding: const EdgeInsets.all(2),
-                    child: MxAvatar(
+                    child: RoomAvatar(
                       name: room.name,
                       seed: room.id,
                       mxcUri: room.avatarMxc,
+                      faces: room.faces,
                       size: size - 4,
                     ),
                   ),
@@ -628,6 +630,12 @@ class _PinnedTile extends ConsumerWidget {
                         surface: colors.cardSurface,
                       ),
                     ],
+                  RoomAvatar(
+                    name: room.name,
+                    seed: room.id,
+                    mxcUri: room.avatarMxc,
+                    faces: room.faces,
+                    size: 44,
                   ),
                   const SizedBox(height: 5),
                   Text(

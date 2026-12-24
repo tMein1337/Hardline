@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 
+import '../../core/matrix/group_chats.dart';
 import '../../core/platform/browser_media.dart'
     if (dart.library.js_interop) '../../core/platform/browser_media_web.dart';
 import '../../core/providers/injected_providers.dart';
@@ -205,7 +206,7 @@ class _Header extends ConsumerWidget {
     final colors = context.colors;
     final text = context.text;
     final room = ref.read(clientProvider).getRoomById(roomId);
-    final name = displaySafeName(room?.getLocalizedDisplayname() ?? '');
+    final name = displaySafeName(room?.shownName() ?? '');
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 4, 12, 8),
       child: Row(
@@ -1102,7 +1103,7 @@ class _PhoneCallBarState extends ConsumerState<PhoneCallBar> {
     final colors = context.colors;
     final text = context.text;
     final room = ref.read(clientProvider).getRoomById(roomId);
-    final name = displaySafeName(room?.getLocalizedDisplayname() ?? '');
+    final name = displaySafeName(room?.shownName() ?? '');
 
     return ValueListenableBuilder(
       valueListenable: ref.watch(speakingParticipantsProvider),

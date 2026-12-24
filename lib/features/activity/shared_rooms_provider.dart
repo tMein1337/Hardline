@@ -4,6 +4,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../core/matrix/group_chats.dart';
 import '../../core/matrix/room_buckets.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/providers/matrix_tick_provider.dart';
@@ -31,8 +32,7 @@ final sharedRoomsProvider = Provider.family<List<String>, String>((
 
   final names = <String>[
     for (final room in joinedRoomsById(client).values)
-      if (_hasJoined(room, userId))
-        displaySafeName(room.getLocalizedDisplayname()),
+      if (_hasJoined(room, userId)) displaySafeName(room.shownName()),
   ]..sort();
 
   return names;

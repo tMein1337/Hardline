@@ -120,6 +120,9 @@ every client.
   room and the sender and says "New message". Mentions, keywords and calls are
   not recognised, so a room set to mentions and keywords sends nothing.
 - **Other rooms:** with the text, unless you turn off **Show message text**.
+- **Group chats without a name:** Synapse names their members. A homeserver
+  that sends no name for them makes the notification look like one from a
+  direct chat, with the sender alone.
 - Quiet hours and "Do not disturb" do not hold pushes back. Use the device's
   own, such as a Focus.
 - A very long message in a script outside Latin can exceed what push services

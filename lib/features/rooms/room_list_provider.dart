@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../core/matrix/group_chats.dart';
 import '../../core/matrix/hero_loader.dart';
 import '../../core/matrix/room_buckets.dart';
 import '../../core/providers/injected_providers.dart';
@@ -44,7 +45,7 @@ final roomListProvider = Provider.family<ListSnapshot<RoomListItem>, String>((
   return ListSnapshot([for (final room in rooms) RoomListItem.from(room)]);
 });
 
-/// Key for [roomListProvider] that lists every direct chat: Home's list in
+/// Key for [roomListProvider] that lists every direct and group chat: Home's list in
 /// the floating layouts. Not a selectable space.
 const kDirectRoomsId = '@direct';
 
@@ -66,6 +67,9 @@ class RoomHeader {
     required this.topic,
     required this.isEncrypted,
     required this.isDirect,
+    this.avatarMxc,
+    this.faces = const [],
+    this.groupMembers,
     this.voiceJoinability = VoiceJoinability.notJoined,
   });
 
@@ -73,17 +77,33 @@ class RoomHeader {
   final String name;
   final String topic;
   final bool isEncrypted;
+
+  /// Whether it is a chat with people: a direct chat, or a group chat.
   final bool isDirect;
+
+  /// A group chat's own picture; null for every other room.
+  final String? avatarMxc;
+
+  /// Two of a group chat's members, for its picture while it has none.
+  final List<GroupFace> faces;
+
+  /// How many are in a group chat; null for every other room.
+  final int? groupMembers;
+
+  bool get isGroup => groupMembers != null;
 
   /// Whether a call can be started here, for a chat window's call button.
   final VoiceJoinability voiceJoinability;
 
   factory RoomHeader.from(Room room) => RoomHeader(
     id: room.id,
-    name: displaySafeName(room.getLocalizedDisplayname()),
+    name: displaySafeName(room.shownName()),
     topic: room.topic,
     isEncrypted: room.encrypted,
-    isDirect: room.isDirectChat,
+    isDirect: isPeopleChat(room),
+    avatarMxc: isGroupChat(room) ? room.avatar?.toString() : null,
+    faces: isGroupChat(room) ? groupFaces(room).take(2).toList() : const [],
+    groupMembers: isGroupChat(room) ? groupMemberCount(room) : null,
     voiceJoinability: joinabilityOf(room),
   );
 
@@ -96,9 +116,21 @@ class RoomHeader {
           topic == other.topic &&
           isEncrypted == other.isEncrypted &&
           isDirect == other.isDirect &&
+          avatarMxc == other.avatarMxc &&
+          listEquals(faces, other.faces) &&
+          groupMembers == other.groupMembers &&
           voiceJoinability == other.voiceJoinability;
 
   @override
-  int get hashCode =>
-      Object.hash(id, name, topic, isEncrypted, isDirect, voiceJoinability);
+  int get hashCode => Object.hash(
+    id,
+    name,
+    topic,
+    isEncrypted,
+    isDirect,
+    avatarMxc,
+    Object.hashAll(faces),
+    groupMembers,
+    voiceJoinability,
+  );
 }

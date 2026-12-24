@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../../core/matrix/group_chats.dart';
 import '../../../core/matrix/space_children.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../core/util/display_name.dart';
@@ -68,7 +69,7 @@ class _AddExistingRoomsState extends ConsumerState<_AddExistingRooms> {
         }
       } catch (error) {
         failed.add(
-          '${displaySafeName(client.getRoomById(roomId)?.getLocalizedDisplayname() ?? roomId)}: $error',
+          '${displaySafeName(client.getRoomById(roomId)?.shownName() ?? roomId)}: $error',
         );
       }
     }
@@ -102,8 +103,8 @@ class _AddExistingRoomsState extends ConsumerState<_AddExistingRooms> {
                 !already.contains(room.id))
               room,
         ]..sort(
-          (a, b) => a.getLocalizedDisplayname().toLowerCase().compareTo(
-            b.getLocalizedDisplayname().toLowerCase(),
+          (a, b) => a.shownName().toLowerCase().compareTo(
+            b.shownName().toLowerCase(),
           ),
         );
     final names = <String, int>{};
@@ -112,9 +113,7 @@ class _AddExistingRoomsState extends ConsumerState<_AddExistingRooms> {
     }
     final shown = [
       for (final room in rooms)
-        if (room.getLocalizedDisplayname().toLowerCase().contains(
-          _filter.toLowerCase(),
-        ))
+        if (room.shownName().toLowerCase().contains(_filter.toLowerCase()))
           room,
     ];
 
@@ -122,7 +121,7 @@ class _AddExistingRoomsState extends ConsumerState<_AddExistingRooms> {
       width: 440,
       scrolls: false,
       title: l10n.addRoomsSpace(
-        displaySafeName(space?.getLocalizedDisplayname() ?? l10n.space3),
+        displaySafeName(space?.shownName() ?? l10n.space3),
       ),
       actions: [
         TextButton(
@@ -171,8 +170,7 @@ class _AddExistingRoomsState extends ConsumerState<_AddExistingRooms> {
     );
   }
 
-  static String _nameOf(Room room) =>
-      displaySafeName(room.getLocalizedDisplayname());
+  static String _nameOf(Room room) => displaySafeName(room.shownName());
 
   /// [sharesName] when another room on the list is called the same.
   Widget _row(BuildContext context, Room room, {required bool sharesName}) {
@@ -205,7 +203,7 @@ class _AddExistingRoomsState extends ConsumerState<_AddExistingRooms> {
                 seed: room.id,
                 mxcUri: room.avatar?.toString(),
                 size: 32,
-                borderRadius: room.isDirectChat
+                borderRadius: isPeopleChat(room)
                     ? null
                     : BorderRadius.circular(10),
               ),
@@ -225,7 +223,7 @@ class _AddExistingRoomsState extends ConsumerState<_AddExistingRooms> {
                     Text(
                       room.canonicalAlias.isNotEmpty &&
                               !room.isSpace &&
-                              !room.isDirectChat
+                              !isPeopleChat(room)
                           ? room.canonicalAlias
                           // Nothing else tells the two apart.
                           : sharesName
@@ -234,6 +232,8 @@ class _AddExistingRoomsState extends ConsumerState<_AddExistingRooms> {
                           ? l10n.space
                           : room.isDirectChat
                           ? l10n.directChat
+                          : isGroupChat(room)
+                          ? l10n.groupChat
                           : l10n.chat,
                       style: settingsNoteStyle(context),
                       maxLines: 1,

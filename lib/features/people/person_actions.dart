@@ -10,6 +10,7 @@ import '../../core/providers/injected_providers.dart';
 import '../activity/activity_navigation.dart';
 import '../chat/composer_insert.dart';
 import '../rooms/room_list_item.dart';
+import '../spaces/space_summary.dart';
 import '../voice/floating/side_call.dart';
 import '../voice/join_voice_action.dart';
 import '../../l10n/l10n.dart';
@@ -30,7 +31,8 @@ Future<String?> messagePerson(BuildContext context, String userId) async {
     final roomId =
         client.getDirectChatFromUserId(userId) ??
         await client.startDirectChat(userId);
-    openRoomIn(providers, roomId);
+    // Sync may not have said yet that it is a direct chat.
+    openRoomIn(providers, roomId, spaceId: kHomeSpaceId);
     return roomId;
   } catch (error) {
     notices?.failed(l10n.couldNotStartChat(error));
