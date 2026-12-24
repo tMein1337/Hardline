@@ -69,7 +69,9 @@ class HeroLoader {
       // Another room has no occasion but the first.
       if ((_attempted[roomId] ?? '').isEmpty) continue;
       final events = [...?room.state, ...?room.timeline?.events];
-      if (events.any((event) => event.type == EventTypes.RoomMember)) {
+      // After a gap the members who changed may be missing.
+      if ((room.timeline?.limited ?? false) ||
+          events.any((event) => event.type == EventTypes.RoomMember)) {
         _attempted.remove(roomId);
       }
     }

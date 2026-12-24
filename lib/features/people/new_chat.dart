@@ -166,6 +166,10 @@ class _NewMessageState extends ConsumerState<NewMessage> {
 
   bool get _isGroup => _picked.length > 1;
 
+  /// Not with a name still in the search field: that person would be left out
+  /// without a word.
+  bool get _canGo => !_busy && _picked.isNotEmpty && _query.text.trim().isEmpty;
+
   @override
   void dispose() {
     _query.dispose();
@@ -231,7 +235,7 @@ class _NewMessageState extends ConsumerState<NewMessage> {
   }
 
   Future<void> _go() async {
-    if (_busy || _picked.isEmpty) return;
+    if (!_canGo) return;
     final host = widget.host;
     if (!_isGroup) {
       Navigator.of(context).pop();
@@ -313,7 +317,7 @@ class _NewMessageState extends ConsumerState<NewMessage> {
     final title = _isGroup ? l10n.newGroup : l10n.newMessage;
     final go = FilledButton(
       key: const Key('new_message_go'),
-      onPressed: _busy || _picked.isEmpty ? null : _go,
+      onPressed: _canGo ? _go : null,
       style: phone
           ? FilledButton.styleFrom(minimumSize: const Size.fromHeight(48))
           : null,

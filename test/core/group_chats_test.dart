@@ -142,6 +142,24 @@ void main() {
     loader.ensureLoaded([group]);
     await pumpEventQueue();
     expect(asked(), 5);
+
+    // A gap may hide who came and went.
+    client.stateEvent(
+      group,
+      MatrixEvent(
+        type: EventTypes.RoomTopic,
+        content: {'topic': 'x'},
+        senderId: _bob,
+        stateKey: '',
+        eventId: r'$topic',
+        originServerTs: DateTime(2026),
+      ),
+      limited: true,
+    );
+    await pumpEventQueue();
+    loader.ensureLoaded([group]);
+    await pumpEventQueue();
+    expect(asked(), 6);
   });
 
   test('it is not called by one member while the others are not loaded', () {

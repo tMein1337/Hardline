@@ -360,6 +360,12 @@ void main() {
     expect(find.byKey(const Key('new_message_picked_$_alice')), findsOneWidget);
     expect(tester.widget<TextField>(query).controller!.text, isEmpty);
 
+    // With something typed there is still somebody to pick.
+    expect(canGo(tester), isTrue);
+    await tester.enterText(query, 'bo');
+    await tester.pumpAndSettle();
+    expect(canGo(tester), isFalse);
+
     // Somebody else also matching is not added in passing.
     client.member(_room, '@alison:example.org', displayName: 'Alison');
     await tester.enterText(query, 'ali');
