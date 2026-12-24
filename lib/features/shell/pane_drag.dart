@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -105,6 +106,8 @@ class PaneDraggable extends ConsumerWidget {
     Widget draggable({required bool touch, required Widget child}) =>
         DeviceDraggable<PaneDragData>(
           touch: touch,
+          // As far as a button lets a click slip: the header is full of them.
+          mouseSlop: kTouchSlop,
           onPick: drag.pointer.claimAt,
           // The bar's empty stretches drag too.
           hitTestBehavior: HitTestBehavior.opaque,

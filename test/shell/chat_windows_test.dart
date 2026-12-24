@@ -490,6 +490,13 @@ void main() {
     expect(c.read(splitViewProvider).roomId, _b);
   });
 
+  test('where there are no chat windows, the open room stays put', () async {
+    final c = await container(_FakePlatform(supported: false));
+    await c.read(chatWindowsProvider.notifier).open(_a, roomName: 'Alpha');
+    expect(c.read(selectedRoomIdProvider), _a);
+    expect(c.read(splitViewProvider).isOpen, isFalse);
+  });
+
   test('where there are no chat windows, the room opens beside', () async {
     final platform = _FakePlatform(supported: false);
     final c = await container(platform);

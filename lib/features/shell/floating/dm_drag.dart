@@ -239,6 +239,7 @@ class DeviceDraggable<T extends Object> extends Draggable<T> {
     super.key,
     required this.touch,
     required this.onPick,
+    this.mouseSlop = _kMouseDragSlop,
     required super.child,
     required super.feedback,
     super.data,
@@ -252,6 +253,9 @@ class DeviceDraggable<T extends Object> extends Draggable<T> {
   });
 
   final bool touch;
+
+  /// How far a mouse has to move before a click becomes a drag.
+  final double mouseSlop;
 
   /// Told where the drag starts, before it does.
   final void Function(Offset position) onPick;
@@ -276,6 +280,7 @@ class DeviceDraggable<T extends Object> extends Draggable<T> {
         };
     }
     return _SlopMultiDragGestureRecognizer(
+        slop: mouseSlop,
         supportedDevices: {
           for (final kind in PointerDeviceKind.values)
             if (!_touchKinds.contains(kind)) kind,
@@ -432,23 +437,32 @@ class _DashPainter extends CustomPainter {
 const _kMouseDragSlop = 6.0;
 
 class _SlopMultiDragGestureRecognizer extends MultiDragGestureRecognizer {
-  _SlopMultiDragGestureRecognizer({super.supportedDevices})
+  _SlopMultiDragGestureRecognizer({required this.slop, super.supportedDevices})
     : super(debugOwner: null);
+
+  final double slop;
 
   @override
   MultiDragPointerState createNewPointerState(PointerDownEvent event) =>
-      _SlopPointerState(event.position, event.kind, gestureSettings);
+      _SlopPointerState(slop, event.position, event.kind, gestureSettings);
 
   @override
   String get debugDescription => 'chat drag';
 }
 
 class _SlopPointerState extends MultiDragPointerState {
-  _SlopPointerState(super.initialPosition, super.kind, super.gestureSettings);
+  _SlopPointerState(
+    this.slop,
+    super.initialPosition,
+    super.kind,
+    super.gestureSettings,
+  );
+
+  final double slop;
 
   @override
   void checkForResolutionAfterMove() {
-    if (pendingDelta!.distance > _kMouseDragSlop) {
+    if (pendingDelta!.distance > slop) {
       resolve(GestureDisposition.accepted);
     }
   }

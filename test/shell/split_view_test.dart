@@ -102,6 +102,8 @@ void main() {
       c.read(selectedSpaceIdProvider.notifier).select(kHomeSpaceId);
       split.openBeside(_a);
       c.read(selectedSpaceIdProvider.notifier).select(kOtherRoomsId);
+      // At once: not for a frame is it in both.
+      expect(c.read(selectedRoomIdProvider), isNull);
       await Future<void>.delayed(Duration.zero);
       expect(c.read(splitViewProvider).roomId, _a);
       expect(c.read(selectedRoomIdProvider), isNull);
@@ -477,6 +479,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(c.read(splitViewProvider).isOpen, isFalse);
       expect(c.read(selectedRoomIdProvider), _a);
+      // The button still got its click.
+      expect(c.read(sideCardShownProvider), isTrue);
     });
 
     testWidgets('in portrait the side card makes way for the zone', (

@@ -59,9 +59,9 @@ class SplitView extends Notifier<SplitViewState> {
   SplitViewState build() {
     // Another account's rooms are not this one's.
     ref.watch(clientProvider);
-    // The first pane moved onto the room the second shows, say by going back
-    // to the space where it was last open: one room twice is no use, and the
-    // second pane stays until it is closed, so the first shows the overview.
+    // The first pane moved onto the room the second shows without going
+    // through [open]: one room twice is no use, and the second pane stays
+    // until it is closed, so the first shows the overview.
     ref.listen(selectedRoomIdProvider, (_, roomId) {
       if (roomId == null || roomId != state.roomId) return;
       // After the change that led here: it is still being told to others.
@@ -82,18 +82,16 @@ class SplitView extends Notifier<SplitViewState> {
   /// When the first pane shows it, it moves over: the first pane gets the
   /// room that was in the second, or the overview when there was none.
   void openBeside(String roomId) {
-    if (roomId == ref.read(selectedRoomIdProvider)) {
-      if (ref.read(phoneLayoutActiveProvider)) return;
-      final before = state.roomId;
-      state = SplitViewState(roomId: roomId, secondFocused: true);
-      if (before == null) {
-        _clearFirst();
-      } else {
-        _selectFirst(before);
-      }
-      return;
-    }
-    state = SplitViewState(roomId: roomId, secondFocused: true);
+    final wasFirst = roomId == ref.read(selectedRoomIdProvider);
+    if (wasFirst && ref.read(phoneLayoutActiveProvider)) return;
+    final before = state.roomId;
+    _setSecond(roomId, focused: true);
+    if (wasFirst && before != null) _selectFirst(before);
+  }
+
+  void _setSecond(String roomId, {required bool focused}) {
+    state = SplitViewState(roomId: roomId, secondFocused: focused);
+    ref.read(selectedRoomIdsProvider.notifier).forget(roomId);
   }
 
   /// Moves the second pane's room into the first, which closes the second.
@@ -155,7 +153,7 @@ class SplitView extends Notifier<SplitViewState> {
     final second = state.roomId;
     if (second == null) return;
     if (first == null) return moveToFirst();
-    state = SplitViewState(roomId: first, secondFocused: !state.secondFocused);
+    _setSecond(first, focused: !state.secondFocused);
     _selectFirst(second);
   }
 
