@@ -1596,8 +1596,8 @@ void main() {
           expect(c.read(selectedRoomIdProvider), isNot(_dm));
         });
 
-        testWidgets('a caller who hangs up during the question does not '
-            'swallow the answer', (tester) async {
+        testWidgets('a caller who hangs up during the question is not '
+            'called back, and it says so', (tester) async {
           startCall(_dm);
           final c = await open(tester, kHomeSpaceId, values: pinnedTop);
           client.state(_dm, EventTypes.RoomPowerLevels, {
@@ -1622,7 +1622,10 @@ void main() {
           expect(onFace, findsNothing);
           await click(tester, find.text('Enable & Join'));
           await tester.pump(const Duration(milliseconds: 300));
-          expect(joined(c), [_dm]);
+          expect(joined(c), isEmpty);
+          expect(client.calls, isNot(contains(startsWith('state $_dm'))));
+          expect(find.text('Call ended'), findsOneWidget);
+          await tester.pump(const Duration(seconds: 10));
         });
 
         testWidgets('a running call shows in the list and the header', (

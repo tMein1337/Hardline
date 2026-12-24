@@ -225,16 +225,19 @@ class ChatHeader extends ConsumerWidget {
                 ),
             ],
           );
-          if (!slim) return row;
+          // Around the row in either case: resizing past the limit must not
+          // replace the buttons, whose menus may be open.
           return IconButtonTheme(
-            data: IconButtonThemeData(
-              style: IconButton.styleFrom(
-                fixedSize: const Size(32, 32),
-                minimumSize: const Size(32, 32),
-                padding: EdgeInsets.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-            ),
+            data: slim
+                ? IconButtonThemeData(
+                    style: IconButton.styleFrom(
+                      fixedSize: const Size(32, 32),
+                      minimumSize: const Size(32, 32),
+                      padding: EdgeInsets.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                  )
+                : IconButtonTheme.of(context),
             child: row,
           );
         },

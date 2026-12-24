@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/injected_providers.dart';
 import '../../theme/theme_context.dart';
+import '../common/notice.dart';
 import '../rooms/room_list_item.dart';
 import 'call_controller_provider.dart';
 import 'voice_joinability.dart';
@@ -27,7 +28,7 @@ Future<void> joinVoiceCall(
   // for example a profile card that closes as its Call button is pressed.
   final providers = ProviderScope.containerOf(context, listen: false);
   // Nor the asker's own context: the phone of a running call goes when that
-  // call ends, which must not swallow the answer to the question below.
+  // call ends, which must not take the question or its outcome along.
   final host = Navigator.of(context, rootNavigator: true).context;
 
   // Reachable now that the icon is also shown for a call somebody else
@@ -41,8 +42,15 @@ Future<void> joinVoiceCall(
   }
 
   if (joinability == VoiceJoinability.needsEnabling) {
+    bool live() => providers.read(voiceParticipantsProvider(roomId)).isNotEmpty;
+    final wasLive = live();
     final confirmed = await _confirmEnable(host);
     if (!confirmed) return;
+    // Asked to join a call, not to start one, nor to change the room for it.
+    if (wasLive && !live()) {
+      if (host.mounted) Notices.maybeOf(host)?.info(l10n.callEnded);
+      return;
+    }
 
     // Explicitly, and before joining: nothing lowers this power level as a side
     // effect, and it is a permanent, room-wide, publicly visible change that

@@ -97,7 +97,10 @@ void main() {
     expect(openWindow, findsNothing);
     expect(tester.getSize(find.text('Dora')).width, greaterThan(20));
 
+    final more = tester.element(find.byKey(const Key('chat_header_more')));
     await pumpAt(600);
+    // A menu open from it survives the resize.
+    expect(more.mounted, isTrue);
     expect(tester.takeException(), isNull);
     expect(openWindow, chatWindowsSupported ? findsOneWidget : findsNothing);
   });
