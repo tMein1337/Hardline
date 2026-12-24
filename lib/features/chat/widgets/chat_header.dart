@@ -12,6 +12,7 @@ import '../../shell/chat_window_scope.dart';
 import '../../shell/chat_windows.dart';
 import '../../shell/floating/shell_prefs.dart';
 import '../../shell/floating/side_card_button.dart';
+import '../../shell/pane_drag.dart';
 import '../../shell/split_view.dart';
 import '../../rooms/room_list_provider.dart';
 import '../../voice/call_controller_provider.dart';
@@ -68,7 +69,7 @@ class ChatHeader extends ConsumerWidget {
         ref.watch(shellPrefsProvider.select((p) => p.sideTab)) ==
             SideTab.pinned;
 
-    return Container(
+    final bar = Container(
       height: context.metrics.headerHeight + 8,
       padding: const EdgeInsets.symmetric(horizontal: 16),
       // On a floating card: the card is the surface.
@@ -197,6 +198,17 @@ class ChatHeader extends ConsumerWidget {
             ),
         ],
       ),
+    );
+    // A chat window has nowhere to move its chat to.
+    if (inWindow) return bar;
+    return PaneDraggable(
+      data: PaneDragData(
+        roomId: header.id,
+        name: header.name,
+        isDirect: header.isDirect,
+        fromSecond: onClose != null,
+      ),
+      child: bar,
     );
   }
 

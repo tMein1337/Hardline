@@ -286,7 +286,7 @@ void main() {
     expect(platform.calls.last, 'close 1');
   });
 
-  test('the chat comes back into the pane that has the focus', () async {
+  test('the chat comes back into the first pane', () async {
     final platform = _FakePlatform();
     final c = await container(platform);
     final windows = c.read(chatWindowsProvider.notifier);
@@ -294,8 +294,8 @@ void main() {
     await windows.open(_b, roomName: 'Bravo');
 
     windows.bringBack(1);
-    expect(c.read(splitViewProvider).roomId, _b);
-    expect(c.read(selectedRoomIdProvider), _a);
+    expect(c.read(splitViewProvider).roomId, _c);
+    expect(c.read(selectedRoomIdProvider), _b);
   });
 
   test(

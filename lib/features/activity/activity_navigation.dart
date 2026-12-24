@@ -17,6 +17,7 @@ import '../../core/providers/injected_providers.dart';
 import '../chat/highlight_provider.dart';
 import '../shell/chat_windows.dart';
 import '../shell/selection_providers.dart';
+import '../shell/split_view.dart';
 import '../voice/call_view_provider.dart';
 import '../voice/join_voice_action.dart';
 import '../voice/voice_joinability.dart';
@@ -44,6 +45,8 @@ void _openRoom(T Function<T>(ProviderListenable<T>) read, String roomId) {
   // Asked for from a chat window (a link in it, say): the main window, which
   // shows the room, comes forward.
   windows.showMainIfBehind();
+  // Already beside the chat: it is read there, and the first pane stays.
+  if (read(splitViewProvider.notifier).showIfSecond(roomId)) return;
   final spaceId = placeOfRoom(read(clientProvider), roomId);
 
   read(selectedSpaceIdProvider.notifier).select(spaceId);

@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,10 +20,14 @@ import 'selection_providers.dart';
 /// room list, one room per space ([selectedRoomIdProvider]). The second holds
 /// one room of its own, whichever space is selected, until it is closed.
 ///
-/// One of the two has the focus — the one last clicked into. The room list
-/// opens rooms there, and everything that is about "the open room" rather than
-/// about a particular pane (the side card, room search, the media tab) follows
-/// it through [activeRoomIdProvider].
+/// The room list only ever opens rooms in the first pane, so the second is
+/// where a chat stays put. A chat gets there from the list ([openBeside]) or
+/// by its header, dragged over (`pane_drag.dart`).
+///
+/// One of the two has the focus — the one last clicked into. Everything that
+/// is about "the open room" rather than about a particular pane (the side
+/// card, room search, the media tab) follows it through
+/// [activeRoomIdProvider].
 ///
 /// A chat can also go into a window of its own (`chat_windows.dart`); that is
 /// a separate list, and a pane showing that room shows a note instead.
@@ -52,26 +58,69 @@ class SplitView extends Notifier<SplitViewState> {
   SplitViewState build() {
     // Another account's rooms are not this one's.
     ref.watch(clientProvider);
-    // The first pane moved onto the room the second shows (from a
-    // notification, say, or the activity page): one room twice is no use, so
-    // the second pane gives way.
+    // The first pane moved onto the room the second shows, say by going back
+    // to the space where it was last open: one room twice is no use, and the
+    // second pane stays until it is closed, so the first shows the overview.
     ref.listen(selectedRoomIdProvider, (_, roomId) {
-      if (roomId != null && roomId == state.roomId) close();
+      if (roomId == null || roomId != state.roomId) return;
+      // After the change that led here: it is still being told to others.
+      scheduleMicrotask(() {
+        if (!ref.mounted || roomId != state.roomId) return;
+        if (roomId != ref.read(selectedRoomIdProvider)) return;
+        // A phone shows only the first; the split is a wider window's.
+        if (ref.read(phoneLayoutActiveProvider)) return close();
+        _clearFirst();
+        focus(second: true);
+      });
     });
     return const SplitViewState();
   }
 
   /// Shows [roomId] in the second pane and gives it the focus.
   ///
-  /// When the first pane already shows it there is nothing to put beside it,
-  /// so the first pane just takes the focus.
+  /// When the first pane shows it, it moves over: the first pane gets the
+  /// room that was in the second, or the overview when there was none.
   void openBeside(String roomId) {
     if (roomId == ref.read(selectedRoomIdProvider)) {
-      focus(second: false);
+      if (ref.read(phoneLayoutActiveProvider)) return;
+      final before = state.roomId;
+      state = SplitViewState(roomId: roomId, secondFocused: true);
+      if (before == null) {
+        _clearFirst();
+      } else {
+        _selectFirst(before);
+      }
       return;
     }
     state = SplitViewState(roomId: roomId, secondFocused: true);
   }
+
+  /// Moves the second pane's room into the first, which closes the second.
+  void moveToFirst() {
+    final roomId = state.roomId;
+    if (roomId == null) return;
+    close();
+    _selectFirst(roomId);
+  }
+
+  /// When [roomId] is the one in the second pane, gives that the focus and
+  /// answers true: whoever wanted to open it has nothing left to do.
+  bool showIfSecond(String roomId) {
+    if (roomId != state.roomId || ref.read(phoneLayoutActiveProvider)) {
+      return false;
+    }
+    focus(second: true);
+    ref.read(roomsOpenedProvider.notifier).add();
+    return true;
+  }
+
+  void _selectFirst(String roomId) => ref
+      .read(selectedRoomIdsProvider.notifier)
+      .select(spaceId: ref.read(selectedSpaceIdProvider), roomId: roomId);
+
+  void _clearFirst() => ref
+      .read(selectedRoomIdsProvider.notifier)
+      .clear(ref.read(selectedSpaceIdProvider));
 
   void close() => state = const SplitViewState();
 
@@ -80,29 +129,24 @@ class SplitView extends Notifier<SplitViewState> {
     state = SplitViewState(roomId: state.roomId, secondFocused: second);
   }
 
-  /// The two panes trade places, focus included.
-  void swap({required String spaceId}) {
+  /// The two panes trade places, focus included. With only the overview in
+  /// the first, the second pane's room just moves there.
+  void swap() {
     final first = ref.read(selectedRoomIdProvider);
     final second = state.roomId;
-    if (first == null || second == null) return;
+    if (second == null) return;
+    if (first == null) return moveToFirst();
     state = SplitViewState(roomId: first, secondFocused: !state.secondFocused);
-    ref
-        .read(selectedRoomIdsProvider.notifier)
-        .select(spaceId: spaceId, roomId: second);
+    _selectFirst(second);
   }
 
-  /// A room picked in the room list: into the pane that has the focus, or,
-  /// when one of the two already shows it, just over to that one.
+  /// A room picked in the room list: into the first pane, whichever has the
+  /// focus, or, when one of the two already shows it, just over to that one.
   void openFromList({required String spaceId, required String roomId}) {
     if (state.isOpen) {
       if (roomId == state.roomId) return focus(second: true);
-      if (roomId == ref.read(selectedRoomIdProvider)) {
-        return focus(second: false);
-      }
-      if (state.secondFocused) {
-        state = SplitViewState(roomId: roomId, secondFocused: true);
-        return;
-      }
+      focus(second: false);
+      if (roomId == ref.read(selectedRoomIdProvider)) return;
     }
     ref
         .read(selectedRoomIdsProvider.notifier)
@@ -148,8 +192,8 @@ String get besideKeyLabel =>
     defaultTargetPlatform == TargetPlatform.macOS ? '⌘' : '${l10n.ctrl}+';
 
 /// What a click on a room in a list does: brings its window forward when it
-/// has one, in a window of its own with Shift ([opensInWindow]), beside the chat with Ctrl ([opensBeside]), otherwise in
-/// the pane that has the focus.
+/// has one, in a window of its own with Shift ([opensInWindow]), beside the
+/// chat with Ctrl ([opensBeside]), otherwise in the first pane.
 void pickRoomFromList(
   WidgetRef ref, {
   required String spaceId,

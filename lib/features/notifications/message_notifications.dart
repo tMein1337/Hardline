@@ -11,6 +11,7 @@ import '../../core/providers/injected_providers.dart';
 import '../chat/chat_prefs.dart';
 import '../people/own_status.dart';
 import '../shell/selection_providers.dart';
+import '../shell/split_view.dart';
 import '../shell/chat_windows.dart';
 import 'desktop_notifications.dart';
 import 'notification_content.dart';
@@ -47,6 +48,7 @@ final appFocusedProvider = Provider<bool Function()>(
 /// `openRoom` in `activity_navigation.dart` makes, from a provider rather than
 /// a widget.
 void _openRoom(Ref ref, String roomId) {
+  if (ref.read(splitViewProvider.notifier).showIfSecond(roomId)) return;
   final spaceId = placeOfRoom(ref.read(clientProvider), roomId);
   ref.read(selectedSpaceIdProvider.notifier).select(spaceId);
   ref

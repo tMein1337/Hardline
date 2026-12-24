@@ -9,8 +9,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/activity/activity_navigation.dart';
+import 'package:hardline/features/chat/widgets/chat_header.dart';
 import 'package:hardline/features/shell/floating/floating_shell.dart';
 import 'package:hardline/features/shell/floating/shell_prefs.dart';
+import 'package:hardline/features/shell/pane_drag.dart';
+import 'package:hardline/features/shell/room_navigation.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
 import 'package:hardline/features/shell/split_view.dart';
 import 'package:hardline/features/spaces/space_summary.dart';
@@ -62,27 +66,89 @@ void main() {
       expect(c.read(visibleRoomIdsProvider), {_a, _b});
     });
 
-    test('the room the first pane shows is not opened twice', () async {
+    test('the room the first pane shows moves over', () async {
       final c = await container();
-      c.read(splitViewProvider.notifier).openBeside(_a);
-      expect(c.read(splitViewProvider).isOpen, isFalse);
+      final split = c.read(splitViewProvider.notifier);
+      split.openBeside(_a);
+      expect(c.read(splitViewProvider).roomId, _a);
+      expect(c.read(selectedRoomIdProvider), isNull);
+
+      // With a chat there already, the two trade places.
+      split.openFromList(spaceId: kOtherRoomsId, roomId: _b);
+      split.openBeside(_b);
+      expect(c.read(splitViewProvider).roomId, _b);
+      expect(c.read(selectedRoomIdProvider), _a);
     });
 
-    test('the list opens rooms in the pane that has the focus', () async {
+    test('the second pane keeps its room when the space changes', () async {
+      final c = await container();
+      c.read(splitViewProvider.notifier).openBeside(_b);
+      c.read(selectedSpaceIdProvider.notifier).select(kHomeSpaceId);
+      expect(c.read(selectedRoomIdProvider), isNull);
+      expect(c.read(splitViewProvider).roomId, _b);
+
+      c
+          .read(splitViewProvider.notifier)
+          .openFromList(spaceId: kHomeSpaceId, roomId: _c);
+      expect(c.read(selectedRoomIdProvider), _c);
+      expect(c.read(splitViewProvider).roomId, _b);
+    });
+
+    test('going back to where its room was last open keeps it', () async {
+      final c = await container();
+      final split = c.read(splitViewProvider.notifier);
+      c.listen(splitViewProvider, (_, _) {});
+      c.read(selectedSpaceIdProvider.notifier).select(kHomeSpaceId);
+      split.openBeside(_a);
+      c.read(selectedSpaceIdProvider.notifier).select(kOtherRoomsId);
+      await Future<void>.delayed(Duration.zero);
+      expect(c.read(splitViewProvider).roomId, _a);
+      expect(c.read(selectedRoomIdProvider), isNull);
+    });
+
+    test('a link to its room only gives the second pane the focus', () async {
       final c = await container();
       final split = c.read(splitViewProvider.notifier);
       split.openBeside(_b);
-
-      split.openFromList(spaceId: kOtherRoomsId, roomId: _c);
-      expect(c.read(splitViewProvider).roomId, _c);
-      expect(c.read(selectedRoomIdProvider), _a);
-
       split.focus(second: false);
-      expect(c.read(activeRoomIdProvider), _a);
-      split.openFromList(spaceId: kOtherRoomsId, roomId: _b);
-      expect(c.read(selectedRoomIdProvider), _b);
-      expect(c.read(splitViewProvider).roomId, _c);
+      openRoomIn(c, _b);
+      expect(c.read(activeRoomIdProvider), _b);
+      expect(c.read(selectedRoomIdProvider), _a);
     });
+
+    test('moving it back opens it in the first pane', () async {
+      final c = await container();
+      final split = c.read(splitViewProvider.notifier);
+      split.openBeside(_b);
+      split.moveToFirst();
+      expect(c.read(splitViewProvider).isOpen, isFalse);
+      expect(c.read(selectedRoomIdProvider), _b);
+    });
+
+    test('stepping through the rooms leaves the second one out', () async {
+      final c = await container();
+      List<String> listed() => [
+        for (final list in visibleRoomLists(c.read))
+          for (final room in list.rooms) room.id,
+      ];
+      expect(listed(), contains(_b));
+      c.read(splitViewProvider.notifier).openBeside(_b);
+      expect(listed(), isNot(contains(_b)));
+    });
+
+    test(
+      'the list opens rooms in the first pane, whichever has the focus',
+      () async {
+        final c = await container();
+        final split = c.read(splitViewProvider.notifier);
+        split.openBeside(_b);
+
+        split.openFromList(spaceId: kOtherRoomsId, roomId: _c);
+        expect(c.read(splitViewProvider).roomId, _b);
+        expect(c.read(selectedRoomIdProvider), _c);
+        expect(c.read(activeRoomIdProvider), _c);
+      },
+    );
 
     test('picking a room already on screen only moves the focus', () async {
       final c = await container();
@@ -96,24 +162,24 @@ void main() {
       expect(c.read(visibleRoomIdsProvider), {_a, _b});
     });
 
-    test(
-      'the second pane gives way when the first moves onto its room',
-      () async {
-        final c = await container();
-        c.read(splitViewProvider.notifier).openBeside(_b);
-        c
-            .read(selectedRoomIdsProvider.notifier)
-            .select(spaceId: kOtherRoomsId, roomId: _b);
-        expect(c.read(splitViewProvider).isOpen, isFalse);
-        expect(c.read(activeRoomIdProvider), _b);
-      },
-    );
+    test('the second pane stays when the first moves onto its room', () async {
+      final c = await container();
+        c.listen(splitViewProvider, (_, _) {});
+      c.read(splitViewProvider.notifier).openBeside(_b);
+      c
+          .read(selectedRoomIdsProvider.notifier)
+          .select(spaceId: kOtherRoomsId, roomId: _b);
+      await Future<void>.delayed(Duration.zero);
+      expect(c.read(splitViewProvider).roomId, _b);
+      expect(c.read(selectedRoomIdProvider), isNull);
+      expect(c.read(activeRoomIdProvider), _b);
+    });
 
     test('swapping trades the rooms and keeps the focus on its room', () async {
       final c = await container();
       final split = c.read(splitViewProvider.notifier);
       split.openBeside(_b);
-      split.swap(spaceId: kOtherRoomsId);
+      split.swap();
       expect(c.read(selectedRoomIdProvider), _b);
       expect(c.read(splitViewProvider).roomId, _a);
       expect(c.read(activeRoomIdProvider), _b);
@@ -266,6 +332,110 @@ void main() {
       await tester.pumpAndSettle();
       expect(c.read(selectedRoomIdProvider), _c);
       expect(c.read(splitViewProvider).roomId, _b);
+    });
+
+    Finder headerIn(String pane) => find.descendant(
+      of: find.byKey(Key(pane)),
+      matching: find.byType(ChatHeader),
+    );
+
+    testWidgets('a header dragged to the right edge keeps the chat there', (
+      tester,
+    ) async {
+      final c = await pump(tester);
+      final area = tester.getRect(find.byKey(const Key('floating_chat_area')));
+      final header = tester.getTopLeft(find.byType(ChatHeader));
+      final drag = await tester.startGesture(
+        header + const Offset(60, 20),
+        kind: PointerDeviceKind.mouse,
+      );
+      await drag.moveBy(const Offset(40, 30));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('pane_drag_ghost')), findsOneWidget);
+      expect(find.text('Keep here'), findsOneWidget);
+
+      await drag.moveTo(area.centerRight - const Offset(80, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('Keep Alpha here'), findsOneWidget);
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('pane_drop_zone')), findsNothing);
+      expect(c.read(splitViewProvider).roomId, _a);
+      expect(find.byKey(const Key('room_beside_$_a')), findsOneWidget);
+
+      // The list opens beside it, not in its place.
+      await tester.tap(find.byKey(const Key('room_tile_$_b')));
+      await tester.pumpAndSettle();
+      expect(c.read(selectedRoomIdProvider), _b);
+      expect(c.read(splitViewProvider).roomId, _a);
+
+      // The first one's header over the second: they trade places.
+      final swap = await tester.startGesture(
+        tester.getTopLeft(headerIn('split_pane_first')) + const Offset(60, 20),
+        kind: PointerDeviceKind.mouse,
+      );
+      await swap.moveBy(const Offset(40, 30));
+      await tester.pump();
+      await swap.moveTo(
+        tester.getCenter(find.byKey(const Key('split_pane_second'))),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Trade places'), findsOneWidget);
+      await swap.up();
+      await tester.pumpAndSettle();
+      expect(c.read(selectedRoomIdProvider), _a);
+      expect(c.read(splitViewProvider).roomId, _b);
+
+      // And the second one's to the left: one chat again.
+      final back = await tester.startGesture(
+        tester.getTopLeft(headerIn('split_pane_second')) + const Offset(60, 20),
+        kind: PointerDeviceKind.mouse,
+      );
+      await back.moveBy(const Offset(-20, 30));
+      await tester.pump();
+      await back.moveTo(
+        tester.getCenter(find.byKey(const Key('split_pane_first'))),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Open on the left again'), findsOneWidget);
+      await back.up();
+      await tester.pumpAndSettle();
+      expect(c.read(splitViewProvider).isOpen, isFalse);
+      expect(c.read(selectedRoomIdProvider), _b);
+    });
+
+    testWidgets('a header let go elsewhere changes nothing', (tester) async {
+      final c = await pump(tester);
+      final drag = await tester.startGesture(
+        tester.getTopLeft(find.byType(ChatHeader)) + const Offset(60, 20),
+        kind: PointerDeviceKind.mouse,
+      );
+      await drag.moveBy(const Offset(60, 80));
+      await tester.pumpAndSettle();
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('pane_drop_zone')), findsNothing);
+      expect(c.read(splitViewProvider).isOpen, isFalse);
+      expect(c.read(selectedRoomIdProvider), _a);
+    });
+
+    testWidgets('a room left while its header is dragged ends the drag', (
+      tester,
+    ) async {
+      final c = await pump(tester);
+      final drag = await tester.startGesture(
+        tester.getTopLeft(find.byType(ChatHeader)) + const Offset(60, 20),
+        kind: PointerDeviceKind.mouse,
+      );
+      await drag.moveBy(const Offset(60, 80));
+      await tester.pump();
+      c.read(selectedRoomIdsProvider.notifier).clear(kOtherRoomsId);
+      await tester.pumpAndSettle();
+      expect(find.byType(ChatHeader), findsNothing);
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(c.read(paneDragProvider), isNull);
+      expect(find.byKey(const Key('pane_drop_zone')), findsNothing);
     });
 
     testWidgets('the edge between the chats drags and resets', (tester) async {

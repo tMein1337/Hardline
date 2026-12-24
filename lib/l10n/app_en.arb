@@ -1829,6 +1829,13 @@
   "justNameServerComes": "Just the name — the server comes from the homeserver field.",
   "justNameWithoutWithout": "Just the name, without the @ and without the server.",
   "justNow": "just now",
+  "keepHere": "Keep here",
+  "keepNameHere": "Keep {name} here",
+  "@keepNameHere": {
+    "placeholders": {
+      "name": {}
+    }
+  },
   "keepOnWithSpeakers": "Keep on when the call plays through speakers.",
   "keepOpenedFiles": "Keep opened files",
   "keepOpenedFilesInline": "“Open with default app” saves to a folder instead of a temporary copy",
@@ -2062,6 +2069,8 @@
       "room": {}
     }
   },
+  "openLeftAgain": "Open on the left again",
+  "paneRight": "Right",
   "partOfSpace": "Part of {name}",
   "@partOfSpace": {
     "placeholders": {
@@ -3298,6 +3307,7 @@
       }
     }
   },
+  "tradePlaces": "Trade places",
   "unpinAllEllipsis": "Unpin all…",
   "unpinAllCountMessages": "Unpin all {count} messages?",
   "@unpinAllCountMessages": {

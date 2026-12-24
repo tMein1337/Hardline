@@ -188,7 +188,7 @@ class DmDraggable extends ConsumerWidget {
     required bool touch,
     required Widget child,
   }) {
-    return _DeviceDraggable(
+    return DeviceDraggable<DmDragData>(
       touch: touch,
       onPick: ref.read(dmDragProvider.notifier).claimPointerAt,
       data: data,
@@ -218,8 +218,9 @@ class DmDraggable extends ConsumerWidget {
 
 /// A [Draggable] that only listens to the mouse, or only to touch and pens;
 /// touch drags start after a long press.
-class _DeviceDraggable extends Draggable<DmDragData> {
-  const _DeviceDraggable({
+class DeviceDraggable<T extends Object> extends Draggable<T> {
+  const DeviceDraggable({
+    super.key,
     required this.touch,
     required this.onPick,
     required super.child,
@@ -422,7 +423,7 @@ class _SlopMultiDragGestureRecognizer extends MultiDragGestureRecognizer {
       _SlopPointerState(event.position, event.kind, gestureSettings);
 
   @override
-  String get debugDescription => 'dm drag';
+  String get debugDescription => 'chat drag';
 }
 
 class _SlopPointerState extends MultiDragPointerState {

@@ -9,12 +9,21 @@ import '../../theme/theme_context.dart';
 import '../chat/chat_panel.dart';
 import '../rooms/room_list_provider.dart';
 import 'floating/shell_prefs.dart';
-import 'selection_providers.dart';
+import 'pane_drag.dart';
 import 'split_view.dart';
 
 /// Neither of two chats side by side gets narrower than this; a window too
 /// narrow for both splits what it has in half.
 const kMinSplitPaneWidth = 320.0;
+
+/// How wide the first of two chats is in [total], split at [fraction].
+double firstPaneWidth(double total, double fraction) {
+  if (total < 2 * kMinSplitPaneWidth) return total / 2;
+  return (total * fraction).clamp(
+    kMinSplitPaneWidth,
+    total - kMinSplitPaneWidth,
+  );
+}
 
 /// How far either side of the shared edge the pointer catches it.
 const _edgeTolerance = 5.0;
@@ -50,6 +59,21 @@ class _SplitChatAreaState extends ConsumerState<SplitChatArea> {
 
   @override
   Widget build(BuildContext context) {
+    final over = ref.watch(paneDragProvider.select((d) => d?.over ?? false));
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        AnimatedOpacity(
+          opacity: over ? 0.45 : 1,
+          duration: paneDragDuration(context),
+          child: _chats(context),
+        ),
+        const PaneDropZones(),
+      ],
+    );
+  }
+
+  Widget _chats(BuildContext context) {
     final split = ref.watch(splitViewProvider);
     final first = KeyedSubtree(key: _firstKey, child: const ChatPanel());
     final secondRoom = split.roomId;
@@ -71,7 +95,7 @@ class _SplitChatAreaState extends ConsumerState<SplitChatArea> {
       key: ValueKey('split_second_$secondRoom'),
       roomId: secondRoom,
       onClose: notifier.close,
-      onSwap: () => notifier.swap(spaceId: ref.read(selectedSpaceIdProvider)),
+      onSwap: notifier.swap,
     );
     final fraction = ref.watch(
       shellPrefsProvider.select((p) => p.splitFraction),
@@ -80,15 +104,7 @@ class _SplitChatAreaState extends ConsumerState<SplitChatArea> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final total = constraints.maxWidth;
-        final double firstWidth;
-        if (total < 2 * kMinSplitPaneWidth) {
-          firstWidth = total / 2;
-        } else {
-          firstWidth = (total * fraction).clamp(
-            kMinSplitPaneWidth,
-            total - kMinSplitPaneWidth,
-          );
-        }
+        final firstWidth = firstPaneWidth(total, fraction);
         return Stack(
           key: const Key('split_chat_area'),
           children: [
