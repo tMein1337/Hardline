@@ -8,6 +8,7 @@ import '../../../l10n/l10n.dart';
 import '../../../theme/theme_context.dart';
 import '../../activity/widgets/user_context_menu.dart';
 import '../../chat/backgrounds/background_picker.dart';
+import '../../rooms/widgets/avatar_call_mark.dart';
 import '../../rooms/widgets/avatar_unread_mark.dart';
 import '../../rooms/widgets/room_menu.dart';
 import '../../common/app_tooltip.dart';
@@ -28,6 +29,9 @@ const _kDockStep = 50.0;
 
 /// Height of one tile in the top zone.
 const _kTileHeight = 72.0;
+
+/// The face on such a tile.
+const _kTileAvatar = 44.0;
 
 /// Tiles per row in the top zone.
 const _kTilesPerRow = 4;
@@ -570,7 +574,7 @@ class _EmptyTopSlot extends StatelessWidget {
   }
 }
 
-/// One face in the top zone: avatar, name, what is unread.
+/// One face in the top zone: avatar, name, what is unread, a running call.
 class _PinnedTile extends ConsumerWidget {
   const _PinnedTile({super.key, required this.room, required this.selected});
 
@@ -601,39 +605,62 @@ class _PinnedTile extends ConsumerWidget {
                 : (hovered ? colors.listItemHover : null),
             shape: context.shapes.row(),
           ),
-          child: Column(
+          child: Stack(
+            alignment: Alignment.topCenter,
             children: [
-              Stack(
-                clipBehavior: Clip.none,
+              Column(
                 children: [
-                  MxAvatar(
-                    name: room.name,
-                    seed: room.id,
-                    mxcUri: room.avatarMxc,
-                    size: 44,
+                  Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      MxAvatar(
+                        name: room.name,
+                        seed: room.id,
+                        mxcUri: room.avatarMxc,
+                        size: _kTileAvatar,
+                      ),
+                      AvatarUnreadMark(
+                        room: room,
+                        badge: const Offset(-8, -4),
+                        dot: const Offset(-2, -1),
+                        surface: colors.cardSurface,
+                      ),
+                    ],
                   ),
-                  AvatarUnreadMark(
-                    room: room,
-                    badge: const Offset(-8, -4),
-                    dot: const Offset(-2, -1),
-                    surface: colors.cardSurface,
+                  const SizedBox(height: 5),
+                  Text(
+                    room.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: context.text.username.copyWith(
+                      fontSize: context.text.sized(11.5),
+                      fontWeight: unread || selected
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                      color: selected || hovered || unread
+                          ? colors.textHeader
+                          : colors.textPrimary,
+                    ),
                   ),
                 ],
               ),
-              const SizedBox(height: 5),
-              Text(
-                room.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: context.text.username.copyWith(
-                  fontSize: context.text.sized(11.5),
-                  fontWeight: unread || selected
-                      ? FontWeight.w700
-                      : FontWeight.w500,
-                  color: selected || hovered || unread
-                      ? colors.textHeader
-                      : colors.textPrimary,
+              // Over the whole tile rather than in the avatar's stack: what
+              // hangs over the edge of that one takes no clicks.
+              Positioned(
+                top: _kTileAvatar + 5 - AvatarCallMark.size,
+                left: 0,
+                right: 0,
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.only(
+                      left: _kTileAvatar + 12 - AvatarCallMark.size,
+                    ),
+                    child: AvatarCallMark(
+                      room: room,
+                      surface: colors.cardSurface,
+                    ),
+                  ),
                 ),
               ),
             ],

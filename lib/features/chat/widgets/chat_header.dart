@@ -173,6 +173,9 @@ class ChatHeader extends ConsumerWidget {
           if (inWindow)
             ..._chatWindowButtons(context, ref, viewId)
           else ...[
+            // A person is called from their chat; a room from its row in the
+            // list.
+            if (header.isDirect) _CallButton(header: header),
             ChatMoreButton(roomId: header.id),
             const SideCardButton(key: Key('chat_header_side_card')),
             ..._openWindowButton(ref),
@@ -241,7 +244,7 @@ class ChatHeader extends ConsumerWidget {
     );
     return [
       const SizedBox(width: 4),
-      _CallButton(header: header),
+      _CallButton(header: header, inWindow: true),
       const SizedBox(width: 2),
       ChatWindowHeaderButton(
         key: const Key('chat_window_members'),
@@ -269,13 +272,18 @@ class ChatHeader extends ConsumerWidget {
   }
 }
 
-/// Starts or joins the room's call, from a chat window's header. Not shown
-/// where there is no call to start or join, nor once we are in this room's
-/// call: the switch between call and chat is beside the name then.
+/// Starts or joins the room's call: in a chat window's header, and in the
+/// main window's for a direct chat, where it is green while a call runs.
+///
+/// Not shown where there is no call to start or join, nor once we are in this
+/// room's call: the switch between call and chat is beside the name then.
 class _CallButton extends ConsumerWidget {
-  const _CallButton({required this.header});
+  const _CallButton({required this.header, this.inWindow = false});
 
   final RoomHeader header;
+
+  /// In a chat window, whose header has buttons of its own.
+  final bool inWindow;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -290,11 +298,30 @@ class _CallButton extends ConsumerWidget {
       listenable: controller,
       builder: (context, _) {
         if (controller.isInCallFor(header.id)) return const SizedBox.shrink();
-        return ChatWindowHeaderButton(
-          key: const Key('chat_window_call'),
-          icon: Icons.call_outlined,
-          tooltip: live ? l10n.joinCallProgress : l10n.startCall,
-          onPressed: () => joinVoiceCall(context, header.id, joinability),
+        final colors = context.colors;
+        final green = live && header.isDirect ? colors.voiceConnected : null;
+        final tooltip = live ? l10n.joinCallProgress : l10n.startCall;
+        void join() => joinVoiceCall(context, header.id, joinability);
+        if (inWindow) {
+          return ChatWindowHeaderButton(
+            key: const Key('chat_window_call'),
+            icon: Icons.call_outlined,
+            tooltip: tooltip,
+            color: green,
+            onPressed: join,
+          );
+        }
+        return IconButton(
+          key: const Key('chat_header_call'),
+          tooltip: tooltip,
+          iconSize: 18,
+          visualDensity: VisualDensity.compact,
+          style: IconButton.styleFrom(
+            backgroundColor: green?.withValues(alpha: 0.18),
+            shape: context.shapes.row(),
+          ),
+          icon: Icon(Icons.call_outlined, color: green ?? colors.textMuted),
+          onPressed: join,
         );
       },
     );
@@ -310,12 +337,16 @@ class ChatWindowHeaderButton extends StatelessWidget {
     required this.tooltip,
     required this.onPressed,
     this.selected = false,
+    this.color,
   });
 
   final IconData icon;
   final String tooltip;
   final VoidCallback onPressed;
   final bool selected;
+
+  /// Instead of the muted grey, with a light fill in the same colour.
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
@@ -324,7 +355,7 @@ class ChatWindowHeaderButton extends StatelessWidget {
       tooltip: tooltip,
       isSelected: selected,
       onPressed: onPressed,
-      icon: Icon(icon, size: 16, color: colors.textMuted),
+      icon: Icon(icon, size: 16, color: color ?? colors.textMuted),
       selectedIcon: Icon(icon, size: 16, color: colors.textPrimary),
       style:
           IconButton.styleFrom(
@@ -339,7 +370,7 @@ class ChatWindowHeaderButton extends StatelessWidget {
             backgroundColor: WidgetStateProperty.resolveWith(
               (states) => states.contains(WidgetState.selected)
                   ? colors.textPrimary.withValues(alpha: 0.14)
-                  : null,
+                  : color?.withValues(alpha: 0.18),
             ),
             overlayColor: WidgetStateProperty.resolveWith(
               (states) =>

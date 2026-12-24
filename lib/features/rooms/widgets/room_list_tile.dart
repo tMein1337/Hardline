@@ -17,7 +17,6 @@ import '../../notifications/timed_mute.dart';
 import '../../shell/chat_windows.dart';
 import '../../voice/call_controller_provider.dart';
 import '../../voice/join_voice_action.dart';
-import '../../voice/voice_joinability.dart';
 import '../../activity/widgets/user_context_menu.dart';
 import 'room_menu.dart';
 import '../../voice/voice_participants_provider.dart';
@@ -253,6 +252,9 @@ class _InWindowIcon extends ConsumerWidget {
 /// starting a call left the row looking exactly like a text channel, with no
 /// glyph and nothing to click. The participants did appear underneath the row,
 /// which made it worse: visibly a call, with no way in and no explanation.
+///
+/// A direct chat has it for the second reason only: a call to a person is
+/// started from the header of their chat, pinned or not.
 class _JoinCallIcon extends ConsumerWidget {
   const _JoinCallIcon({required this.room, required this.rowHovered});
 
@@ -270,7 +272,7 @@ class _JoinCallIcon extends ConsumerWidget {
     // Live from sync: this is the same provider the participant list under the
     // row is built from, so the glyph and the faces cannot disagree.
     final live = ref.watch(voiceParticipantsProvider(room.id)).isNotEmpty;
-    if (!room.canStartVoice && !live) {
+    if (!live && (room.isDirect || !room.canStartVoice)) {
       return const SizedBox.shrink();
     }
 
@@ -284,16 +286,7 @@ class _JoinCallIcon extends ConsumerWidget {
         return Hoverable(
           onTap: () => joinVoiceCall(context, room.id, room.voiceJoinability),
           builder: (context, iconHovered) => AppTooltip(
-            // The glyph is identical whether joining is one click, needs the
-            // room's power levels changed first, or is not open to us at all.
-            // Saying which is the only way to know before pressing it.
-            message: switch (room.voiceJoinability) {
-              VoiceJoinability.joinable =>
-                live ? l10n.joinCallProgress : l10n.joinVoiceCall,
-              VoiceJoinability.needsEnabling => l10n.enableCallsChannelThen,
-              VoiceJoinability.forbidden => l10n.callRunningButOnly,
-              VoiceJoinability.notJoined => l10n.joinRoomFirst,
-            },
+            message: joinCallTooltip(room.voiceJoinability, live: live),
             child: Padding(
               // Widens the hit target without changing the row's height.
               padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),

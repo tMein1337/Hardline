@@ -57,6 +57,18 @@ Future<void> joinVoiceCall(
   await providers.read(callControllerProvider).join(roomId);
 }
 
+/// What a phone that joins (or starts) a call says about itself: the glyph is
+/// the same whether joining is one click, needs the room's power levels
+/// changed first, or is not open to us at all.
+String joinCallTooltip(VoiceJoinability joinability, {required bool live}) =>
+    switch (joinability) {
+      VoiceJoinability.joinable =>
+        live ? l10n.joinCallProgress : l10n.joinVoiceCall,
+      VoiceJoinability.needsEnabling => l10n.enableCallsChannelThen,
+      VoiceJoinability.forbidden => l10n.callRunningButOnly,
+      VoiceJoinability.notJoined => l10n.joinRoomFirst,
+    };
+
 /// What a double click on [room] in a list does: joins the call running
 /// there, when the setting for it is on.
 ///
