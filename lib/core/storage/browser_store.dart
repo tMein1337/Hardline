@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:matrix/matrix.dart';
 
+import '../matrix/group_chats.dart';
 import '../matrix/media_cache.dart';
 import 'nested_transactions.dart';
 
@@ -49,6 +50,41 @@ class BrowserStore extends MatrixSdkDatabase with JoinsNestedTransactions {
       unawaited(media.suspend());
     }
     return client;
+  }
+
+  /// Files a group chat's marker with the state that is read at the start,
+  /// when the room is opened and it was not: see
+  /// `HardlineStore._preloadGroupMarkers`, which can look for all of them.
+  @override
+  Future<List<Event>> getUnimportantRoomEventStatesForRoom(
+    List<String> events,
+    Room room,
+  ) async {
+    final states = await super.getUnimportantRoomEventStatesForRoom(
+      events,
+      room,
+    );
+    final misfiled = [
+      for (final state in states)
+        if (state.type == kGroupChatType) state,
+    ];
+    if (misfiled.isEmpty) return states;
+    if (room.getState(kGroupChatType) != null) {
+      // Filed again since: this one is out of date.
+      return [
+        for (final state in states)
+          if (state.type != kGroupChatType) state,
+      ];
+    }
+    for (final state in misfiled) {
+      await storeEventUpdate(
+        room.id,
+        state,
+        EventUpdateType.state,
+        room.client,
+      );
+    }
+    return states;
   }
 
   /// Signed in.

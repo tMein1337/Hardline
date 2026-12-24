@@ -184,6 +184,8 @@ void main() {
     expect(found('bob').people.single.directRoomId, _dm);
     expect(found('bob').rooms, isEmpty);
     // No direct chat with Alice: the group with her is what there is.
+    // The same when somebody else with a direct chat matches as well.
+    expect(found('example').people.single.directRoomId, _dm);
     expect(found('alice').people, isEmpty);
     expect(found('alice').rooms.single.room.id, _group);
   });

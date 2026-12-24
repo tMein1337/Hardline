@@ -244,7 +244,11 @@ SearchOutcome searchJumpTargets(
               // One called by its members must not come before the direct chat
               // with the member who was typed.
               SearchScope.dms =>
-                isGroupChat(room) && (room.name.isNotEmpty || people.isEmpty),
+                isGroupChat(room) &&
+                    (room.name.isNotEmpty ||
+                        !room.getParticipants().any(
+                          (user) => people.containsKey(user.id),
+                        )),
               SearchScope.rooms => !isGroupChat(room),
               _ => true,
             } &&

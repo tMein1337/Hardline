@@ -19,6 +19,7 @@ import '../common/context_card.dart';
 import '../common/hoverable.dart';
 import '../common/mx_avatar.dart';
 import '../common/notice.dart';
+import '../notifications/push_routes.dart';
 import '../phone/phone_layout.dart';
 import '../phone/phone_sheet.dart';
 import '../rooms/room_members.dart';
@@ -119,12 +120,26 @@ Future<({String roomId, Map<KnownPerson, Object> failed})> createGroupChat(
   final failed = <KnownPerson, Object>{};
   for (final person in people) {
     try {
-      await client.inviteUser(roomId, person.userId);
+      await _invite(client, roomId, person.userId);
     } catch (error) {
       failed[person] = error;
     }
   }
   return (roomId: roomId, failed: failed);
+}
+
+/// Invites [userId], waiting when the homeserver says that these are too many
+/// at once: a larger group runs into that.
+Future<void> _invite(Client client, String roomId, String userId) async {
+  for (var tries = 1; ; tries++) {
+    try {
+      return await client.inviteUser(roomId, userId);
+    } on MatrixException catch (error) {
+      final wait = error.retryAfterMs;
+      if (wait == null || wait > 30000 || tries == 5) rethrow;
+      await Future<void>.delayed(Duration(milliseconds: wait));
+    }
+  }
 }
 
 class NewMessage extends ConsumerStatefulWidget {
@@ -221,6 +236,12 @@ class _NewMessageState extends ConsumerState<NewMessage> {
       if (host.mounted) await messagePerson(host, _picked.keys.single);
       return;
     }
+    // A group is never made without encryption, and this client could not read
+    // or write in one with it.
+    if (!ref.read(clientProvider).encryptionEnabled) {
+      setState(() => _error = l10n.encryptionUnavailableBuild);
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -265,7 +286,12 @@ class _NewMessageState extends ConsumerState<NewMessage> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => UnsavedInput(
+    unsaved: () => _busy || _picked.isNotEmpty,
+    child: _content(context),
+  );
+
+  Widget _content(BuildContext context) {
     ref.watch(matrixTickProvider);
     final phone = isPhoneLayout(context);
     final people = peopleToMessage(

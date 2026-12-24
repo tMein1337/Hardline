@@ -200,6 +200,39 @@ void main() {
     expect(canGo(tester), isTrue);
   });
 
+  testWidgets('without encryption there is no group', (tester) async {
+    client.canEncrypt = false;
+    await open(tester);
+    await pick(tester, _alice);
+    await pick(tester, _bob);
+    await go(tester);
+    expect(find.byKey(const Key('new_message_error')), findsOneWidget);
+    expect(client.created, isEmpty);
+  });
+
+  testWidgets('too many invitations at once are waited out', (tester) async {
+    client.refuseLines['invite $_made $_alice'] = MatrixException.fromJson({
+      'errcode': 'M_LIMIT_EXCEEDED',
+      'error': 'Too Many Requests',
+      'retry_after_ms': 3000,
+    });
+    await open(tester);
+    await pick(tester, _alice);
+    await pick(tester, _bob);
+    await tester.tap(find.byKey(const Key('new_message_go')));
+    await tester.pump(const Duration(seconds: 1));
+    client.refuseLines.clear();
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(
+      client.calls.where((call) => call == 'invite $_made $_alice').length,
+      2,
+    );
+    expect(client.calls, contains('invite $_made $_bob'));
+    expect(find.byType(InvitePeopleDialog), findsNothing);
+    expect(container.read(selectedRoomIdProvider), _made);
+  });
+
   testWidgets('a refusal is reported when the dialog was dismissed', (
     tester,
   ) async {

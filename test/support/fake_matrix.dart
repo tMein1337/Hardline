@@ -36,6 +36,12 @@ class FakeMatrixClient extends Client {
   @override
   String? get userID => me;
 
+  /// Off, as when the encryption library did not load.
+  bool canEncrypt = true;
+
+  @override
+  bool get encryptionEnabled => canEncrypt;
+
   /// Every request made, in order, as one readable line each.
   final List<String> calls = [];
 
