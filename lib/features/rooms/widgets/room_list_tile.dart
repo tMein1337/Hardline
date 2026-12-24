@@ -274,8 +274,8 @@ class _InWindowIcon extends ConsumerWidget {
 /// glyph and nothing to click. The participants did appear underneath the row,
 /// which made it worse: visibly a call, with no way in and no explanation.
 ///
-/// A direct chat has it for the second reason only: a call to a person is
-/// started from the header of their chat, pinned or not.
+/// A direct or group chat has it for the second reason only: a call to people
+/// is started from the header of their chat, pinned or not.
 class _JoinCallIcon extends ConsumerWidget {
   const _JoinCallIcon({required this.room, required this.rowHovered});
 

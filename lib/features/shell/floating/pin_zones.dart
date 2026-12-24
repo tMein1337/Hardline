@@ -617,10 +617,11 @@ class _PinnedTile extends ConsumerWidget {
                   Stack(
                     clipBehavior: Clip.none,
                     children: [
-                      MxAvatar(
+                      RoomAvatar(
                         name: room.name,
                         seed: room.id,
                         mxcUri: room.avatarMxc,
+                        faces: room.faces,
                         size: _kTileAvatar,
                       ),
                       AvatarUnreadMark(
@@ -630,12 +631,6 @@ class _PinnedTile extends ConsumerWidget {
                         surface: colors.cardSurface,
                       ),
                     ],
-                  RoomAvatar(
-                    name: room.name,
-                    seed: room.id,
-                    mxcUri: room.avatarMxc,
-                    faces: room.faces,
-                    size: 44,
                   ),
                   const SizedBox(height: 5),
                   Text(

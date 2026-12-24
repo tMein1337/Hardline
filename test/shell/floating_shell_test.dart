@@ -1700,6 +1700,26 @@ void main() {
           expect(tester.getSize(onFace), const Size(24, 24));
         });
 
+        testWidgets('so is a group chat', (tester) async {
+          const group = '!grp:example.org';
+          client.addRoom(group, name: 'Trio', members: [_friend]);
+          client.state(group, kGroupChatType, {...kGroupChatContent});
+          client.state(group, EventTypes.RoomPowerLevels, {
+            'events': {kCallMemberEventType: 0},
+          });
+          final c = await open(tester, kHomeSpaceId);
+          final row = find.byKey(const Key('room_tile_$group'));
+          expect(row, findsOneWidget);
+          expect(
+            find.descendant(of: row, matching: find.byIcon(Icons.call)),
+            findsNothing,
+          );
+          await show(tester, c, kHomeSpaceId, group);
+          expect(find.byKey(const Key('chat_header_members')), findsOneWidget);
+          await click(tester, header);
+          expect(joined(c), [group]);
+        });
+
         testWidgets('a room keeps its phone in the list', (tester) async {
           final c = await open(tester, kOtherRoomsId);
           expect(

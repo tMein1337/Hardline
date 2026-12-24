@@ -28,8 +28,8 @@ import '../../voice/floating/side_call.dart';
 import '../../../l10n/l10n.dart';
 
 /// Narrower than this inside, as in a slim pane of two chats, the header saves
-/// room for the name: smaller buttons, no @ or #, and no button that opens a
-/// window, which the room's menu still does.
+/// room for the name: smaller buttons, no @, # or group picture, and no button
+/// that opens a window, which the room's menu still does.
 const _kRoomyHeader = 380.0;
 
 /// Title bar of the chat column: room name, topic when there is one, the way
@@ -97,48 +97,44 @@ class ChatHeader extends ConsumerWidget {
                 child: Row(
                   children: [
                     if (!slim) ...[
-                      Icon(
-                        header.isDirect ? Icons.alternate_email : Icons.tag,
-                        size: 22,
-                        color: colors.textFaint,
-                      ),
+                      if (header.isGroup)
+                        RoomAvatar(
+                          name: header.name,
+                          seed: header.id,
+                          mxcUri: header.avatarMxc,
+                          faces: header.faces,
+                          size: 30,
+                        )
+                      else
+                        Icon(
+                          header.isDirect ? Icons.alternate_email : Icons.tag,
+                          size: 22,
+                          color: colors.textFaint,
+                        ),
                       const SizedBox(width: 8),
                     ],
                     Flexible(
-                      child: Text(
-      child: Row(
-        children: [
-          // Everything that describes the room, in a row of its own, so the
-          // button after it is not one more thing competing for the width:
-          // a long name with no topic still gets the whole of what is left.
-          Expanded(
-            child: Row(
-              children: [
-                if (header.isGroup)
-                  RoomAvatar(
-                    name: header.name,
-                    seed: header.id,
-                    mxcUri: header.avatarMxc,
-                    faces: header.faces,
-                    size: 30,
-                  )
-                else
-                  Icon(
-                    header.isDirect ? Icons.alternate_email : Icons.tag,
-                    size: 22,
-                    color: colors.textFaint,
-                  ),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        header.name,
-                        style: context.text.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            header.name,
+                            style: context.text.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          if (header.groupMembers case final count?)
+                            Text(
+                              l10n.memberCount(count),
+                              key: const Key('chat_header_members'),
+                              style: context.text.timestamp.copyWith(
+                                color: colors.textMuted,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                        ],
                       ),
                     ),
                     if (header.isEncrypted) ...[
@@ -176,18 +172,6 @@ class ChatHeader extends ConsumerWidget {
                       ),
                     ],
                   ],
-                      if (header.groupMembers case final count?)
-                        Text(
-                          l10n.memberCount(count),
-                          key: const Key('chat_header_members'),
-                          style: context.text.timestamp.copyWith(
-                            color: colors.textMuted,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                    ],
-                  ),
                 ),
               ),
               // Members are in the side card, and its button (at the far end,
@@ -240,7 +224,7 @@ class ChatHeader extends ConsumerWidget {
               if (inWindow)
                 ...windowButtons
               else ...[
-                // A person is called from their chat; a room from its row in the
+                // People are called from their chat; a room from its row in the
                 // list.
                 if (header.isDirect) _CallButton(header: header),
                 ChatMoreButton(roomId: header.id),
@@ -357,7 +341,8 @@ class ChatHeader extends ConsumerWidget {
 }
 
 /// Starts or joins the room's call: in a chat window's header, and in the
-/// main window's for a direct chat, where it is green while a call runs.
+/// main window's for a direct or group chat, where it is green while a call
+/// runs.
 ///
 /// Not shown where there is no call to start or join, nor once we are in this
 /// room's call: the switch between call and chat is beside the name then.

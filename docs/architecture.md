@@ -230,9 +230,9 @@ the key backup on the homeserver.
   app's audio, on Wayland through `linux/screencast/`, with the audio of every
   program but Hardline (`app_audio.cc`).
 
-A person is called from the header of their chat, a room from its row in the
-list. In the list of direct chats and on a face pinned to the top, the phone
-shows only while a call runs. Ask `joinableCallRunningProvider` for that: it
+People are called from the header of their direct or group chat, a room from
+its row in the list. In the list of these chats and on a face pinned to the
+top, the phone shows only while a call runs. Ask `joinableCallRunningProvider` for that: it
 leaves out this device, whose membership outlasts hanging up by a moment. Every
 way into a call goes through `joinVoiceCall`, which asks before it changes the
 room's permissions.
