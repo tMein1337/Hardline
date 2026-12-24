@@ -31,10 +31,19 @@ void openRoom(WidgetRef ref, String roomId) => _openRoom(ref.read, roomId);
 
 /// [openRoom] for code that runs on after the widget that started it is gone,
 /// such as an action from a context card that has since closed.
-void openRoomIn(ProviderContainer providers, String roomId) =>
-    _openRoom(providers.read, roomId);
+///
+/// For [takeFocus] see [SplitView.openFromList].
+void openRoomIn(
+  ProviderContainer providers,
+  String roomId, {
+  bool takeFocus = true,
+}) => _openRoom(providers.read, roomId, takeFocus: takeFocus);
 
-void _openRoom(T Function<T>(ProviderListenable<T>) read, String roomId) {
+void _openRoom(
+  T Function<T>(ProviderListenable<T>) read,
+  String roomId, {
+  bool takeFocus = true,
+}) {
   // A room in a window of its own is read there; the main window keeps what
   // it shows.
   final windows = read(chatWindowsProvider.notifier);
@@ -46,7 +55,9 @@ void _openRoom(T Function<T>(ProviderListenable<T>) read, String roomId) {
   // shows the room, comes forward.
   windows.showMainIfBehind();
   final spaceId = placeOfRoom(read(clientProvider), roomId);
-  read(splitViewProvider.notifier).open(spaceId: spaceId, roomId: roomId);
+  read(
+    splitViewProvider.notifier,
+  ).open(spaceId: spaceId, roomId: roomId, takeFocus: takeFocus);
 }
 
 /// Opens the room of the call we are in, showing the call rather than the

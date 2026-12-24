@@ -275,7 +275,7 @@ class _PaneState extends ConsumerState<_Pane> {
             child: Focus(
               focusNode: _node,
               onFocusChange: _onKeyboard,
-              child: widget.child,
+              child: SplitPaneScope(active: focused, child: widget.child),
             ),
           ),
           Positioned(

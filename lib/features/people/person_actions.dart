@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../shell/split_view.dart';
 import '../../core/providers/injected_providers.dart';
 import '../activity/activity_navigation.dart';
 import '../chat/composer_insert.dart';
@@ -27,10 +28,12 @@ Future<String?> messagePerson(BuildContext context, String userId) async {
   final client = providers.read(clientProvider);
   final notices = Notices.maybeOf(context);
   try {
+    // Now, not after the wait: somebody may be typing on the right by then.
+    providers.read(splitViewProvider.notifier).focus(second: false);
     final roomId =
         client.getDirectChatFromUserId(userId) ??
         await client.startDirectChat(userId);
-    openRoomIn(providers, roomId);
+    openRoomIn(providers, roomId, takeFocus: false);
     return roomId;
   } catch (error) {
     notices?.failed(l10n.couldNotStartChat(error));

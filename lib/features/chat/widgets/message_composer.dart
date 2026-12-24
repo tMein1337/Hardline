@@ -506,13 +506,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   /// After a send. Not when somebody has gone to the chat beside this one in
   /// the meantime.
   void _takeKeyboardBack() {
-    if (!mounted) return;
-    if (windowViewId == null &&
-        ref.read(splitViewProvider).isOpen &&
-        ref.read(activeRoomIdProvider) != widget.roomId) {
-      return;
-    }
-    _focus.requestFocus();
+    if (mounted && !SplitPaneScope.leftBehind(context)) _focus.requestFocus();
   }
 
   /// Up in an empty box edits our newest message, as in most chat clients.

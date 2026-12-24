@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/injected_providers.dart';
@@ -113,10 +114,14 @@ class SplitView extends Notifier<SplitViewState> {
 
   /// Opens [roomId] from anywhere else, such as a link or a notification: as
   /// [openFromList], and with the list of [spaceId] beside it.
-  void open({required String spaceId, required String roomId}) {
+  void open({
+    required String spaceId,
+    required String roomId,
+    bool takeFocus = true,
+  }) {
     if (showIfSecond(roomId)) return;
     ref.read(selectedSpaceIdProvider.notifier).select(spaceId);
-    openFromList(spaceId: spaceId, roomId: roomId);
+    openFromList(spaceId: spaceId, roomId: roomId, takeFocus: takeFocus);
   }
 
   /// When [roomId] is the one in the second pane, gives that the focus and
@@ -184,6 +189,7 @@ class SplitView extends Notifier<SplitViewState> {
   ///
   /// Without [takeFocus] the focus stays where it is: for a room that opens
   /// only after a wait, in which somebody may have begun to type on the right.
+  /// What starts the wait gives the first pane the [focus].
   void openFromList({
     required String spaceId,
     required String roomId,
@@ -200,6 +206,21 @@ class SplitView extends Notifier<SplitViewState> {
 final splitViewProvider = NotifierProvider<SplitView, SplitViewState>(
   SplitView.new,
 );
+
+/// Around each of two chats side by side: whether it is the active one.
+class SplitPaneScope extends InheritedWidget {
+  const SplitPaneScope({super.key, required this.active, required super.child});
+
+  final bool active;
+
+  /// Whether [context] is in the pane that somebody has left for the other.
+  /// False outside the panes, as in the side card.
+  static bool leftBehind(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<SplitPaneScope>()?.active == false;
+
+  @override
+  bool updateShouldNotify(SplitPaneScope old) => active != old.active;
+}
 
 /// The room in the pane that has the focus: the one the side card, room
 /// search and the media tab are about.
