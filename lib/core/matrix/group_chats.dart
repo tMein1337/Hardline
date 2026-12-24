@@ -87,7 +87,10 @@ extension RoomShownName on Room {
   ]) {
     if (name.isEmpty && canonicalAlias.isEmpty && isGroupChat(this)) {
       final names = [for (final face in groupFaces(this)) face.name];
-      if (names.isNotEmpty) return names.join(', ');
+      final more = groupMemberCount(this) - 1 - names.length;
+      if (names.isNotEmpty) {
+        return [...names, if (more > 0) '+$more'].join(', ');
+      }
     }
     return getLocalizedDisplayname(i18n);
   }

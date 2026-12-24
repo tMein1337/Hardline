@@ -77,6 +77,13 @@ void main() {
     expect(room(_group).shownName(), 'Raid night');
   });
 
+  test('a name cut short says how many more there are', () {
+    for (final name in ['dan', 'eve', 'finn', 'gus']) {
+      client.member(_group, '@$name:example.org', displayName: name);
+    }
+    expect(room(_group).shownName(), 'Alice, Bob, dan, eve, finn, +1');
+  });
+
   test('a named group shows who is in it, not the heroes from before', () {
     final group = room(_group);
     group.summary.mHeroes = [_alice, _bob];

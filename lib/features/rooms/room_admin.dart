@@ -554,6 +554,7 @@ class RoomAdminInfo {
     this.memberCountKnown = true,
     this.nameEvent,
     this.topicEvent,
+    this.canBeNameless = false,
   });
 
   /// Made safe to show: shortened, and without invisible characters.
@@ -561,7 +562,12 @@ class RoomAdminInfo {
 
   /// As the room has it, which is what somebody renaming it edits. Saving
   /// [name] instead would shorten it for everybody.
+  ///
+  /// Empty for a group chat without a name, which [name] calls by its members.
   final String fullName;
+
+  /// Whether the name may be taken away again: a group chat's.
+  final bool canBeNameless;
 
   final String topic;
 
@@ -706,7 +712,8 @@ final roomAdminInfoProvider = Provider.family<RoomAdminInfo?, String>((
 
   return RoomAdminInfo(
     name: displaySafeName(room.shownName()),
-    fullName: room.shownName(),
+    fullName: isGroupChat(room) ? room.name : room.shownName(),
+    canBeNameless: isGroupChat(room),
     nameEvent: room.getState(EventTypes.RoomName),
     topicEvent: room.getState(EventTypes.RoomTopic),
     topic: room.topic,
