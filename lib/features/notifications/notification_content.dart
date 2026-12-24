@@ -7,6 +7,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../core/matrix/group_chats.dart';
 import '../../core/util/display_name.dart';
 import '../../l10n/l10n.dart';
 import '../../l10n/matrix_localizations.dart';
@@ -89,7 +90,7 @@ NotificationContent? describeNotification(
 }) {
   final room = event.room;
   final roomName = displaySafeName(
-    room.getLocalizedDisplayname(_localizations),
+    room.shownName(_localizations),
     fallback: room.id,
   );
 

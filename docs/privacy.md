@@ -186,7 +186,7 @@ is a JSON file inside the same application data directory:
 | `first_start_tour_v1` | Whether the first-start tour is still to be shown or has run |
 | `home_cards_v1` | Which cards Home shows, and in what order |
 | `space_cards_v1` | Which cards a space's overview shows, and in what order (one layout for every space) |
-| `pinned_dms_v1:<user id>` | Which direct chats you pinned to the spaces dock |
+| `pinned_dms_v1:<user id>` | Which direct and group chats you pinned to the spaces dock |
 | `own_status_v1:<user id>` | The status and status message you last set |
 | `quiet_hours_claim_v1:<user id>` | While quiet hours run: when they started, and the status to go back to afterwards |
 | `quiet_hours_v1` | Whether quiet hours are on, their times and days |
@@ -336,6 +336,10 @@ other Hardline users read: whether you have deafened yourself
 (`io.hardline.deafened`) and whether you are sending camera or screen
 (`io.hardline.streams`). Like the rest of the membership they are room state,
 visible to the room's members and the homeserver.
+
+A group chat made in Hardline carries a state event, `io.hardline.group`, that
+marks it as one so that Hardline lists it with the direct chats. It holds
+nothing but a version number and is visible in the same way.
 
 Your homeserver operator can see everything a Matrix homeserver can see. For an
 encrypted room that does not include message content, but it does include

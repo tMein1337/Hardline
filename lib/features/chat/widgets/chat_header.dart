@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import '../../rooms/widgets/room_avatar.dart';
 import '../../common/app_tooltip.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -80,18 +81,43 @@ class ChatHeader extends ConsumerWidget {
           Expanded(
             child: Row(
               children: [
-                Icon(
-                  header.isDirect ? Icons.alternate_email : Icons.tag,
-                  size: 22,
-                  color: colors.textFaint,
-                ),
+                if (header.isGroup)
+                  RoomAvatar(
+                    name: header.name,
+                    seed: header.id,
+                    mxcUri: header.avatarMxc,
+                    faces: header.faces,
+                    size: 30,
+                  )
+                else
+                  Icon(
+                    header.isDirect ? Icons.alternate_email : Icons.tag,
+                    size: 22,
+                    color: colors.textFaint,
+                  ),
                 const SizedBox(width: 8),
                 Flexible(
-                  child: Text(
-                    header.name,
-                    style: context.text.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        header.name,
+                        style: context.text.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (header.groupMembers case final count?)
+                        Text(
+                          l10n.memberCount(count),
+                          key: const Key('chat_header_members'),
+                          style: context.text.timestamp.copyWith(
+                            color: colors.textMuted,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                    ],
                   ),
                 ),
                 if (header.isEncrypted) ...[

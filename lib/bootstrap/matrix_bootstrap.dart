@@ -15,6 +15,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../core/matrix/group_chats.dart';
 import '../core/matrix/media_cache.dart';
 import '../core/matrix/media_limit.dart';
 import '../core/matrix/transfers.dart';
@@ -239,6 +240,8 @@ Client _client(
     //    participant list.
     //  * `m.room.power_levels`, or the "can I join this call?" check would read
     //    a missing state event and answer wrongly.
+    //  * the group chat marker, or groups would be listed among the rooms
+    //    until opened.
     //  * `m.room.pinned_events`, or the pinned-message banner would only turn
     //    up once the rest of a room's state had been loaded after opening it.
     //
@@ -252,6 +255,7 @@ Client _client(
       kCallMemberEventType,
       EventTypes.RoomPowerLevels,
       EventTypes.RoomPinnedEvents,
+      kGroupChatType,
     },
     // Not optional, and silent when missing: `KeyVerificationManager` returns
     // early on every `m.key.verification.*` to-device event while this set is

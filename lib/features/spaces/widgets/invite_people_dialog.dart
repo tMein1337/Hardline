@@ -32,23 +32,30 @@ class InvitePeopleDialog extends ConsumerStatefulWidget {
     required this.roomId,
     required this.roomName,
     required this.isSpace,
+    this.failed = const {},
   });
 
   final String roomId;
   final String roomName;
   final bool isSpace;
 
+  /// Invitations that already went wrong, and why: listed from the start, to
+  /// be tried again.
+  final Map<KnownPerson, Object> failed;
+
   static Future<void> show(
     BuildContext context, {
     required String roomId,
     required String roomName,
     required bool isSpace,
+    Map<KnownPerson, Object> failed = const {},
   }) => showDialog(
     context: context,
     builder: (_) => InvitePeopleDialog(
       roomId: roomId,
       roomName: roomName,
       isSpace: isSpace,
+      failed: failed,
     ),
   );
 
@@ -88,6 +95,20 @@ class _InvitePeopleDialogState extends ConsumerState<InvitePeopleDialog> {
 
   bool _busy = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    for (final MapEntry(key: person, value: error) in widget.failed.entries) {
+      _results[person.userId] = _Outcome(
+        name: person.name,
+        id: person.userId,
+        avatarMxc: person.avatarMxc,
+        failure: _describe(error),
+        retry: () => _invitePerson(person, again: true),
+      );
+    }
+  }
 
   @override
   void dispose() {

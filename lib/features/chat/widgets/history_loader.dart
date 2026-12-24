@@ -3,6 +3,8 @@
 
 import 'package:flutter/material.dart';
 
+import '../../rooms/room_list_provider.dart';
+import '../../rooms/widgets/room_avatar.dart';
 import '../../../theme/theme_context.dart';
 import '../../../l10n/l10n.dart';
 
@@ -52,9 +54,12 @@ class HistoryResume extends StatelessWidget {
 
 /// The block at the very start of a room's history.
 class ChannelWelcome extends StatelessWidget {
-  const ChannelWelcome({super.key, required this.roomName});
+  const ChannelWelcome({super.key, required this.roomName, this.group});
 
   final String roomName;
+
+  /// Set for a group chat, which starts with its picture and its name.
+  final RoomHeader? group;
 
   @override
   Widget build(BuildContext context) {
@@ -70,18 +75,27 @@ class ChannelWelcome extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 68,
-            height: 68,
-            decoration: BoxDecoration(
-              color: colors.elevatedSurface,
-              shape: BoxShape.circle,
+          if (group case final group?)
+            RoomAvatar(
+              name: group.name,
+              seed: group.id,
+              mxcUri: group.avatarMxc,
+              faces: group.faces,
+              size: 68,
+            )
+          else
+            Container(
+              width: 68,
+              height: 68,
+              decoration: BoxDecoration(
+                color: colors.elevatedSurface,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(Icons.tag, size: 40, color: colors.textHeader),
             ),
-            child: Icon(Icons.tag, size: 40, color: colors.textHeader),
-          ),
           const SizedBox(height: 12),
           Text(
-            l10n.welcomeRoomName(roomName),
+            group?.name ?? l10n.welcomeRoomName(roomName),
             style: context.text.title.copyWith(
               fontSize: context.text.sized(28),
             ),

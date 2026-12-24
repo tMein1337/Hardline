@@ -10,6 +10,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:matrix/matrix.dart';
 
+import '../../core/matrix/group_chats.dart';
 import '../../core/util/display_name.dart';
 import 'audio_devices_provider.dart';
 import 'call_encryption_manager.dart';
@@ -2245,8 +2246,8 @@ class LiveKitCallController extends ChangeNotifier {
   /// arrived on everybody else's screen as silence, and left a timeline that
   /// said nothing had happened.
   ///
-  /// Rings audibly only in a direct chat, like Element Call: in a group room
-  /// a call starting is news, not a summons for everyone in it.
+  /// Rings audibly only in a direct or group chat: in a room a call starting
+  /// is news, not a summons for everyone in it.
   ///
   /// Through the room's send path, so it is encrypted in an encrypted room as
   /// MSC4075 asks and as Element sends it; and sticky (MSC4354) where the
@@ -2262,7 +2263,7 @@ class LiveKitCallController extends ChangeNotifier {
         room,
         ringContent(
           membershipEventId: membershipEventId,
-          ring: room.isDirectChat,
+          ring: isPeopleChat(room),
         ),
         type: kRingEventType,
         stickyFor: kRingStickyFor(kDefaultRingLifetime),

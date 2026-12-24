@@ -4,12 +4,14 @@
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../core/matrix/group_chats.dart';
 import '../../core/matrix/room_buckets.dart';
 import '../../core/util/display_name.dart';
 import '../rooms/room_list_item.dart';
 import '../voice/matrix_rtc_membership.dart';
 import 'search_index.dart';
 import 'search_query.dart';
+import '../../l10n/l10n.dart';
 
 /// Most rooms, calls and people shown above the messages.
 const kSearchJumpMax = 5;
@@ -77,6 +79,7 @@ class MessageResult extends SearchResult {
     required this.senderName,
     required this.roomName,
     required this.isDirect,
+    this.isGroup = false,
     this.fromServer = false,
   });
 
@@ -87,6 +90,14 @@ class MessageResult extends SearchResult {
   final String senderName;
   final String roomName;
   final bool isDirect;
+  final bool isGroup;
+
+  /// Where it was written, as the results name it.
+  String get place => isDirect
+      ? l10n.dmRoomName(roomName)
+      : isGroup
+      ? roomName
+      : '#$roomName';
 
   /// Found by the homeserver, not the index on this computer.
   final bool fromServer;
@@ -102,6 +113,7 @@ class SearchOutcome {
     this.rooms = const [],
     this.calls = const [],
     this.people = const [],
+    this.groups = const [],
     this.messages = const [],
   });
 
@@ -110,12 +122,21 @@ class SearchOutcome {
   final List<RoomResult> rooms;
   final List<CallResult> calls;
   final List<PersonResult> people;
+
+  /// Group chats, after the people: one without a name is called by its
+  /// members, and must not come before the direct chat with one of them.
+  final List<RoomResult> groups;
   final List<MessageResult> messages;
 
-  List<SearchResult> get all => [...rooms, ...calls, ...people, ...messages];
+  List<SearchResult> get all => [
+    ...rooms,
+    ...calls,
+    ...people,
+    ...groups,
+    ...messages,
+  ];
 
-  bool get isEmpty =>
-      rooms.isEmpty && calls.isEmpty && people.isEmpty && messages.isEmpty;
+  bool get isEmpty => all.isEmpty;
 }
 
 /// The rooms [scope] searches, narrowed by an `in:` filter.
@@ -130,8 +151,8 @@ Set<String> roomsInScope(
     return switch (scope) {
       SearchScope.everywhere => true,
       SearchScope.room => room.id == currentRoomId,
-      SearchScope.rooms => !room.isDirectChat,
-      SearchScope.dms => room.isDirectChat,
+      SearchScope.rooms => !isPeopleChat(room),
+      SearchScope.dms => isPeopleChat(room),
     };
   });
   final inRoom = query.filter<InFilter>()?.room.toLowerCase();
@@ -179,24 +200,10 @@ SearchOutcome searchJumpTargets(
 }) {
   final needle = query.text.trim().toLowerCase();
   if (needle.isEmpty || query.filters.isNotEmpty) return SearchOutcome.empty;
-  if (scope == SearchScope.room || scope == SearchScope.dms) {
-    return SearchOutcome.empty;
-  }
+  if (scope == SearchScope.room) return SearchOutcome.empty;
   bool matches(String? text) => text?.toLowerCase().contains(needle) ?? false;
 
   final joined = joinedRoomsById(client).values.where((r) => !r.isSpace);
-
-  final rooms = rankedByMatch(
-    [
-      for (final room in joined)
-        if (!room.isDirectChat && matches(_nameOf(room)))
-          RoomResult(RoomListItem.from(room)),
-    ],
-    needle,
-    recent,
-    nameOf: (r) => r.room.name,
-    roomOf: (r) => r.room.id,
-  ).take(kSearchJumpMax).toList();
 
   final calls = <CallResult>[];
   final callOf = <String, RoomListItem>{};
@@ -226,19 +233,38 @@ SearchOutcome searchJumpTargets(
       if (user.membership != Membership.join) continue;
       final name = displaySafeName(user.calcDisplayname());
       if (!matches(name) && !matches(user.id)) continue;
+      final directRoomId = client.getDirectChatFromUserId(user.id);
+      if (scope == SearchScope.dms && directRoomId == null) continue;
       people[user.id] = PersonResult(
         userId: user.id,
         displayName: name,
         avatarMxc: user.avatarUrl?.toString(),
-        directRoomId: client.getDirectChatFromUserId(user.id),
+        directRoomId: directRoomId,
         call: callOf[user.id],
       );
     }
   }
 
+  List<RoomResult> named(bool Function(Room room) wanted) => rankedByMatch(
+    [
+      for (final room in joined)
+        if (wanted(room) && matches(_nameOf(room)))
+          RoomResult(RoomListItem.from(room)),
+    ],
+    needle,
+    recent,
+    nameOf: (r) => r.room.name,
+    roomOf: (r) => r.room.id,
+  ).take(kSearchJumpMax).toList();
+
   return SearchOutcome(
-    rooms: rooms,
-    calls: calls.take(kSearchJumpMax).toList(),
+    // A direct chat is found by its person.
+    rooms: scope == SearchScope.dms
+        ? const []
+        : named((room) => !isPeopleChat(room)),
+    calls: scope == SearchScope.dms
+        ? const []
+        : calls.take(kSearchJumpMax).toList(),
     people: rankedByMatch(
       people.values.toList(),
       needle,
@@ -246,6 +272,7 @@ SearchOutcome searchJumpTargets(
       nameOf: (p) => p.displayName,
       roomOf: (p) => p.directRoomId,
     ).take(kSearchJumpMax).toList(),
+    groups: scope == SearchScope.rooms ? const [] : named(isGroupChat),
   );
 }
 
@@ -308,8 +335,8 @@ List<RoomResult> recentRoomResults(
             when room.membership == Membership.join &&
                 !room.isSpace &&
                 switch (scope) {
-                  SearchScope.rooms => !room.isDirectChat,
-                  SearchScope.dms => room.isDirectChat,
+                  SearchScope.rooms => !isPeopleChat(room),
+                  SearchScope.dms => isPeopleChat(room),
                   _ => true,
                 })
           RoomResult(RoomListItem.from(room)),
@@ -330,6 +357,7 @@ List<MessageResult> messageResults(Client client, Iterable<IndexHit> hits) => [
         ),
         roomName: _nameOf(room),
         isDirect: room.isDirectChat,
+        isGroup: isGroupChat(room),
       ),
 ];
 
@@ -388,6 +416,7 @@ Future<List<MessageResult>> searchServer(
         senderName: r.senderName,
         roomName: r.roomName,
         isDirect: r.isDirect,
+        isGroup: r.isGroup,
         fromServer: true,
       ),
   ];
@@ -438,4 +467,4 @@ List<MessageResult> mergeMessages(
   ].take(kSearchMessageMax).toList();
 }
 
-String _nameOf(Room room) => displaySafeName(room.getLocalizedDisplayname());
+String _nameOf(Room room) => displaySafeName(room.shownName());

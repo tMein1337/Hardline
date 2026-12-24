@@ -190,6 +190,7 @@ class RoomGeneralSection extends ConsumerWidget {
                       SettingsField(
                         fieldKey: const Key('room_manage_name'),
                         label: l10n.name,
+                        hint: info.fullName.isEmpty ? info.name : null,
                         controller: name,
                         enabled: !busy,
                         onChanged: (_) => onEdited(),

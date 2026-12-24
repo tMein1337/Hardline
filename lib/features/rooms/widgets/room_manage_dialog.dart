@@ -200,7 +200,7 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
     final name = _name.text;
     // Another client may have set a name of nothing but spaces, which is no
     // reason to refuse a new topic.
-    if (name.isEmpty && _name.edited) {
+    if (name.isEmpty && _name.edited && !info.canBeNameless) {
       setState(() => _error = l10n.needsAName(_kind(info)));
       return;
     }
