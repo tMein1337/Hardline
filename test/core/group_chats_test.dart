@@ -266,7 +266,8 @@ void main() {
 
   test('people to write to start with the direct chats', () {
     List<String> found(String query) => [
-      for (final person in peopleToMessage(client, query: query)) person.userId,
+      for (final person in peopleMatching(peopleToMessage(client), query))
+        person.userId,
     ];
     expect(found(''), [_bob, _alice, _cleo]);
     expect(found('@AL'), [_alice]);

@@ -281,6 +281,30 @@ void main() {
     },
   );
 
+  testWidgets('a group is not opened in the account switched to meanwhile', (
+    tester,
+  ) async {
+    final gate = client.createGate = Completer<void>();
+    await open(tester);
+    await pick(tester, _alice);
+    await pick(tester, _bob);
+    await tester.tap(find.byKey(const Key('new_message_go')));
+    await tester.pump();
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    container.updateOverrides([
+      prefsProvider.overrideWithValue(container.read(prefsProvider)),
+      clientProvider.overrideWithValue(FakeMatrixClient(me: '@other:x')),
+    ]);
+    gate.complete();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(client.created, hasLength(1));
+    expect(find.text('Group created'), findsNothing);
+    expect(container.read(selectedRoomIdProvider), isNot(_made));
+  });
+
   for (final refused in [false, true]) {
     testWidgets('something opened on top meanwhile leaves nothing stuck, '
         '${refused ? 'refused' : 'made'}', (tester) async {
@@ -350,9 +374,11 @@ void main() {
   });
 
   testWidgets('people are found by typing and taken out again', (tester) async {
+    client.member(_room, '@alison:example.org', displayName: 'Alison');
+    client.member(_room, '@ice:example.org', displayName: 'Ice');
     await open(tester);
     final query = find.byKey(const Key('new_message_query'));
-    await tester.enterText(query, 'ali');
+    await tester.enterText(query, 'alice');
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('new_message_person_$_bob')), findsNothing);
     await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -367,7 +393,6 @@ void main() {
     expect(canGo(tester), isFalse);
 
     // Somebody else also matching is not added in passing.
-    client.member(_room, '@alison:example.org', displayName: 'Alison');
     await tester.enterText(query, 'ali');
     await tester.pumpAndSettle();
     await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -377,8 +402,6 @@ void main() {
       findsNothing,
     );
     // A whole id is meant, also when it is part of another.
-    client.member(_room, '@malice:example.org', displayName: 'Mal');
-    client.member(_room, '@ice:example.org', displayName: 'Ice');
     await tester.enterText(query, '@ice:example.org');
     await tester.pumpAndSettle();
     await tester.testTextInput.receiveAction(TextInputAction.done);

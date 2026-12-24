@@ -11,7 +11,6 @@ import 'package:matrix/matrix.dart' as mx show Visibility;
 
 import '../../core/matrix/group_chats.dart';
 import '../../core/providers/injected_providers.dart';
-import '../../core/providers/matrix_tick_provider.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/theme_context.dart';
 import '../activity/activity_navigation.dart';
@@ -158,6 +157,9 @@ class _NewMessageState extends ConsumerState<NewMessage> {
   late final _queryFocus = FocusNode(onKeyEvent: _onKey)
     ..addListener(_focusChanged);
 
+  /// As of when this opened: too much to go through with every sync.
+  late final _known = peopleToMessage(ref.read(clientProvider));
+
   /// In the order they were picked, by user id.
   final _picked = <String, KnownPerson>{};
 
@@ -257,17 +259,22 @@ class _NewMessageState extends ConsumerState<NewMessage> {
     // else can open on top of it.
     final navigator = Navigator.of(context);
     final route = ModalRoute.of(context);
+    final client = providers.read(clientProvider);
     try {
       final (:roomId, :failed) = await createGroupChat(
-        providers.read(clientProvider),
+        client,
         name: _name.text.trim(),
         people: _picked.values.toList(),
       );
-      await _arrived(providers.read(clientProvider), roomId);
+      await _arrived(client, roomId);
+      // Another account was switched to meanwhile: the group is in the list of
+      // the one that made it.
+      bool sameAccount() => identical(providers.read(clientProvider), client);
       Future<void> show() async {
+        if (!sameAccount()) return;
         openRoomIn(providers, roomId, spaceId: kHomeSpaceId);
         if (failed.isEmpty || !host.mounted) return;
-        final room = providers.read(clientProvider).getRoomById(roomId);
+        final room = client.getRoomById(roomId);
         await InvitePeopleDialog.show(
           host,
           roomId: roomId,
@@ -280,7 +287,7 @@ class _NewMessageState extends ConsumerState<NewMessage> {
       if (route != null && route.isActive) {
         route.isCurrent ? navigator.pop() : navigator.removeRoute(route);
         if (host.mounted) await show();
-      } else if (host.mounted) {
+      } else if (host.mounted && sameAccount()) {
         // Dismissed: whatever is being done by now is not interrupted.
         Notices.maybeOf(host)?.done(
           failed.isEmpty ? l10n.groupCreated : l10n.groupCreatedNotAll,
@@ -307,12 +314,8 @@ class _NewMessageState extends ConsumerState<NewMessage> {
   );
 
   Widget _content(BuildContext context) {
-    ref.watch(matrixTickProvider);
     final phone = isPhoneLayout(context);
-    final people = peopleToMessage(
-      ref.watch(clientProvider),
-      query: _query.text,
-    );
+    final people = peopleMatching(_known, _query.text);
     final offered = [...people, ?_stranger(people)];
     final title = _isGroup ? l10n.newGroup : l10n.newMessage;
     final go = FilledButton(

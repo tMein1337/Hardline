@@ -336,18 +336,14 @@ List<KnownPerson> invitableMatching(
   ).take(limit).toList();
 }
 
-/// Known people matching [query] to start a chat with; everybody known when
-/// it is empty.
+/// Everybody this account knows, to start a chat with.
 ///
-/// The people this account already has a direct chat with come first, the
-/// latest chat at the top, because they are the likeliest answer before
-/// anything is typed.
-List<KnownPerson> peopleToMessage(
-  Client client, {
-  required String query,
-  int limit = 100,
-}) {
-  final needle = query.trim().toLowerCase().replaceFirst('@', '');
+/// The people it already has a direct chat with come first, the latest chat at
+/// the top, because they are the likeliest answer before anything is typed.
+///
+/// Goes through every member of every room: ask once, then narrow the answer
+/// with [peopleMatching].
+List<KnownPerson> peopleToMessage(Client client) {
   final partners = <String, KnownPerson>{};
   for (final room in client.rooms) {
     if (room.membership != Membership.join) continue;
@@ -358,21 +354,33 @@ List<KnownPerson> peopleToMessage(
       continue;
     }
     final user = room.unsafeGetUserFromMemoryOrFallback(userId);
-    final name = displaySafeName(user.calcDisplayname());
-    if (!name.toLowerCase().contains(needle) &&
-        !userId.toLowerCase().contains(needle)) {
-      continue;
-    }
     partners[userId] = KnownPerson(
       userId: userId,
-      name: name,
+      name: displaySafeName(user.calcDisplayname()),
       avatarMxc: user.avatarUrl?.toString(),
     );
   }
   return [
     ...partners.values,
-    ..._knownPeople(client, needle, skip: partners.containsKey),
-  ].take(limit).toList();
+    ..._knownPeople(client, '', skip: partners.containsKey),
+  ];
+}
+
+/// Those of [people] whose name or id contains [query], in the same order.
+List<KnownPerson> peopleMatching(
+  List<KnownPerson> people,
+  String query, {
+  int limit = 100,
+}) {
+  final needle = query.trim().toLowerCase().replaceFirst('@', '');
+  return people
+      .where(
+        (person) =>
+            person.name.toLowerCase().contains(needle) ||
+            person.userId.toLowerCase().contains(needle),
+      )
+      .take(limit)
+      .toList();
 }
 
 /// The people in this account's rooms whose name or id contains [needle],
