@@ -36,6 +36,12 @@ class FakeMatrixClient extends Client {
   @override
   String? get userID => me;
 
+  /// This device, where a test needs one.
+  String? device;
+
+  @override
+  String? get deviceID => device;
+
   /// Every request made, in order, as one readable line each.
   final List<String> calls = [];
 

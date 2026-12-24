@@ -30,7 +30,7 @@ class AvatarCallMark extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (ref.watch(voiceParticipantsProvider(room.id)).isEmpty) {
+    if (!ref.watch(joinableCallRunningProvider(room.id))) {
       return const SizedBox.shrink();
     }
     final controller = ref.watch(callControllerProvider);

@@ -37,6 +37,7 @@ import 'package:hardline/features/voice/speaking_participants.dart';
 import 'package:hardline/features/voice/livekit_token_service.dart';
 import 'package:hardline/features/voice/matrix_rtc_membership.dart';
 import 'package:hardline/features/voice/voice_prefs_controller.dart';
+import 'package:hardline/features/voice/voice_participants_provider.dart';
 import 'package:hardline/theme/app_layout.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
@@ -1638,6 +1639,29 @@ void main() {
           final button = tester.widget<IconButton>(header);
           expect(button.tooltip, 'Join the call in progress');
           expect((button.icon as Icon).color, AppPalettes.dark.voiceConnected);
+        });
+
+        testWidgets('our own membership, not withdrawn yet, is no call to '
+            'join', (tester) async {
+          client.device = 'DESKTOP';
+          client.state(
+            _dm,
+            kCallMemberEventType,
+            {
+              'application': 'm.call',
+              'call_id': '',
+              'scope': 'm.room',
+              'device_id': client.deviceID,
+              'created_ts': DateTime.now().millisecondsSinceEpoch,
+              'expires': const Duration(hours: 4).inMilliseconds,
+            },
+            stateKey: '_${client.userID}_${client.deviceID}',
+          );
+          final c = await open(tester, kHomeSpaceId, values: pinnedTop);
+          expect(c.read(voiceParticipantsProvider(_dm)).items, hasLength(1));
+          expect(onFace, findsNothing);
+          await show(tester, c, kHomeSpaceId, _dm);
+          expect(tester.widget<IconButton>(header).tooltip, 'Start a call');
         });
 
         testWidgets('a room keeps its phone in the list', (tester) async {

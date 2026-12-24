@@ -269,9 +269,10 @@ class _JoinCallIcon extends ConsumerWidget {
     final colors = context.colors;
     final controller = ref.watch(callControllerProvider);
 
-    // Live from sync: this is the same provider the participant list under the
-    // row is built from, so the glyph and the faces cannot disagree.
-    final live = ref.watch(voiceParticipantsProvider(room.id)).isNotEmpty;
+    // Live from sync, from the provider the participant list under the row is
+    // built from, less this device: right after hanging up, its own face can
+    // stand there a moment longer.
+    final live = ref.watch(joinableCallRunningProvider(room.id));
     if (!live && (room.isDirect || !room.canStartVoice)) {
       return const SizedBox.shrink();
     }

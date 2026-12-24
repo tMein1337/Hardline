@@ -42,7 +42,7 @@ Future<void> joinVoiceCall(
   }
 
   if (joinability == VoiceJoinability.needsEnabling) {
-    bool live() => providers.read(voiceParticipantsProvider(roomId)).isNotEmpty;
+    bool live() => providers.read(joinableCallRunningProvider(roomId));
     final wasLive = live();
     final confirmed = await _confirmEnable(host);
     if (!confirmed) return;

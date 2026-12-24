@@ -62,6 +62,20 @@ final voiceParticipantsProvider =
       ]);
     });
 
+/// Whether a call runs in this room that this device could join: somebody is
+/// in it, not counting this device itself. For a moment after hanging up, our
+/// own membership is still there, and that is no call to go back to.
+final joinableCallRunningProvider = Provider.family<bool, String>((
+  ref,
+  roomId,
+) {
+  final ownDevice = ref.watch(clientProvider).deviceID;
+  return ref
+      .watch(voiceParticipantsProvider(roomId))
+      .items
+      .any((p) => !p.isSelf || p.deviceIds.any((id) => id != ownDevice));
+});
+
 /// Everything any of their devices says it sends, or null when none of them
 /// says (another client).
 Set<String>? _streamsOf(List<MatrixRtcMembership> memberships) {

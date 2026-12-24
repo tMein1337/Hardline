@@ -330,7 +330,7 @@ class _CallButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final controller = ref.watch(callControllerProvider);
-    final live = ref.watch(voiceParticipantsProvider(header.id)).isNotEmpty;
+    final live = ref.watch(joinableCallRunningProvider(header.id));
     final joinability = header.voiceJoinability;
     final canStart =
         joinability == VoiceJoinability.joinable ||
