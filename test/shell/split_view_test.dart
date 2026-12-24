@@ -164,7 +164,7 @@ void main() {
 
     test('the second pane stays when the first moves onto its room', () async {
       final c = await container();
-        c.listen(splitViewProvider, (_, _) {});
+      c.listen(splitViewProvider, (_, _) {});
       c.read(splitViewProvider.notifier).openBeside(_b);
       c
           .read(selectedRoomIdsProvider.notifier)
