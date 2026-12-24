@@ -385,24 +385,29 @@ void main() {
       await tester.pump();
     });
 
-    testWidgets('the bars fit the narrowest side', (tester) async {
-      await pump(
-        tester,
-        size: const Size(320, 700),
-        prefs: {
-          'call_view_v1': jsonEncode(
-            const CallViewPrefs(
-              alwaysShowTop: false,
-              pinButtons: true,
-            ).toJson(),
-          ),
-        },
-        onClose: () {},
-        onSwap: () {},
-      );
-      expect(tester.takeException(), isNull);
-      expect(find.text('Lounge'), findsOneWidget);
-    });
+    for (final width in [170.0, 320.0]) {
+      testWidgets('the bars fit a side $width wide', (tester) async {
+        var closed = 0;
+        await pump(
+          tester,
+          size: Size(width, 700),
+          prefs: {
+            'call_view_v1': jsonEncode(
+              const CallViewPrefs(
+                alwaysShowTop: false,
+                pinButtons: true,
+              ).toJson(),
+            ),
+          },
+          onClose: () => closed++,
+          onSwap: () {},
+        );
+        expect(tester.takeException(), isNull);
+        expect(find.text('Lounge'), findsOneWidget);
+        await tester.tap(find.byKey(const Key('split_close')));
+        expect(closed, 1);
+      });
+    }
 
     testWidgets('shows everyone with both bars, and the bars act', (
       tester,

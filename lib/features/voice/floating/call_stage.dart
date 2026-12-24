@@ -955,11 +955,17 @@ class _TopBar extends ConsumerWidget {
       child: SizedBox(
         height: 44,
         width: double.infinity,
-        // Beside another chat the bar can get narrow: the name stays.
+        // Beside another chat the bar can get narrow: the name and the way
+        // to close it stay.
         child: LayoutBuilder(
           builder: (context, constraints) => Row(
             children: [
-              Icon(Icons.volume_up_outlined, size: 18, color: colors.textMuted),
+              if (constraints.maxWidth >= 200)
+                Icon(
+                  Icons.volume_up_outlined,
+                  size: 18,
+                  color: colors.textMuted,
+                ),
               const SizedBox(width: 10),
               Expanded(
                 child: Row(
@@ -1001,7 +1007,7 @@ class _TopBar extends ConsumerWidget {
               if (constraints.maxWidth >= 440) const _PingChip(),
               const SizedBox(width: 6),
               // The side card is the main window's; a chat window has none.
-              if (!ChatWindowScope.of(context))
+              if (constraints.maxWidth >= 260 && !ChatWindowScope.of(context))
                 _BarIcon(
                   key: const Key('call_top_side_card'),
                   icon: sideOpen
@@ -1012,7 +1018,7 @@ class _TopBar extends ConsumerWidget {
                   onTap: () =>
                       ref.read(shellPrefsProvider.notifier).toggleSideCard(),
                 ),
-              if (showPin && pinned != null) ...[
+              if (constraints.maxWidth >= 260 && showPin && pinned != null) ...[
                 const SizedBox(width: 2),
                 _BarIcon(
                   key: const Key('call_top_pin'),

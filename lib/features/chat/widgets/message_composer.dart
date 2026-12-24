@@ -552,7 +552,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
             threadRootId: widget.threadRootId,
           ),
     );
-    _focus.requestFocus();
+    _takeKeyboardBack();
   }
 
   Future<void> _sendAttachments(
@@ -1251,7 +1251,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
           inReplyTo: inReplyTo,
           threadRootId: widget.threadRootId,
         );
-    if (mounted) _focus.requestFocus();
+    _takeKeyboardBack();
   }
 
   Future<void> _openAddMenu(BuildContext anchor) async {
