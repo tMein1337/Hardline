@@ -320,21 +320,76 @@ List<KnownPerson> invitableMatching(
   if (needle.isEmpty) return const [];
 
   final target = client.getRoomById(roomId);
+  return _knownPeople(
+    client,
+    needle,
+    skipRoom: roomId,
+    skip: (userId) {
+      final standing = target
+          ?.getState(EventTypes.RoomMember, userId)
+          ?.asUser(target)
+          .membership;
+      return standing == Membership.join ||
+          standing == Membership.invite ||
+          standing == Membership.ban;
+    },
+  ).take(limit).toList();
+}
+
+/// Known people matching [query] to start a chat with; everybody known when
+/// it is empty.
+///
+/// The people this account already has a direct chat with come first, the
+/// latest chat at the top, because they are the likeliest answer before
+/// anything is typed.
+List<KnownPerson> peopleToMessage(
+  Client client, {
+  required String query,
+  int limit = 100,
+}) {
+  final needle = query.trim().toLowerCase().replaceFirst('@', '');
+  final partners = <String, KnownPerson>{};
+  for (final room in client.rooms) {
+    if (room.membership != Membership.join) continue;
+    final userId = room.directChatMatrixID;
+    if (userId == null ||
+        userId == client.userID ||
+        partners.containsKey(userId)) {
+      continue;
+    }
+    final user = room.unsafeGetUserFromMemoryOrFallback(userId);
+    final name = displaySafeName(user.calcDisplayname());
+    if (!name.toLowerCase().contains(needle) &&
+        !userId.toLowerCase().contains(needle)) {
+      continue;
+    }
+    partners[userId] = KnownPerson(
+      userId: userId,
+      name: name,
+      avatarMxc: user.avatarUrl?.toString(),
+    );
+  }
+  return [
+    ...partners.values,
+    ..._knownPeople(client, needle, skip: partners.containsKey),
+  ].take(limit).toList();
+}
+
+/// The people in this account's rooms whose name or id contains [needle],
+/// without this account and those [skip] says to leave out.
+List<KnownPerson> _knownPeople(
+  Client client,
+  String needle, {
+  String? skipRoom,
+  required bool Function(String userId) skip,
+}) {
   final me = client.userID;
   final found = <String, KnownPerson>{};
 
   for (final room in client.rooms) {
-    if (room.membership != Membership.join || room.id == roomId) continue;
+    if (room.membership != Membership.join || room.id == skipRoom) continue;
     for (final user in room.getParticipants(const [Membership.join])) {
-      if (user.id == me || found.containsKey(user.id)) continue;
-
-      final standing = target
-          ?.getState(EventTypes.RoomMember, user.id)
-          ?.asUser(target)
-          .membership;
-      if (standing == Membership.join ||
-          standing == Membership.invite ||
-          standing == Membership.ban) {
+      if (user.id == me || found.containsKey(user.id) || skip(user.id)) {
         continue;
       }
 
@@ -351,14 +406,12 @@ List<KnownPerson> invitableMatching(
     }
   }
 
-  final people = found.values.toList()
-    ..sort((a, b) {
-      // Somebody whose name *starts* with what was typed is the likelier
-      // answer than somebody who has it in the middle.
-      final aStarts = a.name.toLowerCase().startsWith(needle) ? 0 : 1;
-      final bStarts = b.name.toLowerCase().startsWith(needle) ? 0 : 1;
-      if (aStarts != bStarts) return aStarts.compareTo(bStarts);
-      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
-    });
-  return people.take(limit).toList();
+  return found.values.toList()..sort((a, b) {
+    // Somebody whose name *starts* with what was typed is the likelier
+    // answer than somebody who has it in the middle.
+    final aStarts = a.name.toLowerCase().startsWith(needle) ? 0 : 1;
+    final bStarts = b.name.toLowerCase().startsWith(needle) ? 0 : 1;
+    if (aStarts != bStarts) return aStarts.compareTo(bStarts);
+    return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+  });
 }

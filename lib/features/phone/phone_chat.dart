@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../rooms/widgets/room_avatar.dart';
 import '../../core/matrix/space_children.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/util/display_name.dart';
@@ -153,7 +154,16 @@ class PhoneChatHeader extends ConsumerWidget {
               children: [
                 Row(
                   children: [
-                    if (!header.isDirect) ...[
+                    if (header.isGroup) ...[
+                      RoomAvatar(
+                        name: header.name,
+                        seed: header.id,
+                        mxcUri: header.avatarMxc,
+                        faces: header.faces,
+                        size: 22,
+                      ),
+                      const SizedBox(width: 6),
+                    ] else if (!header.isDirect) ...[
                       Icon(Icons.tag, size: 16, color: colors.textFaint),
                       const SizedBox(width: 2),
                     ],
@@ -230,6 +240,7 @@ class PhoneChatHeader extends ConsumerWidget {
   /// "Hardline Dev · 5 members": where the room is filed and how many are
   /// in it. A direct chat says neither: the name already is the person.
   String? _about(WidgetRef ref) {
+    if (header.groupMembers case final count?) return l10n.memberCount(count);
     if (header.isDirect) return null;
     ref.watch(matrixTickProvider);
     final client = ref.watch(clientProvider);

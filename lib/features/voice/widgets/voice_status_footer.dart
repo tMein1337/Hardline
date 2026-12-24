@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/matrix/group_chats.dart';
 import '../../../core/platform/browser_media.dart'
     if (dart.library.js_interop) '../../../core/platform/browser_media_web.dart';
 import '../../common/app_tooltip.dart';
@@ -90,7 +91,7 @@ class VoiceStatusFooter extends ConsumerWidget {
   String? _roomName(WidgetRef ref, String? roomId) {
     if (roomId == null) return null;
     final room = ref.read(clientProvider).getRoomById(roomId);
-    final name = room?.getLocalizedDisplayname();
+    final name = room?.shownName();
     return name == null ? null : displaySafeName(name);
   }
 }

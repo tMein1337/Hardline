@@ -10,7 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../theme/theme_context.dart';
 import '../../chat/backgrounds/background_picker.dart';
 import '../../common/hoverable.dart';
-import '../../common/mx_avatar.dart';
+import 'room_avatar.dart';
 import '../../common/unread_badge.dart';
 import '../../notifications/notification_rules.dart';
 import '../../notifications/timed_mute.dart';
@@ -27,7 +27,8 @@ import '../../../l10n/l10n.dart';
 /// One row in the channel column.
 ///
 /// Group rooms get a `#` prefix, which is what a Matrix room alias literally
-/// starts with; direct chats get the other person's avatar instead.
+/// starts with; direct chats get the other person's avatar instead, and group
+/// chats theirs with the number of members under the name.
 class RoomListTile extends ConsumerWidget {
   const RoomListTile({
     super.key,
@@ -95,17 +96,18 @@ class RoomListTile extends ConsumerWidget {
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
           child: Container(
-            height: phone ? 52 : 34,
+            height: phone ? 52 : (room.isGroup ? 44 : 34),
             decoration: ShapeDecoration(color: background, shape: shapes.row()),
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: Row(
               children: [
                 if (room.isDirect)
-                  MxAvatar(
+                  RoomAvatar(
                     name: room.name,
                     seed: room.id,
                     mxcUri: room.avatarMxc,
-                    size: phone ? 34 : 24,
+                    faces: room.faces,
+                    size: room.isGroup ? (phone ? 36 : 28) : (phone ? 34 : 24),
                   )
                 else
                   Icon(
@@ -115,15 +117,30 @@ class RoomListTile extends ConsumerWidget {
                   ),
                 SizedBox(width: phone ? 12 : 8),
                 Expanded(
-                  child: Text(
-                    room.name,
-                    style: labelStyle.copyWith(
-                      fontWeight: room.hasUnread
-                          ? FontWeight.w600
-                          : labelStyle.fontWeight,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        room.name,
+                        style: labelStyle.copyWith(
+                          fontWeight: room.hasUnread
+                              ? FontWeight.w600
+                              : labelStyle.fontWeight,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (room.groupMembers case final count?)
+                        Text(
+                          l10n.memberCount(count),
+                          style: context.text.timestamp.copyWith(
+                            color: colors.textMuted,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                    ],
                   ),
                 ),
                 if (room.isEncrypted) ...[

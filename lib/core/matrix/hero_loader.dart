@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
 import '../providers/own_profile_provider.dart';
+import 'group_chats.dart';
 
 /// Loads "hero" members so direct chats can show a real name.
 ///
@@ -31,6 +32,14 @@ class HeroLoader {
   Future<void> _load(Room room) async {
     try {
       await room.loadHeroUsers();
+      // The server names no heroes for a room with a name, and a group chat's
+      // picture is made of its members.
+      if (isGroupChat(room) && (room.summary.mHeroes ?? const []).isEmpty) {
+        await room.requestParticipants(const [
+          Membership.join,
+          Membership.invite,
+        ], true);
+      }
     } catch (error) {
       // Not worth surfacing: the room simply keeps its fallback name.
       debugPrint('Could not load heroes for ${room.id}: $error');

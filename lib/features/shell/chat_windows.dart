@@ -13,6 +13,7 @@ import 'package:flutter/widgets.dart'
     show AppLifecycleListener, BuildContext, WidgetsBinding;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/matrix/group_chats.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/storage/account_values.dart';
 import '../../core/util/display_name.dart';
@@ -803,7 +804,7 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
       }
       await open(
         roomId,
-        roomName: displaySafeName(room.getLocalizedDisplayname()),
+        roomName: displaySafeName(room.shownName()),
         beside: false,
       );
     }
@@ -817,11 +818,10 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
   }
 
   /// As the header names the room: `#room` for a room, the person for a
-  /// direct chat.
+  /// direct chat, the name alone for a group chat.
   String _titleFor(String roomId, String roomName) {
-    final direct =
-        ref.read(clientProvider).getRoomById(roomId)?.isDirectChat ?? false;
-    final name = direct ? roomName : '#$roomName';
+    final room = ref.read(clientProvider).getRoomById(roomId);
+    final name = room != null && isPeopleChat(room) ? roomName : '#$roomName';
     return '$name - ${ref.read(mainWindowTitleProvider)}';
   }
 }

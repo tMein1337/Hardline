@@ -5,12 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../rooms/widgets/room_avatar.dart';
+import '../../../core/matrix/group_chats.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../core/providers/matrix_tick_provider.dart';
 import '../../../core/util/display_name.dart';
 import '../../../theme/theme_context.dart';
 import '../../activity/widgets/activity_section.dart';
-import '../../common/mx_avatar.dart';
 import '../forwarding.dart';
 import '../message_content.dart';
 import '../../../l10n/l10n.dart';
@@ -73,7 +74,7 @@ class _ForwardDialogState extends ConsumerState<ForwardDialog> {
 
     final rooms = [
       for (final room in forwardTargets(client, widget.shown))
-        (room: room, name: displaySafeName(room.getLocalizedDisplayname())),
+        (room: room, name: displaySafeName(room.shownName())),
     ];
     final matches = [
       for (final entry in rooms)
@@ -202,15 +203,21 @@ class _TargetRow extends StatelessWidget {
     final colors = context.colors;
     final direct = room.directChatMatrixID;
     return ActivityRow(
-      avatar: MxAvatar(
+      avatar: RoomAvatar(
         name: name,
         seed: room.id,
         mxcUri: room.avatar?.toString(),
+        faces: isGroupChat(room) ? groupFaces(room) : const [],
         size: 28,
       ),
       title: Text(name),
       subtitle: Text(
-        direct ?? (room.encrypted ? l10n.encryptedRoom : l10n.room),
+        direct ??
+            (isGroupChat(room)
+                ? l10n.groupChat
+                : room.encrypted
+                ? l10n.encryptedRoom
+                : l10n.room),
       ),
       trailing: switch (state) {
         _SendState.sending => const SizedBox.square(

@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:matrix/matrix.dart';
 
+import '../../../core/matrix/group_chats.dart';
 import '../../../core/util/display_name.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/mx_avatar.dart';
@@ -154,7 +155,7 @@ class _DirectCallCardState extends State<DirectCallCard> {
   String get _name {
     final userId = call.remoteUserId ?? call.room.directChatMatrixID;
     if (userId == null) {
-      return displaySafeName(call.room.getLocalizedDisplayname());
+      return displaySafeName(call.room.shownName());
     }
     return displaySafeName(
       call.room.unsafeGetUserFromMemoryOrFallback(userId).calcDisplayname(),

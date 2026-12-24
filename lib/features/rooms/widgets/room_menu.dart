@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/matrix/group_chats.dart';
 import '../../phone/phone_layout.dart';
 import 'package:matrix/matrix.dart';
 
@@ -70,7 +71,12 @@ class _RoomMenu extends ConsumerWidget {
     final room = ref.watch(clientProvider).getRoomById(roomId);
     if (room == null) return const SizedBox.shrink();
     final isSpace = room.isSpace;
-    final noun = room.isDirectChat ? 'chat' : (isSpace ? 'space' : 'room');
+    final noun = switch (room) {
+      _ when room.isDirectChat => 'chat',
+      _ when isSpace => 'space',
+      _ when isGroupChat(room) => 'group',
+      _ => 'room',
+    };
     final address = room.canonicalAlias.isNotEmpty
         ? room.canonicalAlias
         : room.id;
@@ -82,7 +88,7 @@ class _RoomMenu extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
             child: Text(
-              displaySafeName(room.getLocalizedDisplayname()),
+              displaySafeName(room.shownName()),
               style: context.text.timestamp,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -99,9 +105,9 @@ class _RoomMenu extends ConsumerWidget {
         ],
       ),
       actions: [
-        // A direct chat opens this menu, not the person's, when the other
-        // person is unknown (they left): pinning has to work here too.
-        if (room.isDirectChat) ...[
+        // A group chat opens this menu, and so does a direct chat when the
+        // other person is unknown (they left): pinning has to work here too.
+        if (isPeopleChat(room)) ...[
           ...dmPinActions(ref, roomId),
           kContextDivider,
         ],
@@ -127,7 +133,7 @@ class _RoomMenu extends ConsumerWidget {
               host,
               row: row,
               id: roomId,
-              name: displaySafeName(room.getLocalizedDisplayname()),
+              name: displaySafeName(room.shownName()),
             );
           },
         ),
@@ -285,10 +291,7 @@ List<CardAction> roomListActions(BuildContext host, Room room) {
         icon: Icons.open_in_new,
         onTap: () => providers
             .read(chatWindowsProvider.notifier)
-            .open(
-              room.id,
-              roomName: displaySafeName(room.getLocalizedDisplayname()),
-            ),
+            .open(room.id, roomName: displaySafeName(room.shownName())),
       ),
     CardAction(
       key: const Key('room_menu_favourite'),

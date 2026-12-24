@@ -4,6 +4,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../core/matrix/group_chats.dart';
 import '../voice/voice_joinability.dart';
 import 'room_tags.dart';
 import '../../core/util/display_name.dart';
@@ -26,6 +27,8 @@ class RoomListItem {
     required this.name,
     required this.avatarMxc,
     required this.isDirect,
+    this.faces = const [],
+    this.groupMembers,
     required this.directUserId,
     required this.isEncrypted,
     required this.notificationCount,
@@ -42,7 +45,16 @@ class RoomListItem {
   /// in the avatar widget.
   final String? avatarMxc;
 
+  /// Whether it is listed with the people: a direct chat, or a group chat.
   final bool isDirect;
+
+  /// Two of a group chat's members, for its picture while it has none.
+  final List<GroupFace> faces;
+
+  /// How many are in a group chat; null for every other room.
+  final int? groupMembers;
+
+  bool get isGroup => groupMembers != null;
 
   /// The other person, when this row is a direct chat.
   ///
@@ -85,9 +97,11 @@ class RoomListItem {
 
   factory RoomListItem.from(Room room) => RoomListItem(
     id: room.id,
-    name: displaySafeName(room.getLocalizedDisplayname()),
+    name: displaySafeName(room.shownName()),
     avatarMxc: room.avatar?.toString(),
-    isDirect: room.isDirectChat,
+    isDirect: isPeopleChat(room),
+    faces: isGroupChat(room) ? groupFaces(room).take(2).toList() : const [],
+    groupMembers: isGroupChat(room) ? groupMemberCount(room) : null,
     directUserId: room.directChatMatrixID,
     isEncrypted: room.encrypted,
     notificationCount: room.notificationCount,
@@ -105,6 +119,8 @@ class RoomListItem {
           name == other.name &&
           avatarMxc == other.avatarMxc &&
           isDirect == other.isDirect &&
+          listEquals(faces, other.faces) &&
+          groupMembers == other.groupMembers &&
           directUserId == other.directUserId &&
           isEncrypted == other.isEncrypted &&
           notificationCount == other.notificationCount &&
@@ -119,6 +135,8 @@ class RoomListItem {
     name,
     avatarMxc,
     isDirect,
+    Object.hashAll(faces),
+    groupMembers,
     directUserId,
     isEncrypted,
     notificationCount,

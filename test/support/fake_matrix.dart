@@ -416,6 +416,57 @@ class FakeMatrixClient extends Client {
     _membership(roomId, userId, Membership.leave);
   }
 
+  /// Every `/createRoom` request, as it was sent.
+  final created =
+      <
+        ({
+          String? name,
+          mx.Visibility? visibility,
+          CreateRoomPreset? preset,
+          List<StateEvent> initialState,
+          Map<String, Object?> powerLevels,
+        })
+      >[];
+
+  /// Makes the room and brings it down sync with the state it was asked for.
+  @override
+  Future<String> createRoom({
+    Map<String, Object?>? creationContent,
+    List<StateEvent>? initialState,
+    List<String>? invite,
+    List<Invite3pid>? invite3pid,
+    bool? isDirect,
+    String? name,
+    Map<String, Object?>? powerLevelContentOverride,
+    CreateRoomPreset? preset,
+    String? roomAliasName,
+    String? roomVersion,
+    String? topic,
+    mx.Visibility? visibility,
+  }) async {
+    _request('create ${name ?? ''}'.trim());
+    created.add((
+      name: name,
+      visibility: visibility,
+      preset: preset,
+      initialState: initialState ?? const [],
+      powerLevels: powerLevelContentOverride ?? const {},
+    ));
+    final id = '!created${created.length}:example.org';
+    addRoom(
+      id,
+      name: name,
+      creator: me,
+      levels: {me: 100},
+      powerLevels: powerLevelContentOverride ?? const {},
+    );
+    for (final event in initialState ?? const <StateEvent>[]) {
+      state(id, event.type, event.content, stateKey: event.stateKey ?? '');
+    }
+    synced();
+    return id;
+  }
+
   @override
   Future<void> inviteUser(
     String roomId,

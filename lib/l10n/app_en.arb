@@ -984,7 +984,9 @@
   "create": "Create",
   "createAccount": "Create an account",
   "createAccount2": "Create account",
+  "createGroup": "Create group",
   "createRoom": "Create a room",
+  "createRoomDetail": "With a topic, public if you like",
   "createRoomSpace": "Create a room in this space",
   "createRoomsSpacesRegister": "Create rooms and spaces, register an account",
   "createSpace": "Create a space",
@@ -1455,7 +1457,9 @@
   "goodEvening": "Good evening",
   "goodMorning": "Good morning",
   "grid": "Grid",
+  "groupChat": "Group chat",
   "groupMadeNewerHardline": "That group was made by a newer Hardline.",
+  "groupNameOptional": "Group name (optional)",
   "groupNamesNoSites": "That group names no sites.",
   "guestAccess": "Guest access",
   "guestAccountsWhichSome": "Temporary accounts without a password.",
@@ -1941,7 +1945,7 @@
       }
     }
   },
-  "leaveKindEllipsis": "Leave {kind, select, space{space} chat{chat} other{room}}…",
+  "leaveKindEllipsis": "Leave {kind, select, space{space} chat{chat} group{group} other{room}}…",
   "@leaveKindEllipsis": {
     "placeholders": {
       "kind": {
@@ -1955,7 +1959,7 @@
       "name": {}
     }
   },
-  "leaveThisKind": "Leave this {kind, select, space{space} chat{chat} other{room}}?",
+  "leaveThisKind": "Leave this {kind, select, space{space} chat{chat} group{group} other{room}}?",
   "@leaveThisKind": {
     "placeholders": {
       "kind": {
@@ -2042,6 +2046,12 @@
       }
     }
   },
+  "messageNameHint": "Message {name}",
+  "@messageNameHint": {
+    "placeholders": {
+      "name": {}
+    }
+  },
   "nameUserID": "Name or user ID",
   "nameUserIDEmail": "Name, user ID or email",
   "nameYou": "{name} (you)",
@@ -2050,11 +2060,16 @@
       "name": {}
     }
   },
+  "newGroup": "New group",
+  "newMessageOrRoom": "New message or room",
   "no": "No",
+  "nobodyByThatName": "Nobody here by that name. Type the full user ID, like @name:server.",
   "notAllKeysBackedUp": "Not all keys are backed up",
   "onlyForYou": "Only for you",
   "onlyOnYourOwnDevice": "Only on your own device.",
   "onRequest": "On request",
+  "onePersonOrGroup": "One person or a group",
+  "openChat": "Open chat",
   "openEllipsis": "Open…",
   "openInRoom": "Open in {room}",
   "@openInRoom": {
@@ -2091,6 +2106,12 @@
   "removeEllipsis": "Remove…",
   "removeEverybodyElse": "Everybody else here is removed.",
   "readLogBeforeSharing": "May contain server addresses. Read it first.",
+  "removePersonName": "Remove {name}",
+  "@removePersonName": {
+    "placeholders": {
+      "name": {}
+    }
+  },
   "replyDirectly": "Reply directly",
   "enterSendsEscCloses": "Enter sends · Esc closes",
   "replyToName": "Reply to {name}",

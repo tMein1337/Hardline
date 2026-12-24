@@ -7,6 +7,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../rooms/room_list_provider.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../common/app_error_view.dart';
 import '../../common/app_splash.dart';
@@ -893,7 +894,13 @@ class _MessageListState extends ConsumerState<MessageList> {
         // The far end of the list: the loader or the start-of-history block.
         Widget oldest() {
           if (!controller.canLoadMore) {
-            return ChannelWelcome(roomName: widget.roomName);
+            return ChannelWelcome(
+              roomName: widget.roomName,
+              group: switch (ref.watch(roomHeaderProvider(widget.roomId))) {
+                final header? when header.isGroup => header,
+                _ => null,
+              },
+            );
           }
           return controller.historyStalled && !controller.isLoadingMore
               ? HistoryResume(

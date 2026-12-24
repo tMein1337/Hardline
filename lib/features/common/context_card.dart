@@ -42,6 +42,7 @@ class CardAction {
     required this.label,
     required this.onTap,
     this.icon,
+    this.detail,
     this.shortcut,
     this.danger = false,
     this.checked,
@@ -50,6 +51,9 @@ class CardAction {
 
   final String label;
   final IconData? icon;
+
+  /// A second, quieter line under the label.
+  final String? detail;
 
   /// Shown faintly on the right ("Ctrl+K").
   final String? shortcut;
@@ -387,7 +391,7 @@ class ContextMenuRow extends StatelessWidget {
             : colors.textPrimary;
         return AnimatedContainer(
           duration: const Duration(milliseconds: 120),
-          height: phone ? 48 : 32,
+          height: (phone ? 48 : 32) + (action.detail == null ? 0 : 14),
           padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: ShapeDecoration(
             color: fill,
@@ -400,11 +404,26 @@ class ContextMenuRow extends StatelessWidget {
                 SizedBox(width: phone ? 14 : 10),
               ],
               Expanded(
-                child: Text(
-                  action.label,
-                  style: context.text.messageBody.copyWith(color: fg),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      action.label,
+                      style: context.text.messageBody.copyWith(color: fg),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    if (action.detail case final detail?)
+                      Text(
+                        detail,
+                        style: context.text.timestamp.copyWith(
+                          color: hovered ? fg : colors.textMuted,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                  ],
                 ),
               ),
               if (action.shortcut case final keys?)

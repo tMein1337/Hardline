@@ -1,0 +1,242 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/core/matrix/group_chats.dart';
+import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/people/new_chat.dart';
+import 'package:hardline/features/phone/phone_layout.dart';
+import 'package:hardline/features/shell/selection_providers.dart';
+import 'package:hardline/features/spaces/widgets/create_room_dialog.dart';
+import 'package:hardline/features/spaces/widgets/invite_people_dialog.dart';
+import 'package:hardline/theme/metrics.dart';
+import 'package:hardline/theme/palettes.dart';
+import 'package:hardline/theme/theme_builder.dart';
+import 'package:matrix/matrix.dart' hide Visibility;
+import 'package:matrix/matrix.dart' as mx show Visibility;
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/fake_matrix.dart';
+
+const _room = '!room:example.org';
+const _dm = '!dm:example.org';
+const _alice = '@alice:example.org';
+const _bob = '@bob:example.org';
+const _made = '!created1:example.org';
+
+void main() {
+  late FakeMatrixClient client;
+  late ProviderContainer container;
+
+  setUp(() {
+    client = FakeMatrixClient();
+    client.addRoom(_room, name: 'Lobby');
+    client.member(_room, _alice, displayName: 'Alice');
+    client.member(_room, _bob, displayName: 'Bob');
+    client.addRoom(_dm, members: [_bob]);
+    client.accountData['m.direct'] = BasicEvent(
+      type: 'm.direct',
+      content: {
+        _bob: [_dm],
+      },
+    );
+  });
+
+  Future<void> open(
+    WidgetTester tester, {
+    Size size = const Size(1200, 900),
+    String item = 'new_chat_message',
+  }) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    container = ProviderContainer(
+      overrides: [
+        prefsProvider.overrideWithValue(prefs),
+        clientProvider.overrideWithValue(client),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showNewChatMenu(context),
+                child: const Text('plus'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('plus'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(Key(item)));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> pick(WidgetTester tester, String userId) async {
+    await tester.tap(find.byKey(Key('new_message_person_$userId')));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> go(WidgetTester tester) async {
+    await tester.tap(find.byKey(const Key('new_message_go')));
+    await tester.pumpAndSettle();
+  }
+
+  bool canGo(WidgetTester tester) =>
+      tester
+          .widget<FilledButton>(find.byKey(const Key('new_message_go')))
+          .onPressed !=
+      null;
+
+  testWidgets('the menu still creates a room', (tester) async {
+    await open(tester, item: 'new_chat_room');
+    expect(find.byType(CreateRoomDialog), findsOneWidget);
+  });
+
+  testWidgets('one person opens the direct chat there is', (tester) async {
+    await open(tester);
+    expect(canGo(tester), isFalse);
+    await pick(tester, _bob);
+    expect(find.text('New message'), findsOneWidget);
+    expect(find.byKey(const Key('new_message_name')), findsNothing);
+    expect(find.text('Open chat'), findsOneWidget);
+    await go(tester);
+    expect(find.byType(NewMessage), findsNothing);
+    expect(container.read(selectedRoomIdProvider), _dm);
+    expect(client.created, isEmpty);
+  });
+
+  testWidgets('two people make a private, encrypted group', (tester) async {
+    await open(tester);
+    await pick(tester, _bob);
+    await pick(tester, _alice);
+    expect(find.text('New group'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const Key('new_message_name')),
+      ' Raid night ',
+    );
+    await go(tester);
+
+    final made = client.created.single;
+    expect(made.name, 'Raid night');
+    expect(made.visibility, mx.Visibility.private);
+    expect(made.preset, CreateRoomPreset.privateChat);
+    expect(made.initialState.map((event) => event.type), [
+      EventTypes.Encryption,
+      kGroupChatType,
+    ]);
+    // Everybody may invite and rename; removing people stays at the default.
+    expect(made.powerLevels['invite'], 0);
+    expect(made.powerLevels, isNot(contains('kick')));
+    final events = made.powerLevels['events']! as Map<String, Object?>;
+    expect(events[EventTypes.RoomName], 0);
+    expect(events[EventTypes.RoomAvatar], 0);
+    expect(events[kGroupChatType], 100);
+
+    expect(client.calls.take(3), [
+      'create Raid night',
+      'invite $_made $_bob',
+      'invite $_made $_alice',
+    ]);
+    expect(find.byType(NewMessage), findsNothing);
+    expect(container.read(selectedRoomIdProvider), _made);
+    expect(find.byType(InvitePeopleDialog), findsNothing);
+  });
+
+  testWidgets('a refused invitation keeps the group, to be tried again', (
+    tester,
+  ) async {
+    client.refuseLines['invite $_made $_alice'] = FakeMatrixClient.forbidden();
+    await open(tester);
+    await pick(tester, _alice);
+    await pick(tester, _bob);
+    await go(tester);
+    expect(client.created.single.name, isNull);
+    expect(container.read(selectedRoomIdProvider), _made);
+    expect(find.byType(InvitePeopleDialog), findsOneWidget);
+    expect(find.text('Try again'), findsOneWidget);
+
+    client.refuseLines.clear();
+    client.calls.clear();
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(client.calls, ['invite $_made $_alice']);
+    expect(find.text('Try again'), findsNothing);
+  });
+
+  testWidgets('a group the server refuses keeps what was picked', (
+    tester,
+  ) async {
+    client.refuse['create'] = FakeMatrixClient.forbidden();
+    await open(tester);
+    await pick(tester, _alice);
+    await pick(tester, _bob);
+    await go(tester);
+    expect(find.byKey(const Key('new_message_error')), findsOneWidget);
+    expect(find.byKey(const Key('new_message_picked_$_alice')), findsOneWidget);
+    expect(canGo(tester), isTrue);
+  });
+
+  testWidgets('people are found by typing and taken out again', (tester) async {
+    await open(tester);
+    final query = find.byKey(const Key('new_message_query'));
+    await tester.enterText(query, 'ali');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('new_message_person_$_bob')), findsNothing);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('new_message_picked_$_alice')), findsOneWidget);
+    expect(tester.widget<TextField>(query).controller!.text, isEmpty);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('new_message_picked_$_alice')), findsNothing);
+  });
+
+  testWidgets('a stranger takes a whole user id, and never this account', (
+    tester,
+  ) async {
+    await open(tester);
+    final query = find.byKey(const Key('new_message_query'));
+    for (final typed in ['zoe', client.me]) {
+      await tester.enterText(query, typed);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('new_message_nobody')), findsOneWidget);
+    }
+    await tester.enterText(query, '@zoe:example.net');
+    await tester.pumpAndSettle();
+    await pick(tester, '@zoe:example.net');
+    expect(
+      find.byKey(const Key('new_message_picked_@zoe:example.net')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('on a phone it is a sheet with a full-width button', (
+    tester,
+  ) async {
+    debugPhoneLayoutEverywhere = true;
+    addTearDown(() => debugPhoneLayoutEverywhere = false);
+    await open(tester, size: const Size(390, 844));
+    expect(find.byType(BottomSheet), findsOneWidget);
+    await pick(tester, _alice);
+    await pick(tester, _bob);
+    final button = tester.getSize(find.byKey(const Key('new_message_go')));
+    expect(button.height, greaterThanOrEqualTo(48));
+    expect(button.width, greaterThan(300));
+    await go(tester);
+    expect(container.read(selectedRoomIdProvider), _made);
+  });
+}

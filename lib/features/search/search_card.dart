@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../rooms/widgets/room_avatar.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../theme/theme_context.dart';
 import '../activity/activity_navigation.dart';
@@ -1030,7 +1031,7 @@ class _ResultRow extends StatelessWidget {
       String? live,
     ) = switch (result) {
       RoomResult(:final room) => (
-        room.avatarMxc == null
+        room.avatarMxc == null && !room.isGroup
             ? Container(
                 width: 30,
                 height: 30,
@@ -1044,14 +1045,19 @@ class _ResultRow extends StatelessWidget {
                   style: text.buttonLabel.copyWith(color: colors.textMuted),
                 ),
               )
-            : MxAvatar(
+            : RoomAvatar(
                 name: room.name,
                 seed: room.id,
                 mxcUri: room.avatarMxc,
+                faces: room.faces,
                 size: 30,
               ),
         room.name,
-        room.isEncrypted ? l10n.roomEncrypted : l10n.room,
+        room.isGroup
+            ? l10n.groupChat
+            : room.isEncrypted
+            ? l10n.roomEncrypted
+            : l10n.room,
         null,
       ),
       CallResult(:final room, :final people) => (
@@ -1080,24 +1086,17 @@ class _ResultRow extends StatelessWidget {
           userId,
           call == null ? null : l10n.callName(call.name),
         ),
-      MessageResult(
-        :final message,
-        :final senderName,
-        :final roomName,
-        :final isDirect,
-      ) =>
-        (
-          MxAvatar(
-            name: senderName,
-            seed: message.senderId,
-            size: 32,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          senderName,
-          '${isDirect ? 'DM with $roomName' : '#$roomName'} · '
-              '${searchDate(message.timestamp)}',
-          null,
+      MessageResult(:final message, :final senderName, :final place) => (
+        MxAvatar(
+          name: senderName,
+          seed: message.senderId,
+          size: 32,
+          borderRadius: BorderRadius.circular(16),
         ),
+        senderName,
+        '$place · ${searchDate(message.timestamp)}',
+        null,
+      ),
     };
     final action = switch (result) {
       RoomResult() => l10n.open,
