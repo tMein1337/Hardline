@@ -346,7 +346,17 @@ void main() {
       find.byKey(const Key('new_message_picked_@alison:example.org')),
       findsNothing,
     );
-    await tester.enterText(query, '');
+    // A whole id is meant, also when it is part of another.
+    client.member(_room, '@malice:example.org', displayName: 'Mal');
+    client.member(_room, '@ice:example.org', displayName: 'Ice');
+    await tester.enterText(query, '@ice:example.org');
+    await tester.pumpAndSettle();
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    final ice = find.byKey(const Key('new_message_picked_@ice:example.org'));
+    expect(ice, findsOneWidget);
+    await tester.tap(ice);
+    await tester.pumpAndSettle();
 
     await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
     await tester.pumpAndSettle();

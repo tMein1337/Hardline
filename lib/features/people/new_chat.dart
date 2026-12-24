@@ -222,9 +222,11 @@ class _NewMessageState extends ConsumerState<NewMessage> {
     }
     // Counting those already picked: the other of two matches is not who was
     // meant.
-    if (offered.length == 1 && !_picked.containsKey(offered.single.userId)) {
-      _toggle(offered.single);
-    }
+    final typed = _query.text.trim();
+    final meant =
+        offered.where((person) => person.userId == typed).firstOrNull ??
+        (offered.length == 1 ? offered.single : null);
+    if (meant != null && !_picked.containsKey(meant.userId)) _toggle(meant);
     _queryFocus.requestFocus();
   }
 
