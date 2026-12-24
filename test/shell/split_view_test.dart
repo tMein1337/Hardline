@@ -219,6 +219,16 @@ void main() {
       expect(c.read(activeRoomIdProvider), _b);
     });
 
+    test('in a window as narrow as a phone the only chat stays', () async {
+      final c = await container();
+      c.listen(splitViewProvider, (_, _) {});
+      c.read(splitViewProvider.notifier).openBeside(_a);
+      c.read(phoneLayoutActiveProvider.notifier).enter();
+      await Future<void>.delayed(Duration.zero);
+      expect(c.read(selectedRoomIdProvider), _a);
+      expect(c.read(splitViewProvider).isOpen, isFalse);
+    });
+
     test('closing leaves the first pane as it was', () async {
       final c = await container();
       final split = c.read(splitViewProvider.notifier);
@@ -550,6 +560,33 @@ void main() {
         await tester.pumpAndSettle();
         expect(typing(tester), isTrue);
         expect(c.read(activeRoomIdProvider), _b);
+      });
+
+      testWidgets('and the other way round as the split opens', (tester) async {
+        final c = await pump(tester);
+        final left = find.descendant(
+          of: find.byKey(const Key('floating_chat_area')),
+          matching: find.byWidgetPredicate(
+            (w) => w is EditableText && !w.readOnly,
+          ),
+        );
+        await tester.tap(left);
+        await tester.pumpAndSettle();
+        final node = tester.widget<EditableText>(left).focusNode;
+        expect(node.hasFocus, isTrue);
+        final context = tester.element(find.byType(FloatingShell));
+        unawaited(
+          showDialog<void>(
+            context: context,
+            builder: (_) => const Material(child: TextField(autofocus: true)),
+          ),
+        );
+        await tester.pumpAndSettle();
+        Navigator.of(context).pop();
+        c.read(splitViewProvider.notifier).openBeside(_b);
+        await tester.pumpAndSettle();
+        expect(c.read(activeRoomIdProvider), _b);
+        expect(node.hasFocus, isFalse);
       });
 
       testWidgets('but trading places keeps it', (tester) async {

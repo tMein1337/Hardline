@@ -74,6 +74,15 @@ class SplitView extends Notifier<SplitViewState> {
         focus(second: true);
       });
     });
+    // The window got as narrow as a phone, which shows only the first pane:
+    // with nothing open there, the second's chat takes its place.
+    ref.listen(phoneLayoutActiveProvider, (_, phone) {
+      if (!phone) return;
+      scheduleMicrotask(() {
+        if (!ref.mounted || !ref.read(phoneLayoutActiveProvider)) return;
+        if (ref.read(selectedRoomIdProvider) == null) moveToFirst();
+      });
+    });
     return const SplitViewState();
   }
 

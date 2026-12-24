@@ -212,18 +212,26 @@ class _PaneState extends ConsumerState<_Pane> {
   bool _refuse = false;
 
   @override
+  void initState() {
+    super.initState();
+    if (!widget.focused) _dropKeyboardSoon();
+  }
+
+  @override
   void didUpdateWidget(_Pane old) {
     super.didUpdateWidget(old);
     if (widget.focused) {
       _refuse = false;
     } else if (old.focused) {
-      // After the frame: when the panes trade places, the field that has the
-      // keyboard has moved to the other one by then.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !widget.focused) _dropKeyboard();
-      });
+      _dropKeyboardSoon();
     }
   }
+
+  /// After the frame: when a chat moves to the other side, the field that has
+  /// the keyboard has moved with it by then.
+  void _dropKeyboardSoon() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted && !widget.focused) _dropKeyboard();
+  });
 
   void _dropKeyboard() {
     if (_node.hasFocus) {
