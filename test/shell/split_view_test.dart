@@ -254,6 +254,11 @@ void main() {
       split.openFromList(spaceId: kOtherRoomsId, roomId: _c, takeFocus: false);
       expect(c.read(selectedRoomIdProvider), _c);
       expect(c.read(activeRoomIdProvider), _b);
+
+      split
+        ..focus(second: false)
+        ..openFromList(spaceId: kOtherRoomsId, roomId: _b, takeFocus: false);
+      expect(c.read(activeRoomIdProvider), _c);
     });
 
     test('a wait notices that somebody went to a pane', () async {
@@ -661,7 +666,19 @@ void main() {
         expect(c.read(activeRoomIdProvider), _a);
       });
 
-      testWidgets('but trading places keeps it', (tester) async {
+      testWidgets('and a chat that trades places leaves it behind', (
+        tester,
+      ) async {
+        final c = await typeRight(tester);
+        final node = tester.widget<EditableText>(right()).focusNode;
+        c.read(splitViewProvider.notifier).openBeside(_a);
+        await tester.pumpAndSettle();
+        expect(c.read(selectedRoomIdProvider), _b);
+        expect(c.read(activeRoomIdProvider), _a);
+        expect(node.hasFocus, isFalse);
+      });
+
+      testWidgets('but the swap button keeps it', (tester) async {
         final c = await typeRight(tester);
         c.read(splitViewProvider.notifier).swap();
         await tester.pumpAndSettle();

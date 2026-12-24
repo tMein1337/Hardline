@@ -120,18 +120,18 @@ class SplitView extends Notifier<SplitViewState> {
     required String roomId,
     bool takeFocus = true,
   }) {
-    if (showIfSecond(roomId)) return;
+    if (showIfSecond(roomId, takeFocus: takeFocus)) return;
     ref.read(selectedSpaceIdProvider.notifier).select(spaceId);
     openFromList(spaceId: spaceId, roomId: roomId, takeFocus: takeFocus);
   }
 
   /// When [roomId] is the one in the second pane, gives that the focus and
   /// answers true: whoever wanted to open it has nothing left to do.
-  bool showIfSecond(String roomId) {
+  bool showIfSecond(String roomId, {bool takeFocus = true}) {
     if (roomId != state.roomId || ref.read(phoneLayoutActiveProvider)) {
       return false;
     }
-    focus(second: true);
+    if (takeFocus) focus(second: true);
     ref.read(roomsOpenedProvider.notifier).add();
     return true;
   }
@@ -206,7 +206,7 @@ class SplitView extends Notifier<SplitViewState> {
     required String roomId,
     bool takeFocus = true,
   }) {
-    if (showIfSecond(roomId)) return;
+    if (showIfSecond(roomId, takeFocus: takeFocus)) return;
     if (takeFocus) focus(second: false);
     ref
         .read(selectedRoomIdsProvider.notifier)

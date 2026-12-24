@@ -141,6 +141,7 @@ class _SplitChatAreaState extends ConsumerState<SplitChatArea> {
               child: _Pane(
                 key: const Key('split_pane_first'),
                 second: false,
+                roomId: _firstRoom,
                 focused: !split.secondFocused,
                 child: _limit(first),
               ),
@@ -153,6 +154,7 @@ class _SplitChatAreaState extends ConsumerState<SplitChatArea> {
               child: _Pane(
                 key: const Key('split_pane_second'),
                 second: true,
+                roomId: secondRoom,
                 focused: split.secondFocused,
                 child: _limit(second),
               ),
@@ -188,11 +190,13 @@ class _Pane extends ConsumerStatefulWidget {
   const _Pane({
     super.key,
     required this.second,
+    required this.roomId,
     required this.focused,
     required this.child,
   });
 
   final bool second;
+  final String? roomId;
   final bool focused;
   final Widget child;
 
@@ -222,7 +226,8 @@ class _PaneState extends ConsumerState<_Pane> {
     super.didUpdateWidget(old);
     if (widget.focused) {
       _refuse = false;
-    } else if (old.focused) {
+    } else if (old.focused || old.roomId != widget.roomId) {
+      // Left, or given the chat that was in the other pane, keyboard and all.
       _dropKeyboardSoon();
     }
   }
