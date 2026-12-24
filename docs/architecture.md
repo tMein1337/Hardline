@@ -243,6 +243,25 @@ texture ids.
 Because the engine finds `overlayMain` by name in the library with `main`, the
 integration tests must be run with `flutter drive`, not `flutter test`.
 
+## Two chats side by side
+
+`features/shell/split_view.dart` holds the state, `split_chat_area.dart` draws
+the panes and `pane_drag.dart` is the drag by a chat's header or a call's top
+bar.
+
+- **First pane (left):** follows the selected space and its open room. The room
+  list, links, notifications and shortcuts open rooms here.
+- **Second pane (right):** keeps its room until it is closed or moved. A room is
+  never in both panes.
+- **Active pane:** the side card and room search are about its room
+  (`activeRoomIdProvider`). The keyboard goes with it: a pane that is left loses
+  it, so nothing is typed into a chat that is not marked.
+- **Opening a room from code:** go through `splitViewProvider` (`open`,
+  `openFromList`, `showPlace`), not the selection providers. After a wait, pass
+  `untouched()` as `takeFocus`, so the room does not interrupt someone typing.
+- **Moving a chat** moves its `GlobalKey` too, which keeps unsent text, scroll
+  position and a running recording.
+
 ## Chat windows (Windows, Linux)
 
 A chat can open in a window of its own (`features/shell/chat_windows.dart`).
