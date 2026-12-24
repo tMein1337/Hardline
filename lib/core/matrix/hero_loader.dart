@@ -42,10 +42,16 @@ class HeroLoader {
   /// By room id: when to try a group chat again that could not be loaded.
   final Map<String, DateTime> _retryAt = {};
 
+  /// By room id: loads under way. One at a time for each room, or an older
+  /// answer could overwrite a newer one. What changes meanwhile is loaded with
+  /// the tick that the first one's answer brings.
+  final Set<String> _loading = {};
+
   void dispose() => unawaited(_syncs.cancel());
 
   void ensureLoaded(Iterable<Room> rooms) {
     for (final room in rooms) {
+      if (_loading.contains(room.id)) continue;
       final occasion = _occasionOf(room);
       final due = _retryAt[room.id]?.isBefore(DateTime.now()) ?? false;
       if (_attempted[room.id] == occasion && !due) continue;
@@ -84,6 +90,7 @@ class HeroLoader {
   }
 
   Future<void> _load(Room room) async {
+    _loading.add(room.id);
     try {
       await room.loadHeroUsers();
       if (isGroupChat(room)) {
@@ -102,6 +109,8 @@ class HeroLoader {
       if (isGroupChat(room)) {
         _retryAt[room.id] = DateTime.now().add(retryAfter);
       }
+    } finally {
+      _loading.remove(room.id);
     }
   }
 }

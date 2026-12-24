@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/matrix/group_chats.dart';
@@ -183,6 +185,20 @@ void main() {
     loader.ensureLoaded([group]);
     await pumpEventQueue();
     expect(asked(), 6);
+
+    // Changes while one load is under way wait for it, and are not lost.
+    final gate = client.membersGate = Completer<void>();
+    for (final count in [6, 7]) {
+      group.summary.mJoinedMemberCount = count;
+      loader.ensureLoaded([group]);
+      await pumpEventQueue();
+    }
+    expect(asked(), 7);
+    gate.complete();
+    await pumpEventQueue();
+    loader.ensureLoaded([group]);
+    await pumpEventQueue();
+    expect(asked(), 8);
   });
 
   test('it is not called by one member while the others are not loaded', () {

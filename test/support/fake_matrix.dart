@@ -487,6 +487,9 @@ class FakeMatrixClient extends Client {
     _membership(roomId, userId, Membership.invite);
   }
 
+  /// Holds back `/members` until it completes.
+  Completer<void>? membersGate;
+
   @override
   Future<List<MatrixEvent>?> getMembersByRoom(
     String roomId, {
@@ -495,6 +498,7 @@ class FakeMatrixClient extends Client {
     Membership? notMembership,
   }) async {
     _request('members $roomId');
+    await membersGate?.future;
     final room = getRoomById(roomId)!;
     return [
       for (final loaded
