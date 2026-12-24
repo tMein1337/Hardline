@@ -113,6 +113,7 @@ class SearchOutcome {
     this.rooms = const [],
     this.calls = const [],
     this.people = const [],
+    this.groups = const [],
     this.messages = const [],
   });
 
@@ -121,12 +122,21 @@ class SearchOutcome {
   final List<RoomResult> rooms;
   final List<CallResult> calls;
   final List<PersonResult> people;
+
+  /// Group chats, after the people: one without a name is called by its
+  /// members, and must not come before the direct chat with one of them.
+  final List<RoomResult> groups;
   final List<MessageResult> messages;
 
-  List<SearchResult> get all => [...rooms, ...calls, ...people, ...messages];
+  List<SearchResult> get all => [
+    ...rooms,
+    ...calls,
+    ...people,
+    ...groups,
+    ...messages,
+  ];
 
-  bool get isEmpty =>
-      rooms.isEmpty && calls.isEmpty && people.isEmpty && messages.isEmpty;
+  bool get isEmpty => all.isEmpty;
 }
 
 /// The rooms [scope] searches, narrowed by an `in:` filter.
@@ -235,27 +245,10 @@ SearchOutcome searchJumpTargets(
     }
   }
 
-  // A group called by its members must not come before the direct chat with
-  // the member who was typed.
-  bool readsAsPerson(Room room) =>
-      isGroupChat(room) &&
-      room.name.isEmpty &&
-      room.getParticipants().any(
-        (user) => people[user.id]?.directRoomId != null,
-      );
-
-  final rooms = rankedByMatch(
+  List<RoomResult> named(bool Function(Room room) wanted) => rankedByMatch(
     [
       for (final room in joined)
-        // A direct chat is found by its person above.
-        if (!room.isDirectChat &&
-            switch (scope) {
-              SearchScope.dms => isGroupChat(room),
-              SearchScope.rooms => !isGroupChat(room),
-              _ => true,
-            } &&
-            !readsAsPerson(room) &&
-            matches(_nameOf(room)))
+        if (wanted(room) && matches(_nameOf(room)))
           RoomResult(RoomListItem.from(room)),
     ],
     needle,
@@ -265,7 +258,10 @@ SearchOutcome searchJumpTargets(
   ).take(kSearchJumpMax).toList();
 
   return SearchOutcome(
-    rooms: rooms,
+    // A direct chat is found by its person.
+    rooms: scope == SearchScope.dms
+        ? const []
+        : named((room) => !isPeopleChat(room)),
     calls: scope == SearchScope.dms
         ? const []
         : calls.take(kSearchJumpMax).toList(),
@@ -276,6 +272,7 @@ SearchOutcome searchJumpTargets(
       nameOf: (p) => p.displayName,
       roomOf: (p) => p.directRoomId,
     ).take(kSearchJumpMax).toList(),
+    groups: scope == SearchScope.rooms ? const [] : named(isGroupChat),
   );
 }
 

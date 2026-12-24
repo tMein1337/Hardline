@@ -83,6 +83,9 @@ class HeroLoader {
           const [Membership.join, Membership.invite],
           true,
           true,
+          // Matching numbers do not mean the same people: a sync after a gap
+          // leaves out who came and went.
+          true,
         );
       }
     } catch (error) {

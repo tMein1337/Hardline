@@ -173,39 +173,25 @@ void main() {
     expect(canUpgrade(), isFalse);
   });
 
-  test('search finds a group by name among the DMs, not the rooms', () {
-    client.state(_group, EventTypes.RoomName, {'name': 'Lobby raid'});
-    List<String> found(SearchScope scope) => [
-      for (final result in searchJumpTargets(
-        client,
-        const SearchQuery(text: 'lobby'),
-        scope,
-      ).rooms)
-        result.room.id,
-    ];
-    expect(found(SearchScope.dms), [_group]);
-    expect(found(SearchScope.rooms), [_room]);
-    expect(found(SearchScope.everywhere), unorderedEquals([_group, _room]));
-  });
-
-  test('a person typed among the DMs is the direct chat, not a group', () {
-    SearchOutcome found(String text) =>
-        searchJumpTargets(client, SearchQuery(text: text), SearchScope.dms);
+  test('search lists groups after the people, not among the rooms', () {
     client.member(_room, _bob, displayName: 'Bob');
-    expect(found('bob').people.single.directRoomId, _dm);
-    expect(found('bob').rooms, isEmpty);
-    final everywhere = searchJumpTargets(
-      client,
-      const SearchQuery(text: 'bob'),
-      SearchScope.everywhere,
-    );
-    expect(everywhere.rooms, isEmpty);
-    expect(everywhere.people.single.directRoomId, _dm);
-    // No direct chat with Alice: the group with her is what there is.
-    // The same when somebody else with a direct chat matches as well.
-    expect(found('example').people.single.directRoomId, _dm);
-    expect(found('alice').people, isEmpty);
-    expect(found('alice').rooms.single.room.id, _group);
+    SearchOutcome found(String text, SearchScope scope) =>
+        searchJumpTargets(client, SearchQuery(text: text), scope);
+
+    for (final scope in [SearchScope.everywhere, SearchScope.dms]) {
+      // The group is called "Alice, Bob": the direct chat comes first.
+      final all = found('bob', scope).all;
+      expect((all.first as PersonResult).directRoomId, _dm);
+      expect((all.last as RoomResult).room.id, _group);
+    }
+    // Only those with a direct chat are among the DMs.
+    expect(found('alice', SearchScope.dms).people, isEmpty);
+    expect(found('alice', SearchScope.dms).groups, hasLength(1));
+
+    client.state(_group, EventTypes.RoomName, {'name': 'Lobby raid'});
+    final rooms = found('lobby', SearchScope.rooms);
+    expect(rooms.rooms.single.room.id, _room);
+    expect(rooms.groups, isEmpty);
   });
 
   test('its row has two faces and counts the invited too', () {

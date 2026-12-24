@@ -257,6 +257,30 @@ void main() {
     await tester.pump(const Duration(seconds: 30));
   });
 
+  testWidgets(
+    'a group made after the dialog was dismissed waits to be opened',
+    (tester) async {
+      final gate = client.createGate = Completer<void>();
+      await open(tester);
+      await pick(tester, _alice);
+      await pick(tester, _bob);
+      await tester.tap(find.byKey(const Key('new_message_go')));
+      await tester.pump();
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      gate.complete();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(container.read(selectedRoomIdProvider), isNot(_made));
+      expect(find.text('Group created'), findsOneWidget);
+      await tester.tap(find.text('Open'));
+      await tester.pump(const Duration(seconds: 1));
+      expect(container.read(selectedRoomIdProvider), _made);
+      await tester.pump(const Duration(seconds: 30));
+    },
+  );
+
   for (final refused in [false, true]) {
     testWidgets('something opened on top meanwhile leaves nothing stuck, '
         '${refused ? 'refused' : 'made'}', (tester) async {

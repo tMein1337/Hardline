@@ -300,6 +300,7 @@ class _SearchCardState extends ConsumerState<SearchCard> {
         rooms: jump.rooms,
         calls: jump.calls,
         people: jump.people,
+        groups: jump.groups,
         messages: local,
       );
     });
@@ -320,6 +321,7 @@ class _SearchCardState extends ConsumerState<SearchCard> {
         rooms: _results.rooms,
         calls: _results.calls,
         people: _results.people,
+        groups: _results.groups,
         messages: mergeMessages(_results.messages, server),
       );
     });
@@ -958,6 +960,7 @@ class _ResultList extends StatelessWidget {
     }
     group(l10n.calls, results.calls);
     group(l10n.people, results.people);
+    group(l10n.groupChats, results.groups);
     group(
       l10n.messages,
       results.messages,

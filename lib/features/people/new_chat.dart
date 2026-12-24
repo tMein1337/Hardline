@@ -260,20 +260,29 @@ class _NewMessageState extends ConsumerState<NewMessage> {
         people: _picked.values.toList(),
       );
       await _arrived(providers.read(clientProvider), roomId);
+      Future<void> show() async {
+        openRoomIn(providers, roomId, spaceId: kHomeSpaceId);
+        if (failed.isEmpty || !host.mounted) return;
+        final room = providers.read(clientProvider).getRoomById(roomId);
+        await InvitePeopleDialog.show(
+          host,
+          roomId: roomId,
+          roomName: room?.shownName() ?? l10n.groupChat,
+          isSpace: false,
+          failed: failed,
+        );
+      }
+
       if (route != null && route.isActive) {
         route.isCurrent ? navigator.pop() : navigator.removeRoute(route);
+        if (host.mounted) await show();
+      } else if (host.mounted) {
+        // Dismissed: whatever is being done by now is not interrupted.
+        Notices.maybeOf(host)?.done(
+          failed.isEmpty ? l10n.groupCreated : l10n.groupCreatedNotAll,
+          action: NoticeAction(label: l10n.open, onPressed: show),
+        );
       }
-      if (!host.mounted) return;
-      openRoomIn(providers, roomId, spaceId: kHomeSpaceId);
-      if (failed.isEmpty) return;
-      final room = providers.read(clientProvider).getRoomById(roomId);
-      await InvitePeopleDialog.show(
-        host,
-        roomId: roomId,
-        roomName: room?.shownName() ?? l10n.groupChat,
-        isSpace: false,
-        failed: failed,
-      );
     } catch (error) {
       final problem = l10n.couldNotStartChat(error);
       if (!mounted || !(route?.isActive ?? false)) {
