@@ -428,6 +428,9 @@ class FakeMatrixClient extends Client {
         })
       >[];
 
+  /// Holds back `/createRoom` until it completes.
+  Completer<void>? createGate;
+
   /// Makes the room and brings it down sync with the state it was asked for.
   @override
   Future<String> createRoom({
@@ -444,6 +447,7 @@ class FakeMatrixClient extends Client {
     String? topic,
     mx.Visibility? visibility,
   }) async {
+    await createGate?.future;
     _request('create ${name ?? ''}'.trim());
     created.add((
       name: name,

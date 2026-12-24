@@ -391,7 +391,9 @@ class ContextMenuRow extends StatelessWidget {
             : colors.textPrimary;
         return AnimatedContainer(
           duration: const Duration(milliseconds: 120),
-          height: (phone ? 48 : 32) + (action.detail == null ? 0 : 14),
+          height: action.detail == null
+              ? (phone ? 48 : 32)
+              : (phone ? 24 : 8) + context.text.sized(38),
           padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: ShapeDecoration(
             color: fill,

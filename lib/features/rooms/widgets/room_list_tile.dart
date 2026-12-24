@@ -96,7 +96,11 @@ class RoomListTile extends ConsumerWidget {
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
           child: Container(
-            height: phone ? 52 : (room.isGroup ? 44 : 34),
+            height: room.isGroup
+                ? (phone ? 16 : 8) + context.text.sized(36)
+                : phone
+                ? 52
+                : 34,
             decoration: ShapeDecoration(color: background, shape: shapes.row()),
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: Row(

@@ -759,7 +759,8 @@ final roomAdminInfoProvider = Provider.family<RoomAdminInfo?, String>((
     roomVersion: room.roomVersion ?? '1',
     canUpgrade:
         room.membership == Membership.join &&
-        !room.isDirectChat &&
+        // The server would not take a group chat's marker along.
+        !isPeopleChat(room) &&
         room.canChangeStateEvent(EventTypes.RoomTombstone),
     replacementRoomId: room
         .getState(EventTypes.RoomTombstone)

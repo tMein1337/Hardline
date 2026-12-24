@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,6 +14,7 @@ import 'package:hardline/features/phone/phone_layout.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
 import 'package:hardline/features/spaces/widgets/create_room_dialog.dart';
 import 'package:hardline/features/spaces/widgets/invite_people_dialog.dart';
+import 'package:hardline/theme/app_theme_state.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
@@ -49,6 +52,7 @@ void main() {
     WidgetTester tester, {
     Size size = const Size(1200, 900),
     String item = 'new_chat_message',
+    double textScale = kDefaultTextScale,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -66,7 +70,11 @@ void main() {
       UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
-          theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+          theme: buildThemeData(
+            AppPalettes.dark,
+            AppMetrics.standard,
+            textScale: textScale,
+          ),
           home: Scaffold(
             body: Builder(
               builder: (context) => TextButton(
@@ -142,7 +150,10 @@ void main() {
     expect(made.powerLevels, isNot(contains('kick')));
     final events = made.powerLevels['events']! as Map<String, Object?>;
     expect(events[EventTypes.RoomName], 0);
+    // The settings page edits name and topic together.
+    expect(events[EventTypes.RoomTopic], 0);
     expect(events[EventTypes.RoomAvatar], 0);
+    expect(made.powerLevels['notifications'], {'room': 0});
     expect(events[kGroupChatType], 100);
 
     expect(client.calls.take(3), [
@@ -187,6 +198,66 @@ void main() {
     expect(find.byKey(const Key('new_message_error')), findsOneWidget);
     expect(find.byKey(const Key('new_message_picked_$_alice')), findsOneWidget);
     expect(canGo(tester), isTrue);
+  });
+
+  testWidgets('a refusal is reported when the dialog was dismissed', (
+    tester,
+  ) async {
+    client.refuse['create'] = FakeMatrixClient.forbidden();
+    final gate = client.createGate = Completer<void>();
+    await open(tester);
+    await pick(tester, _alice);
+    await pick(tester, _bob);
+    await tester.tap(find.byKey(const Key('new_message_go')));
+    await tester.pump();
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(NewMessage), findsNothing);
+    gate.complete();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('Could not start a chat'), findsOneWidget);
+    expect(find.text('plus'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 30));
+  });
+
+  testWidgets('large text fits', (tester) async {
+    await open(tester, textScale: 1.5);
+    await pick(tester, _alice);
+    await pick(tester, _bob);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a small phone keeps the list above the keyboard', (
+    tester,
+  ) async {
+    debugPhoneLayoutEverywhere = true;
+    addTearDown(() => debugPhoneLayoutEverywhere = false);
+    for (final name in ['cleo', 'dan', 'eve', 'finn', 'gus']) {
+      client.member(_room, '@$name:example.org', displayName: name);
+    }
+    await open(tester, size: const Size(360, 640));
+    tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+    await tester.pumpAndSettle();
+    for (final person in [_bob, _alice, '@cleo:example.org']) {
+      await tester.dragUntilVisible(
+        find.byKey(Key('new_message_person_$person')),
+        find.byKey(const Key('new_message_people')),
+        const Offset(0, -20),
+      );
+      await pick(tester, person);
+    }
+    final list = tester.getSize(find.byKey(const Key('new_message_people')));
+    expect(list.height, greaterThan(80));
+    expect(
+      find.byKey(const Key('new_message_go')).hitTestable(),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('new_message_name')), findsNothing);
+    tester.view.viewInsets = FakeViewPadding.zero;
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('new_message_name')), findsOneWidget);
   });
 
   testWidgets('people are found by typing and taken out again', (tester) async {

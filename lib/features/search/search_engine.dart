@@ -190,9 +190,7 @@ SearchOutcome searchJumpTargets(
 }) {
   final needle = query.text.trim().toLowerCase();
   if (needle.isEmpty || query.filters.isNotEmpty) return SearchOutcome.empty;
-  if (scope == SearchScope.room || scope == SearchScope.dms) {
-    return SearchOutcome.empty;
-  }
+  if (scope == SearchScope.room) return SearchOutcome.empty;
   bool matches(String? text) => text?.toLowerCase().contains(needle) ?? false;
 
   final joined = joinedRoomsById(client).values.where((r) => !r.isSpace);
@@ -202,7 +200,11 @@ SearchOutcome searchJumpTargets(
       for (final room in joined)
         // A direct chat is found by its person below.
         if (!room.isDirectChat &&
-            (scope != SearchScope.rooms || !isGroupChat(room)) &&
+            switch (scope) {
+              SearchScope.dms => isGroupChat(room),
+              SearchScope.rooms => !isGroupChat(room),
+              _ => true,
+            } &&
             matches(_nameOf(room)))
           RoomResult(RoomListItem.from(room)),
     ],
@@ -211,6 +213,7 @@ SearchOutcome searchJumpTargets(
     nameOf: (r) => r.room.name,
     roomOf: (r) => r.room.id,
   ).take(kSearchJumpMax).toList();
+  if (scope == SearchScope.dms) return SearchOutcome(rooms: rooms);
 
   final calls = <CallResult>[];
   final callOf = <String, RoomListItem>{};

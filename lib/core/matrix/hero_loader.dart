@@ -32,9 +32,8 @@ class HeroLoader {
   Future<void> _load(Room room) async {
     try {
       await room.loadHeroUsers();
-      // The server names no heroes for a room with a name, and a group chat's
-      // picture is made of its members.
-      if (isGroupChat(room) && (room.summary.mHeroes ?? const []).isEmpty) {
+      // A group chat's picture is made of its members.
+      if (isGroupChat(room) && !groupHasHeroes(room)) {
         await room.requestParticipants(const [
           Membership.join,
           Membership.invite,

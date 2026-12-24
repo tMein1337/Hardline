@@ -1,11 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/matrix/group_chats.dart';
 import 'package:hardline/core/matrix/room_buckets.dart';
+import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/rooms/room_admin.dart';
 import 'package:hardline/features/rooms/room_list_item.dart';
 import 'package:hardline/features/rooms/room_members.dart';
+import 'package:hardline/features/search/search_engine.dart';
+import 'package:hardline/features/search/search_query.dart';
 import 'package:matrix/matrix.dart';
 
 import '../support/fake_matrix.dart';
@@ -69,6 +74,48 @@ void main() {
     expect(room(_group).shownName(), 'Alice, Bob');
     client.state(_group, EventTypes.RoomName, {'name': 'Raid night'});
     expect(room(_group).shownName(), 'Raid night');
+  });
+
+  test('a named group shows who is in it, not the heroes from before', () {
+    final group = room(_group);
+    group.summary.mHeroes = [_alice, _bob];
+    client.state(_group, EventTypes.RoomName, {'name': 'Raid night'});
+    client.member(_group, _alice, membership: Membership.leave);
+    client.member(_group, _cleo, displayName: 'Cleo');
+    expect(groupFaces(group).map((face) => face.userId), [_bob, _cleo]);
+  });
+
+  test('its version is not upgraded: the marker would stay behind', () {
+    client.addRoom(
+      '!own:example.org',
+      creator: client.me,
+      levels: {client.me: 100},
+    );
+    final container = ProviderContainer(
+      overrides: [clientProvider.overrideWithValue(client)],
+    );
+    addTearDown(container.dispose);
+    bool canUpgrade() => container
+        .refresh(roomAdminInfoProvider('!own:example.org'))!
+        .canUpgrade;
+    expect(canUpgrade(), isTrue);
+    client.state('!own:example.org', kGroupChatType, {...kGroupChatContent});
+    expect(canUpgrade(), isFalse);
+  });
+
+  test('search finds a group by name among the DMs, not the rooms', () {
+    client.state(_group, EventTypes.RoomName, {'name': 'Lobby raid'});
+    List<String> found(SearchScope scope) => [
+      for (final result in searchJumpTargets(
+        client,
+        const SearchQuery(text: 'lobby'),
+        scope,
+      ).rooms)
+        result.room.id,
+    ];
+    expect(found(SearchScope.dms), [_group]);
+    expect(found(SearchScope.rooms), [_room]);
+    expect(found(SearchScope.everywhere), unorderedEquals([_group, _room]));
   });
 
   test('its row has two faces and counts the invited too', () {

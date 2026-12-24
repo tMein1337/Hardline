@@ -18,6 +18,7 @@ import '../activity/activity_navigation.dart';
 import '../common/context_card.dart';
 import '../common/hoverable.dart';
 import '../common/mx_avatar.dart';
+import '../common/notice.dart';
 import '../phone/phone_layout.dart';
 import '../phone/phone_sheet.dart';
 import '../rooms/room_members.dart';
@@ -102,9 +103,13 @@ Future<({String roomId, Map<KnownPerson, Object> failed})> createGroupChat(
     ],
     powerLevelContentOverride: {
       'invite': 0,
+      // Whoever starts a call rings the others, which mentions the room.
+      'notifications': {'room': 0},
       'events': {
         ...kNewRoomEventLevels,
         EventTypes.RoomName: 0,
+        // Name and topic are edited together, see RoomCapabilities.
+        EventTypes.RoomTopic: 0,
         EventTypes.RoomAvatar: 0,
         kGroupChatType: 100,
       },
@@ -134,7 +139,8 @@ class NewMessage extends ConsumerStatefulWidget {
 class _NewMessageState extends ConsumerState<NewMessage> {
   final _query = TextEditingController();
   final _name = TextEditingController();
-  late final _queryFocus = FocusNode(onKeyEvent: _onKey);
+  late final _queryFocus = FocusNode(onKeyEvent: _onKey)
+    ..addListener(_focusChanged);
 
   /// In the order they were picked, by user id.
   final _picked = <String, KnownPerson>{};
@@ -148,9 +154,13 @@ class _NewMessageState extends ConsumerState<NewMessage> {
   void dispose() {
     _query.dispose();
     _name.dispose();
-    _queryFocus.dispose();
+    _queryFocus
+      ..removeListener(_focusChanged)
+      ..dispose();
     super.dispose();
   }
+
+  void _focusChanged() => setState(() {});
 
   /// Backspace in the empty field takes the last person out again.
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
@@ -215,6 +225,8 @@ class _NewMessageState extends ConsumerState<NewMessage> {
       _error = null;
     });
     final providers = ProviderScope.containerOf(context, listen: false);
+    // This can be dismissed while the homeserver takes its time.
+    final route = ModalRoute.of(context);
     try {
       final (:roomId, :failed) = await createGroupChat(
         providers.read(clientProvider),
@@ -222,7 +234,7 @@ class _NewMessageState extends ConsumerState<NewMessage> {
         people: _picked.values.toList(),
       );
       await _arrived(providers.read(clientProvider), roomId);
-      if (mounted) Navigator.of(context).pop();
+      if (mounted && (route?.isCurrent ?? false)) Navigator.of(context).pop();
       if (!host.mounted) return;
       openRoomIn(providers, roomId);
       if (failed.isEmpty) return;
@@ -235,10 +247,14 @@ class _NewMessageState extends ConsumerState<NewMessage> {
         failed: failed,
       );
     } catch (error) {
-      if (!mounted) return;
+      final problem = l10n.couldNotStartChat(error);
+      if (!mounted || !(route?.isCurrent ?? false)) {
+        if (host.mounted) Notices.maybeOf(host)?.failed(problem);
+        return;
+      }
       setState(() {
         _busy = false;
-        _error = l10n.couldNotStartChat(error);
+        _error = problem;
       });
     }
   }
@@ -286,46 +302,54 @@ class _NewMessageState extends ConsumerState<NewMessage> {
               onTap: () => _toggle(offered[index]),
             ),
           );
-    final after = [
-      if (_isGroup)
-        SettingsField(
-          fieldKey: const Key('new_message_name'),
-          label: l10n.groupNameOptional,
-          hint: [for (final person in _picked.values) person.name].join(', '),
-          controller: _name,
-          enabled: !_busy,
-          onSubmitted: (_) => _go(),
-        ),
-      if (_error case final message?)
-        Text(
-          message,
-          key: const Key('new_message_error'),
-          style: settingsNoteStyle(
-            context,
-          ).copyWith(color: context.colors.danger),
-        ),
-    ];
+    final name = SettingsField(
+      fieldKey: const Key('new_message_name'),
+      label: l10n.groupNameOptional,
+      hint: [for (final person in _picked.values) person.name].join(', '),
+      controller: _name,
+      enabled: !_busy,
+      onSubmitted: (_) => _go(),
+    );
+    final error = switch (_error) {
+      null => null,
+      final message => Text(
+        message,
+        key: const Key('new_message_error'),
+        style: settingsNoteStyle(
+          context,
+        ).copyWith(color: context.colors.danger),
+      ),
+    };
 
     if (phone) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 14,
-          children: [
-            Text(
-              title,
-              style: context.text.title.copyWith(
-                fontSize: context.text.sized(18),
-                fontWeight: FontWeight.w700,
-                color: context.colors.textHeader,
-              ),
-            ),
-            _field(context, offered),
-            Expanded(child: list),
-            ...after,
-            go,
-          ],
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            // The keyboard leaves a small phone little more than the list
+            // of people needs.
+            final tight = constraints.maxHeight < context.text.sized(420);
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 14,
+              children: [
+                if (!tight)
+                  Text(
+                    title,
+                    style: context.text.title.copyWith(
+                      fontSize: context.text.sized(18),
+                      fontWeight: FontWeight.w700,
+                      color: context.colors.textHeader,
+                    ),
+                  ),
+                _field(context, offered, maxHeight: tight ? 62 : 96),
+                Expanded(child: list),
+                if (_isGroup && !(tight && _queryFocus.hasFocus)) name,
+                ?error,
+                go,
+              ],
+            );
+          },
         ),
       );
     }
@@ -345,65 +369,66 @@ class _NewMessageState extends ConsumerState<NewMessage> {
         Flexible(
           child: SizedBox(height: _isGroup ? 196 : 276, child: list),
         ),
-        ...after,
+        if (_isGroup) name,
+        ?error,
       ],
     );
   }
 
   /// Who is picked, and the text field to find more people with.
-  Widget _field(BuildContext context, List<KnownPerson> offered) =>
-      ListenableBuilder(
-        listenable: _queryFocus,
-        builder: (context, _) => GestureDetector(
-          onTap: _queryFocus.requestFocus,
-          child: InputDecorator(
-            isFocused: _queryFocus.hasFocus,
-            decoration: settingsFieldDecoration(context),
-            child: ConstrainedBox(
-              // Many people scroll here instead of pushing the list away.
-              constraints: const BoxConstraints(maxHeight: 96),
-              child: SingleChildScrollView(
-                reverse: true,
-                child: Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    for (final person in _picked.values)
-                      _PickedChip(person: person, onTap: () => _toggle(person)),
-                    SizedBox(
-                      width: 150,
-                      child: TextField(
-                        key: const Key('new_message_query'),
-                        controller: _query,
-                        focusNode: _queryFocus,
-                        autofocus: true,
-                        enabled: !_busy,
-                        style: context.text.inputText,
-                        decoration: InputDecoration(
-                          isCollapsed: true,
-                          contentPadding: EdgeInsets.zero,
-                          filled: false,
-                          border: InputBorder.none,
-                          enabledBorder: InputBorder.none,
-                          focusedBorder: InputBorder.none,
-                          disabledBorder: InputBorder.none,
-                          hintText: l10n.nameUserID,
-                          hintStyle: context.text.inputText.copyWith(
-                            color: context.colors.textMuted,
-                          ),
-                        ),
-                        onChanged: (_) => setState(() => _error = null),
-                        onSubmitted: (_) => _submit(offered),
-                      ),
+  Widget _field(
+    BuildContext context,
+    List<KnownPerson> offered, {
+    double maxHeight = 96,
+  }) => GestureDetector(
+    onTap: _queryFocus.requestFocus,
+    child: InputDecorator(
+      isFocused: _queryFocus.hasFocus,
+      decoration: settingsFieldDecoration(context),
+      child: ConstrainedBox(
+        // Many people scroll here instead of pushing the list away.
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        child: SingleChildScrollView(
+          reverse: true,
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              for (final person in _picked.values)
+                _PickedChip(person: person, onTap: () => _toggle(person)),
+              SizedBox(
+                width: 150,
+                child: TextField(
+                  key: const Key('new_message_query'),
+                  controller: _query,
+                  focusNode: _queryFocus,
+                  autofocus: true,
+                  enabled: !_busy,
+                  style: context.text.inputText,
+                  decoration: InputDecoration(
+                    isCollapsed: true,
+                    contentPadding: EdgeInsets.zero,
+                    filled: false,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    disabledBorder: InputBorder.none,
+                    hintText: l10n.nameUserID,
+                    hintStyle: context.text.inputText.copyWith(
+                      color: context.colors.textMuted,
                     ),
-                  ],
+                  ),
+                  onChanged: (_) => setState(() => _error = null),
+                  onSubmitted: (_) => _submit(offered),
                 ),
               ),
-            ),
+            ],
           ),
         ),
-      );
+      ),
+    ),
+  );
 }
 
 /// Waits until sync has brought the room just made, so that it opens as the
@@ -503,7 +528,7 @@ class _PersonRow extends StatelessWidget {
         onTap: onTap,
         focusable: true,
         builder: (context, hovered) => Container(
-          height: isPhoneLayout(context) ? 52 : 46,
+          height: (isPhoneLayout(context) ? 14 : 8) + context.text.sized(38),
           padding: const EdgeInsets.symmetric(horizontal: 8),
           decoration: ShapeDecoration(
             color: hovered ? colors.listItemHover : null,

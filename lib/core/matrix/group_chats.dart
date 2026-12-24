@@ -40,14 +40,21 @@ List<GroupFace> groupFaces(Room room) => [
       ),
 ];
 
+/// Whether the server says who [room]'s heroes are. It does not for a room
+/// with a name, and those it sent before the room had one go out of date.
+bool groupHasHeroes(Room room) =>
+    room.name.isEmpty &&
+    room.canonicalAlias.isEmpty &&
+    (room.summary.mHeroes?.isNotEmpty ?? false);
+
 List<String> _others(Room room) {
   final me = room.client.userID;
-  final heroes = [
-    for (final id in room.summary.mHeroes ?? const <String>[])
-      if (id.isNotEmpty && id != me) id,
-  ];
-  if (heroes.isNotEmpty) return heroes;
-  // The server sends no heroes for a room with a name.
+  if (groupHasHeroes(room)) {
+    return [
+      for (final id in room.summary.mHeroes!)
+        if (id.isNotEmpty && id != me) id,
+    ];
+  }
   final members = [
     for (final user in room.getParticipants(const [
       Membership.join,
