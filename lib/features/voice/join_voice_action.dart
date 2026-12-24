@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/injected_providers.dart';
 import '../../theme/theme_context.dart';
+import '../common/notice.dart';
 import '../rooms/room_list_item.dart';
 import 'call_controller_provider.dart';
 import 'voice_joinability.dart';
@@ -26,6 +27,9 @@ Future<void> joinVoiceCall(
   // Not a WidgetRef: the dialogs below can outlive the widget that asked,
   // for example a profile card that closes as its Call button is pressed.
   final providers = ProviderScope.containerOf(context, listen: false);
+  // Nor the asker's own context: the phone of a running call goes when that
+  // call ends, which must not take the question or its outcome along.
+  final host = Navigator.of(context, rootNavigator: true).context;
 
   // Reachable now that the icon is also shown for a call somebody else
   // started. Joining means writing our own call-membership state event, so
@@ -33,13 +37,20 @@ Future<void> joinVoiceCall(
   // join run anyway produced a failure that read like the call was broken
   // rather than like a permission we do not have.
   if (joinability == VoiceJoinability.forbidden) {
-    await _explainForbidden(context);
+    await _explainForbidden(host);
     return;
   }
 
   if (joinability == VoiceJoinability.needsEnabling) {
-    final confirmed = await _confirmEnable(context);
-    if (!confirmed || !context.mounted) return;
+    bool live() => providers.read(joinableCallRunningProvider(roomId));
+    final wasLive = live();
+    final confirmed = await _confirmEnable(host);
+    if (!confirmed) return;
+    // Asked to join a call, not to start one, nor to change the room for it.
+    if (wasLive && !live()) {
+      if (host.mounted) Notices.maybeOf(host)?.info(l10n.callEnded);
+      return;
+    }
 
     // Explicitly, and before joining: nothing lowers this power level as a side
     // effect, and it is a permanent, room-wide, publicly visible change that
@@ -56,6 +67,18 @@ Future<void> joinVoiceCall(
 
   await providers.read(callControllerProvider).join(roomId);
 }
+
+/// What a phone that joins (or starts) a call says about itself: the glyph is
+/// the same whether joining is one click, needs the room's power levels
+/// changed first, or is not open to us at all.
+String joinCallTooltip(VoiceJoinability joinability, {required bool live}) =>
+    switch (joinability) {
+      VoiceJoinability.joinable =>
+        live ? l10n.joinCallProgress : l10n.joinVoiceCall,
+      VoiceJoinability.needsEnabling => l10n.enableCallsChannelThen,
+      VoiceJoinability.forbidden => l10n.callRunningButOnly,
+      VoiceJoinability.notJoined => l10n.joinRoomFirst,
+    };
 
 /// What a double click on [room] in a list does: joins the call running
 /// there, when the setting for it is on.

@@ -36,6 +36,12 @@ class FakeMatrixClient extends Client {
   @override
   String? get userID => me;
 
+  /// This device, where a test needs one.
+  String? device;
+
+  @override
+  String? get deviceID => device;
+
   /// Off, as when the encryption library did not load.
   bool canEncrypt = true;
 
