@@ -235,23 +235,26 @@ SearchOutcome searchJumpTargets(
     }
   }
 
+  // A group called by its members must not come before the direct chat with
+  // the member who was typed.
+  bool readsAsPerson(Room room) =>
+      isGroupChat(room) &&
+      room.name.isEmpty &&
+      room.getParticipants().any(
+        (user) => people[user.id]?.directRoomId != null,
+      );
+
   final rooms = rankedByMatch(
     [
       for (final room in joined)
         // A direct chat is found by its person above.
         if (!room.isDirectChat &&
             switch (scope) {
-              // One called by its members must not come before the direct chat
-              // with the member who was typed.
-              SearchScope.dms =>
-                isGroupChat(room) &&
-                    (room.name.isNotEmpty ||
-                        !room.getParticipants().any(
-                          (user) => people.containsKey(user.id),
-                        )),
+              SearchScope.dms => isGroupChat(room),
               SearchScope.rooms => !isGroupChat(room),
               _ => true,
             } &&
+            !readsAsPerson(room) &&
             matches(_nameOf(room)))
           RoomResult(RoomListItem.from(room)),
     ],

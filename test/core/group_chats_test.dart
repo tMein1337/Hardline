@@ -194,6 +194,13 @@ void main() {
     client.member(_room, _bob, displayName: 'Bob');
     expect(found('bob').people.single.directRoomId, _dm);
     expect(found('bob').rooms, isEmpty);
+    final everywhere = searchJumpTargets(
+      client,
+      const SearchQuery(text: 'bob'),
+      SearchScope.everywhere,
+    );
+    expect(everywhere.rooms, isEmpty);
+    expect(everywhere.people.single.directRoomId, _dm);
     // No direct chat with Alice: the group with her is what there is.
     // The same when somebody else with a direct chat matches as well.
     expect(found('example').people.single.directRoomId, _dm);
