@@ -40,8 +40,7 @@ Future<bool> followTombstone(
   final providers = ProviderScope.containerOf(context, listen: false);
   final client = providers.read(clientProvider);
   final notices = Notices.maybeOf(context);
-  // Now, not after the wait: somebody may be typing on the right by then.
-  providers.read(splitViewProvider.notifier).focus(second: false);
+  final untouched = providers.read(splitViewProvider.notifier).untouched();
   try {
     if (client.getRoomById(target)?.membership != Membership.join) {
       final server = tombstone.senderId.domain;
@@ -52,7 +51,7 @@ Future<bool> followTombstone(
         return true;
       }
     }
-    openRoomIn(providers, target, takeFocus: false);
+    openRoomIn(providers, target, takeFocus: untouched());
     return true;
   } catch (error) {
     final problem = l10n.couldNotJoinNew(error);
@@ -115,7 +114,7 @@ Future<bool> upgradeRoomFlow(
     ),
   );
   if (choice == null) return false;
-  providers.read(splitViewProvider.notifier).focus(second: false);
+  final untouched = providers.read(splitViewProvider.notifier).untouched();
   try {
     final newId = await client.upgradeRoom(roomId, choice.version);
     await _waitUntilJoined(client, newId);
@@ -135,7 +134,7 @@ Future<bool> upgradeRoomFlow(
     // It may have come while the invitations went out.
     final arrived = client.getRoomById(newId)?.membership == Membership.join;
     if (arrived) {
-      openRoomIn(providers, newId, takeFocus: false);
+      openRoomIn(providers, newId, takeFocus: untouched());
       notices?.done(l10n.upgradedRoomVersionVersion(choice.version));
     } else {
       notices?.info(l10n.joinedShowsUpSoon);

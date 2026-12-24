@@ -256,6 +256,15 @@ void main() {
       expect(c.read(activeRoomIdProvider), _b);
     });
 
+    test('a wait notices that somebody went to a pane', () async {
+      final c = await container();
+      final split = c.read(splitViewProvider.notifier)..openBeside(_b);
+      final untouched = split.untouched();
+      expect(untouched(), isTrue);
+      split.focus(second: true);
+      expect(untouched(), isFalse);
+    });
+
     test('a room that changes sides was not opened', () async {
       final c = await container();
       final split = c.read(splitViewProvider.notifier)..openBeside(_b);

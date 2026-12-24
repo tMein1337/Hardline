@@ -366,6 +366,7 @@ class _RowState extends ConsumerState<_Row> {
       _joining = true;
       _error = null;
     });
+    final untouched = ref.read(splitViewProvider.notifier).untouched();
 
     try {
       final client = ref.read(clientProvider);
@@ -380,9 +381,9 @@ class _RowState extends ConsumerState<_Row> {
       // telling.
       ref.invalidate(spaceHierarchyProvider(widget.spaceId));
       if (widget.room.isSpace) {
-        _openSpace(takeFocus: false);
+        _openSpace(takeFocus: untouched());
       } else {
-        _open(takeFocus: false);
+        _open(takeFocus: untouched());
       }
     } catch (error) {
       if (mounted) setState(() => _error = _describe(error));

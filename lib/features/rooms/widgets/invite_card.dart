@@ -44,8 +44,7 @@ class _InviteCardState extends ConsumerState<InviteCard> {
 
     try {
       if (accept) {
-        // Now, not once it is there: somebody may be typing on the right then.
-        ref.read(splitViewProvider.notifier).focus(second: false);
+        final untouched = ref.read(splitViewProvider.notifier).untouched();
         await actions.accept(invite.roomId);
         if (!mounted) return;
         // Opening what was just accepted, so the answer visibly leads
@@ -54,7 +53,7 @@ class _InviteCardState extends ConsumerState<InviteCard> {
         if (invite.isSpace) {
           ref
               .read(splitViewProvider.notifier)
-              .showPlace(invite.roomId, takeFocus: false);
+              .showPlace(invite.roomId, takeFocus: untouched());
         } else {
           // The phone shows this card whatever space is selected: the chat
           // opens over that space's list, and Back returns there. Where the
@@ -67,7 +66,7 @@ class _InviteCardState extends ConsumerState<InviteCard> {
               .openFromList(
                 spaceId: spaceId,
                 roomId: invite.roomId,
-                takeFocus: false,
+                takeFocus: untouched(),
               );
         }
       } else {

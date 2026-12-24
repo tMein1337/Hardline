@@ -28,12 +28,11 @@ Future<String?> messagePerson(BuildContext context, String userId) async {
   final client = providers.read(clientProvider);
   final notices = Notices.maybeOf(context);
   try {
-    // Now, not after the wait: somebody may be typing on the right by then.
-    providers.read(splitViewProvider.notifier).focus(second: false);
+    final untouched = providers.read(splitViewProvider.notifier).untouched();
     final roomId =
         client.getDirectChatFromUserId(userId) ??
         await client.startDirectChat(userId);
-    openRoomIn(providers, roomId, takeFocus: false);
+    openRoomIn(providers, roomId, takeFocus: untouched());
     return roomId;
   } catch (error) {
     notices?.failed(l10n.couldNotStartChat(error));

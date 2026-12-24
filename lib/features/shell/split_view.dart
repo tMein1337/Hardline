@@ -100,6 +100,7 @@ class SplitView extends Notifier<SplitViewState> {
   }
 
   void _setSecond(String roomId, {required bool focused}) {
+    _focused++;
     state = SplitViewState(roomId: roomId, secondFocused: focused);
     ref.read(selectedRoomIdsProvider.notifier).forget(roomId);
   }
@@ -168,7 +169,19 @@ class SplitView extends Notifier<SplitViewState> {
 
   void close() => state = const SplitViewState();
 
+  /// How often a pane was given the focus, also when it had it.
+  int _focused = 0;
+
+  /// For what opens a room only after a wait. Call it before the wait; the
+  /// answer says afterwards whether the room may take the focus: not when
+  /// somebody has gone to a pane since, and may be typing there.
+  bool Function() untouched() {
+    final before = _focused;
+    return () => _focused == before;
+  }
+
   void focus({required bool second}) {
+    _focused++;
     if (!state.isOpen || state.secondFocused == second) return;
     state = SplitViewState(roomId: state.roomId, secondFocused: second);
   }
@@ -187,9 +200,7 @@ class SplitView extends Notifier<SplitViewState> {
   /// A room picked in the room list: into the first pane, whichever has the
   /// focus, or, when the second already shows it, just over to that one.
   ///
-  /// Without [takeFocus] the focus stays where it is: for a room that opens
-  /// only after a wait, in which somebody may have begun to type on the right.
-  /// What starts the wait gives the first pane the [focus].
+  /// Without [takeFocus] the focus stays where it is, see [untouched].
   void openFromList({
     required String spaceId,
     required String roomId,
