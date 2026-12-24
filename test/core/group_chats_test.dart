@@ -105,6 +105,12 @@ void main() {
     loader.ensureLoaded([group]);
     await pumpEventQueue();
     expect(asked(), 2);
+
+    // Back to a number there was before, with other people.
+    group.summary.mJoinedMemberCount = 3;
+    loader.ensureLoaded([group]);
+    await pumpEventQueue();
+    expect(asked(), 3);
   });
 
   test('its version is not upgraded: the marker would stay behind', () {

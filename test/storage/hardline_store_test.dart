@@ -5,6 +5,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/core/matrix/group_chats.dart';
 import 'package:hardline/core/storage/hardline_store.dart';
 import 'package:hardline/core/storage/store_cipher.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -69,6 +70,25 @@ void main() {
 
     store = await openAt();
     expect(await store.getFile(photo), bytes(64));
+    await store.close();
+  });
+
+  test('a group marker filed before its type was known is preloaded', () async {
+    const old = 'box_non_preload_room_states';
+    Future<List<Object?>> keys(HardlineStore store, String table) async => [
+      for (final row in await store.connection.query(table)) row['k'],
+    ];
+    var store = await openAt();
+    for (final type in [kGroupChatType, 'm.room.topic']) {
+      await store.connection.insert(old, {'k': '!a:x|$type|', 'v': '{}'});
+    }
+    await store.close();
+
+    store = await openAt();
+    expect(await keys(store, 'box_preload_room_states'), [
+      '!a:x|$kGroupChatType|',
+    ]);
+    expect(await keys(store, old), ['!a:x|m.room.topic|']);
     await store.close();
   });
 

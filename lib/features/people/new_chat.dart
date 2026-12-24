@@ -204,11 +204,11 @@ class _NewMessageState extends ConsumerState<NewMessage> {
       unawaited(_go());
       return;
     }
-    final open = [
-      for (final person in offered)
-        if (!_picked.containsKey(person.userId)) person,
-    ];
-    if (open.length == 1) _toggle(open.single);
+    // Counting those already picked: the other of two matches is not who was
+    // meant.
+    if (offered.length == 1 && !_picked.containsKey(offered.single.userId)) {
+      _toggle(offered.single);
+    }
     _queryFocus.requestFocus();
   }
 

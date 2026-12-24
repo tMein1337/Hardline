@@ -301,6 +301,18 @@ void main() {
     expect(find.byKey(const Key('new_message_picked_$_alice')), findsOneWidget);
     expect(tester.widget<TextField>(query).controller!.text, isEmpty);
 
+    // Somebody else also matching is not added in passing.
+    client.member(_room, '@alison:example.org', displayName: 'Alison');
+    await tester.enterText(query, 'ali');
+    await tester.pumpAndSettle();
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('new_message_picked_@alison:example.org')),
+      findsNothing,
+    );
+    await tester.enterText(query, '');
+
     await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('new_message_picked_$_alice')), findsNothing);

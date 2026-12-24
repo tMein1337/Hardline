@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'dart:typed_data';
-
+import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../matrix/group_chats.dart';
 import 'nested_transactions.dart';
 
 /// The Matrix SDK store, with the attachment cache moved inside the database.
@@ -66,7 +66,30 @@ class HardlineStore extends MatrixSdkDatabase with JoinsNestedTransactions {
     await store._createFileTable();
     await store._createValueTable();
     await store.open();
+    await store._preloadGroupMarkers();
     return store;
+  }
+
+  /// Moves group chat markers to the state the SDK reads at the start.
+  ///
+  /// It files an event by the `importantStateEvents` of the moment, so one
+  /// that came in before Hardline listed the marker there would only be read
+  /// once its room is opened, and the group be listed among the rooms.
+  Future<void> _preloadGroupMarkers() async {
+    const from = 'box_non_preload_room_states';
+    const where = "WHERE k LIKE '%|$kGroupChatType|'";
+    try {
+      await connection.transaction((transaction) async {
+        await transaction.execute(
+          'INSERT OR IGNORE INTO box_preload_room_states (k, v) '
+          'SELECT k, v FROM $from $where',
+        );
+        await transaction.execute('DELETE FROM $from $where');
+      });
+    } catch (error) {
+      // Tables of the SDK's own. Without this the group is only misplaced.
+      debugPrint('Could not move the group chat markers: $error');
+    }
   }
 
   /// Not `files`: the SDK's boxes live in this same database under
