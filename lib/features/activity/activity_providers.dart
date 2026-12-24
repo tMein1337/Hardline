@@ -4,6 +4,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../core/matrix/group_chats.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/providers/matrix_tick_provider.dart';
 import '../../core/util/snapshot_list.dart';
@@ -70,7 +71,7 @@ final followedVoiceActivityProvider = Provider<ListSnapshot<VoiceActivity>>((
           displayName: displaySafeName(user.calcDisplayname()),
           avatarMxc: user.avatarUrl?.toString(),
           roomId: room.id,
-          roomName: displaySafeName(room.getLocalizedDisplayname()),
+          roomName: displaySafeName(room.shownName()),
           joinability: joinabilityOf(room),
         ),
       );
@@ -129,7 +130,7 @@ final followedMessagesProvider = Provider<ListSnapshot<MessageActivity>>((ref) {
           MessageActivity(
             eventId: record.eventId,
             roomId: record.roomId,
-            roomName: displaySafeName(room.getLocalizedDisplayname()),
+            roomName: displaySafeName(room.shownName()),
             userId: record.userId,
             displayName: displaySafeName(
               room

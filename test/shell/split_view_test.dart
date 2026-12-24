@@ -15,19 +15,23 @@ import 'package:hardline/features/chat/mentions.dart';
 import 'package:hardline/features/chat/timeline_controller.dart';
 import 'package:hardline/features/chat/timeline_provider.dart';
 import 'package:hardline/features/chat/widgets/chat_header.dart';
+import 'package:hardline/features/rooms/room_list_provider.dart';
+import 'package:hardline/features/shell/chat_windows.dart';
 import 'package:hardline/features/shell/floating/floating_shell.dart';
 import 'package:hardline/features/shell/floating/shell_prefs.dart';
 import 'package:hardline/features/shell/floating/side_card.dart';
 import 'package:hardline/features/shell/pane_drag.dart';
 import 'package:hardline/features/shell/room_navigation.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
+import 'package:hardline/features/shell/split_chat_area.dart';
 import 'package:hardline/features/shell/split_view.dart';
 import 'package:hardline/features/spaces/space_summary.dart';
+import 'package:hardline/features/voice/matrix_rtc_membership.dart';
 import 'package:hardline/theme/app_layout.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
-import 'package:matrix/matrix.dart' show Event;
+import 'package:matrix/matrix.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/fake_matrix.dart';
@@ -35,6 +39,7 @@ import '../support/fake_matrix.dart';
 const _a = '!a:example.org';
 const _b = '!b:example.org';
 const _c = '!c:example.org';
+const _dm = '!dm:example.org';
 
 /// Sends take until this completes, when set.
 Completer<void>? sendGate;
@@ -59,6 +64,68 @@ void main() {
     client.addRoom(_a, name: 'Alpha');
     client.addRoom(_b, name: 'Bravo');
     client.addRoom(_c, name: 'Charlie');
+  });
+
+  testWidgets('a direct chat keeps its name in the narrowest pane', (
+    tester,
+  ) async {
+    client.addRoom(_dm, name: 'Dora');
+    client.accountData['m.direct'] = BasicEvent(
+      type: 'm.direct',
+      content: {
+        '@dora:example.org': [_dm],
+      },
+    );
+    client.state(_dm, EventTypes.Encryption, {
+      'algorithm': 'm.megolm.v1.aes-sha2',
+    });
+    client.state(_dm, EventTypes.RoomPinnedEvents, {
+      'pinned': [r'$1'],
+    });
+    client.state(_dm, EventTypes.RoomPowerLevels, {
+      'events': {kCallMemberEventType: 0},
+    });
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    Future<void> pumpAt(double pane) => tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          prefsProvider.overrideWithValue(prefs),
+          clientProvider.overrideWithValue(client),
+        ],
+        child: MaterialApp(
+          theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                // Less the card's margins.
+                width: pane - 24,
+                child: ChatHeader(
+                  header: RoomHeader.from(client.getRoomById(_dm)!),
+                  onSwap: () {},
+                  onClose: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final openWindow = find.byKey(const Key('chat_header_open_window'));
+
+    await pumpAt(kMinSplitPaneWidth);
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('chat_header_pins')), findsOneWidget);
+    expect(find.byKey(const Key('chat_header_call')), findsOneWidget);
+    expect(openWindow, findsNothing);
+    expect(tester.getSize(find.text('Dora')).width, greaterThan(20));
+
+    final more = tester.element(find.byKey(const Key('chat_header_more')));
+    await pumpAt(600);
+    // A menu open from it survives the resize.
+    expect(more.mounted, isTrue);
+    expect(tester.takeException(), isNull);
+    expect(openWindow, chatWindowsSupported ? findsOneWidget : findsNothing);
   });
 
   group('SplitView', () {

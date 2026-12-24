@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
 import '../../shell/split_view.dart';
+import '../../rooms/room_list_provider.dart';
 import '../../../core/matrix/transfers.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../core/util/display_name.dart';
@@ -1000,6 +1001,13 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
       _ when poll != null => l10n.addMessageOptional,
       ReplyTarget() => l10n.replyReplyName(replyName ?? ''),
       _ when widget.threadRootId != null => l10n.replyThread2,
+      _
+          when ref.watch(
+            roomHeaderProvider(
+              widget.roomId,
+            ).select((h) => h?.isDirect ?? false),
+          ) =>
+        l10n.messageNameHint(widget.roomName),
       _ => l10n.messageRoomHint(widget.roomName),
     };
 

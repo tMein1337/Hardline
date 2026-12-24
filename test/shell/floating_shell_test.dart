@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/theme/app_theme_state.dart';
+import 'package:hardline/core/matrix/group_chats.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/activity/activity_navigation.dart';
 import 'package:hardline/features/common/context_card.dart';
@@ -37,6 +38,7 @@ import 'package:hardline/features/voice/speaking_participants.dart';
 import 'package:hardline/features/voice/livekit_token_service.dart';
 import 'package:hardline/features/voice/matrix_rtc_membership.dart';
 import 'package:hardline/features/voice/voice_prefs_controller.dart';
+import 'package:hardline/features/voice/voice_participants_provider.dart';
 import 'package:hardline/theme/app_layout.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
@@ -384,6 +386,23 @@ void main() {
       expect(dock.top, room.top);
       expect(dock.bottom, room.bottom);
       expect(dock.bottom, lessThan(900 - 2 * kCardMargin));
+    });
+
+    testWidgets('a group chat has its members under its name', (tester) async {
+      const group = '!group:example.org';
+      client.addRoom(group, name: 'Raid night', members: [_friend, '@b:x']);
+      client.state(group, kGroupChatType, {...kGroupChatContent});
+      await pump(tester, textScale: 1.5);
+      ProviderScope.containerOf(
+        tester.element(find.byType(FloatingShell)),
+      ).read(selectedSpaceIdProvider.notifier).select(kHomeSpaceId);
+      await tester.pump();
+      final row = find.byKey(const Key('room_tile_$group'));
+      expect(
+        find.descendant(of: row, matching: find.text('3 members')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
     });
 
     group('two side cards', () {
@@ -1438,7 +1457,7 @@ void main() {
       expect(c.read(dmDragProvider), isNull);
     });
 
-    group('double-click to join a call', () {
+    group('joining a call from the lists and the header', () {
       void startCall(String roomId) => client.state(
         roomId,
         kCallMemberEventType,
@@ -1541,6 +1560,176 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
         await click(tester, tile);
         expect(joined(c), [_dm]);
+      });
+
+      group('a person is called from their chat', () {
+        const pinnedTop = {
+          'pinned_dms_top_v1:@me:example.org': [_dm],
+        };
+        final header = find.byKey(const Key('chat_header_call'));
+        final onFace = find.byKey(const Key('avatar_call_$_dm'));
+        final inRow = find.descendant(
+          of: find.byKey(const Key('room_tile_$_dm')),
+          matching: find.byIcon(Icons.call),
+        );
+
+        Future<void> show(
+          WidgetTester tester,
+          ProviderContainer c,
+          String spaceId,
+          String roomId,
+        ) async {
+          c
+              .read(selectedRoomIdsProvider.notifier)
+              .select(spaceId: spaceId, roomId: roomId);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 300));
+        }
+
+        for (final (where, values) in [
+          ('listed', const <String, Object>{}),
+          ('pinned', pinnedTop),
+        ]) {
+          testWidgets('$where, with no call running', (tester) async {
+            final c = await open(tester, kHomeSpaceId, values: values);
+            expect(inRow, findsNothing);
+            expect(onFace, findsNothing);
+            await show(tester, c, kHomeSpaceId, _dm);
+            expect(tester.widget<IconButton>(header).tooltip, 'Start a call');
+            await click(tester, header);
+            expect(joined(c), [_dm]);
+          });
+        }
+
+        testWidgets('a running call shows on the pinned face and is joined '
+            'there without opening the chat', (tester) async {
+          startCall(_dm);
+          final c = await open(tester, kHomeSpaceId, values: pinnedTop);
+          // Its corner outside the avatar takes the click too.
+          await tester.tapAt(
+            tester.getBottomRight(onFace) - const Offset(5, 5),
+            kind: PointerDeviceKind.mouse,
+          );
+          await tester.pump();
+          expect(joined(c), [_dm]);
+          expect(c.read(selectedRoomIdProvider), isNot(_dm));
+        });
+
+        testWidgets('a caller who hangs up during the question is not '
+            'called back, and it says so', (tester) async {
+          startCall(_dm);
+          final c = await open(tester, kHomeSpaceId, values: pinnedTop);
+          client.state(_dm, EventTypes.RoomPowerLevels, {
+            'events': {kCallMemberEventType: 101},
+            'users': {'@me:example.org': 100},
+          });
+          client.synced();
+          await tester.pump(const Duration(milliseconds: 500));
+          await tester.pump();
+          await click(tester, onFace);
+          await tester.pump(const Duration(milliseconds: 300));
+          client.state(
+            _dm,
+            kCallMemberEventType,
+            {},
+            stateKey: '_${_friend}_PHONE',
+            sender: _friend,
+          );
+          client.synced();
+          await tester.pump(const Duration(milliseconds: 500));
+          await tester.pump();
+          expect(onFace, findsNothing);
+          await click(tester, find.text('Enable & Join'));
+          await tester.pump(const Duration(milliseconds: 300));
+          expect(joined(c), isEmpty);
+          expect(client.calls, isNot(contains(startsWith('state $_dm'))));
+          expect(find.text('Call ended'), findsOneWidget);
+          await tester.pump(const Duration(seconds: 10));
+        });
+
+        testWidgets('a running call shows in the list and the header', (
+          tester,
+        ) async {
+          startCall(_dm);
+          final c = await open(tester, kHomeSpaceId);
+          expect(inRow, findsOneWidget);
+          await show(tester, c, kHomeSpaceId, _dm);
+          final button = tester.widget<IconButton>(header);
+          expect(button.tooltip, 'Join the call in progress');
+          expect((button.icon as Icon).color, AppPalettes.dark.voiceConnected);
+        });
+
+        testWidgets('our own membership, not withdrawn yet, is no call to '
+            'join', (tester) async {
+          client.device = 'DESKTOP';
+          client.state(
+            _dm,
+            kCallMemberEventType,
+            {
+              'application': 'm.call',
+              'call_id': '',
+              'scope': 'm.room',
+              'device_id': client.deviceID,
+              'created_ts': DateTime.now().millisecondsSinceEpoch,
+              'expires': const Duration(hours: 4).inMilliseconds,
+            },
+            stateKey: '_${client.userID}_${client.deviceID}',
+          );
+          final c = await open(tester, kHomeSpaceId, values: pinnedTop);
+          expect(c.read(voiceParticipantsProvider(_dm)).items, hasLength(1));
+          expect(onFace, findsNothing);
+          await show(tester, c, kHomeSpaceId, _dm);
+          expect(tester.widget<IconButton>(header).tooltip, 'Start a call');
+        });
+
+        testWidgets('the phone on a pinned face keeps its size in the '
+            'slimmest room card', (tester) async {
+          startCall(_dm);
+          await open(
+            tester,
+            kHomeSpaceId,
+            values: {
+              ...pinnedTop,
+              'shell_prefs_v1': jsonEncode({'roomCardWidth': 220.0}),
+            },
+          );
+          expect(
+            tester.getSize(find.byKey(const Key('top_dm_$_dm'))).width,
+            lessThan(56),
+          );
+          expect(tester.getSize(onFace), const Size(24, 24));
+        });
+
+        testWidgets('so is a group chat', (tester) async {
+          const group = '!grp:example.org';
+          client.addRoom(group, name: 'Trio', members: [_friend]);
+          client.state(group, kGroupChatType, {...kGroupChatContent});
+          client.state(group, EventTypes.RoomPowerLevels, {
+            'events': {kCallMemberEventType: 0},
+          });
+          final c = await open(tester, kHomeSpaceId);
+          final row = find.byKey(const Key('room_tile_$group'));
+          expect(row, findsOneWidget);
+          expect(
+            find.descendant(of: row, matching: find.byIcon(Icons.call)),
+            findsNothing,
+          );
+          await show(tester, c, kHomeSpaceId, group);
+          expect(find.byKey(const Key('chat_header_members')), findsOneWidget);
+          await click(tester, header);
+          expect(joined(c), [group]);
+        });
+
+        testWidgets('a room keeps its phone in the list', (tester) async {
+          final c = await open(tester, kOtherRoomsId);
+          expect(
+            find.descendant(of: looseRow, matching: find.byIcon(Icons.call)),
+            findsOneWidget,
+          );
+          await show(tester, c, kOtherRoomsId, _loose);
+          expect(find.byKey(const Key('chat_header_more')), findsOneWidget);
+          expect(header, findsNothing);
+        });
       });
     });
 

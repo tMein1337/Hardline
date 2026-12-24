@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart' show Event;
 
+import '../rooms/widgets/room_avatar.dart';
 import '../../core/matrix/room_buckets.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/util/display_name.dart';
@@ -196,8 +197,7 @@ class _MessagePreviewState extends ConsumerState<_MessagePreview> {
             children: [
               Expanded(
                 child: Text(
-                  '${r.isDirect ? 'DM with ${r.roomName}' : '#${r.roomName}'}'
-                  '  ·  ${searchDate(_message.timestamp)}',
+                  '${r.place}  ·  ${searchDate(_message.timestamp)}',
                   style: text.username,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -576,10 +576,11 @@ class _RoomPreview extends ConsumerWidget {
       children: [
         Row(
           children: [
-            MxAvatar(
+            RoomAvatar(
               name: result.room.name,
               seed: result.room.id,
               mxcUri: result.room.avatarMxc,
+              faces: result.room.faces,
               size: 44,
             ),
             const SizedBox(width: 12),
@@ -693,10 +694,7 @@ class _RecentMessages extends ConsumerWidget {
                       Text(
                         [
                           if (senderId == null) hit.senderName,
-                          if (roomId == null)
-                            hit.isDirect
-                                ? l10n.dmRoomName(hit.roomName)
-                                : '#${hit.roomName}',
+                          if (roomId == null) hit.place,
                           searchDate(hit.message.timestamp),
                         ].join(' · '),
                         style: text.timestamp,

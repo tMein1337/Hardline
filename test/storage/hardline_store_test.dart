@@ -1,12 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/core/matrix/group_chats.dart';
+import 'package:hardline/core/storage/group_marker_state.dart';
 import 'package:hardline/core/storage/hardline_store.dart';
 import 'package:hardline/core/storage/store_cipher.dart';
+import 'package:matrix/matrix.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
@@ -69,6 +73,68 @@ void main() {
 
     store = await openAt();
     expect(await store.getFile(photo), bytes(64));
+    await store.close();
+  });
+
+  test('a group marker filed before its type was known is preloaded', () async {
+    const old = 'box_non_preload_room_states';
+    Future<List<Object?>> keys(HardlineStore store, String table) async => [
+      for (final row in await store.connection.query(table)) row['k'],
+    ];
+    var store = await openAt();
+    for (final type in [kGroupChatType, 'm.room.topic']) {
+      await store.connection.insert(old, {'k': '!a:x|$type|', 'v': '{}'});
+    }
+    await store.close();
+
+    store = await openAt();
+    expect(await keys(store, 'box_preload_room_states'), [
+      '!a:x|$kGroupChatType|',
+    ]);
+    expect(await keys(store, old), ['!a:x|m.room.topic|']);
+    await store.close();
+  });
+
+  test('in the browser store it is refiled when the room is opened', () async {
+    Future<(_RefilingStore, Client)> start() async {
+      final store = _RefilingStore(
+        await openStore(path: path, passphrase: null),
+      );
+      await store.open();
+      final client = Client(
+        'test_client',
+        database: store,
+        importantStateEvents: {kGroupChatType},
+      );
+      client.rooms.addAll(await store.getRoomList(client));
+      return (store, client);
+    }
+
+    var (store, client) = await start();
+    final group = Room(id: '!a:x', client: client);
+    await store.storeRoomUpdate(group.id, JoinedRoomUpdate(), null, client);
+    await store.database!.insert('box_non_preload_room_states', {
+      'k': '!a:x|$kGroupChatType|',
+      'v': jsonEncode({
+        'type': kGroupChatType,
+        'content': kGroupChatContent,
+        'state_key': '',
+        'sender': '@a:x',
+        'event_id': r'$marker',
+        'room_id': '!a:x',
+        'origin_server_ts': 0,
+      }),
+    });
+    await store.close();
+
+    (store, client) = await start();
+    expect(isGroupChat(client.getRoomById('!a:x')!), isFalse);
+    await client.getRoomById('!a:x')!.postLoad();
+    expect(isGroupChat(client.getRoomById('!a:x')!), isTrue);
+    await store.close();
+
+    (store, client) = await start();
+    expect(isGroupChat(client.getRoomById('!a:x')!), isTrue);
     await store.close();
   });
 
@@ -201,4 +267,10 @@ void main() {
     expect(await store.readValue('home_for_you_v1'), isNull);
     await store.close();
   });
+}
+
+/// The part of the browser's store under test, on SQLite.
+class _RefilingStore extends MatrixSdkDatabase with RefilesGroupMarkers {
+  _RefilingStore(Database database)
+    : super.buildWithoutOpen('test_client', database: database);
 }

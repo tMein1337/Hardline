@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../../core/matrix/group_chats.dart';
 import '../../../core/util/display_name.dart';
 import '../../../theme/theme_context.dart';
 import '../../notifications/push_routes.dart';
@@ -38,7 +39,7 @@ class _ExportDialogState extends State<_ExportDialog> {
   String? _error;
 
   Future<void> _export() async {
-    final name = displaySafeName(widget.room.getLocalizedDisplayname());
+    final name = displaySafeName(widget.room.shownName());
     final path = await chooseSaveLocation(
       suggestedName: safeFilename('$name.${_format.extension}'),
     );

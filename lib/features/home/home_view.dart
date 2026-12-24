@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/matrix/group_chats.dart';
 import '../phone/phone_layout.dart';
 import 'package:matrix/matrix.dart' show Room;
 
@@ -1184,7 +1185,7 @@ class _ForYouRowState extends ConsumerState<_ForYouRow> {
   }
 }
 
-String _roomName(Room room) => room.getLocalizedDisplayname();
+String _roomName(Room room) => room.shownName();
 
 class _InvitesBody extends ConsumerWidget {
   const _InvitesBody();

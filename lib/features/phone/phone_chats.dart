@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../people/new_chat.dart';
 import '../../core/matrix/room_capabilities.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../theme/theme_context.dart';
@@ -78,14 +79,20 @@ class PhoneChatsTab extends ConsumerWidget {
                 _RoundButton(
                   key: const Key('phone_new_room'),
                   icon: Icons.add,
-                  label: spaceId.startsWith('@')
-                      ? l10n.createRoom
-                      : l10n.createRoomSpace,
-                  onTap: () => CreateRoomDialog.show(
-                    context,
-                    kind: CreateKind.room,
-                    parentSpaceId: spaceId.startsWith('@') ? null : spaceId,
-                  ),
+                  label: switch (spaceId) {
+                    kHomeSpaceId => l10n.newMessageOrRoom,
+                    kOtherRoomsId => l10n.createRoom,
+                    _ => l10n.createRoomSpace,
+                  },
+                  onTap: () => isHome
+                      ? showNewChatMenu(context)
+                      : CreateRoomDialog.show(
+                          context,
+                          kind: CreateKind.room,
+                          parentSpaceId: spaceId.startsWith('@')
+                              ? null
+                              : spaceId,
+                        ),
                 ),
             ],
           ),

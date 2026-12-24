@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 
 import '../../shell/pane_drag.dart';
+import '../../../core/matrix/group_chats.dart';
 import '../../../core/platform/browser_media.dart'
     if (dart.library.js_interop) '../../../core/platform/browser_media_web.dart';
 import '../../../core/providers/injected_providers.dart';
@@ -940,10 +941,7 @@ class _TopBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final room = ref.read(clientProvider).getRoomById(roomId);
-    final name = displaySafeName(
-      room?.getLocalizedDisplayname(),
-      fallback: roomId,
-    );
+    final name = displaySafeName(room?.shownName(), fallback: roomId);
     final elapsed = DateTime.now().difference(since);
     final colors = context.colors;
     final text = context.text;
@@ -1054,7 +1052,10 @@ class _TopBar extends ConsumerWidget {
       data: PaneDragData(
         roomId: roomId,
         name: name,
-        isDirect: room?.isDirectChat ?? false,
+        icon: paneDragIcon(
+          isDirect: room?.isDirectChat ?? false,
+          isGroup: room != null && isGroupChat(room),
+        ),
         fromSecond: onClose != null,
       ),
       child: bar,

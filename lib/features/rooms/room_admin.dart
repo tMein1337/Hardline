@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 import 'package:path/path.dart' as p;
 
+import '../../core/matrix/group_chats.dart';
 import '../../core/matrix/room_capabilities.dart' as capabilities;
 import '../../core/matrix/room_permissions.dart';
 import '../../core/matrix/space_children.dart';
@@ -553,6 +554,7 @@ class RoomAdminInfo {
     this.memberCountKnown = true,
     this.nameEvent,
     this.topicEvent,
+    this.canBeNameless = false,
   });
 
   /// Made safe to show: shortened, and without invisible characters.
@@ -560,7 +562,12 @@ class RoomAdminInfo {
 
   /// As the room has it, which is what somebody renaming it edits. Saving
   /// [name] instead would shorten it for everybody.
+  ///
+  /// Empty for a group chat without a name, which [name] calls by its members.
   final String fullName;
+
+  /// Whether the name may be taken away again: a group chat's.
+  final bool canBeNameless;
 
   final String topic;
 
@@ -704,8 +711,9 @@ final roomAdminInfoProvider = Provider.family<RoomAdminInfo?, String>((
   final powerLevels = room.getState(EventTypes.RoomPowerLevels)?.content;
 
   return RoomAdminInfo(
-    name: displaySafeName(room.getLocalizedDisplayname()),
-    fullName: room.getLocalizedDisplayname(),
+    name: displaySafeName(room.shownName()),
+    fullName: isGroupChat(room) ? room.name : room.shownName(),
+    canBeNameless: isGroupChat(room),
     nameEvent: room.getState(EventTypes.RoomName),
     topicEvent: room.getState(EventTypes.RoomTopic),
     topic: room.topic,
@@ -758,7 +766,8 @@ final roomAdminInfoProvider = Provider.family<RoomAdminInfo?, String>((
     roomVersion: room.roomVersion ?? '1',
     canUpgrade:
         room.membership == Membership.join &&
-        !room.isDirectChat &&
+        // The server would not take a group chat's marker along.
+        !isPeopleChat(room) &&
         room.canChangeStateEvent(EventTypes.RoomTombstone),
     replacementRoomId: room
         .getState(EventTypes.RoomTombstone)

@@ -28,17 +28,25 @@ class PaneDragData {
   const PaneDragData({
     required this.roomId,
     required this.name,
-    required this.isDirect,
+    required this.icon,
     required this.fromSecond,
   });
 
   final String roomId;
   final String name;
-  final bool isDirect;
+  final IconData icon;
 
   /// Whether it was lifted out of the second pane.
   final bool fromSecond;
 }
+
+/// What stands for a chat while it is dragged.
+IconData paneDragIcon({required bool isDirect, required bool isGroup}) =>
+    isDirect
+    ? Icons.alternate_email
+    : isGroup
+    ? Icons.group_outlined
+    : Icons.tag;
 
 /// The drag that is running, and whether letting go now would move the chat.
 @immutable
@@ -174,11 +182,7 @@ class _PaneGhost extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                data.isDirect ? Icons.alternate_email : Icons.tag,
-                size: 20,
-                color: colors.textMuted,
-              ),
+              Icon(data.icon, size: 20, color: colors.textMuted),
               const SizedBox(width: 8),
               Flexible(
                 child: Text(

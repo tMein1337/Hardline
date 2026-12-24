@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/matrix/group_chats.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/app_splash.dart';
@@ -101,7 +102,7 @@ class _ThreadViewState extends ConsumerState<ThreadView> {
     // the room itself is not (a dialog over another room).
     final controller = ref.watch(timelineControllerProvider(widget.roomId));
     final room = ref.watch(clientProvider).getRoomById(widget.roomId);
-    final roomName = room?.getLocalizedDisplayname() ?? '';
+    final roomName = room?.shownName() ?? '';
 
     return ComposerScope(
       threadRootId: widget.rootId,

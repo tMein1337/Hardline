@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../people/new_chat.dart';
 import '../../../core/matrix/room_capabilities.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
@@ -319,15 +320,22 @@ class _RoomCardHeader extends ConsumerWidget {
             onTap: () => showExploreRoomsCard(context),
           ),
           if (_canCreateHere(ref))
-            CardIconButton(
-              icon: Icons.add,
-              tooltip: spaceId == kHomeSpaceId || spaceId == kOtherRoomsId
-                  ? l10n.createRoom
-                  : l10n.createRoomSpace,
-              onTap: () => CreateRoomDialog.show(
-                context,
-                kind: CreateKind.room,
-                parentSpaceId: spaceId.startsWith('@') ? null : spaceId,
+            Builder(
+              builder: (context) => CardIconButton(
+                key: const Key('room_card_new'),
+                icon: Icons.add,
+                tooltip: switch (spaceId) {
+                  kHomeSpaceId => l10n.newMessageOrRoom,
+                  kOtherRoomsId => l10n.createRoom,
+                  _ => l10n.createRoomSpace,
+                },
+                onTap: () => spaceId == kHomeSpaceId
+                    ? showNewChatMenu(context)
+                    : CreateRoomDialog.show(
+                        context,
+                        kind: CreateKind.room,
+                        parentSpaceId: spaceId.startsWith('@') ? null : spaceId,
+                      ),
               ),
             ),
         ],

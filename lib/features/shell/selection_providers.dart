@@ -4,6 +4,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../core/matrix/group_chats.dart';
 import '../../core/matrix/space_children.dart';
 import '../spaces/space_summary.dart';
 
@@ -55,11 +56,11 @@ final selectedRoomIdProvider = Provider<String?>((ref) {
 
 /// Which entry of the dock holds [roomId].
 ///
-/// Direct chats sit under Home wherever they are filed; the remaining
+/// Direct and group chats sit under Home wherever they are filed; the remaining
 /// space-less rooms get an entry of their own.
 String placeOfRoom(Client client, String roomId) {
   final room = client.getRoomById(roomId);
-  if (room != null && room.isDirectChat) return kHomeSpaceId;
+  if (room != null && isPeopleChat(room)) return kHomeSpaceId;
   return spaceIdOfRoom(client, roomId) ?? kOtherRoomsId;
 }
 

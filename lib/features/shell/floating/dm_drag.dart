@@ -12,7 +12,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../l10n/l10n.dart';
 import '../../../theme/theme_context.dart';
-import '../../common/mx_avatar.dart';
+import '../../../core/matrix/group_chats.dart';
+import '../../rooms/widgets/room_avatar.dart';
 import '../../rooms/room_list_item.dart';
 import 'pinned_dms.dart';
 import '../../common/notice.dart';
@@ -24,17 +25,22 @@ class DmDragData {
     required this.roomId,
     required this.name,
     this.avatarMxc,
+    this.faces = const [],
     this.from,
   });
 
   DmDragData.of(RoomListItem room, {this.from})
     : roomId = room.id,
       name = room.name,
-      avatarMxc = room.avatarMxc;
+      avatarMxc = room.avatarMxc,
+      faces = room.faces;
 
   final String roomId;
   final String name;
   final String? avatarMxc;
+
+  /// See [RoomListItem.faces].
+  final List<GroupFace> faces;
 
   /// The zone it was lifted out of; null when it came from a room list.
   final PinZone? from;
@@ -338,10 +344,11 @@ class _DragGhost extends ConsumerWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                MxAvatar(
+                RoomAvatar(
                   name: data.name,
                   seed: data.roomId,
                   mxcUri: data.avatarMxc,
+                  faces: data.faces,
                   size: 30,
                 ),
                 const SizedBox(width: 10),
