@@ -10,6 +10,7 @@ import '../chat/chat_panel.dart';
 import '../rooms/room_list_provider.dart';
 import 'floating/shell_prefs.dart';
 import 'pane_drag.dart';
+import 'selection_providers.dart';
 import 'split_view.dart';
 
 /// Neither of two chats side by side gets narrower than this; a window too
@@ -30,9 +31,9 @@ const _edgeTolerance = 5.0;
 
 /// The chat column: one chat, or two side by side (`split_view.dart`).
 ///
-/// The first chat keeps its state — scroll position, what is typed — when the
-/// second opens or closes beside it, because it moves into and out of the row
-/// under the same [GlobalKey] rather than being built anew.
+/// A chat keeps its state — scroll position, what is typed, a voice message
+/// being recorded — when another opens or closes beside it and when it moves
+/// to the other side, because its [GlobalKey] goes with it.
 class SplitChatArea extends ConsumerStatefulWidget {
   const SplitChatArea({super.key, this.maxPaneWidth});
 
@@ -44,7 +45,28 @@ class SplitChatArea extends ConsumerStatefulWidget {
 }
 
 class _SplitChatAreaState extends ConsumerState<SplitChatArea> {
-  final _firstKey = GlobalKey(debugLabel: 'first chat');
+  var _firstKey = GlobalKey(debugLabel: 'chat');
+  var _secondKey = GlobalKey(debugLabel: 'other chat');
+  String? _firstRoom;
+  String? _secondRoom;
+
+  /// Swaps the keys when a room went from one side to the other.
+  void _followRooms(String? first, String? second) {
+    final toSecond =
+        second != null && second == _firstRoom && second != _secondRoom;
+    final toFirst =
+        first != null &&
+        first == _secondRoom &&
+        first != _firstRoom &&
+        first != second;
+    if (toSecond || toFirst) {
+      final key = _firstKey;
+      _firstKey = _secondKey;
+      _secondKey = key;
+    }
+    _firstRoom = first;
+    _secondRoom = second;
+  }
 
   Widget _limit(Widget child) {
     final max = widget.maxPaneWidth;
@@ -75,6 +97,7 @@ class _SplitChatAreaState extends ConsumerState<SplitChatArea> {
 
   Widget _chats(BuildContext context) {
     final split = ref.watch(splitViewProvider);
+    _followRooms(ref.watch(selectedRoomIdProvider), split.roomId);
     final first = KeyedSubtree(key: _firstKey, child: const ChatPanel());
     final secondRoom = split.roomId;
     if (secondRoom == null) return _limit(first);
@@ -91,11 +114,13 @@ class _SplitChatAreaState extends ConsumerState<SplitChatArea> {
     }
 
     final notifier = ref.read(splitViewProvider.notifier);
-    final second = ChatPanel(
-      key: ValueKey('split_second_$secondRoom'),
-      roomId: secondRoom,
-      onClose: notifier.close,
-      onSwap: notifier.swap,
+    final second = KeyedSubtree(
+      key: _secondKey,
+      child: ChatPanel(
+        roomId: secondRoom,
+        onClose: notifier.close,
+        onSwap: notifier.swap,
+      ),
     );
     final fraction = ref.watch(
       shellPrefsProvider.select((p) => p.splitFraction),

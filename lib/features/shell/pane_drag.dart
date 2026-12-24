@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'dart:async';
-
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -49,41 +46,19 @@ class PaneDragState {
 }
 
 class PaneDragController extends Notifier<PaneDragState?> {
-  PointerRoute? _route;
-
-  /// The pointer that last went down on a header: the one that drags it.
-  int? pointer;
+  final pointer = DragPointer();
 
   @override
   PaneDragState? build() {
-    ref.onDispose(_stopWatching);
+    ref.onDispose(pointer.stop);
     return null;
   }
 
   void start(PaneDragData data) {
     state = PaneDragState(data);
-    // The Draggable says when its drag ends, but only while it is mounted,
-    // and the header can go mid-drag (the room was left). So the pointer
-    // going up ends it too, once the Draggable has seen it.
-    _stopWatching();
-    final dragging = pointer;
-    final route = _route = (event) {
-      if (event.pointer != dragging) return;
-      if (event is PointerUpEvent || event is PointerCancelEvent) {
-        _stopWatching();
-        scheduleMicrotask(() {
-          if (ref.mounted) end();
-        });
-      }
-    };
-    GestureBinding.instance.pointerRouter.addGlobalRoute(route);
-  }
-
-  void _stopWatching() {
-    final route = _route;
-    if (route == null) return;
-    _route = null;
-    GestureBinding.instance.pointerRouter.removeGlobalRoute(route);
+    pointer.watch(() {
+      if (ref.mounted) end();
+    });
   }
 
   void hover(bool over) {
@@ -93,7 +68,7 @@ class PaneDragController extends Notifier<PaneDragState?> {
   }
 
   void end() {
-    _stopWatching();
+    pointer.stop();
     state = null;
   }
 }
@@ -127,7 +102,9 @@ class PaneDraggable extends ConsumerWidget {
     Widget draggable({required bool touch, required Widget child}) =>
         DeviceDraggable<PaneDragData>(
           touch: touch,
-          onPick: (_) {},
+          onPick: drag.pointer.claimAt,
+          // The bar's empty stretches drag too.
+          hitTestBehavior: HitTestBehavior.opaque,
           data: data,
           maxSimultaneousDrags: 1,
           dragAnchorStrategy: pointerDragAnchorStrategy,
@@ -139,7 +116,11 @@ class PaneDraggable extends ConsumerWidget {
     return MouseRegion(
       cursor: lifted ? SystemMouseCursors.grabbing : SystemMouseCursors.grab,
       child: Listener(
-        onPointerDown: (event) => drag.pointer = event.pointer,
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: (event) =>
+            drag.pointer.noteDown(event.pointer, event.position),
+        onPointerUp: (event) => drag.pointer.forget(event.pointer),
+        onPointerCancel: (event) => drag.pointer.forget(event.pointer),
         child: draggable(
           touch: true,
           child: draggable(

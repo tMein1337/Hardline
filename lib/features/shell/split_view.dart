@@ -12,6 +12,7 @@ import '../../l10n/l10n.dart';
 import '../../theme/app_layout.dart';
 import '../rooms/room_list_provider.dart';
 import 'chat_windows.dart';
+import 'floating/dock_entries_provider.dart';
 import 'selection_providers.dart';
 
 /// A second chat beside the first, in the same window.
@@ -114,9 +115,19 @@ class SplitView extends Notifier<SplitViewState> {
     return true;
   }
 
-  void _selectFirst(String roomId) => ref
-      .read(selectedRoomIdsProvider.notifier)
-      .select(spaceId: ref.read(selectedSpaceIdProvider), roomId: roomId);
+  /// Selects [roomId] under an entry that lists it: the open one if it does,
+  /// or the list beside the chat would not be the one the chat is in.
+  void _selectFirst(String roomId) {
+    var spaceId = ref.read(selectedSpaceIdProvider);
+    final listed = ref.read(floatingRoomListProvider(spaceId)).items;
+    if (!listed.any((room) => room.id == roomId)) {
+      spaceId = placeOfRoom(ref.read(clientProvider), roomId);
+      ref.read(selectedSpaceIdProvider.notifier).select(spaceId);
+    }
+    ref
+        .read(selectedRoomIdsProvider.notifier)
+        .select(spaceId: spaceId, roomId: roomId);
+  }
 
   void _clearFirst() => ref
       .read(selectedRoomIdsProvider.notifier)
@@ -199,19 +210,28 @@ void pickRoomFromList(
   required String spaceId,
   required String roomId,
 }) {
+  if (openAside(ref, roomId)) return;
+  ref
+      .read(splitViewProvider.notifier)
+      .openFromList(spaceId: spaceId, roomId: roomId);
+}
+
+/// The part of [pickRoomFromList] that leaves the first pane alone. Answers
+/// whether it was that kind of click.
+bool openAside(WidgetRef ref, String roomId) {
   final windows = ref.read(chatWindowsProvider.notifier);
   // A room in a window of its own: that window comes forward.
   if (windows.entryFor(roomId) case final entry?) {
     windows.show(entry.viewId);
-    return;
+    return true;
   }
   // Where there are no chat windows (macOS), beside the current chat.
   if (opensInWindow() && !kIsWeb) {
     final name = ref.read(roomHeaderProvider(roomId))?.name ?? roomId;
     windows.open(roomId, roomName: name);
-    return;
+    return true;
   }
-  final split = ref.read(splitViewProvider.notifier);
-  if (opensBeside()) return split.openBeside(roomId);
-  split.openFromList(spaceId: spaceId, roomId: roomId);
+  if (!opensBeside()) return false;
+  ref.read(splitViewProvider.notifier).openBeside(roomId);
+  return true;
 }

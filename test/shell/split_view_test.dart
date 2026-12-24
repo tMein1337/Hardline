@@ -13,6 +13,7 @@ import 'package:hardline/features/activity/activity_navigation.dart';
 import 'package:hardline/features/chat/widgets/chat_header.dart';
 import 'package:hardline/features/shell/floating/floating_shell.dart';
 import 'package:hardline/features/shell/floating/shell_prefs.dart';
+import 'package:hardline/features/shell/floating/side_card.dart';
 import 'package:hardline/features/shell/pane_drag.dart';
 import 'package:hardline/features/shell/room_navigation.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
@@ -123,6 +124,27 @@ void main() {
       split.moveToFirst();
       expect(c.read(splitViewProvider).isOpen, isFalse);
       expect(c.read(selectedRoomIdProvider), _b);
+    });
+
+    test('it goes back to the list it is in', () async {
+      final c = await container();
+      final split = c.read(splitViewProvider.notifier);
+      split.openBeside(_a);
+      c.read(selectedSpaceIdProvider.notifier).select(kHomeSpaceId);
+      split.moveToFirst();
+      expect(c.read(selectedSpaceIdProvider), kOtherRoomsId);
+      expect(c.read(selectedRoomIdProvider), _a);
+      expect(c.read(selectedRoomIdsProvider)[kHomeSpaceId], isNull);
+    });
+
+    test('on Home, the chat beside the overview is the open one', () async {
+      final c = await container();
+      c.read(selectedSpaceIdProvider.notifier).select(kHomeSpaceId);
+      final split = c.read(splitViewProvider.notifier);
+      split.openBeside(_b);
+      expect(c.read(sideCardShowsFollowingProvider), isFalse);
+      split.focus(second: false);
+      expect(c.read(sideCardShowsFollowingProvider), isTrue);
     });
 
     test('stepping through the rooms leaves the second one out', () async {
@@ -402,6 +424,56 @@ void main() {
       await tester.pumpAndSettle();
       expect(c.read(splitViewProvider).isOpen, isFalse);
       expect(c.read(selectedRoomIdProvider), _b);
+    });
+
+    testWidgets('the empty part of the header drags, and what is typed moves '
+        'along', (tester) async {
+      final c = await pump(tester);
+      final composer = find.descendant(
+        of: find.byKey(const Key('floating_chat_area')),
+        matching: find.byWidgetPredicate(
+          (w) => w is EditableText && !w.readOnly,
+        ),
+      );
+      await tester.enterText(composer, 'half a thought');
+      final state = tester.state(composer);
+      final area = tester.getRect(find.byKey(const Key('floating_chat_area')));
+      final drag = await tester.startGesture(
+        tester.getCenter(find.byType(ChatHeader)),
+        kind: PointerDeviceKind.mouse,
+      );
+      await drag.moveBy(const Offset(20, 30));
+      await tester.pump();
+      await drag.moveTo(area.centerRight - const Offset(80, 0));
+      await tester.pumpAndSettle();
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(c.read(splitViewProvider).roomId, _a);
+      expect(tester.state(composer), same(state));
+    });
+
+    testWidgets('in portrait the side card makes way for the zone', (
+      tester,
+    ) async {
+      final c = await pump(tester);
+      tester.view.physicalSize = const Size(760, 1000);
+      await tester.pumpAndSettle();
+      c
+          .read(shellPrefsProvider.notifier)
+          .update((p) => p.copyWith(sideCardOpen: true));
+      await tester.pumpAndSettle();
+      final area = tester.getRect(find.byKey(const Key('floating_chat_area')));
+      final drag = await tester.startGesture(
+        tester.getTopLeft(find.byType(ChatHeader)) + const Offset(60, 20),
+        kind: PointerDeviceKind.mouse,
+      );
+      await drag.moveBy(const Offset(20, 30));
+      await tester.pumpAndSettle();
+      await drag.moveTo(area.centerRight - const Offset(80, 0));
+      await tester.pumpAndSettle();
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(c.read(splitViewProvider).roomId, _a);
     });
 
     testWidgets('a header let go elsewhere changes nothing', (tester) async {
