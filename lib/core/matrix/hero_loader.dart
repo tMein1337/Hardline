@@ -64,14 +64,20 @@ class HeroLoader {
   }
 
   void _noteChanges(SyncUpdate sync) {
+    // A page of history, which the SDK hands out the same way.
+    if (sync.nextBatch.isEmpty) return;
     for (final MapEntry(key: roomId, value: room)
         in (sync.rooms?.join ?? const <String, JoinedRoomUpdate>{}).entries) {
       // Another room has no occasion but the first.
       if ((_attempted[roomId] ?? '').isEmpty) continue;
-      final events = [...?room.state, ...?room.timeline?.events];
-      // After a gap the members who changed may be missing.
-      if ((room.timeline?.limited ?? false) ||
-          events.any((event) => event.type == EventTypes.RoomMember)) {
+      final timeline = room.timeline;
+      if (timeline == null) continue;
+      // After a gap the members who changed may be missing. Those outside the
+      // timeline only say who wrote what is in it.
+      if ((timeline.limited ?? false) ||
+          (timeline.events ?? const []).any(
+            (event) => event.type == EventTypes.RoomMember,
+          )) {
         _attempted.remove(roomId);
       }
     }

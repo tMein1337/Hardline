@@ -150,6 +150,22 @@ void main() {
     await pumpEventQueue();
     expect(asked(), 5);
 
+    // Scrolling back brings member events too, and changes nobody.
+    client.onSync.add(
+      SyncUpdate(
+        nextBatch: '',
+        rooms: RoomsUpdate(
+          join: {
+            group.id: JoinedRoomUpdate(timeline: TimelineUpdate(limited: true)),
+          },
+        ),
+      ),
+    );
+    await pumpEventQueue();
+    loader.ensureLoaded([group]);
+    await pumpEventQueue();
+    expect(asked(), 5);
+
     // A gap may hide who came and went.
     client.stateEvent(
       group,
