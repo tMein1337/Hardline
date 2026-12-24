@@ -141,14 +141,14 @@ class SplitView extends Notifier<SplitViewState> {
     }
     ref
         .read(selectedRoomIdsProvider.notifier)
-        .select(spaceId: spaceId, roomId: roomId);
+        .move(spaceId: spaceId, roomId: roomId);
   }
 
   /// Shows the entry [spaceId] of the dock in the first pane, which the side
-  /// card is then about.
-  void showPlace(String spaceId) {
+  /// card is then about. For [takeFocus] see [openFromList].
+  void showPlace(String spaceId, {bool takeFocus = true}) {
     ref.read(selectedSpaceIdProvider.notifier).select(spaceId);
-    focus(second: false);
+    if (takeFocus) focus(second: false);
   }
 
   /// Shows the overview of the entry that is open in the first pane.
@@ -181,9 +181,16 @@ class SplitView extends Notifier<SplitViewState> {
 
   /// A room picked in the room list: into the first pane, whichever has the
   /// focus, or, when the second already shows it, just over to that one.
-  void openFromList({required String spaceId, required String roomId}) {
+  ///
+  /// Without [takeFocus] the focus stays where it is: for a room that opens
+  /// only after a wait, in which somebody may have begun to type on the right.
+  void openFromList({
+    required String spaceId,
+    required String roomId,
+    bool takeFocus = true,
+  }) {
     if (showIfSecond(roomId)) return;
-    focus(second: false);
+    if (takeFocus) focus(second: false);
     ref
         .read(selectedRoomIdsProvider.notifier)
         .select(spaceId: spaceId, roomId: roomId);

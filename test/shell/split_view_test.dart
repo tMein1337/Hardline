@@ -11,6 +11,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/activity/activity_navigation.dart';
+import 'package:hardline/features/chat/mentions.dart';
+import 'package:hardline/features/chat/timeline_controller.dart';
+import 'package:hardline/features/chat/timeline_provider.dart';
 import 'package:hardline/features/chat/widgets/chat_header.dart';
 import 'package:hardline/features/shell/floating/floating_shell.dart';
 import 'package:hardline/features/shell/floating/shell_prefs.dart';
@@ -24,6 +27,7 @@ import 'package:hardline/theme/app_layout.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
+import 'package:matrix/matrix.dart' show Event;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/fake_matrix.dart';
@@ -31,6 +35,21 @@ import '../support/fake_matrix.dart';
 const _a = '!a:example.org';
 const _b = '!b:example.org';
 const _c = '!c:example.org';
+
+/// Sends take until this completes, when set.
+Completer<void>? sendGate;
+
+class _Timeline extends TimelineController {
+  _Timeline({required super.client, required super.roomId});
+
+  @override
+  Future<void> send(
+    String text, {
+    List<MentionCandidate> candidates = const [],
+    Event? inReplyTo,
+    String? threadRootId,
+  }) async => sendGate?.future;
+}
 
 void main() {
   late FakeMatrixClient client;
@@ -229,6 +248,24 @@ void main() {
       expect(c.read(splitViewProvider).isOpen, isFalse);
     });
 
+    test('a room that opens after a wait leaves the focus alone', () async {
+      final c = await container();
+      final split = c.read(splitViewProvider.notifier)..openBeside(_b);
+      split.openFromList(spaceId: kOtherRoomsId, roomId: _c, takeFocus: false);
+      expect(c.read(selectedRoomIdProvider), _c);
+      expect(c.read(activeRoomIdProvider), _b);
+    });
+
+    test('a room that changes sides was not opened', () async {
+      final c = await container();
+      final split = c.read(splitViewProvider.notifier)..openBeside(_b);
+      final opened = c.read(roomsOpenedProvider);
+      split
+        ..swap()
+        ..moveToFirst();
+      expect(c.read(roomsOpenedProvider), opened);
+    });
+
     test('closing leaves the first pane as it was', () async {
       final c = await container();
       final split = c.read(splitViewProvider.notifier);
@@ -271,6 +308,12 @@ void main() {
           overrides: [
             prefsProvider.overrideWithValue(prefs),
             clientProvider.overrideWithValue(client),
+            timelineControllerProvider.overrideWith((ref, roomId) {
+              final timeline = _Timeline(client: client, roomId: roomId);
+              ref.onDispose(timeline.dispose);
+              unawaited(timeline.start());
+              return timeline;
+            }),
           ],
           child: MaterialApp(
             theme: theme,
@@ -587,6 +630,26 @@ void main() {
         await tester.pumpAndSettle();
         expect(c.read(activeRoomIdProvider), _b);
         expect(node.hasFocus, isFalse);
+      });
+
+      testWidgets('and a send that ends late does not fetch it back', (
+        tester,
+      ) async {
+        final c = await typeRight(tester);
+        final gate = sendGate = Completer<void>();
+        addTearDown(() => sendGate = null);
+        await tester.enterText(right(), 'hello');
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(tester.widget<EditableText>(right()).controller.text, isEmpty);
+        open(c);
+        // Not until all is still: the send button spins.
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        gate.complete();
+        await tester.pumpAndSettle();
+        expect(typing(tester), isFalse);
+        expect(c.read(activeRoomIdProvider), _a);
       });
 
       testWidgets('but trading places keeps it', (tester) async {

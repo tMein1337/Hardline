@@ -380,9 +380,9 @@ class _RowState extends ConsumerState<_Row> {
       // telling.
       ref.invalidate(spaceHierarchyProvider(widget.spaceId));
       if (widget.room.isSpace) {
-        _openSpace();
+        _openSpace(takeFocus: false);
       } else {
-        _open();
+        _open(takeFocus: false);
       }
     } catch (error) {
       if (mounted) setState(() => _error = _describe(error));
@@ -401,16 +401,21 @@ class _RowState extends ConsumerState<_Row> {
     return [widget.spaceId.substring(colon + 1)];
   }
 
-  void _open() {
+  void _open({bool takeFocus = true}) {
     ref
         .read(splitViewProvider.notifier)
-        .openFromList(spaceId: widget.spaceId, roomId: widget.room.roomId);
+        .openFromList(
+          spaceId: widget.spaceId,
+          roomId: widget.room.roomId,
+          takeFocus: takeFocus,
+        );
   }
 
   /// A space opens *as* a space — it becomes the rail selection rather than
   /// the open room inside its parent.
-  void _openSpace() =>
-      ref.read(splitViewProvider.notifier).showPlace(widget.room.roomId);
+  void _openSpace({bool takeFocus = true}) => ref
+      .read(splitViewProvider.notifier)
+      .showPlace(widget.room.roomId, takeFocus: takeFocus);
 
   String _describe(Object error) {
     final text = error.toString();
