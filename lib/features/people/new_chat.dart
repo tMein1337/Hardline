@@ -24,6 +24,7 @@ import '../phone/phone_sheet.dart';
 import '../rooms/room_members.dart';
 import '../settings/settings_screen.dart';
 import '../settings/widgets/settings_dialog.dart';
+import '../spaces/space_summary.dart';
 import '../spaces/widgets/create_room_dialog.dart';
 import '../spaces/widgets/invite_people_dialog.dart';
 import 'person_actions.dart';
@@ -240,7 +241,7 @@ class _NewMessageState extends ConsumerState<NewMessage> {
         route.isCurrent ? navigator.pop() : navigator.removeRoute(route);
       }
       if (!host.mounted) return;
-      openRoomIn(providers, roomId);
+      openRoomIn(providers, roomId, spaceId: kHomeSpaceId);
       if (failed.isEmpty) return;
       final room = providers.read(clientProvider).getRoomById(roomId);
       await InvitePeopleDialog.show(

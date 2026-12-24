@@ -84,6 +84,9 @@ void main() {
     client.member(_group, _alice, membership: Membership.leave);
     client.member(_group, _cleo, displayName: 'Cleo');
     expect(groupFaces(group).map((face) => face.userId), [_bob, _cleo]);
+    // Nor once the name is taken away again.
+    client.state(_group, EventTypes.RoomName, {});
+    expect(group.shownName(), 'Bob, Cleo');
   });
 
   test('the members are loaded again when their number changes', () async {
@@ -92,7 +95,8 @@ void main() {
     group.summary
       ..mJoinedMemberCount = 3
       ..mInvitedMemberCount = 1;
-    final loader = HeroLoader();
+    final loader = HeroLoader(client, retryAfter: Duration.zero);
+    addTearDown(loader.dispose);
     int asked() => client.calls.where((c) => c.startsWith('members')).length;
 
     loader.ensureLoaded([group]);
@@ -111,6 +115,33 @@ void main() {
     loader.ensureLoaded([group]);
     await pumpEventQueue();
     expect(asked(), 3);
+
+    // One came and one went in the same sync.
+    client.stateEvent(
+      group,
+      MatrixEvent(
+        type: EventTypes.RoomMember,
+        content: {'membership': 'leave'},
+        senderId: _alice,
+        stateKey: _alice,
+        eventId: r'$left',
+        originServerTs: DateTime(2026),
+      ),
+    );
+    await pumpEventQueue();
+    client.refuse['members'] = Exception('offline');
+    loader.ensureLoaded([group]);
+    await pumpEventQueue();
+    expect(asked(), 4);
+
+    // It failed, so it is tried again.
+    client.refuse.clear();
+    loader.ensureLoaded([group]);
+    await pumpEventQueue();
+    expect(asked(), 5);
+    loader.ensureLoaded([group]);
+    await pumpEventQueue();
+    expect(asked(), 5);
   });
 
   test('its version is not upgraded: the marker would stay behind', () {
@@ -144,6 +175,17 @@ void main() {
     expect(found(SearchScope.dms), [_group]);
     expect(found(SearchScope.rooms), [_room]);
     expect(found(SearchScope.everywhere), unorderedEquals([_group, _room]));
+  });
+
+  test('a person typed among the DMs is the direct chat, not a group', () {
+    SearchOutcome found(String text) =>
+        searchJumpTargets(client, SearchQuery(text: text), SearchScope.dms);
+    client.member(_room, _bob, displayName: 'Bob');
+    expect(found('bob').people.single.directRoomId, _dm);
+    expect(found('bob').rooms, isEmpty);
+    // No direct chat with Alice: the group with her is what there is.
+    expect(found('alice').people, isEmpty);
+    expect(found('alice').rooms.single.room.id, _group);
   });
 
   test('its row has two faces and counts the invited too', () {

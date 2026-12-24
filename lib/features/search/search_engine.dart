@@ -195,26 +195,6 @@ SearchOutcome searchJumpTargets(
 
   final joined = joinedRoomsById(client).values.where((r) => !r.isSpace);
 
-  final rooms = rankedByMatch(
-    [
-      for (final room in joined)
-        // A direct chat is found by its person below.
-        if (!room.isDirectChat &&
-            switch (scope) {
-              SearchScope.dms => isGroupChat(room),
-              SearchScope.rooms => !isGroupChat(room),
-              _ => true,
-            } &&
-            matches(_nameOf(room)))
-          RoomResult(RoomListItem.from(room)),
-    ],
-    needle,
-    recent,
-    nameOf: (r) => r.room.name,
-    roomOf: (r) => r.room.id,
-  ).take(kSearchJumpMax).toList();
-  if (scope == SearchScope.dms) return SearchOutcome(rooms: rooms);
-
   final calls = <CallResult>[];
   final callOf = <String, RoomListItem>{};
   for (final room in joined) {
@@ -243,19 +223,45 @@ SearchOutcome searchJumpTargets(
       if (user.membership != Membership.join) continue;
       final name = displaySafeName(user.calcDisplayname());
       if (!matches(name) && !matches(user.id)) continue;
+      final directRoomId = client.getDirectChatFromUserId(user.id);
+      if (scope == SearchScope.dms && directRoomId == null) continue;
       people[user.id] = PersonResult(
         userId: user.id,
         displayName: name,
         avatarMxc: user.avatarUrl?.toString(),
-        directRoomId: client.getDirectChatFromUserId(user.id),
+        directRoomId: directRoomId,
         call: callOf[user.id],
       );
     }
   }
 
+  final rooms = rankedByMatch(
+    [
+      for (final room in joined)
+        // A direct chat is found by its person above.
+        if (!room.isDirectChat &&
+            switch (scope) {
+              // One called by its members must not come before the direct chat
+              // with the member who was typed.
+              SearchScope.dms =>
+                isGroupChat(room) && (room.name.isNotEmpty || people.isEmpty),
+              SearchScope.rooms => !isGroupChat(room),
+              _ => true,
+            } &&
+            matches(_nameOf(room)))
+          RoomResult(RoomListItem.from(room)),
+    ],
+    needle,
+    recent,
+    nameOf: (r) => r.room.name,
+    roomOf: (r) => r.room.id,
+  ).take(kSearchJumpMax).toList();
+
   return SearchOutcome(
     rooms: rooms,
-    calls: calls.take(kSearchJumpMax).toList(),
+    calls: scope == SearchScope.dms
+        ? const []
+        : calls.take(kSearchJumpMax).toList(),
     people: rankedByMatch(
       people.values.toList(),
       needle,

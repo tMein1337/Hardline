@@ -30,10 +30,19 @@ void openRoom(WidgetRef ref, String roomId) => _openRoom(ref.read, roomId);
 
 /// [openRoom] for code that runs on after the widget that started it is gone,
 /// such as an action from a context card that has since closed.
-void openRoomIn(ProviderContainer providers, String roomId) =>
-    _openRoom(providers.read, roomId);
+///
+/// [spaceId] is where it is listed, for a room sync may not have brought yet.
+void openRoomIn(
+  ProviderContainer providers,
+  String roomId, {
+  String? spaceId,
+}) => _openRoom(providers.read, roomId, spaceId);
 
-void _openRoom(T Function<T>(ProviderListenable<T>) read, String roomId) {
+void _openRoom(
+  T Function<T>(ProviderListenable<T>) read,
+  String roomId, [
+  String? listedIn,
+]) {
   // A room in a window of its own is read there; the main window keeps what
   // it shows.
   final windows = read(chatWindowsProvider.notifier);
@@ -44,7 +53,7 @@ void _openRoom(T Function<T>(ProviderListenable<T>) read, String roomId) {
   // Asked for from a chat window (a link in it, say): the main window, which
   // shows the room, comes forward.
   windows.showMainIfBehind();
-  final spaceId = placeOfRoom(read(clientProvider), roomId);
+  final spaceId = listedIn ?? placeOfRoom(read(clientProvider), roomId);
 
   read(selectedSpaceIdProvider.notifier).select(spaceId);
   read(
