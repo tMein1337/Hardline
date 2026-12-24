@@ -149,7 +149,7 @@ What is stored and sent, in detail, is in [`privacy.md`](privacy.md).
 | `hotkeys` | Global shortcuts, registered with Windows |
 | `notifications` | Desktop notifications, push rules, timed mute, quiet hours |
 | `overlay` | The call overlay (second engine, see below) |
-| `people` | Presence, own status, profile cards |
+| `people` | Presence, own status, profile cards, "New message" and creating group chats |
 | `phone` | The web build's phone layout below 600 px: tabs, full-screen chat, sheets, safe area (see [`web.md`](web.md)) |
 | `rooms` | Room list, members, room admin, tags, upgrades, directory |
 | `search` | Local full-text search over messages |
@@ -158,6 +158,24 @@ What is stored and sent, in detail, is in [`privacy.md`](privacy.md).
 | `spaces` | Space rail, hierarchy, summaries |
 | `updates` | Update check and install from GitHub Releases |
 | `voice` | Calls: LiveKit, MatrixRTC membership, devices, noise gate, push-to-talk, screen sharing |
+
+## Group chats
+
+A chat with several people is an ordinary private, encrypted room that carries
+an `io.hardline.group` state event (`core/matrix/group_chats.dart`), set when it
+is created (`features/people/new_chat.dart`).
+
+- **Not in `m.direct`.** That maps a room to one person, so "Send message" to a
+  member would open the group. Ask `isPeopleChat` for "is this listed under
+  Home", and `Room.isDirectChat` only for a chat with exactly one person.
+- **Names and faces** come from `Room.shownName` and `groupFaces`. Use
+  `shownName` instead of the SDK's `getLocalizedDisplayname`, which calls a
+  group without a name "Group with …". `HeroLoader` loads the members.
+- **The marker is in `importantStateEvents`,** or it would only be known once
+  the room is opened.
+- **No version upgrade:** the server would not copy the marker.
+
+Other clients show a normal private room.
 
 ## Verification
 
