@@ -26,6 +26,9 @@ Future<void> joinVoiceCall(
   // Not a WidgetRef: the dialogs below can outlive the widget that asked,
   // for example a profile card that closes as its Call button is pressed.
   final providers = ProviderScope.containerOf(context, listen: false);
+  // Nor the asker's own context: the phone of a running call goes when that
+  // call ends, which must not swallow the answer to the question below.
+  final host = Navigator.of(context, rootNavigator: true).context;
 
   // Reachable now that the icon is also shown for a call somebody else
   // started. Joining means writing our own call-membership state event, so
@@ -33,13 +36,13 @@ Future<void> joinVoiceCall(
   // join run anyway produced a failure that read like the call was broken
   // rather than like a permission we do not have.
   if (joinability == VoiceJoinability.forbidden) {
-    await _explainForbidden(context);
+    await _explainForbidden(host);
     return;
   }
 
   if (joinability == VoiceJoinability.needsEnabling) {
-    final confirmed = await _confirmEnable(context);
-    if (!confirmed || !context.mounted) return;
+    final confirmed = await _confirmEnable(host);
+    if (!confirmed) return;
 
     // Explicitly, and before joining: nothing lowers this power level as a side
     // effect, and it is a permanent, room-wide, publicly visible change that

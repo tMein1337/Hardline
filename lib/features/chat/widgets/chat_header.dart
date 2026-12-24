@@ -26,6 +26,11 @@ import '../../voice/floating/pip_card.dart';
 import '../../voice/floating/side_call.dart';
 import '../../../l10n/l10n.dart';
 
+/// Narrower than this inside, as in a slim pane of two chats, the header saves
+/// room for the name: smaller buttons, no @ or #, and no button that opens a
+/// window, which the room's menu still does.
+const _kRoomyHeader = 380.0;
+
 /// Title bar of the chat column: room name, topic when there is one, the way
 /// to the member list, and — in a room whose call we have joined — the switch
 /// between the call and the conversation.
@@ -68,137 +73,171 @@ class ChatHeader extends ConsumerWidget {
         ref.watch(shellPrefsProvider.select((p) => p.sideTab)) ==
             SideTab.pinned;
 
+    // Here rather than below: they watch providers, which is for a build and
+    // not for a layout.
+    final windowButtons = inWindow
+        ? _chatWindowButtons(context, ref, viewId)
+        : const <Widget>[];
+    final openWindow = inWindow ? const <Widget>[] : _openWindowButton(ref);
+
     return Container(
       height: context.metrics.headerHeight + 8,
       padding: const EdgeInsets.symmetric(horizontal: 16),
       // On a floating card: the card is the surface.
-      child: Row(
-        children: [
-          // Everything that describes the room, in a row of its own, so the
-          // button after it is not one more thing competing for the width:
-          // a long name with no topic still gets the whole of what is left.
-          Expanded(
-            child: Row(
-              children: [
-                Icon(
-                  header.isDirect ? Icons.alternate_email : Icons.tag,
-                  size: 22,
-                  color: colors.textFaint,
-                ),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    header.name,
-                    style: context.text.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                if (header.isEncrypted) ...[
-                  const SizedBox(width: 8),
-                  // A padlock is only reassuring if you know what it claims.
-                  // Saying it out loud also distinguishes "encrypted" from
-                  // "verified", which the icon cannot.
-                  AppTooltip(
-                    message: l10n.messagesRoomEndEnd,
-                    child: Icon(Icons.lock, size: 14, color: colors.success),
-                  ),
-                ],
-                // Before the topic, and outside the `Expanded` that holds it:
-                // a control that slides sideways as the topic is edited is a
-                // control people stop trusting themselves to hit.
-                // The call's control bar switches to the chat, so only the
-                // way back is offered here.
-                BackToCallPill(roomId: header.id),
-                if (header.topic.isNotEmpty) ...[
-                  const SizedBox(width: 12),
-                  Container(width: 1, height: 20, color: colors.divider),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    flex: 3,
-                    child: Text(
-                      header.topic.replaceAll('\n', ' '),
-                      style: context.text.subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final slim = box.maxWidth < _kRoomyHeader;
+          final row = Row(
+            children: [
+              // Everything that describes the room, in a row of its own, so the
+              // button after it is not one more thing competing for the width:
+              // a long name with no topic still gets the whole of what is left.
+              Expanded(
+                child: Row(
+                  children: [
+                    if (!slim) ...[
+                      Icon(
+                        header.isDirect ? Icons.alternate_email : Icons.tag,
+                        size: 22,
+                        color: colors.textFaint,
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    Flexible(
+                      child: Text(
+                        header.name,
+                        style: context.text.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          // Members are in the side card, and its button (at the far end,
-          // where it stays put whatever the name and the topic do) opens and
-          // closes it — for direct chats too, since the card has other tabs.
-          if (pinsButton)
-            Builder(
-              builder: (context) => AppTooltip(
-                message: pinCount == 1
-                    ? l10n.pinnedMessage2
-                    : l10n.idscountPinnedMessages(pinCount),
-                child: TextButton.icon(
-                  key: const Key('chat_header_pins'),
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    minimumSize: const Size(0, 34),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    foregroundColor: pinsTabOpen
-                        ? colors.textHeader
-                        : colors.textMuted,
-                    backgroundColor: pinsTabOpen ? colors.cardSelected : null,
-                    shape: context.shapes.row(),
-                  ),
-                  icon: Icon(
-                    pinsTabOpen ? Icons.push_pin : Icons.push_pin_outlined,
-                    size: 17,
-                  ),
-                  label: Text(
-                    '$pinCount',
-                    style: context.text.timestamp.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: pinsTabOpen ? colors.textHeader : colors.textMuted,
-                    ),
-                  ),
-                  onPressed: pinsTabOpen
-                      ? () => closePinnedTab(
-                          ProviderScope.containerOf(context, listen: false),
-                        )
-                      : () => showPinnedMessages(context, header.id),
+                    if (header.isEncrypted) ...[
+                      const SizedBox(width: 8),
+                      // A padlock is only reassuring if you know what it claims.
+                      // Saying it out loud also distinguishes "encrypted" from
+                      // "verified", which the icon cannot.
+                      AppTooltip(
+                        message: l10n.messagesRoomEndEnd,
+                        child: Icon(
+                          Icons.lock,
+                          size: 14,
+                          color: colors.success,
+                        ),
+                      ),
+                    ],
+                    // Before the topic, and outside the `Expanded` that holds it:
+                    // a control that slides sideways as the topic is edited is a
+                    // control people stop trusting themselves to hit.
+                    // The call's control bar switches to the chat, so only the
+                    // way back is offered here.
+                    BackToCallPill(roomId: header.id),
+                    if (header.topic.isNotEmpty) ...[
+                      const SizedBox(width: 12),
+                      Container(width: 1, height: 20, color: colors.divider),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        flex: 3,
+                        child: Text(
+                          header.topic.replaceAll('\n', ' '),
+                          style: context.text.subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
+              // Members are in the side card, and its button (at the far end,
+              // where it stays put whatever the name and the topic do) opens and
+              // closes it — for direct chats too, since the card has other tabs.
+              if (pinsButton)
+                Builder(
+                  builder: (context) => AppTooltip(
+                    message: pinCount == 1
+                        ? l10n.pinnedMessage2
+                        : l10n.idscountPinnedMessages(pinCount),
+                    child: TextButton.icon(
+                      key: const Key('chat_header_pins'),
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        minimumSize: const Size(0, 34),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        foregroundColor: pinsTabOpen
+                            ? colors.textHeader
+                            : colors.textMuted,
+                        backgroundColor: pinsTabOpen
+                            ? colors.cardSelected
+                            : null,
+                        shape: context.shapes.row(),
+                      ),
+                      icon: Icon(
+                        pinsTabOpen ? Icons.push_pin : Icons.push_pin_outlined,
+                        size: 17,
+                      ),
+                      label: Text(
+                        '$pinCount',
+                        style: context.text.timestamp.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: pinsTabOpen
+                              ? colors.textHeader
+                              : colors.textMuted,
+                        ),
+                      ),
+                      onPressed: pinsTabOpen
+                          ? () => closePinnedTab(
+                              ProviderScope.containerOf(context, listen: false),
+                            )
+                          : () => showPinnedMessages(context, header.id),
+                    ),
+                  ),
+                ),
+              const TransfersButton(),
+              // A chat window's header has its own four buttons, after the
+              // design's "Popout" board: call, members, on top, back.
+              if (inWindow)
+                ...windowButtons
+              else ...[
+                // A person is called from their chat; a room from its row in the
+                // list.
+                if (header.isDirect) _CallButton(header: header),
+                ChatMoreButton(roomId: header.id),
+                const SideCardButton(key: Key('chat_header_side_card')),
+                if (!slim) ...openWindow,
+              ],
+              if (onSwap case final swap?)
+                IconButton(
+                  key: const Key('split_swap'),
+                  tooltip: l10n.swapChats,
+                  iconSize: 18,
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(Icons.swap_horiz, color: colors.textMuted),
+                  onPressed: swap,
+                ),
+              if (onClose case final close?)
+                IconButton(
+                  key: const Key('split_close'),
+                  tooltip: l10n.closeSplitChat,
+                  iconSize: 18,
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(Icons.close, color: colors.textMuted),
+                  onPressed: close,
+                ),
+            ],
+          );
+          if (!slim) return row;
+          return IconButtonTheme(
+            data: IconButtonThemeData(
+              style: IconButton.styleFrom(
+                fixedSize: const Size(32, 32),
+                minimumSize: const Size(32, 32),
+                padding: EdgeInsets.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
             ),
-          const TransfersButton(),
-          // A chat window's header has its own four buttons, after the
-          // design's "Popout" board: call, members, on top, back.
-          if (inWindow)
-            ..._chatWindowButtons(context, ref, viewId)
-          else ...[
-            // A person is called from their chat; a room from its row in the
-            // list.
-            if (header.isDirect) _CallButton(header: header),
-            ChatMoreButton(roomId: header.id),
-            const SideCardButton(key: Key('chat_header_side_card')),
-            ..._openWindowButton(ref),
-          ],
-          if (onSwap case final swap?)
-            IconButton(
-              key: const Key('split_swap'),
-              tooltip: l10n.swapChats,
-              iconSize: 18,
-              visualDensity: VisualDensity.compact,
-              icon: Icon(Icons.swap_horiz, color: colors.textMuted),
-              onPressed: swap,
-            ),
-          if (onClose case final close?)
-            IconButton(
-              key: const Key('split_close'),
-              tooltip: l10n.closeSplitChat,
-              iconSize: 18,
-              visualDensity: VisualDensity.compact,
-              icon: Icon(Icons.close, color: colors.textMuted),
-              onPressed: close,
-            ),
-        ],
+            child: row,
+          );
+        },
       ),
     );
   }

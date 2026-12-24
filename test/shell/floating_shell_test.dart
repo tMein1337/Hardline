@@ -1596,6 +1596,35 @@ void main() {
           expect(c.read(selectedRoomIdProvider), isNot(_dm));
         });
 
+        testWidgets('a caller who hangs up during the question does not '
+            'swallow the answer', (tester) async {
+          startCall(_dm);
+          final c = await open(tester, kHomeSpaceId, values: pinnedTop);
+          client.state(_dm, EventTypes.RoomPowerLevels, {
+            'events': {kCallMemberEventType: 101},
+            'users': {'@me:example.org': 100},
+          });
+          client.synced();
+          await tester.pump(const Duration(milliseconds: 500));
+          await tester.pump();
+          await click(tester, onFace);
+          await tester.pump(const Duration(milliseconds: 300));
+          client.state(
+            _dm,
+            kCallMemberEventType,
+            {},
+            stateKey: '_${_friend}_PHONE',
+            sender: _friend,
+          );
+          client.synced();
+          await tester.pump(const Duration(milliseconds: 500));
+          await tester.pump();
+          expect(onFace, findsNothing);
+          await click(tester, find.text('Enable & Join'));
+          await tester.pump(const Duration(milliseconds: 300));
+          expect(joined(c), [_dm]);
+        });
+
         testWidgets('a running call shows in the list and the header', (
           tester,
         ) async {
