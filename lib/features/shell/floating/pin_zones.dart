@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -651,14 +653,25 @@ class _PinnedTile extends ConsumerWidget {
                 top: _kTileAvatar + 5 - AvatarCallMark.size,
                 left: 0,
                 right: 0,
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.only(
-                      left: _kTileAvatar + 12 - AvatarCallMark.size,
+                child: LayoutBuilder(
+                  builder: (context, box) => Padding(
+                    // 6 px past the avatar, or at the tile's edge where a
+                    // slim room card leaves less than that.
+                    padding: EdgeInsets.only(
+                      left: math.min(
+                        (box.maxWidth + _kTileAvatar) / 2 +
+                            6 -
+                            AvatarCallMark.size,
+                        box.maxWidth - AvatarCallMark.size,
+                      ),
                     ),
-                    child: AvatarCallMark(
-                      room: room,
-                      surface: colors.cardSurface,
+                    child: Align(
+                      alignment: Alignment.topLeft,
+                      heightFactor: 1,
+                      child: AvatarCallMark(
+                        room: room,
+                        surface: colors.cardSurface,
+                      ),
                     ),
                   ),
                 ),

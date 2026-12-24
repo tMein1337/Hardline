@@ -1664,6 +1664,24 @@ void main() {
           expect(tester.widget<IconButton>(header).tooltip, 'Start a call');
         });
 
+        testWidgets('the phone on a pinned face keeps its size in the '
+            'slimmest room card', (tester) async {
+          startCall(_dm);
+          await open(
+            tester,
+            kHomeSpaceId,
+            values: {
+              ...pinnedTop,
+              'shell_prefs_v1': jsonEncode({'roomCardWidth': 220.0}),
+            },
+          );
+          expect(
+            tester.getSize(find.byKey(const Key('top_dm_$_dm'))).width,
+            lessThan(56),
+          );
+          expect(tester.getSize(onFace), const Size(24, 24));
+        });
+
         testWidgets('a room keeps its phone in the list', (tester) async {
           final c = await open(tester, kOtherRoomsId);
           expect(
