@@ -483,6 +483,20 @@ void main() {
       expect(c.read(sideCardShownProvider), isTrue);
     });
 
+    testWidgets('going to the overview on the left makes it the active side', (
+      tester,
+    ) async {
+      final c = await pump(tester);
+      c.read(selectedSpaceIdProvider.notifier).select(kHomeSpaceId);
+      c.read(splitViewProvider.notifier).openBeside(_b);
+      await tester.pumpAndSettle();
+      expect(c.read(activeRoomIdProvider), _b);
+      await tester.tap(find.byKey(const Key('room_card_overview')));
+      await tester.pumpAndSettle();
+      expect(c.read(splitViewProvider).roomId, _b);
+      expect(c.read(activeRoomIdProvider), isNull);
+    });
+
     testWidgets('in portrait the side card makes way for the zone', (
       tester,
     ) async {

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 
+import '../../shell/pane_drag.dart';
 import '../../../theme/theme_context.dart';
 import '../../activity/activity_navigation.dart';
 import '../../common/hoverable.dart';
@@ -108,69 +109,73 @@ class _PipCardState extends ConsumerState<PipCard> {
     return Positioned(
       right: _offset.dx,
       bottom: _offset.dy,
-      child: GestureDetector(
-        onPanUpdate: (d) => setState(() {
-          final size = MediaQuery.sizeOf(context);
-          _offset = Offset(
-            (_offset.dx - d.delta.dx).clamp(0, size.width - kPipSize.width),
-            (_offset.dy - d.delta.dy).clamp(0, size.height - kPipSize.height),
-          );
-        }),
-        child: Hoverable(
-          key: const Key('call_pip_card'),
-          onTap: () {
-            if (roomId != null) openRoom(ref, roomId);
-            ref.read(timelinePreferredProvider.notifier).showCall();
-          },
-          builder: (context, hovered) => FloatingCard(
-            inCall: true,
-            radius: 14,
-            child: SizedBox.fromSize(
-              size: kPipSize,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  ColoredBox(color: context.colors.videoTilePlaceholder),
-                  if (tile.feed case final feed?)
-                    lk.VideoTrackRenderer(
-                      feed.track,
-                      fit: lk.VideoViewFit.contain,
-                      mirrorMode: feed.isLocal && !feed.isScreenShare
-                          ? lk.VideoViewMirrorMode.mirror
-                          : lk.VideoViewMirrorMode.off,
-                    )
-                  else
-                    Center(
-                      child: MxAvatar(
-                        name: tile.person.displayName,
-                        seed: tile.person.userId,
-                        mxcUri: tile.person.avatarMxc,
-                        size: 56,
+      // Let a chat that is dragged reach the zone under the card.
+      child: IgnorePointer(
+        ignoring: ref.watch(paneDragProvider) != null,
+        child: GestureDetector(
+          onPanUpdate: (d) => setState(() {
+            final size = MediaQuery.sizeOf(context);
+            _offset = Offset(
+              (_offset.dx - d.delta.dx).clamp(0, size.width - kPipSize.width),
+              (_offset.dy - d.delta.dy).clamp(0, size.height - kPipSize.height),
+            );
+          }),
+          child: Hoverable(
+            key: const Key('call_pip_card'),
+            onTap: () {
+              if (roomId != null) openRoom(ref, roomId);
+              ref.read(timelinePreferredProvider.notifier).showCall();
+            },
+            builder: (context, hovered) => FloatingCard(
+              inCall: true,
+              radius: 14,
+              child: SizedBox.fromSize(
+                size: kPipSize,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ColoredBox(color: context.colors.videoTilePlaceholder),
+                    if (tile.feed case final feed?)
+                      lk.VideoTrackRenderer(
+                        feed.track,
+                        fit: lk.VideoViewFit.contain,
+                        mirrorMode: feed.isLocal && !feed.isScreenShare
+                            ? lk.VideoViewMirrorMode.mirror
+                            : lk.VideoViewMirrorMode.off,
+                      )
+                    else
+                      Center(
+                        child: MxAvatar(
+                          name: tile.person.displayName,
+                          seed: tile.person.userId,
+                          mxcUri: tile.person.avatarMxc,
+                          size: 56,
+                        ),
                       ),
-                    ),
-                  Positioned(
-                    left: 6,
-                    bottom: 6,
-                    right: 6,
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: NameChip(
-                        person: tile.person,
-                        screen: tile.feed?.isScreenShare ?? false,
-                      ),
-                    ),
-                  ),
-                  if (hovered)
                     Positioned(
-                      top: 6,
+                      left: 6,
+                      bottom: 6,
                       right: 6,
-                      child: Icon(
-                        Icons.open_in_full,
-                        size: 16,
-                        color: context.colors.textPrimary,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: NameChip(
+                          person: tile.person,
+                          screen: tile.feed?.isScreenShare ?? false,
+                        ),
                       ),
                     ),
-                ],
+                    if (hovered)
+                      Positioned(
+                        top: 6,
+                        right: 6,
+                        child: Icon(
+                          Icons.open_in_full,
+                          size: 16,
+                          color: context.colors.textPrimary,
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),

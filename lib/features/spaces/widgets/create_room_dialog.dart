@@ -206,7 +206,7 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
   /// Opens what was just made, so creating something lands you in it.
   void _select(String roomId, String? parentId) {
     if (_isSpace) {
-      ref.read(selectedSpaceIdProvider.notifier).select(roomId);
+      ref.read(splitViewProvider.notifier).showPlace(roomId);
       return;
     }
 

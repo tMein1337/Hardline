@@ -196,7 +196,7 @@ class _OverviewRow extends ConsumerWidget {
     final colors = context.colors;
     return Hoverable(
       key: const Key('room_card_overview'),
-      onTap: () => ref.read(selectedRoomIdsProvider.notifier).clear(spaceId),
+      onTap: () => ref.read(splitViewProvider.notifier).showOverview(),
       builder: (context, hovered) => AnimatedContainer(
         duration: const Duration(milliseconds: 140),
         margin: const EdgeInsets.fromLTRB(6, 6, 6, 0),

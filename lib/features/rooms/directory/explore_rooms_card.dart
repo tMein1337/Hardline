@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../shell/split_view.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
 import '../../activity/activity_navigation.dart';
@@ -16,7 +17,6 @@ import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
 import '../../notifications/push_routes.dart';
 import '../../shell/floating/floating_card.dart';
-import '../../shell/selection_providers.dart';
 import '../../spaces/widgets/join_space_dialog.dart';
 import 'room_directory.dart';
 import '../../../l10n/l10n.dart';
@@ -298,7 +298,7 @@ class _ExploreRoomsCardState extends ConsumerState<ExploreRoomsCard> {
 
   void _open(String roomId, {required bool space}) {
     if (space) {
-      ref.read(selectedSpaceIdProvider.notifier).select(roomId);
+      ref.read(splitViewProvider.notifier).showPlace(roomId);
     } else {
       openRoom(ref, roomId);
     }

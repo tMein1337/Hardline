@@ -135,6 +135,19 @@ class SplitView extends Notifier<SplitViewState> {
         .select(spaceId: spaceId, roomId: roomId);
   }
 
+  /// Shows the entry [spaceId] of the dock in the first pane, which the side
+  /// card is then about.
+  void showPlace(String spaceId) {
+    ref.read(selectedSpaceIdProvider.notifier).select(spaceId);
+    focus(second: false);
+  }
+
+  /// Shows the overview of the entry that is open in the first pane.
+  void showOverview() {
+    _clearFirst();
+    focus(second: false);
+  }
+
   void _clearFirst() => ref
       .read(selectedRoomIdsProvider.notifier)
       .clear(ref.read(selectedSpaceIdProvider));

@@ -15,7 +15,6 @@ import '../../common/app_tooltip.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
 import '../../rooms/room_admin.dart';
-import '../../shell/selection_providers.dart';
 import '../../shell/split_view.dart';
 import '../space_hierarchy_provider.dart';
 import '../space_list_provider.dart';
@@ -411,7 +410,7 @@ class _RowState extends ConsumerState<_Row> {
   /// A space opens *as* a space — it becomes the rail selection rather than
   /// the open room inside its parent.
   void _openSpace() =>
-      ref.read(selectedSpaceIdProvider.notifier).select(widget.room.roomId);
+      ref.read(splitViewProvider.notifier).showPlace(widget.room.roomId);
 
   String _describe(Object error) {
     final text = error.toString();

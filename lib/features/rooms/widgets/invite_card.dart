@@ -50,7 +50,7 @@ class _InviteCardState extends ConsumerState<InviteCard> {
         // somewhere. A space becomes the selected rail entry; a room becomes
         // the open room in whichever list it lands in.
         if (invite.isSpace) {
-          ref.read(selectedSpaceIdProvider.notifier).select(invite.roomId);
+          ref.read(splitViewProvider.notifier).showPlace(invite.roomId);
         } else {
           // The phone shows this card whatever space is selected: the chat
           // opens over that space's list, and Back returns there. Where the

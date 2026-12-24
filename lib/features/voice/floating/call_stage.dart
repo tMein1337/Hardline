@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 
+import '../../shell/pane_drag.dart';
 import '../../../core/platform/browser_media.dart'
     if (dart.library.js_interop) '../../../core/platform/browser_media_web.dart';
 import '../../../core/providers/injected_providers.dart';
@@ -49,9 +50,13 @@ final Map<String, DateTime> _callStarts = {};
 /// The stage has no background of its own: around the tiles shows what the
 /// chat has behind it in the same place.
 class CallStage extends ConsumerStatefulWidget {
-  const CallStage({super.key, required this.roomId});
+  const CallStage({super.key, required this.roomId, this.onClose, this.onSwap});
 
   final String roomId;
+
+  /// Set on the second of two chats side by side, as on the chat's header.
+  final VoidCallback? onClose;
+  final VoidCallback? onSwap;
 
   @override
   ConsumerState<CallStage> createState() => _CallStageState();
@@ -170,6 +175,8 @@ class _CallStageState extends ConsumerState<CallStage> {
                         pinned: prefs.alwaysShowTop ? null : _pinTop,
                         showPin: prefs.pinButtons && prefs.hideBars,
                         onPin: () => setState(() => _pinTop = !_pinTop),
+                        onClose: widget.onClose,
+                        onSwap: widget.onSwap,
                       ),
                     ),
                   ),
@@ -907,6 +914,8 @@ class _TopBar extends ConsumerWidget {
     required this.pinned,
     required this.showPin,
     required this.onPin,
+    this.onClose,
+    this.onSwap,
   });
 
   final String roomId;
@@ -917,6 +926,8 @@ class _TopBar extends ConsumerWidget {
   final bool? pinned;
   final bool showPin;
   final VoidCallback onPin;
+  final VoidCallback? onClose;
+  final VoidCallback? onSwap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -926,7 +937,7 @@ class _TopBar extends ConsumerWidget {
     final colors = context.colors;
     final text = context.text;
     final sideOpen = ref.watch(sideCardShownProvider);
-    return FloatingCard(
+    final bar = FloatingCard(
       key: const Key('call_top_bar'),
       inCall: true,
       padding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
@@ -987,9 +998,35 @@ class _TopBar extends ConsumerWidget {
                 onTap: onPin,
               ),
             ],
+            if (onSwap case final swap?)
+              _BarIcon(
+                key: const Key('split_swap'),
+                icon: Icons.swap_horiz,
+                tooltip: l10n.swapChats,
+                selected: false,
+                onTap: swap,
+              ),
+            if (onClose case final close?)
+              _BarIcon(
+                key: const Key('split_close'),
+                icon: Icons.close,
+                tooltip: l10n.closeSplitChat,
+                selected: false,
+                onTap: close,
+              ),
           ],
         ),
       ),
+    );
+    if (ChatWindowScope.of(context)) return bar;
+    return PaneDraggable(
+      data: PaneDragData(
+        roomId: roomId,
+        name: name,
+        isDirect: room?.isDirectChat ?? false,
+        fromSecond: onClose != null,
+      ),
+      child: bar,
     );
   }
 }

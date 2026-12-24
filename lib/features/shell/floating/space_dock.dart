@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../split_view.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/app_tooltip.dart';
 import '../../common/hoverable.dart';
@@ -101,10 +102,10 @@ class SpaceDock extends ConsumerWidget {
   void _onTap(WidgetRef ref, String spaceId, String selectedId) {
     if (spaceId == selectedId &&
         (spaceId == kHomeSpaceId || spaceId == kOtherRoomsId)) {
-      ref.read(selectedRoomIdsProvider.notifier).clear(spaceId);
+      ref.read(splitViewProvider.notifier).showOverview();
       return;
     }
-    ref.read(selectedSpaceIdProvider.notifier).select(spaceId);
+    ref.read(splitViewProvider.notifier).showPlace(spaceId);
   }
 }
 

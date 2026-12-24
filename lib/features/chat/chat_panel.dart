@@ -263,7 +263,13 @@ class _FloatingChatState extends ConsumerState<_FloatingChat> {
         // phone it is the whole screen, sliding up from below.
         final onStage = controller.isInCallFor(roomId) && !timeline;
         if (!phone) {
-          if (onStage) return CallStage(roomId: roomId);
+          if (onStage) {
+            return CallStage(
+              roomId: roomId,
+              onClose: widget.onClose,
+              onSwap: widget.onSwap,
+            );
+          }
           return chat;
         }
         final still = MediaQuery.disableAnimationsOf(context);

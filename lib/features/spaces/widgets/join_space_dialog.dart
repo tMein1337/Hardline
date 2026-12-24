@@ -4,9 +4,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../shell/split_view.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
-import '../../shell/selection_providers.dart';
 import '../../../l10n/l10n.dart';
 
 /// Joins a space by its address.
@@ -92,7 +92,7 @@ class _JoinSpaceDialogState extends ConsumerState<JoinSpaceDialog> {
       // Selecting it rather than leaving somebody to find it on the rail. It
       // has no rooms selected yet, so the space overview is what comes up —
       // which is exactly what somebody who just joined wants to see.
-      ref.read(selectedSpaceIdProvider.notifier).select(roomId);
+      ref.read(splitViewProvider.notifier).showPlace(roomId);
     } catch (error) {
       if (mounted) {
         setState(() {
