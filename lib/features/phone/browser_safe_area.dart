@@ -11,10 +11,10 @@ import '../../core/platform/browser.dart'
 /// Keeps the app clear of the notch, the status bar and the home indicator
 /// when it runs as a web app on a phone's home screen.
 ///
-/// The page reaches every edge (`browserSafeArea`), so that the status bar
-/// shows the app's own background rather than the browser's. Everything is
-/// then laid out inside the insets, the phone layout, the sign-in and the
-/// sheets alike. Always the same widgets whatever the insets, so a rotation
+/// The page reaches every edge the phone lets it (`browserSafeArea`), and the
+/// status bar and anything left uncovered take the app's own background
+/// (`setBrowserPageColors`). Everything is then laid out inside the insets,
+/// the phone layout, the sign-in and the sheets alike. Always the same widgets whatever the insets, so a rotation
 /// or the first read of them does not rebuild the app below.
 class BrowserSafeArea extends StatefulWidget {
   const BrowserSafeArea({super.key, required this.child});
@@ -30,6 +30,9 @@ class _BrowserSafeAreaState extends State<BrowserSafeArea>
   EdgeInsets _insets = EdgeInsets.zero;
 
   Timer? _settle;
+
+  Color? _pageBackground;
+  Color? _pageStatusBar;
 
   @override
   void initState() {
@@ -65,7 +68,46 @@ class _BrowserSafeAreaState extends State<BrowserSafeArea>
   void _read() {
     final a = browserSafeArea();
     final insets = EdgeInsets.fromLTRB(a.left, a.top, a.right, a.bottom);
-    if (insets != _insets && mounted) setState(() => _insets = insets);
+    if (insets != _insets && mounted) {
+      setState(() => _insets = insets);
+      _colorPage();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _colorPage();
+  }
+
+  /// What lies behind the status bar. Where the page reaches under it (icons
+  /// added to the home screen with the older status bar style), its text may
+  /// always be white, so the background there stays dark even with a light
+  /// palette.
+  Color _statusBarColor(Color background) =>
+      _insets.top == 0 || _isDark(background) ? background : Colors.black;
+
+  static bool _isDark(Color color) =>
+      ThemeData.estimateBrightnessForColor(color) == Brightness.dark;
+
+  /// Gives the browser the app's colours for the status bar and for whatever
+  /// the page does not cover, which would otherwise be white.
+  void _colorPage() {
+    final background = Theme.of(context).scaffoldBackgroundColor;
+    final statusBar = _statusBarColor(background);
+    if (background == _pageBackground && statusBar == _pageStatusBar) return;
+    _pageBackground = background;
+    _pageStatusBar = statusBar;
+    setBrowserPageColors(
+      background: _css(background),
+      statusBar: _css(statusBar),
+      dark: _isDark(background),
+    );
+  }
+
+  static String _css(Color color) {
+    final rgb = color.toARGB32() & 0xFFFFFF;
+    return '#${rgb.toRadixString(16).padLeft(6, '0')}';
   }
 
   @override
@@ -74,13 +116,6 @@ class _BrowserSafeAreaState extends State<BrowserSafeArea>
     // at the keyboard and needs no room for it.
     final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
     final background = Theme.of(context).scaffoldBackgroundColor;
-    // The status bar's text is always white on a home-screen web app (the
-    // only style that lets the page reach under it), so behind it the
-    // background stays dark even with a light palette.
-    final behindStatusBar =
-        ThemeData.estimateBrightnessForColor(background) == Brightness.dark
-        ? background
-        : Colors.black;
     return ColoredBox(
       color: background,
       child: Stack(
@@ -96,7 +131,7 @@ class _BrowserSafeAreaState extends State<BrowserSafeArea>
             right: 0,
             top: 0,
             height: _insets.top,
-            child: ColoredBox(color: behindStatusBar),
+            child: ColoredBox(color: _statusBarColor(background)),
           ),
         ],
       ),

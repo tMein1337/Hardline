@@ -66,6 +66,26 @@ if (window.top !== window.self) {
     } catch (_) {}
   })();
 
+  // On iOS, Flutter takes its height from the root element's clientHeight. In
+  // a home-screen app that can stay short by the status bar after iOS has
+  // given the page the whole screen, while innerHeight is right (see
+  // web/index.html). So the larger of the two counts there.
+  if (window.navigator.standalone === true) {
+    const root = document.documentElement;
+    const { get } = Object.getOwnPropertyDescriptor(
+      Element.prototype,
+      "clientHeight",
+    );
+    Object.defineProperty(root, "clientHeight", {
+      configurable: true,
+      get: () => Math.max(get.call(root), window.innerHeight),
+    });
+    // Flutter listens to the visual viewport only.
+    window.addEventListener("resize", () =>
+      window.visualViewport?.dispatchEvent(new Event("resize")),
+    );
+  }
+
   _flutter.loader.load({
     config: {
       canvasKitBaseUrl: "canvaskit/",

@@ -69,3 +69,9 @@ void downloadBytes(Uint8List bytes, String name) {}
 
 ({double top, double right, double bottom, double left}) browserSafeArea() =>
     (top: 0.0, right: 0.0, bottom: 0.0, left: 0.0);
+
+void setBrowserPageColors({
+  required String background,
+  required String statusBar,
+  required bool dark,
+}) {}
