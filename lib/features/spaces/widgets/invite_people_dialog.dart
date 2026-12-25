@@ -254,7 +254,20 @@ class _InvitePeopleDialogState extends ConsumerState<InvitePeopleDialog>
 
   Widget _picker(BuildContext context) {
     final members = ref.watch(roomMembersProvider(widget.roomId));
-    final people = peopleMatching(invitablePeople(_known, members), query.text);
+    final people = peopleMatching(
+      invitablePeople([
+        ..._known,
+        // Who asked to join may share no other room with this account.
+        for (final member in members.standing(MemberStanding.knocking))
+          if (!_knownIds.contains(member.userId))
+            KnownPerson(
+              userId: member.userId,
+              name: member.name,
+              avatarMxc: member.avatarMxc,
+            ),
+      ], members),
+      query.text,
+    );
     // Who is here already is only of interest when looked for: otherwise the
     // person seems to be unknown.
     final here = query.text.trim().isEmpty
