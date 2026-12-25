@@ -126,41 +126,55 @@ class _InvitePeopleDialogState extends ConsumerState<InvitePeopleDialog>
     final route = ModalRoute.of(context);
     bool open() => mounted && (route?.isActive ?? false);
 
-    // Without it only the email addresses fail.
+    bool byEmail(KnownPerson person) =>
+        InvitePeopleDialog.looksLikeEmail(person.userId);
+
+    // Only for email addresses, and only once they are reached: nobody else
+    // waits for the identity server or fails with it.
     IdentityServerSession? session;
     String? noSession;
-    if (people.any((p) => InvitePeopleDialog.looksLikeEmail(p.userId))) {
+    late final opened = () async {
+      // Not as another account that was switched to meanwhile.
+      if (!host.mounted || !identical(providers.read(clientProvider), client)) {
+        noSession = l10n.notEverybodyInvited;
+        return;
+      }
       // Its terms are asked for even when this was dismissed meanwhile.
       session = await openIdentitySession(
         host,
-        ref,
+        providers,
         onProblem: (text) => noSession = text,
       );
-    }
+    }();
 
     final failed = <KnownPerson, Object>{};
     final invited = <String>[];
-    for (final person in people) {
+    for (final person in [
+      ...people.where((person) => !byEmail(person)),
+      ...people.where(byEmail),
+    ]) {
       try {
         // A room that is gone must not read as "invited".
         if (client.getRoomById(widget.roomId) == null) {
           throw StateError(l10n.roomNoLongerHere);
         }
-        if (!InvitePeopleDialog.looksLikeEmail(person.userId)) {
-          await inviteWhenAllowed(client, widget.roomId, person.userId);
-        } else if (session == null) {
-          failed[person] = noSession ?? l10n.identityTermsNotAccepted;
-          continue;
-        } else if (await session.lookupEmail(person.userId)
-            case final userId?) {
-          // The account the address belongs to, which the server knows.
-          await inviteWhenAllowed(client, widget.roomId, userId);
-        } else {
-          // An email carries the invitation until the address is registered.
+        if (byEmail(person)) {
+          await opened;
           final emails = session;
-          await waitingOutLimits(
-            () => emails.inviteEmail(widget.roomId, person.userId),
-          );
+          if (emails == null) {
+            failed[person] = noSession ?? l10n.identityTermsNotAccepted;
+            continue;
+          }
+          // To the account the address belongs to, when the server knows one.
+          // Otherwise an email carries the invitation until it is registered.
+          final userId = await emails.lookupEmail(person.userId);
+          userId != null
+              ? await inviteWhenAllowed(client, widget.roomId, userId)
+              : await waitingOutLimits(
+                  () => emails.inviteEmail(widget.roomId, person.userId),
+                );
+        } else {
+          await inviteWhenAllowed(client, widget.roomId, person.userId);
         }
         invited.add(person.userId);
       } catch (error) {
