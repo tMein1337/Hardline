@@ -142,7 +142,7 @@ class RoomMemberList {
   /// Both, because the name is what somebody remembers and the id is the only
   /// part of an identity that is unique — two people can be called Alex.
   RoomMemberList matching(String query) {
-    final needle = query.trim().toLowerCase();
+    final needle = _needle(query);
     if (needle.isEmpty) return this;
     return RoomMemberList([
       for (final member in members)
@@ -323,16 +323,16 @@ List<KnownPerson> invitablePeople(
   ];
 }
 
-/// Invites [userId], waiting when the homeserver says that these are too many
-/// at once: a larger group runs into that.
-Future<void> inviteWhenAllowed(
-  Client client,
-  String roomId,
-  String userId,
-) async {
+/// Invites [userId] to [roomId]. See [waitingOutLimits].
+Future<void> inviteWhenAllowed(Client client, String roomId, String userId) =>
+    waitingOutLimits(() => client.inviteUser(roomId, userId));
+
+/// Sends [request], again after a wait when the homeserver says that these are
+/// too many at once: inviting several people runs into that.
+Future<T> waitingOutLimits<T>(Future<T> Function() request) async {
   for (var tries = 1; ; tries++) {
     try {
-      return await client.inviteUser(roomId, userId);
+      return await request();
     } on MatrixException catch (error) {
       final wait = error.retryAfterMs;
       if (wait == null || wait > 30000 || tries == 5) rethrow;
@@ -371,22 +371,33 @@ List<KnownPerson> peopleToMessage(Client client) {
   ];
 }
 
-/// Those of [people] whose name or id contains [query], in the same order.
+/// Those of [people] whose name or id contains [query].
+///
+/// Somebody whose name starts with it is the likelier answer and comes first.
+/// The order stays the same otherwise.
 List<KnownPerson> peopleMatching(
   List<KnownPerson> people,
   String query, {
   int limit = 100,
 }) {
-  final needle = query.trim().toLowerCase().replaceFirst('@', '');
-  return people
-      .where(
-        (person) =>
-            person.name.toLowerCase().contains(needle) ||
-            person.userId.toLowerCase().contains(needle),
-      )
-      .take(limit)
-      .toList();
+  final needle = _needle(query);
+  final starting = <KnownPerson>[];
+  final containing = <KnownPerson>[];
+  for (final person in people) {
+    final name = person.name.toLowerCase();
+    if (name.startsWith(needle)) {
+      starting.add(person);
+    } else if (name.contains(needle) ||
+        person.userId.toLowerCase().contains(needle)) {
+      containing.add(person);
+    }
+  }
+  return starting.followedBy(containing).take(limit).toList();
 }
+
+/// What to look for in names and ids: the @ of an id is not in a name.
+String _needle(String query) =>
+    query.trim().toLowerCase().replaceFirst('@', '');
 
 /// The people in this account's rooms by name, without this account and those
 /// [skip] says to leave out.

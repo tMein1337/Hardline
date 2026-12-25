@@ -190,6 +190,34 @@ void main() {
     await noticeGone(tester);
   });
 
+  testWidgets('an email address that fails does not hold up the others', (
+    tester,
+  ) async {
+    client.accountData['m.identity_server'] = BasicEvent(
+      type: 'm.identity_server',
+      content: {'base_url': null},
+    );
+    await open(tester);
+    await type(tester, 'dora@example.org', enter: true);
+    await pick(tester, _alice);
+    await press(tester, go);
+    expect(client.calls, ['invite $_room $_alice']);
+    expect(
+      find.byKey(const Key('invite_failed_dora@example.org')),
+      findsOneWidget,
+    );
+    expect(find.text('1 other person invited.'), findsOneWidget);
+  });
+
+  testWidgets('a name after an @ counts who is here already', (tester) async {
+    client.member(_room, '@xy1:example.org', displayName: 'Alina');
+    await open(tester);
+    await type(tester, '@ali');
+    expect(find.text('Already here'), findsOneWidget);
+    await type(tester, '@ali', enter: true);
+    expect(find.byKey(const Key('invite_picked_$_alice')), findsNothing);
+  });
+
   testWidgets('somebody already here is not blamed on permissions', (
     tester,
   ) async {

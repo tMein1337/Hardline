@@ -100,13 +100,9 @@ class _InvitePeopleDialogState extends ConsumerState<InvitePeopleDialog>
   int _sent = 0;
 
   bool _busy = false;
-  String? _error;
 
   @override
   bool get locked => _busy;
-
-  @override
-  void onPicking() => _error = null;
 
   @override
   void onEnter() => unawaited(_go());
@@ -122,10 +118,7 @@ class _InvitePeopleDialogState extends ConsumerState<InvitePeopleDialog>
   /// went is then said in a notice.
   Future<void> _invite(List<KnownPerson> people) async {
     if (_busy) return;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
+    setState(() => _busy = true);
     final providers = ProviderScope.containerOf(context, listen: false);
     final client = providers.read(clientProvider);
     final navigator = Navigator.of(context);
@@ -133,25 +126,15 @@ class _InvitePeopleDialogState extends ConsumerState<InvitePeopleDialog>
     final route = ModalRoute.of(context);
     bool open() => mounted && (route?.isActive ?? false);
 
+    // Without it only the email addresses fail.
     IdentityServerSession? session;
+    String? noSession;
     if (people.any((p) => InvitePeopleDialog.looksLikeEmail(p.userId))) {
-      String? problem;
       session = await openIdentitySession(
         context,
         ref,
-        onProblem: (text) => problem = text,
+        onProblem: (text) => noSession = text,
       );
-      if (session == null) {
-        if (open()) {
-          setState(() {
-            _busy = false;
-            _error = problem;
-          });
-        } else if (host.mounted) {
-          Notices.maybeOf(host)?.failed(problem ?? l10n.notEverybodyInvited);
-        }
-        return;
-      }
     }
 
     final failed = <KnownPerson, Object>{};
@@ -162,16 +145,21 @@ class _InvitePeopleDialogState extends ConsumerState<InvitePeopleDialog>
         if (client.getRoomById(widget.roomId) == null) {
           throw StateError(l10n.roomNoLongerHere);
         }
-        // To the account the address belongs to when the identity server
-        // knows it, otherwise with an email that carries the invitation until
-        // the address is registered.
-        final userId = InvitePeopleDialog.looksLikeEmail(person.userId)
-            ? await session!.lookupEmail(person.userId)
-            : person.userId;
-        if (userId == null) {
-          await session!.inviteEmail(widget.roomId, person.userId);
-        } else {
+        if (!InvitePeopleDialog.looksLikeEmail(person.userId)) {
+          await inviteWhenAllowed(client, widget.roomId, person.userId);
+        } else if (session == null) {
+          failed[person] = noSession ?? l10n.identityTermsNotAccepted;
+          continue;
+        } else if (await session.lookupEmail(person.userId)
+            case final userId?) {
+          // The account the address belongs to, which the server knows.
           await inviteWhenAllowed(client, widget.roomId, userId);
+        } else {
+          // An email carries the invitation until the address is registered.
+          final emails = session;
+          await waitingOutLimits(
+            () => emails.inviteEmail(widget.roomId, person.userId),
+          );
         }
         invited.add(person.userId);
       } catch (error) {
@@ -331,7 +319,6 @@ class _InvitePeopleDialogState extends ConsumerState<InvitePeopleDialog>
                 );
               },
             ),
-      error: _errorText(context),
       onCancel: _busy ? null : () => Navigator.of(context).pop(),
       go: PickerGoButton(
         key: const Key('invite_go'),
@@ -341,15 +328,6 @@ class _InvitePeopleDialogState extends ConsumerState<InvitePeopleDialog>
       ),
     );
   }
-
-  Widget? _errorText(BuildContext context) => switch (_error) {
-    null => null,
-    final message => Text(
-      message,
-      key: const Key('invite_error'),
-      style: settingsNoteStyle(context).copyWith(color: context.colors.danger),
-    ),
-  };
 
   /// Whoever could not be invited, and why.
   Widget _failures(BuildContext context) {
@@ -371,7 +349,6 @@ class _InvitePeopleDialogState extends ConsumerState<InvitePeopleDialog>
       if (_sent > 0)
         Text(l10n.invitedOthersCount(_sent), style: settingsNoteStyle(context)),
     ];
-    final error = _errorText(context);
     final done = PickerGoButton(
       key: const Key('invite_done'),
       label: l10n.done,
@@ -389,7 +366,6 @@ class _InvitePeopleDialogState extends ConsumerState<InvitePeopleDialog>
             Expanded(
               child: ListView(padding: EdgeInsets.zero, children: rows),
             ),
-            ?error,
             done,
           ],
         ),
@@ -399,7 +375,7 @@ class _InvitePeopleDialogState extends ConsumerState<InvitePeopleDialog>
       width: 440,
       title: title,
       actions: [done],
-      children: [...rows, ?error],
+      children: rows,
     );
   }
 }

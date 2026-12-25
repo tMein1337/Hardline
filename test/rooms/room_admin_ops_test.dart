@@ -357,6 +357,7 @@ void main() {
       client.member(_room, _alice, displayName: 'Alice Liddell');
       expect(members().matching('LIDD').members.single.userId, _alice);
       expect(members().matching('bob:ex').members.single.userId, _bob);
+      expect(members().matching('@Ali').members.single.userId, _alice);
       expect(members().matching('nobody').members, isEmpty);
       expect(members().matching('  ').members, hasLength(3));
     });
@@ -405,6 +406,13 @@ void main() {
       // Somebody who left can be asked back.
       client.member(_room, _bob, membership: Membership.leave);
       expect(offered('example.org'), [_bob]);
+    });
+
+    test('a name that starts with the text comes first', () {
+      client.member('!other:x', _alice, displayName: 'Natalia');
+      client.member('!other:x', _bob, displayName: 'Talia');
+      expect(offered(''), [_alice, _bob]);
+      expect(offered('tal'), [_bob, _alice]);
     });
 
     test('somebody who asked to join can be let in', () {

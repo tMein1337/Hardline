@@ -966,6 +966,7 @@
   "invitationsArriveRailTheir": "Einladungen erscheinen von selbst in der Leiste — dafür ist hier nichts zu tun.",
   "invite": "Einladen",
   "invitePeople": "Personen einladen",
+  "identityTermsNotAccepted": "Die Bedingungen des Identitätsservers wurden nicht akzeptiert.",
   "invitePeopleCount": "{count, plural, =0{Einladen} =1{Einladen} other{{count} Personen einladen}}",
   "inviteRoomName": "In {roomName} einladen",
   "invited": "Eingeladen",

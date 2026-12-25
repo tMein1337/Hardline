@@ -43,7 +43,7 @@ mixin PeoplePicking<W extends StatefulWidget> on State<W> {
   bool get locked;
 
   /// Somebody was picked or taken out again, or the text changed.
-  void onPicking();
+  void onPicking() {}
 
   /// Enter with somebody picked and nothing typed.
   void onEnter();

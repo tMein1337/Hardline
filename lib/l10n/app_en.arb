@@ -1776,6 +1776,7 @@
   "invitationsArriveRailTheir": "Invitations arrive on the rail on their own — there is nothing to do here for one of those.",
   "invite": "Invite",
   "invitePeople": "Invite people",
+  "identityTermsNotAccepted": "The terms of the identity server were not accepted.",
   "invitePeopleCount": "{count, plural, =0{Invite} =1{Invite} other{Invite {count} people}}",
   "@invitePeopleCount": {
     "placeholders": {
