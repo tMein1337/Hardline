@@ -20,6 +20,7 @@ import 'fill_cards.dart';
 import 'first_start_tour.dart';
 import '../../chat/backgrounds/chat_background.dart';
 import '../../rooms/room_cards_open.dart';
+import '../pane_drag.dart';
 import '../selection_providers.dart';
 import 'floating_card.dart';
 import 'room_card.dart';
@@ -211,7 +212,11 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
         // In portrait the cards lie over the chat, and under the tour's mask
         // nobody can put them away: one the step is not about goes.
         final tourElsewhere = portrait && tourStep != null && !tourOnLeft;
-        final leftOut = (_peek || _clickOpen) && !tourElsewhere;
+        // They would cover where a chat dragged by its header can be let go.
+        final chatDragged =
+            portrait &&
+            ref.watch(paneDragProvider.select((drag) => drag != null));
+        final leftOut = (_peek || _clickOpen) && !tourElsewhere && !chatDragged;
         final dockOut = dockPinned || leftOut || dragging;
         final roomOut = !portrait || leftOut || dragging || tourOnLeft;
         final sideOpen =
@@ -236,6 +241,7 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
             ? kDockWidth + kCardMargin
             : 0.0;
         final sideBeside = sideOpen && !portrait;
+        final sideShown = sideOpen && !chatDragged;
         final (roomWidth, sideWidth) = cardWidths(
           window: constraints.maxWidth,
           room: prefs.roomCardWidth,
@@ -364,13 +370,13 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
                   bottom: kCardMargin,
                   width: sideWidth,
                   child: IgnorePointer(
-                    ignoring: !sideOpen,
+                    ignoring: !sideShown,
                     child: AnimatedSlide(
-                      offset: sideOpen ? Offset.zero : const Offset(0.08, 0),
+                      offset: sideShown ? Offset.zero : const Offset(0.08, 0),
                       duration: const Duration(milliseconds: 240),
                       curve: Curves.easeOutCubic,
                       child: AnimatedOpacity(
-                        opacity: sideOpen ? 1 : 0,
+                        opacity: sideShown ? 1 : 0,
                         duration: const Duration(milliseconds: 200),
                         child: ExcludeFocus(
                           excluding: tourStep != null,
@@ -422,7 +428,7 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
                               p.copyWith(roomCardWidth: kDefaultRoomCardWidth),
                         ),
                   ),
-                if (sideOpen)
+                if (sideShown)
                   _EdgeDrag(
                     key: const Key('side_card_edge'),
                     x: constraints.maxWidth - kCardMargin - sideWidth,

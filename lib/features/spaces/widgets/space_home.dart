@@ -15,7 +15,7 @@ import '../../common/app_tooltip.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
 import '../../rooms/room_admin.dart';
-import '../../shell/selection_providers.dart';
+import '../../shell/split_view.dart';
 import '../space_hierarchy_provider.dart';
 import '../space_list_provider.dart';
 import 'invite_people_dialog.dart';
@@ -366,6 +366,7 @@ class _RowState extends ConsumerState<_Row> {
       _joining = true;
       _error = null;
     });
+    final untouched = ref.read(splitViewProvider.notifier).untouched();
 
     try {
       final client = ref.read(clientProvider);
@@ -380,9 +381,9 @@ class _RowState extends ConsumerState<_Row> {
       // telling.
       ref.invalidate(spaceHierarchyProvider(widget.spaceId));
       if (widget.room.isSpace) {
-        _openSpace();
+        _openSpace(takeFocus: untouched());
       } else {
-        _open();
+        _open(takeFocus: untouched());
       }
     } catch (error) {
       if (mounted) setState(() => _error = _describe(error));
@@ -401,16 +402,21 @@ class _RowState extends ConsumerState<_Row> {
     return [widget.spaceId.substring(colon + 1)];
   }
 
-  void _open() {
+  void _open({bool takeFocus = true}) {
     ref
-        .read(selectedRoomIdsProvider.notifier)
-        .select(spaceId: widget.spaceId, roomId: widget.room.roomId);
+        .read(splitViewProvider.notifier)
+        .openFromList(
+          spaceId: widget.spaceId,
+          roomId: widget.room.roomId,
+          takeFocus: takeFocus,
+        );
   }
 
   /// A space opens *as* a space — it becomes the rail selection rather than
   /// the open room inside its parent.
-  void _openSpace() =>
-      ref.read(selectedSpaceIdProvider.notifier).select(widget.room.roomId);
+  void _openSpace({bool takeFocus = true}) => ref
+      .read(splitViewProvider.notifier)
+      .showPlace(widget.room.roomId, takeFocus: takeFocus);
 
   String _describe(Object error) {
     final text = error.toString();

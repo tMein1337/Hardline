@@ -15,6 +15,7 @@ import '../../common/unread_badge.dart';
 import '../../notifications/notification_rules.dart';
 import '../../notifications/timed_mute.dart';
 import '../../shell/chat_windows.dart';
+import '../../shell/split_view.dart';
 import '../../voice/call_controller_provider.dart';
 import '../../voice/join_voice_action.dart';
 import '../../activity/widgets/user_context_menu.dart';
@@ -156,6 +157,7 @@ class RoomListTile extends ConsumerWidget {
                 // A room that does not notify for everything says so.
                 _NotifyLevelIcon(roomId: room.id),
                 _InWindowIcon(roomId: room.id),
+                _BesideMark(roomId: room.id),
                 if (pinnedToDock) ...[
                   const SizedBox(width: 4),
                   AppTooltip(
@@ -248,6 +250,39 @@ class _InWindowIcon extends ConsumerWidget {
           key: Key('room_in_window_$roomId'),
           size: 13,
           color: context.colors.textMuted,
+        ),
+      ),
+    );
+  }
+}
+
+/// "Right" on the room in the second of two chats side by side, which the
+/// list does not replace (`split_view.dart`).
+class _BesideMark extends ConsumerWidget {
+  const _BesideMark({required this.roomId});
+
+  final String roomId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final beside = ref.watch(
+      splitViewProvider.select((split) => split.roomId == roomId),
+    );
+    if (!beside || isPhoneLayout(context)) return const SizedBox.shrink();
+    final colors = context.colors;
+    return Container(
+      key: Key('room_beside_$roomId'),
+      margin: const EdgeInsets.only(left: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: ShapeDecoration(
+        color: colors.textHeader.withValues(alpha: 0.1),
+        shape: const StadiumBorder(),
+      ),
+      child: Text(
+        l10n.paneRight,
+        style: context.text.timestamp.copyWith(
+          fontWeight: FontWeight.w600,
+          color: colors.textPrimary,
         ),
       ),
     );

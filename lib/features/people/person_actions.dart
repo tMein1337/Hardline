@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../shell/split_view.dart';
 import '../../core/providers/injected_providers.dart';
 import '../activity/activity_navigation.dart';
 import '../chat/composer_insert.dart';
@@ -28,11 +29,17 @@ Future<String?> messagePerson(BuildContext context, String userId) async {
   final client = providers.read(clientProvider);
   final notices = Notices.maybeOf(context);
   try {
+    final untouched = providers.read(splitViewProvider.notifier).untouched();
     final roomId =
         client.getDirectChatFromUserId(userId) ??
         await client.startDirectChat(userId);
     // Sync may not have said yet that it is a direct chat.
-    openRoomIn(providers, roomId, spaceId: kHomeSpaceId);
+    openRoomIn(
+      providers,
+      roomId,
+      spaceId: kHomeSpaceId,
+      takeFocus: untouched(),
+    );
     return roomId;
   } catch (error) {
     notices?.failed(l10n.couldNotStartChat(error));

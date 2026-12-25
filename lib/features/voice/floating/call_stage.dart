@@ -9,10 +9,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 
+import '../../shell/pane_drag.dart';
 import '../../../core/matrix/group_chats.dart';
 import '../../../core/platform/browser_media.dart'
     if (dart.library.js_interop) '../../../core/platform/browser_media_web.dart';
 import '../../../core/providers/injected_providers.dart';
+import '../../../core/util/display_name.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/app_tooltip.dart';
 import '../../common/hoverable.dart';
@@ -50,9 +52,13 @@ final Map<String, DateTime> _callStarts = {};
 /// The stage has no background of its own: around the tiles shows what the
 /// chat has behind it in the same place.
 class CallStage extends ConsumerStatefulWidget {
-  const CallStage({super.key, required this.roomId});
+  const CallStage({super.key, required this.roomId, this.onClose, this.onSwap});
 
   final String roomId;
+
+  /// Set on the second of two chats side by side, as on the chat's header.
+  final VoidCallback? onClose;
+  final VoidCallback? onSwap;
 
   @override
   ConsumerState<CallStage> createState() => _CallStageState();
@@ -171,6 +177,8 @@ class _CallStageState extends ConsumerState<CallStage> {
                         pinned: prefs.alwaysShowTop ? null : _pinTop,
                         showPin: prefs.pinButtons && prefs.hideBars,
                         onPin: () => setState(() => _pinTop = !_pinTop),
+                        onClose: widget.onClose,
+                        onSwap: widget.onSwap,
                       ),
                     ),
                   ),
@@ -240,7 +248,14 @@ class _Bar extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: kBareEdge),
                     child: child,
                   )
-                : Center(child: child),
+                : Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: kBareEdge),
+                    child: Center(
+                      // Beside another chat there may be less room than the
+                      // buttons take: smaller rather than cut off.
+                      child: FittedBox(fit: BoxFit.scaleDown, child: child),
+                    ),
+                  ),
           ),
         ),
       ),
@@ -908,6 +923,8 @@ class _TopBar extends ConsumerWidget {
     required this.pinned,
     required this.showPin,
     required this.onPin,
+    this.onClose,
+    this.onSwap,
   });
 
   final String roomId;
@@ -918,79 +935,130 @@ class _TopBar extends ConsumerWidget {
   final bool? pinned;
   final bool showPin;
   final VoidCallback onPin;
+  final VoidCallback? onClose;
+  final VoidCallback? onSwap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final room = ref.read(clientProvider).getRoomById(roomId);
-    final name = room?.shownName() ?? '';
+    final name = displaySafeName(room?.shownName(), fallback: roomId);
     final elapsed = DateTime.now().difference(since);
     final colors = context.colors;
     final text = context.text;
     final sideOpen = ref.watch(sideCardShownProvider);
-    return FloatingCard(
+    final bar = FloatingCard(
       key: const Key('call_top_bar'),
       inCall: true,
       padding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
       child: SizedBox(
         height: 44,
         width: double.infinity,
-        child: Row(
-          children: [
-            Icon(Icons.volume_up_outlined, size: 18, color: colors.textMuted),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Row(
-                children: [
-                  Flexible(
-                    child: Text(
-                      name,
-                      style: text.username.copyWith(
-                        fontSize: text.sized(15),
-                        color: colors.textHeader,
+        // Beside another chat the bar can get narrow: the name and the way
+        // to close it stay.
+        child: LayoutBuilder(
+          builder: (context, constraints) => Row(
+            children: [
+              if (constraints.maxWidth >= 200)
+                Icon(
+                  Icons.volume_up_outlined,
+                  size: 18,
+                  color: colors.textMuted,
+                ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        name,
+                        style: text.username.copyWith(
+                          fontSize: text.sized(15),
+                          color: colors.textHeader,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
-                  ),
-                  if (room?.encrypted ?? false) ...[
-                    const SizedBox(width: 8),
-                    Icon(Icons.lock_outline, size: 13, color: colors.success),
+                    if (room?.encrypted ?? false) ...[
+                      const SizedBox(width: 8),
+                      Icon(Icons.lock_outline, size: 13, color: colors.success),
+                    ],
+                    if (constraints.maxWidth >= 340) ...[
+                      const SizedBox(width: 10),
+                      Flexible(
+                        child: Text(
+                          l10n.countCallElapsed(
+                            count,
+                            formatCallDuration(elapsed),
+                          ),
+                          style: text.timestamp.copyWith(
+                            fontSize: text.sized(13),
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
                   ],
-                  const SizedBox(width: 10),
-                  Text(
-                    l10n.countCallElapsed(count, formatCallDuration(elapsed)),
-                    style: text.timestamp.copyWith(fontSize: text.sized(13)),
-                  ),
-                ],
+                ),
               ),
-            ),
-            const _PingChip(),
-            const SizedBox(width: 6),
-            // The side card is the main window's; a chat window has none.
-            if (!ChatWindowScope.of(context))
-              _BarIcon(
-                key: const Key('call_top_side_card'),
-                icon: sideOpen
-                    ? Icons.view_sidebar
-                    : Icons.view_sidebar_outlined,
-                tooltip: l10n.sideCard,
-                selected: sideOpen,
-                onTap: () =>
-                    ref.read(shellPrefsProvider.notifier).toggleSideCard(),
-              ),
-            if (showPin && pinned != null) ...[
-              const SizedBox(width: 2),
-              _BarIcon(
-                key: const Key('call_top_pin'),
-                icon: pinned! ? Icons.push_pin : Icons.push_pin_outlined,
-                tooltip: pinned! ? l10n.unpinBar : l10n.pinBar,
-                selected: pinned!,
-                onTap: onPin,
-              ),
+              if (constraints.maxWidth >= 440) const _PingChip(),
+              const SizedBox(width: 6),
+              // The side card is the main window's; a chat window has none.
+              if (constraints.maxWidth >= 260 && !ChatWindowScope.of(context))
+                _BarIcon(
+                  key: const Key('call_top_side_card'),
+                  icon: sideOpen
+                      ? Icons.view_sidebar
+                      : Icons.view_sidebar_outlined,
+                  tooltip: l10n.sideCard,
+                  selected: sideOpen,
+                  onTap: () =>
+                      ref.read(shellPrefsProvider.notifier).toggleSideCard(),
+                ),
+              if (constraints.maxWidth >= 260 && showPin && pinned != null) ...[
+                const SizedBox(width: 2),
+                _BarIcon(
+                  key: const Key('call_top_pin'),
+                  icon: pinned! ? Icons.push_pin : Icons.push_pin_outlined,
+                  tooltip: pinned! ? l10n.unpinBar : l10n.pinBar,
+                  selected: pinned!,
+                  onTap: onPin,
+                ),
+              ],
+              if (onSwap case final swap?)
+                _BarIcon(
+                  key: const Key('split_swap'),
+                  icon: Icons.swap_horiz,
+                  tooltip: l10n.swapChats,
+                  selected: false,
+                  onTap: swap,
+                ),
+              if (onClose case final close?)
+                _BarIcon(
+                  key: const Key('split_close'),
+                  icon: Icons.close,
+                  tooltip: l10n.closeSplitChat,
+                  selected: false,
+                  onTap: close,
+                ),
             ],
-          ],
+          ),
         ),
       ),
+    );
+    if (ChatWindowScope.of(context)) return bar;
+    return PaneDraggable(
+      data: PaneDragData(
+        roomId: roomId,
+        name: name,
+        icon: paneDragIcon(
+          isDirect: room?.isDirectChat ?? false,
+          isGroup: room != null && isGroupChat(room),
+        ),
+        fromSecond: onClose != null,
+      ),
+      child: bar,
     );
   }
 }

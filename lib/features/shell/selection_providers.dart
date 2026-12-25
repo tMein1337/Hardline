@@ -31,8 +31,18 @@ class SelectedRoomIds extends Notifier<Map<String, String>> {
     ref.read(roomsOpenedProvider.notifier).add();
   }
 
+  /// [select] for a room that was on screen already and only changes sides:
+  /// nobody opened it.
+  void move({required String spaceId, required String roomId}) =>
+      state = {...state, spaceId: roomId};
+
   /// Called when a room disappears (left, or removed from the space).
   void clear(String spaceId) => state = {...state}..remove(spaceId);
+
+  /// Called when a room moves into the second pane: no space opens it in the
+  /// first any more.
+  void forget(String roomId) =>
+      state = {...state}..removeWhere((_, open) => open == roomId);
 }
 
 final selectedRoomIdsProvider =

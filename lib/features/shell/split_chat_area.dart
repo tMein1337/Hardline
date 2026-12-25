@@ -9,6 +9,7 @@ import '../../theme/theme_context.dart';
 import '../chat/chat_panel.dart';
 import '../rooms/room_list_provider.dart';
 import 'floating/shell_prefs.dart';
+import 'pane_drag.dart';
 import 'selection_providers.dart';
 import 'split_view.dart';
 
@@ -16,14 +17,23 @@ import 'split_view.dart';
 /// narrow for both splits what it has in half.
 const kMinSplitPaneWidth = 320.0;
 
+/// How wide the first of two chats is in [total], split at [fraction].
+double firstPaneWidth(double total, double fraction) {
+  if (total < 2 * kMinSplitPaneWidth) return total / 2;
+  return (total * fraction).clamp(
+    kMinSplitPaneWidth,
+    total - kMinSplitPaneWidth,
+  );
+}
+
 /// How far either side of the shared edge the pointer catches it.
 const _edgeTolerance = 5.0;
 
 /// The chat column: one chat, or two side by side (`split_view.dart`).
 ///
-/// The first chat keeps its state — scroll position, what is typed — when the
-/// second opens or closes beside it, because it moves into and out of the row
-/// under the same [GlobalKey] rather than being built anew.
+/// A chat keeps its state — scroll position, what is typed, a voice message
+/// being recorded — when another opens or closes beside it and when it moves
+/// to the other side, because its [GlobalKey] goes with it.
 class SplitChatArea extends ConsumerStatefulWidget {
   const SplitChatArea({super.key, this.maxPaneWidth});
 
@@ -35,7 +45,28 @@ class SplitChatArea extends ConsumerStatefulWidget {
 }
 
 class _SplitChatAreaState extends ConsumerState<SplitChatArea> {
-  final _firstKey = GlobalKey(debugLabel: 'first chat');
+  var _firstKey = GlobalKey(debugLabel: 'chat');
+  var _secondKey = GlobalKey(debugLabel: 'other chat');
+  String? _firstRoom;
+  String? _secondRoom;
+
+  /// Swaps the keys when a room went from one side to the other.
+  void _followRooms(String? first, String? second) {
+    final toSecond =
+        second != null && second == _firstRoom && second != _secondRoom;
+    final toFirst =
+        first != null &&
+        first == _secondRoom &&
+        first != _firstRoom &&
+        first != second;
+    if (toSecond || toFirst) {
+      final key = _firstKey;
+      _firstKey = _secondKey;
+      _secondKey = key;
+    }
+    _firstRoom = first;
+    _secondRoom = second;
+  }
 
   Widget _limit(Widget child) {
     final max = widget.maxPaneWidth;
@@ -50,7 +81,23 @@ class _SplitChatAreaState extends ConsumerState<SplitChatArea> {
 
   @override
   Widget build(BuildContext context) {
+    final over = ref.watch(paneDragProvider.select((d) => d?.over ?? false));
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        AnimatedOpacity(
+          opacity: over ? 0.45 : 1,
+          duration: paneDragDuration(context),
+          child: _chats(context),
+        ),
+        const PaneDropZones(),
+      ],
+    );
+  }
+
+  Widget _chats(BuildContext context) {
     final split = ref.watch(splitViewProvider);
+    _followRooms(ref.watch(selectedRoomIdProvider), split.roomId);
     final first = KeyedSubtree(key: _firstKey, child: const ChatPanel());
     final secondRoom = split.roomId;
     if (secondRoom == null) return _limit(first);
@@ -67,11 +114,13 @@ class _SplitChatAreaState extends ConsumerState<SplitChatArea> {
     }
 
     final notifier = ref.read(splitViewProvider.notifier);
-    final second = ChatPanel(
-      key: ValueKey('split_second_$secondRoom'),
-      roomId: secondRoom,
-      onClose: notifier.close,
-      onSwap: () => notifier.swap(spaceId: ref.read(selectedSpaceIdProvider)),
+    final second = KeyedSubtree(
+      key: _secondKey,
+      child: ChatPanel(
+        roomId: secondRoom,
+        onClose: notifier.close,
+        onSwap: notifier.swap,
+      ),
     );
     final fraction = ref.watch(
       shellPrefsProvider.select((p) => p.splitFraction),
@@ -80,15 +129,7 @@ class _SplitChatAreaState extends ConsumerState<SplitChatArea> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final total = constraints.maxWidth;
-        final double firstWidth;
-        if (total < 2 * kMinSplitPaneWidth) {
-          firstWidth = total / 2;
-        } else {
-          firstWidth = (total * fraction).clamp(
-            kMinSplitPaneWidth,
-            total - kMinSplitPaneWidth,
-          );
-        }
+        final firstWidth = firstPaneWidth(total, fraction);
         return Stack(
           key: const Key('split_chat_area'),
           children: [
@@ -100,6 +141,7 @@ class _SplitChatAreaState extends ConsumerState<SplitChatArea> {
               child: _Pane(
                 key: const Key('split_pane_first'),
                 second: false,
+                roomId: _firstRoom,
                 focused: !split.secondFocused,
                 child: _limit(first),
               ),
@@ -112,6 +154,7 @@ class _SplitChatAreaState extends ConsumerState<SplitChatArea> {
               child: _Pane(
                 key: const Key('split_pane_second'),
                 second: true,
+                roomId: secondRoom,
                 focused: split.secondFocused,
                 child: _limit(second),
               ),
@@ -139,27 +182,107 @@ class _SplitChatAreaState extends ConsumerState<SplitChatArea> {
 
 /// One of the two chats: a click anywhere in it gives it the focus, and the
 /// one that has it is marked along its top edge.
-class _Pane extends ConsumerWidget {
+///
+/// The keyboard goes with it. A room opened in the other pane by a shortcut
+/// or the search takes the keyboard out of this one, or the next message
+/// would go to a chat that is no longer marked.
+class _Pane extends ConsumerStatefulWidget {
   const _Pane({
     super.key,
     required this.second,
+    required this.roomId,
     required this.focused,
     required this.child,
   });
 
   final bool second;
+  final String? roomId;
   final bool focused;
   final Widget child;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_Pane> createState() => _PaneState();
+}
+
+class _PaneState extends ConsumerState<_Pane> {
+  final _node = FocusNode(
+    debugLabel: 'chat pane',
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
+
+  /// Set while something over the chat, such as the search, has the keyboard
+  /// and will hand it back to this pane, which is no longer the active one.
+  bool _refuse = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.focused) _dropKeyboardSoon();
+  }
+
+  @override
+  void didUpdateWidget(_Pane old) {
+    super.didUpdateWidget(old);
+    if (widget.focused) {
+      _refuse = false;
+    } else if (old.focused || old.roomId != widget.roomId) {
+      // Left, or given the chat that was in the other pane, keyboard and all.
+      _dropKeyboardSoon();
+    }
+  }
+
+  /// After the frame: when a chat moves to the other side, the field that has
+  /// the keyboard has moved with it by then.
+  void _dropKeyboardSoon() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted && !widget.focused) _dropKeyboard();
+  });
+
+  void _dropKeyboard() {
+    if (_node.hasFocus) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      return;
+    }
+    final kept = FocusScope.of(context).focusedChild;
+    _refuse = kept != null && kept.ancestors.contains(_node);
+  }
+
+  void _onKeyboard(bool here) {
+    if (!here) return;
+    final split = ref.read(splitViewProvider);
+    if (split.secondFocused == widget.second) return;
+    // Still marked: the other pane became the active one just now.
+    if (_refuse || widget.focused) {
+      _refuse = false;
+      FocusManager.instance.primaryFocus?.unfocus();
+    } else {
+      // Tab, say.
+      ref.read(splitViewProvider.notifier).focus(second: widget.second);
+    }
+  }
+
+  @override
+  void dispose() {
+    _node.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final focused = widget.focused;
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: (_) =>
-          ref.read(splitViewProvider.notifier).focus(second: second),
+          ref.read(splitViewProvider.notifier).focus(second: widget.second),
       child: Stack(
         children: [
-          Positioned.fill(child: child),
+          Positioned.fill(
+            child: Focus(
+              focusNode: _node,
+              onFocusChange: _onKeyboard,
+              child: SplitPaneScope(active: focused, child: widget.child),
+            ),
+          ),
           Positioned(
             left: 0,
             right: 0,

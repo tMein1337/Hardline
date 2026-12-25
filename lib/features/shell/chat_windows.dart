@@ -532,7 +532,7 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
       return true;
     }
     if (!_platform.supported) {
-      if (beside) ref.read(splitViewProvider.notifier).openBeside(roomId);
+      if (beside) _openBeside(roomId);
       return false;
     }
     if (!_opening.add(roomId)) return true;
@@ -574,7 +574,7 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
       if (!current() || viewId == null || !arrived) {
         if (viewId != null) unawaited(platform.close(viewId));
         if (current() && beside) {
-          ref.read(splitViewProvider.notifier).openBeside(roomId);
+          _openBeside(roomId);
         }
         return false;
       }
@@ -670,6 +670,17 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
       ?session.remember(entry.roomId, frame),
       if (forget && !session.closingAll) session.markOpen(entry.roomId, false),
     ]);
+  }
+
+  /// Where there is no window to open: beside the chat, unless the room is on
+  /// screen already.
+  void _openBeside(String roomId) {
+    final split = ref.read(splitViewProvider.notifier);
+    if (ref.read(selectedRoomIdProvider) == roomId) {
+      split.focus(second: false);
+    } else {
+      split.openBeside(roomId);
+    }
   }
 
   /// Closes the window and shows its room in the main window again, as if

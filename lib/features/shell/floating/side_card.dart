@@ -52,7 +52,7 @@ final sideCardShowsCallProvider = Provider<bool>((ref) {
 final sideCardShowsFollowingProvider = Provider<bool>(
   (ref) =>
       ref.watch(selectedSpaceIdProvider) == kHomeSpaceId &&
-      ref.watch(selectedRoomIdProvider) == null,
+      ref.watch(activeRoomIdProvider) == null,
 );
 
 /// The card on the right: one tab at a time, chosen in its own tab row.

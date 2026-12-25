@@ -57,23 +57,35 @@ class DmDragState {
   final PinZone? over;
 }
 
-class DmDragController extends Notifier<DmDragState?> {
+/// Which pointer carries a drag, and when it goes up.
+///
+/// The Draggable says when its drag ends, but only while it is mounted: one
+/// rebuilt away mid-drag (the list re-sorted, the room was left) would leave
+/// the zones out for good. So the pointer going up ends the drag too, once
+/// the Draggable has seen it.
+class DragPointer {
   PointerRoute? _pointerUp;
 
-  /// Pointers down on a draggable chat, and where they went down.
+  /// Pointers down on something draggable, and where they went down.
   final _downs = <int, Offset>{};
 
   /// The pointer carrying the drag.
   int? _pointer;
 
-  void notePointerDown(int pointer, Offset position) =>
-      _downs[pointer] = position;
+  /// Where that pointer went down.
+  Offset origin = Offset.zero;
 
-  void forgetPointer(int pointer) => _downs.remove(pointer);
+  /// Whether the drag's pointer was cancelled rather than let go.
+  bool cancelled = false;
+
+  void noteDown(int pointer, Offset position) => _downs[pointer] = position;
+
+  void forget(int pointer) => _downs.remove(pointer);
 
   /// A drag is starting where a pointer went down: that pointer carries it.
   /// Both recognizers start a drag at the pointer's first position.
-  void claimPointerAt(Offset position) {
+  void claimAt(Offset position) {
+    origin = position;
     int? best;
     var bestDistance = double.infinity;
     for (final MapEntry(key: pointer, value: down) in _downs.entries) {
@@ -86,48 +98,52 @@ class DmDragController extends Notifier<DmDragState?> {
     _pointer = best;
   }
 
-  /// Whether the drag's pointer was cancelled rather than let go: the window
-  /// lost the mouse, or the system took the touch. That is no drop outside
-  /// the zones, and unpins nothing.
-  bool get pointerCancelled => _pointerCancelled;
-  bool _pointerCancelled = false;
-
-  void notePointerCancel(int pointer) {
-    if (pointer == _pointer) _pointerCancelled = true;
+  void noteCancel(int pointer) {
+    if (pointer == _pointer) cancelled = true;
   }
 
-  @override
-  DmDragState? build() {
-    ref.onDispose(_stopWatching);
-    return null;
-  }
-
-  void start(DmDragData data) {
-    _pointerCancelled = false;
-    state = DmDragState(data);
-    // The Draggable says when its drag ends, but only while it is mounted:
-    // a row rebuilt away mid-drag (the list re-sorted) would leave the dock
-    // and the zones out for good. So the pointer going up ends it too, once
-    // the Draggable has seen it.
-    _stopWatching();
+  /// Calls [onUp] just after the pointer that carries the drag is gone.
+  void watch(VoidCallback onUp) {
+    cancelled = false;
+    stop();
     final pointer = _pointer;
     final route = _pointerUp = (event) {
       if (pointer != null && event.pointer != pointer) return;
       if (event is PointerUpEvent || event is PointerCancelEvent) {
-        _stopWatching();
-        scheduleMicrotask(() {
-          if (ref.mounted) end();
-        });
+        stop();
+        scheduleMicrotask(onUp);
       }
     };
     GestureBinding.instance.pointerRouter.addGlobalRoute(route);
   }
 
-  void _stopWatching() {
+  void stop() {
     final route = _pointerUp;
     if (route == null) return;
     _pointerUp = null;
     GestureBinding.instance.pointerRouter.removeGlobalRoute(route);
+  }
+}
+
+class DmDragController extends Notifier<DmDragState?> {
+  final pointer = DragPointer();
+
+  /// Whether the drag's pointer was cancelled rather than let go: the window
+  /// lost the mouse, or the system took the touch. That is no drop outside
+  /// the zones, and unpins nothing.
+  bool get pointerCancelled => pointer.cancelled;
+
+  @override
+  DmDragState? build() {
+    ref.onDispose(pointer.stop);
+    return null;
+  }
+
+  void start(DmDragData data) {
+    state = DmDragState(data);
+    pointer.watch(() {
+      if (ref.mounted) end();
+    });
   }
 
   void hover(PinZone? zone) {
@@ -142,7 +158,7 @@ class DmDragController extends Notifier<DmDragState?> {
   }
 
   void end() {
-    _stopWatching();
+    pointer.stop();
     state = null;
   }
 }
@@ -172,12 +188,12 @@ class DmDraggable extends ConsumerWidget {
     // first, or every swipe through a scrolling list would start a drag.
     return Listener(
       onPointerDown: (event) =>
-          drag.notePointerDown(event.pointer, event.position),
-      onPointerUp: (event) => drag.forgetPointer(event.pointer),
+          drag.pointer.noteDown(event.pointer, event.position),
+      onPointerUp: (event) => drag.pointer.forget(event.pointer),
       // Seen before the Draggable hears of it.
       onPointerCancel: (event) {
-        drag.notePointerCancel(event.pointer);
-        drag.forgetPointer(event.pointer);
+        drag.pointer.noteCancel(event.pointer);
+        drag.pointer.forget(event.pointer);
       },
       child: _draggable(
         context,
@@ -194,9 +210,9 @@ class DmDraggable extends ConsumerWidget {
     required bool touch,
     required Widget child,
   }) {
-    return _DeviceDraggable(
+    return DeviceDraggable<DmDragData>(
       touch: touch,
-      onPick: ref.read(dmDragProvider.notifier).claimPointerAt,
+      onPick: ref.read(dmDragProvider.notifier).pointer.claimAt,
       data: data,
       maxSimultaneousDrags: 1,
       dragAnchorStrategy: pointerDragAnchorStrategy,
@@ -224,10 +240,12 @@ class DmDraggable extends ConsumerWidget {
 
 /// A [Draggable] that only listens to the mouse, or only to touch and pens;
 /// touch drags start after a long press.
-class _DeviceDraggable extends Draggable<DmDragData> {
-  const _DeviceDraggable({
+class DeviceDraggable<T extends Object> extends Draggable<T> {
+  const DeviceDraggable({
+    super.key,
     required this.touch,
     required this.onPick,
+    this.mouseSlop = _kMouseDragSlop,
     required super.child,
     required super.feedback,
     super.data,
@@ -237,9 +255,13 @@ class _DeviceDraggable extends Draggable<DmDragData> {
     super.onDragStarted,
     super.onDragEnd,
     super.onDraggableCanceled,
+    super.hitTestBehavior,
   });
 
   final bool touch;
+
+  /// How far a mouse has to move before a click becomes a drag.
+  final double mouseSlop;
 
   /// Told where the drag starts, before it does.
   final void Function(Offset position) onPick;
@@ -264,6 +286,7 @@ class _DeviceDraggable extends Draggable<DmDragData> {
         };
     }
     return _SlopMultiDragGestureRecognizer(
+        slop: mouseSlop,
         supportedDevices: {
           for (final kind in PointerDeviceKind.values)
             if (!_touchKinds.contains(kind)) kind,
@@ -421,23 +444,32 @@ class _DashPainter extends CustomPainter {
 const _kMouseDragSlop = 6.0;
 
 class _SlopMultiDragGestureRecognizer extends MultiDragGestureRecognizer {
-  _SlopMultiDragGestureRecognizer({super.supportedDevices})
+  _SlopMultiDragGestureRecognizer({required this.slop, super.supportedDevices})
     : super(debugOwner: null);
+
+  final double slop;
 
   @override
   MultiDragPointerState createNewPointerState(PointerDownEvent event) =>
-      _SlopPointerState(event.position, event.kind, gestureSettings);
+      _SlopPointerState(slop, event.position, event.kind, gestureSettings);
 
   @override
-  String get debugDescription => 'dm drag';
+  String get debugDescription => 'chat drag';
 }
 
 class _SlopPointerState extends MultiDragPointerState {
-  _SlopPointerState(super.initialPosition, super.kind, super.gestureSettings);
+  _SlopPointerState(
+    this.slop,
+    super.initialPosition,
+    super.kind,
+    super.gestureSettings,
+  );
+
+  final double slop;
 
   @override
   void checkForResolutionAfterMove() {
-    if (pendingDelta!.distance > _kMouseDragSlop) {
+    if (pendingDelta!.distance > slop) {
       resolve(GestureDisposition.accepted);
     }
   }

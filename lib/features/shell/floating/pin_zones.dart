@@ -308,10 +308,10 @@ class PinnedDmButton extends ConsumerWidget {
       message: room.name,
       child: Hoverable(
         onTap: () {
-          ref.read(selectedSpaceIdProvider.notifier).select(kHomeSpaceId);
+          if (openAside(ref, room.id)) return;
           ref
-              .read(selectedRoomIdsProvider.notifier)
-              .select(spaceId: kHomeSpaceId, roomId: room.id);
+              .read(splitViewProvider.notifier)
+              .open(spaceId: kHomeSpaceId, roomId: room.id);
         },
         onSecondaryTap: () => _openPersonMenu(context, room),
         held: ref.watch(

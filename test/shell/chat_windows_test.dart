@@ -286,7 +286,7 @@ void main() {
     expect(platform.calls.last, 'close 1');
   });
 
-  test('the chat comes back into the pane that has the focus', () async {
+  test('the chat comes back into the first pane', () async {
     final platform = _FakePlatform();
     final c = await container(platform);
     final windows = c.read(chatWindowsProvider.notifier);
@@ -294,8 +294,8 @@ void main() {
     await windows.open(_b, roomName: 'Bravo');
 
     windows.bringBack(1);
-    expect(c.read(splitViewProvider).roomId, _b);
-    expect(c.read(selectedRoomIdProvider), _a);
+    expect(c.read(splitViewProvider).roomId, _c);
+    expect(c.read(selectedRoomIdProvider), _b);
   });
 
   test(
@@ -488,6 +488,13 @@ void main() {
     );
     expect(platform.calls, ['open #Bravo - Hardline', 'close 1']);
     expect(c.read(splitViewProvider).roomId, _b);
+  });
+
+  test('where there are no chat windows, the open room stays put', () async {
+    final c = await container(_FakePlatform(supported: false));
+    await c.read(chatWindowsProvider.notifier).open(_a, roomName: 'Alpha');
+    expect(c.read(selectedRoomIdProvider), _a);
+    expect(c.read(splitViewProvider).isOpen, isFalse);
   });
 
   test('where there are no chat windows, the room opens beside', () async {

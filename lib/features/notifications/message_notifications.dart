@@ -11,6 +11,7 @@ import '../../core/providers/injected_providers.dart';
 import '../chat/chat_prefs.dart';
 import '../people/own_status.dart';
 import '../shell/selection_providers.dart';
+import '../shell/split_view.dart';
 import '../shell/chat_windows.dart';
 import 'desktop_notifications.dart';
 import 'notification_content.dart';
@@ -48,10 +49,7 @@ final appFocusedProvider = Provider<bool Function()>(
 /// a widget.
 void _openRoom(Ref ref, String roomId) {
   final spaceId = placeOfRoom(ref.read(clientProvider), roomId);
-  ref.read(selectedSpaceIdProvider.notifier).select(spaceId);
-  ref
-      .read(selectedRoomIdsProvider.notifier)
-      .select(spaceId: spaceId, roomId: roomId);
+  ref.read(splitViewProvider.notifier).open(spaceId: spaceId, roomId: roomId);
 }
 
 /// Whether a message in [roomId] deserves a notification right now.

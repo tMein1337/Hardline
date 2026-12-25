@@ -8,6 +8,7 @@ import '../../../theme/theme_context.dart';
 import '../../common/mx_avatar.dart';
 import '../../phone/phone_layout.dart';
 import '../../shell/selection_providers.dart';
+import '../../shell/split_view.dart';
 import '../../spaces/space_summary.dart';
 import '../invites_provider.dart';
 import '../../../l10n/l10n.dart';
@@ -43,13 +44,16 @@ class _InviteCardState extends ConsumerState<InviteCard> {
 
     try {
       if (accept) {
+        final untouched = ref.read(splitViewProvider.notifier).untouched();
         await actions.accept(invite.roomId);
         if (!mounted) return;
         // Opening what was just accepted, so the answer visibly leads
         // somewhere. A space becomes the selected rail entry; a room becomes
         // the open room in whichever list it lands in.
         if (invite.isSpace) {
-          ref.read(selectedSpaceIdProvider.notifier).select(invite.roomId);
+          ref
+              .read(splitViewProvider.notifier)
+              .showPlace(invite.roomId, takeFocus: untouched());
         } else {
           // The phone shows this card whatever space is selected: the chat
           // opens over that space's list, and Back returns there. Where the
@@ -58,8 +62,12 @@ class _InviteCardState extends ConsumerState<InviteCard> {
               ? ref.read(selectedSpaceIdProvider)
               : kHomeSpaceId;
           ref
-              .read(selectedRoomIdsProvider.notifier)
-              .select(spaceId: spaceId, roomId: invite.roomId);
+              .read(splitViewProvider.notifier)
+              .openFromList(
+                spaceId: spaceId,
+                roomId: invite.roomId,
+                takeFocus: untouched(),
+              );
         }
       } else {
         await actions.decline(invite.roomId);

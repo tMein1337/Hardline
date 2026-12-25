@@ -4,12 +4,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
+import '../../theme/app_layout.dart';
 import '../rooms/room_list_item.dart';
 import '../rooms/room_tags.dart';
 import '../spaces/space_summary.dart';
 import 'floating/dock_entries_provider.dart';
 import 'floating/pinned_dms.dart';
 import 'selection_providers.dart';
+import 'split_view.dart';
 
 /// The rooms of one rail or dock entry, in the order the list draws them.
 typedef SpaceRooms = ({String spaceId, List<RoomListItem> rooms});
@@ -97,10 +99,22 @@ RoomPlace? nextUnread(
 }
 
 /// The rooms of every entry of the dock, in the order they are drawn.
+///
+/// Without the room of the second pane: stepping is the first pane's, and
+/// that one is on screen already.
 List<SpaceRooms> visibleRoomLists(T Function<T>(ProviderListenable<T>) read) {
+  final beside = read(phoneLayoutActiveProvider)
+      ? null
+      : read(splitViewProvider).roomId;
   return [
     for (final entry in read(dockEntriesProvider).items)
-      (spaceId: entry.id, rooms: _floatingDrawnOrder(read, entry.id)),
+      (
+        spaceId: entry.id,
+        rooms: [
+          for (final room in _floatingDrawnOrder(read, entry.id))
+            if (room.id != beside) room,
+        ],
+      ),
   ];
 }
 
@@ -137,8 +151,8 @@ bool stepToRoom(WidgetRef ref, int by) {
   );
   if (target == null) return false;
   ref
-      .read(selectedRoomIdsProvider.notifier)
-      .select(spaceId: spaceId, roomId: target);
+      .read(splitViewProvider.notifier)
+      .openFromList(spaceId: spaceId, roomId: target);
   return true;
 }
 
@@ -152,9 +166,8 @@ bool stepToUnread(WidgetRef ref, int by) {
     by,
   );
   if (place == null) return false;
-  ref.read(selectedSpaceIdProvider.notifier).select(place.spaceId);
   ref
-      .read(selectedRoomIdsProvider.notifier)
-      .select(spaceId: place.spaceId, roomId: place.roomId);
+      .read(splitViewProvider.notifier)
+      .open(spaceId: place.spaceId, roomId: place.roomId);
   return true;
 }

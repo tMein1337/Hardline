@@ -17,6 +17,7 @@ import '../../core/providers/injected_providers.dart';
 import '../chat/highlight_provider.dart';
 import '../shell/chat_windows.dart';
 import '../shell/selection_providers.dart';
+import '../shell/split_view.dart';
 import '../voice/call_view_provider.dart';
 import '../voice/join_voice_action.dart';
 import '../voice/voice_joinability.dart';
@@ -32,17 +33,21 @@ void openRoom(WidgetRef ref, String roomId) => _openRoom(ref.read, roomId);
 /// such as an action from a context card that has since closed.
 ///
 /// [spaceId] is where it is listed, for a room sync may not have brought yet.
+/// For [takeFocus] see [SplitView.openFromList].
 void openRoomIn(
   ProviderContainer providers,
   String roomId, {
   String? spaceId,
-}) => _openRoom(providers.read, roomId, spaceId);
+  bool takeFocus = true,
+}) =>
+    _openRoom(providers.read, roomId, listedIn: spaceId, takeFocus: takeFocus);
 
 void _openRoom(
   T Function<T>(ProviderListenable<T>) read,
-  String roomId, [
+  String roomId, {
   String? listedIn,
-]) {
+  bool takeFocus = true,
+}) {
   // A room in a window of its own is read there; the main window keeps what
   // it shows.
   final windows = read(chatWindowsProvider.notifier);
@@ -54,11 +59,9 @@ void _openRoom(
   // shows the room, comes forward.
   windows.showMainIfBehind();
   final spaceId = listedIn ?? placeOfRoom(read(clientProvider), roomId);
-
-  read(selectedSpaceIdProvider.notifier).select(spaceId);
   read(
-    selectedRoomIdsProvider.notifier,
-  ).select(spaceId: spaceId, roomId: roomId);
+    splitViewProvider.notifier,
+  ).open(spaceId: spaceId, roomId: roomId, takeFocus: takeFocus);
 }
 
 /// Opens the room of the call we are in, showing the call rather than the

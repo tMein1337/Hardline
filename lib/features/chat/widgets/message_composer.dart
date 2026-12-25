@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../shell/split_view.dart';
 import '../../rooms/room_list_provider.dart';
 import '../../../core/matrix/transfers.dart';
 import '../../../core/providers/injected_providers.dart';
@@ -473,7 +474,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
       }
     } finally {
       if (mounted) setState(() => _sending = false);
-      _focus.requestFocus();
+      _takeKeyboardBack();
     }
   }
 
@@ -499,8 +500,14 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
           );
     } finally {
       if (mounted) setState(() => _sending = false);
-      _focus.requestFocus();
+      _takeKeyboardBack();
     }
+  }
+
+  /// After a send. Not when somebody has gone to the chat beside this one in
+  /// the meantime.
+  void _takeKeyboardBack() {
+    if (mounted && !SplitPaneScope.leftBehind(context)) _focus.requestFocus();
   }
 
   /// Up in an empty box edits our newest message, as in most chat clients.
@@ -546,7 +553,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
             threadRootId: widget.threadRootId,
           ),
     );
-    _focus.requestFocus();
+    _takeKeyboardBack();
   }
 
   Future<void> _sendAttachments(
@@ -1252,7 +1259,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
           inReplyTo: inReplyTo,
           threadRootId: widget.threadRootId,
         );
-    if (mounted) _focus.requestFocus();
+    _takeKeyboardBack();
   }
 
   Future<void> _openAddMenu(BuildContext anchor) async {

@@ -16,6 +16,7 @@ import '../../shell/chat_windows.dart';
 import '../../shell/floating/floating_card.dart';
 import '../../shell/floating/shell_prefs.dart';
 import '../../shell/selection_providers.dart';
+import '../../shell/split_view.dart';
 import '../../spaces/space_summary.dart';
 import '../call_controller_provider.dart';
 import '../call_view_prefs.dart';
@@ -76,7 +77,7 @@ final sideChatOfferedProvider = Provider<bool>((ref) {
   if (!ref.watch(callOnStageProvider)) return false;
   if (ref.watch(callInSideCardProvider)) return false;
   return ref.watch(selectedSpaceIdProvider) != kHomeSpaceId ||
-      ref.watch(selectedRoomIdProvider) != null;
+      ref.watch(activeRoomIdProvider) != null;
 });
 
 /// Brings the chat of [roomId] on screen, so that something can be typed into

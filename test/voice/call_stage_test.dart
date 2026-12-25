@@ -19,6 +19,7 @@ import 'package:hardline/theme/app_layout.dart';
 import 'package:hardline/features/voice/call_controller_provider.dart';
 import 'package:hardline/features/voice/call_view_prefs.dart';
 import 'package:hardline/features/voice/call_view_provider.dart';
+import 'package:hardline/features/shell/pane_drag.dart';
 import 'package:hardline/features/voice/floating/call_stage.dart';
 import 'package:hardline/features/voice/floating/side_call.dart';
 import 'package:hardline/features/voice/floating/tile_menu.dart';
@@ -328,6 +329,8 @@ void main() {
       WidgetTester tester, {
       Size size = const Size(1400, 900),
       Map<String, Object> prefs = const {},
+      VoidCallback? onClose,
+      VoidCallback? onSwap,
     }) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
@@ -349,7 +352,9 @@ void main() {
           ],
           child: MaterialApp(
             theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
-            home: const Scaffold(body: CallStage(roomId: _room)),
+            home: Scaffold(
+              body: CallStage(roomId: _room, onClose: onClose, onSwap: onSwap),
+            ),
           ),
         ),
       );
@@ -357,6 +362,51 @@ void main() {
       container = ProviderScope.containerOf(
         tester.element(find.byType(CallStage)),
       );
+    }
+
+    testWidgets('on the right of two chats it can be closed, swapped and '
+        'dragged', (tester) async {
+      var closed = 0;
+      var swapped = 0;
+      await pump(tester, onClose: () => closed++, onSwap: () => swapped++);
+      await tester.tap(find.byKey(const Key('split_swap')));
+      await tester.tap(find.byKey(const Key('split_close')));
+      expect((closed, swapped), (1, 1));
+
+      final drag = await tester.startGesture(
+        tester.getCenter(find.text('Lounge')),
+        kind: PointerDeviceKind.mouse,
+      );
+      await drag.moveBy(const Offset(-30, 0));
+      await tester.pump();
+      final data = container.read(paneDragProvider)?.data;
+      expect((data?.roomId, data?.fromSecond), (_room, true));
+      await drag.up();
+      await tester.pump();
+    });
+
+    for (final width in [170.0, 320.0]) {
+      testWidgets('the bars fit a side $width wide', (tester) async {
+        var closed = 0;
+        await pump(
+          tester,
+          size: Size(width, 700),
+          prefs: {
+            'call_view_v1': jsonEncode(
+              const CallViewPrefs(
+                alwaysShowTop: false,
+                pinButtons: true,
+              ).toJson(),
+            ),
+          },
+          onClose: () => closed++,
+          onSwap: () {},
+        );
+        expect(tester.takeException(), isNull);
+        expect(find.text('Lounge'), findsOneWidget);
+        await tester.tap(find.byKey(const Key('split_close')));
+        expect(closed, 1);
+      });
     }
 
     testWidgets('shows everyone with both bars, and the bars act', (

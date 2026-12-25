@@ -14,6 +14,7 @@ import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
 import '../../settings/widgets/settings_layout.dart';
 import '../../shell/selection_providers.dart';
+import '../../shell/split_view.dart';
 import '../space_hierarchy_provider.dart';
 import '../space_summary.dart';
 import '../../../l10n/l10n.dart';
@@ -205,7 +206,7 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
   /// Opens what was just made, so creating something lands you in it.
   void _select(String roomId, String? parentId) {
     if (_isSpace) {
-      ref.read(selectedSpaceIdProvider.notifier).select(roomId);
+      ref.read(splitViewProvider.notifier).showPlace(roomId);
       return;
     }
 
@@ -222,8 +223,8 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
       ref.invalidate(spaceHierarchyProvider(parentId));
     }
     ref
-        .read(selectedRoomIdsProvider.notifier)
-        .select(spaceId: spaceId, roomId: roomId);
+        .read(splitViewProvider.notifier)
+        .openFromList(spaceId: spaceId, roomId: roomId);
   }
 
   String _describe(Object error) {
