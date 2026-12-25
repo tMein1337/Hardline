@@ -1631,6 +1631,12 @@
       "error": {}
     }
   },
+  "identityServerLookupFailed": "The identity server could not look up the address ({statusCode}).",
+  "@identityServerLookupFailed": {
+    "placeholders": {
+      "statusCode": {}
+    }
+  },
   "identityServerRefusedRegister": "The identity server refused to register this account ({statusCode}).",
   "@identityServerRefusedRegister": {
     "placeholders": {

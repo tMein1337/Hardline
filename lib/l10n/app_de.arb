@@ -913,6 +913,7 @@
   "identityServer": "Identitätsserver",
   "identityServerAsksAccept": "Der Identitätsserver bittet dich, diese anzunehmen, bevor er für dich E-Mail-Adressen nachschlägt oder einlädt.",
   "identityServerHostError": "Identitätsserver {host}: {error}",
+  "identityServerLookupFailed": "Der Identitätsserver konnte die Adresse nicht nachschlagen ({statusCode}).",
   "identityServerRefusedRegister": "Der Identitätsserver hat die Registrierung dieses Kontos abgelehnt ({statusCode}).",
   "idscountPinnedMessages": "{idsCount} angeheftete Nachrichten",
   "ifCannotTellWindow": "Wenn es das Fenster nicht erkennt, fragt es.",
