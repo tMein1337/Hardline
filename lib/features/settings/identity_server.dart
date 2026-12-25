@@ -152,8 +152,6 @@ class IdentityServerSession {
     final details = _hashDetails ??= await _patiently(
       () => _http.get(_url('hash_details'), headers: _auth),
     );
-    // A server without lookups knows nobody.
-    if (details.statusCode == 404) return null;
     if (details.statusCode != 200) {
       _hashDetails = null;
       throw Exception(l10n.identityServerLookupFailed(details.statusCode));
@@ -162,7 +160,11 @@ class IdentityServerSession {
     final pepper = json['lookup_pepper'] as String? ?? '';
     final algorithms = (json['algorithms'] as List?)?.cast<String>() ?? [];
     final hashed = algorithms.contains('sha256');
-    if (!hashed && !algorithms.contains('none')) return null;
+    if (!hashed && !algorithms.contains('none')) {
+      throw Exception(
+        l10n.identityServerLookupFailed('algorithms: ${algorithms.join(', ')}'),
+      );
+    }
     final address = hashed
         ? hashThreePid(email, 'email', pepper)
         : plainThreePid(email, 'email');

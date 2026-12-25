@@ -34,9 +34,20 @@ void main() {
         );
     const email = 'alice@example.org';
     expect(await session(200, 200).lookupEmail(email), isNull);
-    expect(await session(404, 200).lookupEmail(email), isNull);
+    await expectLater(session(404, 200).lookupEmail(email), throwsException);
     await expectLater(session(403, 200).lookupEmail(email), throwsException);
     await expectLater(session(200, 500).lookupEmail(email), throwsException);
+  });
+
+  test('neither is a lookup this app does not know how to ask for', () async {
+    final session = IdentityServerSession(
+      _Client(
+        MockClient((_) async => http.Response('{"algorithms": ["new"]}', 200)),
+      ),
+      Uri.parse('https://is.example'),
+      'token',
+    );
+    await expectLater(session.lookupEmail('a@x.org'), throwsException);
   });
 
   test('too many lookups at once are waited out', () async {
