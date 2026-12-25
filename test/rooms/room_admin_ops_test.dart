@@ -358,6 +358,8 @@ void main() {
       expect(members().matching('LIDD').members.single.userId, _alice);
       expect(members().matching('bob:ex').members.single.userId, _bob);
       expect(members().matching('@Ali').members.single.userId, _alice);
+      client.member(_room, _bob, displayName: 'bob@work.example');
+      expect(members().matching('bob@work').members.single.userId, _bob);
       expect(members().matching('nobody').members, isEmpty);
       expect(members().matching('  ').members, hasLength(3));
     });

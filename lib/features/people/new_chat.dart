@@ -231,10 +231,8 @@ class _NewMessageState extends ConsumerState<NewMessage> with PeoplePicking {
   }
 
   @override
-  Widget build(BuildContext context) => UnsavedInput(
-    unsaved: () => _busy || picked.isNotEmpty,
-    child: _content(context),
-  );
+  Widget build(BuildContext context) =>
+      UnsavedInput(unsaved: () => _busy || hasInput, child: _content(context));
 
   Widget _content(BuildContext context) {
     final people = peopleMatching(_known, query.text);

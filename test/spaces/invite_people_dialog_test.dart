@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/notifications/push_routes.dart';
 import 'package:hardline/features/people/people_picker.dart';
 import 'package:hardline/features/phone/phone_layout.dart';
 import 'package:hardline/features/spaces/widgets/invite_people_dialog.dart';
@@ -216,6 +217,20 @@ void main() {
     expect(find.text('Already here'), findsOneWidget);
     await type(tester, '@ali', enter: true);
     expect(find.byKey(const Key('invite_picked_$_alice')), findsNothing);
+  });
+
+  testWidgets('something half typed is not lost to a notification', (
+    tester,
+  ) async {
+    await open(tester);
+    bool unsaved() => tester
+        .widget<UnsavedInput>(
+          find.descendant(of: dialog, matching: find.byType(UnsavedInput)),
+        )
+        .unsaved();
+    expect(unsaved(), isFalse);
+    await type(tester, '@stranger:far.aw');
+    expect(unsaved(), isTrue);
   });
 
   testWidgets('somebody already here is not blamed on permissions', (

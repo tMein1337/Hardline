@@ -52,6 +52,9 @@ mixin PeoplePicking<W extends StatefulWidget> on State<W> {
   /// search field: that person would be left out without a word.
   bool get canGo => !locked && picked.isNotEmpty && query.text.trim().isEmpty;
 
+  /// Whether closing now would lose something.
+  bool get hasInput => picked.isNotEmpty || query.text.trim().isNotEmpty;
+
   @override
   void dispose() {
     query.dispose();

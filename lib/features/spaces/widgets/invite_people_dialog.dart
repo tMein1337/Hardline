@@ -246,7 +246,7 @@ class _InvitePeopleDialogState extends ConsumerState<InvitePeopleDialog>
 
   @override
   Widget build(BuildContext context) => UnsavedInput(
-    unsaved: () => _busy || picked.isNotEmpty || _failed.isNotEmpty,
+    unsaved: () => _busy || hasInput || _failed.isNotEmpty,
     child: _failed.isNotEmpty ? _failures(context) : _picker(context),
   );
 

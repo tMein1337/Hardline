@@ -395,9 +395,12 @@ List<KnownPerson> peopleMatching(
   return starting.followedBy(containing).take(limit).toList();
 }
 
-/// What to look for in names and ids: the @ of an id is not in a name.
-String _needle(String query) =>
-    query.trim().toLowerCase().replaceFirst('@', '');
+/// What to look for in names and ids. An @ at the start may be meant as a
+/// mention, which is not in a name; one further in belongs to it.
+String _needle(String query) {
+  final text = query.trim().toLowerCase();
+  return text.startsWith('@') ? text.substring(1) : text;
+}
 
 /// The people in this account's rooms by name, without this account and those
 /// [skip] says to leave out.
