@@ -253,6 +253,17 @@ class _InvitePeopleDialogState extends ConsumerState<InvitePeopleDialog>
 
   Widget _picker(BuildContext context) {
     final members = ref.watch(roomMembersProvider(widget.roomId));
+    // The full list arrives a little later, and may have somebody in it who
+    // was picked meanwhile.
+    ref.listen(roomMembersProvider(widget.roomId), (_, now) {
+      final left = invitablePeople(picked.values.toList(), now);
+      if (_busy || left.length == picked.length) return;
+      setState(
+        () => picked
+          ..clear()
+          ..addAll({for (final person in left) person.userId: person}),
+      );
+    });
     // Who asked to join is waiting for this, and may share no other room with
     // this account.
     final asking = members.standing(MemberStanding.knocking);

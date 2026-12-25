@@ -8,6 +8,7 @@ import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/notifications/push_routes.dart';
 import 'package:hardline/features/people/people_picker.dart';
 import 'package:hardline/features/phone/phone_layout.dart';
+import 'package:hardline/features/rooms/room_members.dart';
 import 'package:hardline/features/spaces/widgets/invite_people_dialog.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
@@ -231,6 +232,19 @@ void main() {
     await press(tester, go);
     expect(client.calls, ['invite $_room @d123:far.away']);
     await noticeGone(tester);
+  });
+
+  testWidgets('somebody picked who turns out to be here is taken out', (
+    tester,
+  ) async {
+    await open(tester);
+    await pick(tester, _alice);
+    await pick(tester, _bob);
+    client.member(_room, _alice, displayName: 'Alice');
+    container.invalidate(roomMembersProvider(_room));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('invite_picked_$_alice')), findsNothing);
+    expect(find.byKey(const Key('invite_picked_$_bob')), findsOneWidget);
   });
 
   testWidgets('something half typed is not lost to a notification', (
