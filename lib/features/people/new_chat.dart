@@ -4,7 +4,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart' hide Visibility;
 import 'package:matrix/matrix.dart' as mx show Visibility;
@@ -15,18 +14,14 @@ import '../../l10n/l10n.dart';
 import '../../theme/theme_context.dart';
 import '../activity/activity_navigation.dart';
 import '../common/context_card.dart';
-import '../common/hoverable.dart';
-import '../common/mx_avatar.dart';
 import '../common/notice.dart';
 import '../notifications/push_routes.dart';
-import '../phone/phone_layout.dart';
-import '../phone/phone_sheet.dart';
 import '../rooms/room_members.dart';
-import '../settings/settings_screen.dart';
 import '../settings/widgets/settings_dialog.dart';
 import '../spaces/space_summary.dart';
 import '../spaces/widgets/create_room_dialog.dart';
 import '../spaces/widgets/invite_people_dialog.dart';
+import 'people_picker.dart';
 import 'person_actions.dart';
 
 /// What the plus in Home offers, under the button that [context] belongs to.
@@ -65,17 +60,7 @@ Future<void> showNewMessage(BuildContext context) {
   // What was picked is acted on once this has closed, and a refused invitation
   // is shown then too.
   final host = Navigator.of(context, rootNavigator: true).context;
-  if (isPhoneLayout(context)) {
-    return showPhoneSheet<void>(
-      context,
-      tall: true,
-      builder: (_) => FloatingSettingsTheme(child: NewMessage(host: host)),
-    );
-  }
-  return showDialog<void>(
-    context: context,
-    builder: (_) => NewMessage(host: host),
-  );
+  return showPeoplePicker(context, builder: (_) => NewMessage(host: host));
 }
 
 /// Makes a group chat and invites [people] to it.
@@ -119,26 +104,12 @@ Future<({String roomId, Map<KnownPerson, Object> failed})> createGroupChat(
   final failed = <KnownPerson, Object>{};
   for (final person in people) {
     try {
-      await _invite(client, roomId, person.userId);
+      await inviteWhenAllowed(client, roomId, person.userId);
     } catch (error) {
       failed[person] = error;
     }
   }
   return (roomId: roomId, failed: failed);
-}
-
-/// Invites [userId], waiting when the homeserver says that these are too many
-/// at once: a larger group runs into that.
-Future<void> _invite(Client client, String roomId, String userId) async {
-  for (var tries = 1; ; tries++) {
-    try {
-      return await client.inviteUser(roomId, userId);
-    } on MatrixException catch (error) {
-      final wait = error.retryAfterMs;
-      if (wait == null || wait > 30000 || tries == 5) rethrow;
-      await Future<void>.delayed(Duration(milliseconds: wait));
-    }
-  }
 }
 
 class NewMessage extends ConsumerStatefulWidget {
@@ -151,66 +122,35 @@ class NewMessage extends ConsumerStatefulWidget {
   ConsumerState<NewMessage> createState() => _NewMessageState();
 }
 
-class _NewMessageState extends ConsumerState<NewMessage> {
-  final _query = TextEditingController();
+class _NewMessageState extends ConsumerState<NewMessage> with PeoplePicking {
   final _name = TextEditingController();
-  late final _queryFocus = FocusNode(onKeyEvent: _onKey)
-    ..addListener(_focusChanged);
 
   /// As of when this opened: too much to go through with every sync.
   late final _known = peopleToMessage(ref.read(clientProvider));
 
-  /// In the order they were picked, by user id.
-  final _picked = <String, KnownPerson>{};
-
   bool _busy = false;
   String? _error;
 
-  bool get _isGroup => _picked.length > 1;
+  bool get _isGroup => picked.length > 1;
 
-  /// Not with a name still in the search field: that person would be left out
-  /// without a word.
-  bool get _canGo => !_busy && _picked.isNotEmpty && _query.text.trim().isEmpty;
+  @override
+  bool get locked => _busy;
+
+  @override
+  void onPicking() => _error = null;
+
+  @override
+  void onEnter() => unawaited(_go());
 
   @override
   void dispose() {
-    _query.dispose();
     _name.dispose();
-    _queryFocus
-      ..removeListener(_focusChanged)
-      ..dispose();
     super.dispose();
-  }
-
-  void _focusChanged() => setState(() {});
-
-  /// Backspace in the empty field takes the last person out again.
-  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent ||
-        event.logicalKey != LogicalKeyboardKey.backspace ||
-        _query.text.isNotEmpty ||
-        _picked.isEmpty ||
-        _busy) {
-      return KeyEventResult.ignored;
-    }
-    setState(() => _picked.remove(_picked.keys.last));
-    return KeyEventResult.handled;
-  }
-
-  void _toggle(KnownPerson person) {
-    if (_busy) return;
-    setState(() {
-      if (_picked.remove(person.userId) == null) {
-        _picked[person.userId] = person;
-      }
-      _query.clear();
-      _error = null;
-    });
   }
 
   /// Somebody not known here whose whole id was typed.
   KnownPerson? _stranger(List<KnownPerson> people) {
-    final typed = _query.text.trim();
+    final typed = query.text.trim();
     if (InvitePeopleDialog.validateUserId(typed) != null ||
         typed == ref.read(clientProvider).userID ||
         people.any((person) => person.userId == typed)) {
@@ -219,29 +159,12 @@ class _NewMessageState extends ConsumerState<NewMessage> {
     return KnownPerson(userId: typed, name: typed, avatarMxc: null);
   }
 
-  /// Enter in the search field: takes the only match, or goes on once
-  /// somebody is picked and nothing is typed.
-  void _submit(List<KnownPerson> offered) {
-    if (_query.text.trim().isEmpty) {
-      unawaited(_go());
-      return;
-    }
-    // Counting those already picked: the other of two matches is not who was
-    // meant.
-    final typed = _query.text.trim();
-    final meant =
-        offered.where((person) => person.userId == typed).firstOrNull ??
-        (offered.length == 1 ? offered.single : null);
-    if (meant != null && !_picked.containsKey(meant.userId)) _toggle(meant);
-    _queryFocus.requestFocus();
-  }
-
   Future<void> _go() async {
-    if (!_canGo) return;
+    if (!canGo) return;
     final host = widget.host;
     if (!_isGroup) {
       Navigator.of(context).pop();
-      if (host.mounted) await messagePerson(host, _picked.keys.single);
+      if (host.mounted) await messagePerson(host, picked.keys.single);
       return;
     }
     // A group is never made without encryption, and this client could not read
@@ -264,7 +187,7 @@ class _NewMessageState extends ConsumerState<NewMessage> {
       final (:roomId, :failed) = await createGroupChat(
         client,
         name: _name.text.trim(),
-        people: _picked.values.toList(),
+        people: picked.values.toList(),
       );
       await _arrived(client, roomId);
       // Another account was switched to meanwhile: the group is in the list of
@@ -309,29 +232,13 @@ class _NewMessageState extends ConsumerState<NewMessage> {
 
   @override
   Widget build(BuildContext context) => UnsavedInput(
-    unsaved: () => _busy || _picked.isNotEmpty,
+    unsaved: () => _busy || picked.isNotEmpty,
     child: _content(context),
   );
 
   Widget _content(BuildContext context) {
-    final phone = isPhoneLayout(context);
-    final people = peopleMatching(_known, _query.text);
+    final people = peopleMatching(_known, query.text);
     final offered = [...people, ?_stranger(people)];
-    final title = _isGroup ? l10n.newGroup : l10n.newMessage;
-    final go = FilledButton(
-      key: const Key('new_message_go'),
-      onPressed: _canGo ? _go : null,
-      style: phone
-          ? FilledButton.styleFrom(minimumSize: const Size.fromHeight(48))
-          : null,
-      child: _busy
-          ? const SizedBox.square(
-              dimension: 16,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-          : Text(_isGroup ? l10n.createGroup : l10n.openChat),
-    );
-
     final list = offered.isEmpty
         ? Align(
             alignment: Alignment.topLeft,
@@ -345,16 +252,17 @@ class _NewMessageState extends ConsumerState<NewMessage> {
             key: const Key('new_message_people'),
             padding: EdgeInsets.zero,
             itemCount: offered.length,
-            itemBuilder: (context, index) => _PersonRow(
+            itemBuilder: (context, index) => PersonPickRow(
+              key: Key('new_message_person_${offered[index].userId}'),
               person: offered[index],
-              picked: _picked.containsKey(offered[index].userId),
-              onTap: () => _toggle(offered[index]),
+              picked: picked.containsKey(offered[index].userId),
+              onTap: () => toggle(offered[index]),
             ),
           );
     final name = SettingsField(
       fieldKey: const Key('new_message_name'),
       label: l10n.groupNameOptional,
-      hint: [for (final person in _picked.values) person.name].join(', '),
+      hint: [for (final person in picked.values) person.name].join(', '),
       controller: _name,
       enabled: !_busy,
       onSubmitted: (_) => _go(),
@@ -370,114 +278,29 @@ class _NewMessageState extends ConsumerState<NewMessage> {
       ),
     };
 
-    if (phone) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            // The keyboard leaves a small phone little more than the list
-            // of people needs.
-            final tight = constraints.maxHeight < context.text.sized(420);
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 14,
-              children: [
-                if (!tight)
-                  Text(
-                    title,
-                    style: context.text.title.copyWith(
-                      fontSize: context.text.sized(18),
-                      fontWeight: FontWeight.w700,
-                      color: context.colors.textHeader,
-                    ),
-                  ),
-                _field(context, offered, maxHeight: tight ? 62 : 96),
-                Expanded(child: list),
-                if (_isGroup && !(tight && _queryFocus.hasFocus)) name,
-                ?error,
-                go,
-              ],
-            );
-          },
-        ),
-      );
-    }
-    return SettingsDialog(
-      width: 440,
-      title: title,
-      scrolls: false,
-      actions: [
-        TextButton(
-          onPressed: _busy ? null : () => Navigator.of(context).pop(),
-          child: Text(l10n.cancel),
-        ),
-        go,
-      ],
-      children: [
-        _field(context, offered),
-        Flexible(
-          child: SizedBox(height: _isGroup ? 196 : 276, child: list),
-        ),
-        if (_isGroup) name,
-        ?error,
-      ],
+    return PeoplePickerFrame(
+      title: _isGroup ? l10n.newGroup : l10n.newMessage,
+      field: (maxHeight) => peopleField(
+        context,
+        name: 'new_message',
+        hint: l10n.nameUserID,
+        onSubmitted: () => submitQuery(offered),
+        maxHeight: maxHeight,
+      ),
+      list: list,
+      listHeight: _isGroup ? 196 : 276,
+      extra: _isGroup ? name : null,
+      typing: queryFocus.hasFocus,
+      error: error,
+      onCancel: _busy ? null : () => Navigator.of(context).pop(),
+      go: PickerGoButton(
+        key: const Key('new_message_go'),
+        label: _isGroup ? l10n.createGroup : l10n.openChat,
+        busy: _busy,
+        onPressed: canGo ? _go : null,
+      ),
     );
   }
-
-  /// Who is picked, and the text field to find more people with.
-  Widget _field(
-    BuildContext context,
-    List<KnownPerson> offered, {
-    double maxHeight = 96,
-  }) => GestureDetector(
-    onTap: _queryFocus.requestFocus,
-    child: InputDecorator(
-      isFocused: _queryFocus.hasFocus,
-      decoration: settingsFieldDecoration(context),
-      child: ConstrainedBox(
-        // Many people scroll here instead of pushing the list away.
-        constraints: BoxConstraints(maxHeight: maxHeight),
-        child: SingleChildScrollView(
-          reverse: true,
-          child: Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              for (final person in _picked.values)
-                _PickedChip(person: person, onTap: () => _toggle(person)),
-              SizedBox(
-                width: 150,
-                child: TextField(
-                  key: const Key('new_message_query'),
-                  controller: _query,
-                  focusNode: _queryFocus,
-                  autofocus: true,
-                  enabled: !_busy,
-                  style: context.text.inputText,
-                  decoration: InputDecoration(
-                    isCollapsed: true,
-                    contentPadding: EdgeInsets.zero,
-                    filled: false,
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    disabledBorder: InputBorder.none,
-                    hintText: l10n.nameUserID,
-                    hintStyle: context.text.inputText.copyWith(
-                      color: context.colors.textMuted,
-                    ),
-                  ),
-                  onChanged: (_) => setState(() => _error = null),
-                  onSubmitted: (_) => _submit(offered),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
 }
 
 /// Waits until sync has brought the room just made, so that it opens as the
@@ -497,147 +320,5 @@ Future<void> _arrived(Client client, String roomId) async {
     // The group is made: whatever went wrong here must not read as if it
     // were not, or it would be made a second time.
     debugPrint('Waiting for the group chat $roomId failed: $error');
-  }
-}
-
-class _PickedChip extends StatelessWidget {
-  const _PickedChip({required this.person, required this.onTap});
-
-  final KnownPerson person;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Semantics(
-      button: true,
-      label: l10n.removePersonName(person.name),
-      excludeSemantics: true,
-      child: Hoverable(
-        key: Key('new_message_picked_${person.userId}'),
-        onTap: onTap,
-        builder: (context, hovered) => Container(
-          height: 28,
-          padding: const EdgeInsets.fromLTRB(4, 0, 8, 0),
-          decoration: ShapeDecoration(
-            color: colors.textHeader.withValues(alpha: hovered ? 0.2 : 0.12),
-            shape: const StadiumBorder(),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 6,
-            children: [
-              MxAvatar(
-                name: person.name,
-                seed: person.userId,
-                mxcUri: person.avatarMxc,
-                size: 20,
-              ),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 160),
-                child: Text(
-                  person.name,
-                  style: context.text.messageBody.copyWith(
-                    fontSize: context.text.sized(13),
-                    fontWeight: FontWeight.w500,
-                    color: colors.textHeader,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              Icon(Icons.close, size: 13, color: colors.textHeader),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _PersonRow extends StatelessWidget {
-  const _PersonRow({
-    required this.person,
-    required this.picked,
-    required this.onTap,
-  });
-
-  final KnownPerson person;
-  final bool picked;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Semantics(
-      button: true,
-      selected: picked,
-      child: Hoverable(
-        key: Key('new_message_person_${person.userId}'),
-        onTap: onTap,
-        focusable: true,
-        builder: (context, hovered) => Container(
-          height: (isPhoneLayout(context) ? 14 : 8) + context.text.sized(38),
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          decoration: ShapeDecoration(
-            color: hovered ? colors.listItemHover : null,
-            shape: context.shapes.row(),
-          ),
-          child: Row(
-            spacing: 12,
-            children: [
-              MxAvatar(
-                name: person.name,
-                seed: person.userId,
-                mxcUri: person.avatarMxc,
-                size: 32,
-              ),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      person.name,
-                      style: context.text.messageBody.copyWith(
-                        fontWeight: FontWeight.w500,
-                        color: colors.textHeader,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    // Two people can share a name.
-                    if (person.userId != person.name)
-                      Text(
-                        person.userId,
-                        style: context.text.timestamp.copyWith(
-                          color: colors.textMuted,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                  ],
-                ),
-              ),
-              Container(
-                width: 22,
-                height: 22,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: picked ? colors.textHeader : null,
-                  border: Border.all(
-                    color: picked ? colors.textHeader : colors.textMuted,
-                    width: 1.5,
-                  ),
-                ),
-                child: picked
-                    ? Icon(Icons.check, size: 14, color: colors.floatingSurface)
-                    : null,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 }

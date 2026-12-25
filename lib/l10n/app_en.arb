@@ -131,6 +131,8 @@
   "allThreads": "All threads",
   "allTypes": "All types",
   "allow": "Allow",
+  "alreadyHere": "Already here",
+  "alreadyInvited": "Already invited",
   "alreadyHereAlreadyInvited": "Already here or invited.",
   "alreadyOpenTitle": "Already open",
   "alsoBoundLabelOnly": "Also bound to \"{label}\". Only one of the two will fire.",
@@ -1774,6 +1776,14 @@
   "invitationsArriveRailTheir": "Invitations arrive on the rail on their own — there is nothing to do here for one of those.",
   "invite": "Invite",
   "invitePeople": "Invite people",
+  "invitePeopleCount": "{count, plural, =0{Invite} =1{Invite} other{Invite {count} people}}",
+  "@invitePeopleCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "inviteRoomName": "Invite to {roomName}",
   "@inviteRoomName": {
     "placeholders": {
@@ -1781,6 +1791,22 @@
     }
   },
   "invited": "Invited",
+  "invitedCount": "{count, plural, =1{1 person invited} other{{count} people invited}}",
+  "@invitedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "invitedOthersCount": "{count, plural, =1{1 other person invited.} other{{count} other people invited.}}",
+  "@invitedOthersCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "invitedPeople": "Invited people",
   "inviterInvited": "{inviter} invited you",
   "@inviterInvited": {
@@ -2074,6 +2100,8 @@
   "newMessageOrRoom": "New message or room",
   "no": "No",
   "nobodyByThatName": "Nobody here by that name. Type the full user ID, like @name:server.",
+  "nobodyByThatNameInvite": "Nobody by that name. Type the full user ID, like @name:server, or an email address.",
+  "notEverybodyInvited": "Not everybody could be invited.",
   "notAllKeysBackedUp": "Not all keys are backed up",
   "onlyForYou": "Only for you",
   "onlyOnYourOwnDevice": "Only on your own device.",
