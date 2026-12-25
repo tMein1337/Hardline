@@ -89,6 +89,7 @@ class _InvitePeopleDialogState extends ConsumerState<InvitePeopleDialog>
     with PeoplePicking {
   /// As of when this opened: too much to go through with every sync.
   late final _known = peopleToMessage(ref.read(clientProvider));
+  late final _knownIds = {for (final person in _known) person.userId};
 
   /// The invitations that did not work, by user id or email address.
   late var _failed = {
@@ -130,8 +131,9 @@ class _InvitePeopleDialogState extends ConsumerState<InvitePeopleDialog>
     IdentityServerSession? session;
     String? noSession;
     if (people.any((p) => InvitePeopleDialog.looksLikeEmail(p.userId))) {
+      // Its terms are asked for even when this was dismissed meanwhile.
       session = await openIdentitySession(
-        context,
+        host,
         ref,
         onProblem: (text) => noSession = text,
       );

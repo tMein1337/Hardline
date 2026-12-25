@@ -219,6 +219,20 @@ void main() {
     expect(find.byKey(const Key('invite_picked_$_alice')), findsNothing);
   });
 
+  testWidgets('somebody who asked to join is found by name', (tester) async {
+    client.member(
+      _room,
+      '@d123:far.away',
+      displayName: 'Dora',
+      membership: Membership.knock,
+    );
+    await open(tester);
+    await type(tester, 'dora', enter: true);
+    await press(tester, go);
+    expect(client.calls, ['invite $_room @d123:far.away']);
+    await noticeGone(tester);
+  });
+
   testWidgets('something half typed is not lost to a notification', (
     tester,
   ) async {
