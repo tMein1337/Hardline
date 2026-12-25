@@ -89,7 +89,6 @@ class _InvitePeopleDialogState extends ConsumerState<InvitePeopleDialog>
     with PeoplePicking {
   /// As of when this opened: too much to go through with every sync.
   late final _known = peopleToMessage(ref.read(clientProvider));
-  late final _knownIds = {for (final person in _known) person.userId};
 
   /// The invitations that did not work, by user id or email address.
   late var _failed = {
@@ -254,20 +253,20 @@ class _InvitePeopleDialogState extends ConsumerState<InvitePeopleDialog>
 
   Widget _picker(BuildContext context) {
     final members = ref.watch(roomMembersProvider(widget.roomId));
-    final people = peopleMatching(
-      invitablePeople([
-        ..._known,
-        // Who asked to join may share no other room with this account.
-        for (final member in members.standing(MemberStanding.knocking))
-          if (!_knownIds.contains(member.userId))
-            KnownPerson(
-              userId: member.userId,
-              name: member.name,
-              avatarMxc: member.avatarMxc,
-            ),
-      ], members),
-      query.text,
-    );
+    // Who asked to join is waiting for this, and may share no other room with
+    // this account.
+    final asking = members.standing(MemberStanding.knocking);
+    final askingIds = {for (final member in asking) member.userId};
+    final people = peopleMatching([
+      for (final member in asking)
+        KnownPerson(
+          userId: member.userId,
+          name: member.name,
+          avatarMxc: member.avatarMxc,
+        ),
+      for (final person in invitablePeople(_known, members))
+        if (!askingIds.contains(person.userId)) person,
+    ], query.text);
     // Who is here already is only of interest when looked for: otherwise the
     // person seems to be unknown.
     final here = query.text.trim().isEmpty
@@ -275,7 +274,7 @@ class _InvitePeopleDialogState extends ConsumerState<InvitePeopleDialog>
         : [
             for (final member in members.matching(query.text).members)
               if (member.standing != MemberStanding.knocking) member,
-          ].take(100).toList();
+          ];
     final stranger = _stranger([
       for (final person in people) person.userId,
       for (final member in here) member.userId,

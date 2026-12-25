@@ -375,11 +375,7 @@ List<KnownPerson> peopleToMessage(Client client) {
 ///
 /// Somebody whose name starts with it is the likelier answer and comes first.
 /// The order stays the same otherwise.
-List<KnownPerson> peopleMatching(
-  List<KnownPerson> people,
-  String query, {
-  int limit = 100,
-}) {
+List<KnownPerson> peopleMatching(List<KnownPerson> people, String query) {
   final needle = _needle(query);
   final starting = <KnownPerson>[];
   final containing = <KnownPerson>[];
@@ -392,7 +388,7 @@ List<KnownPerson> peopleMatching(
       containing.add(person);
     }
   }
-  return starting.followedBy(containing).take(limit).toList();
+  return [...starting, ...containing];
 }
 
 /// What to look for in names and ids. An @ at the start may be meant as a
