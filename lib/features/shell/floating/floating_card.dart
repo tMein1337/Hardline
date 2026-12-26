@@ -25,6 +25,7 @@ class FloatingCard extends StatelessWidget {
     this.padding = EdgeInsets.zero,
     this.inCall = false,
     this.radius,
+    this.plainBehind = false,
   });
 
   final Widget child;
@@ -35,6 +36,11 @@ class FloatingCard extends StatelessWidget {
 
   /// Overrides the theme's card radius.
   final double? radius;
+
+  /// Whether nothing but a flat colour or a soft gradient is ever behind the
+  /// card. Blurring that changes nothing one can see, so it is left out: in a
+  /// browser on a phone it is among the most expensive things to draw.
+  final bool plainBehind;
 
   @override
   Widget build(BuildContext context) {
@@ -57,7 +63,7 @@ class FloatingCard extends StatelessWidget {
       decoration: ShapeDecoration(color: fill, shape: bordered),
       child: Padding(padding: padding, child: child),
     );
-    if (background == CardBackground.blur) {
+    if (background == CardBackground.blur && !plainBehind) {
       body = BackdropFilter(
         filter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
         child: body,
@@ -65,9 +71,12 @@ class FloatingCard extends StatelessWidget {
     }
 
     return DecoratedBox(
-      decoration: ShapeDecoration(
-        shape: outline,
-        shadows: [
+      // Always with circular corners: at this blur nobody can tell them from
+      // a squircle's, and the renderer has a fast path for their shadow, where
+      // any other outline is blurred anew in every frame.
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius ?? shapes.cardRadius),
+        boxShadow: [
           BoxShadow(
             color: colors.scrim.withValues(alpha: 0.28),
             blurRadius: 28,

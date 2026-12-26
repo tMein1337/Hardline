@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/chat/backgrounds/chat_background.dart';
 import 'package:hardline/features/chat/composer_target.dart';
 import 'package:hardline/features/common/context_card.dart';
 import 'package:hardline/features/phone/phone_chat.dart';
@@ -336,6 +337,53 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.byType(PhoneChatPage), findsOneWidget);
+  });
+
+  testWidgets('an open chat keeps the tabs under it from being drawn, once it '
+      'covers them', (tester) async {
+    await pumpApp(tester, const PhoneShell());
+    final rooms = containerOf(tester).read(selectedRoomIdsProvider.notifier);
+    final tabs = find.byKey(const Key('phone_tabs'));
+    expect(tabs, findsOneWidget);
+
+    rooms.select(spaceId: kHomeSpaceId, roomId: _loose);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tabs, findsOneWidget, reason: 'still seen beside the chat');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('phone_chat')), findsOneWidget);
+    expect(tabs, findsNothing);
+    expect(find.byKey(const Key('phone_tabs'), skipOffstage: false), findsOne);
+
+    // Straight to another chat: the tabs show between the two.
+    rooms.select(spaceId: kHomeSpaceId, roomId: _inSpace);
+    await tester.pump();
+    expect(tabs, findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(tabs, findsNothing);
+
+    rooms.clear(kHomeSpaceId);
+    await tester.pump();
+    expect(tabs, findsOneWidget, reason: 'seen as soon as the chat moves');
+    await tester.pumpAndSettle();
+    expect(tabs, findsOneWidget);
+    expect(find.byKey(const Key('phone_chat')), findsNothing);
+  });
+
+  testWidgets('the cards of the Chats tab blur only what blurring changes', (
+    tester,
+  ) async {
+    await pumpApp(tester, const PhoneShell());
+    final backgrounds = containerOf(
+      tester,
+    ).read(chatBackgroundsProvider.notifier);
+    backgrounds.choose(null, ChatBackdrop.aurora);
+    await tester.pumpAndSettle();
+    expect(find.byType(BackdropFilter), findsNothing);
+
+    backgrounds.choose(null, ChatBackdrop.dots);
+    await tester.pumpAndSettle();
+    expect(find.byType(BackdropFilter), findsNWidgets(2));
   });
 
   testWidgets('the emoji list stays below the header above a keyboard', (
