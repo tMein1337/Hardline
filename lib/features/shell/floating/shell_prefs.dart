@@ -64,6 +64,7 @@ class ShellPrefs {
     this.sideCardWidth = kDefaultSideCardWidth,
     this.splitFraction = kDefaultSplitFraction,
     this.sideSplit = kDefaultSideSplit,
+    this.phoneBlur = false,
   });
 
   /// The spaces dock slides away until the pointer reaches the left edge.
@@ -123,6 +124,11 @@ class ShellPrefs {
   /// With two side cards, how much of the height the upper one takes.
   final double sideSplit;
 
+  /// Whether a theme's blurred cards are blurred in the phone layout too. Off,
+  /// they are opaque there: many phones cannot blur them in every frame of a
+  /// scroll in the browser.
+  final bool phoneBlur;
+
   ShellPrefs copyWith({
     bool? dockAutoHide,
     bool? dockAutoHideWide,
@@ -142,6 +148,7 @@ class ShellPrefs {
     double? sideCardWidth,
     double? splitFraction,
     double? sideSplit,
+    bool? phoneBlur,
   }) => ShellPrefs(
     dockAutoHide: dockAutoHide ?? this.dockAutoHide,
     dockAutoHideWide: dockAutoHideWide ?? this.dockAutoHideWide,
@@ -161,6 +168,7 @@ class ShellPrefs {
     sideCardWidth: sideCardWidth ?? this.sideCardWidth,
     splitFraction: splitFraction ?? this.splitFraction,
     sideSplit: sideSplit ?? this.sideSplit,
+    phoneBlur: phoneBlur ?? this.phoneBlur,
   );
 
   Map<String, Object?> toJson() => {
@@ -182,6 +190,7 @@ class ShellPrefs {
     'sideCardWidth': sideCardWidth,
     'splitFraction': splitFraction,
     'sideSplit': sideSplit,
+    'phoneBlur': phoneBlur,
   };
 
   /// Reads what [toJson] wrote. Anything missing or of the wrong type falls
@@ -240,6 +249,7 @@ class ShellPrefs {
           .clamp(kSplitRange.$1, kSplitRange.$2)
           .toDouble(),
       sideSplit: (n('sideSplit') ?? d.sideSplit).clamp(0, 1).toDouble(),
+      phoneBlur: b('phoneBlur', d.phoneBlur),
     );
   }
 

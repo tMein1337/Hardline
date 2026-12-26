@@ -9,6 +9,7 @@ import '../../theme/theme_context.dart';
 import '../notifications/web_push.dart';
 import '../notifications/widgets/push_switches.dart';
 import '../shell/floating/floating_card.dart';
+import 'still_backdrop.dart';
 
 /// Offers push notifications above the chats, until answered once.
 class PushAskCard extends ConsumerWidget {
@@ -25,6 +26,7 @@ class PushAskCard extends ConsumerWidget {
       padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
       child: FloatingCard(
         key: const Key('push_ask'),
+        plainBehind: ref.watch(plainBackdropProvider),
         padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -271,6 +271,8 @@
       "key": {}
     }
   },
+  "blurOnPhone": "Blur on this phone",
+  "blurOnPhoneNote": "For fast phones. Off, scrolling is smoother.",
   "block": "Block",
   "bold": "Bold",
   "bothSessionsTrustEach": "Both sessions trust each other. Every app sees {peer} as verified.",

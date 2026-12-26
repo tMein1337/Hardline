@@ -162,6 +162,8 @@
   "beginningConversation": "Hier beginnt diese Unterhaltung.",
   "belowSideCardOwn": "Unter der Seitenkarte, eigene Tabs",
   "besideHint": "{key}↵ daneben",
+  "blurOnPhone": "Unschärfe auf diesem Handy",
+  "blurOnPhoneNote": "Für schnelle Handys. Aus scrollt es flüssiger.",
   "block": "Blockieren",
   "bold": "Fett",
   "bothSessionsTrustEach": "Beide Sitzungen vertrauen einander. Jede App sieht {peer} als verifiziert.",
