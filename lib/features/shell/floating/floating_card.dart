@@ -51,6 +51,8 @@ class FloatingCard extends ConsumerWidget {
     final colors = context.colors;
     final shapes = context.shapes;
     var background = shapes.backgroundFor(inCall: inCall);
+    // Blurred by the theme, but left out on this phone.
+    var unblurred = false;
     if (background == CardBackground.blur) {
       if (plainBehind) {
         background = CardBackground.translucent;
@@ -59,10 +61,18 @@ class FloatingCard extends ConsumerWidget {
         // Opaque rather than translucent: messages passing behind the title
         // would show through it.
         background = CardBackground.solid;
+        unblurred = true;
       }
     }
 
-    final surface = colors.cardSurface;
+    var surface = colors.cardSurface;
+    // A theme's card colour can be see-through by itself.
+    if (unblurred) {
+      surface = Color.alphaBlend(
+        surface,
+        colors.timelineBackground.withValues(alpha: 1),
+      );
+    }
     final fill = background == CardBackground.solid
         ? surface
         : surface.withValues(alpha: surface.a * (1 - shapes.translucency));

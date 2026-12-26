@@ -12,6 +12,7 @@ import 'package:hardline/features/phone/phone_chat.dart';
 import 'package:hardline/features/phone/phone_layout.dart';
 import 'package:hardline/features/phone/phone_message.dart';
 import 'package:hardline/features/phone/phone_shell.dart';
+import 'package:hardline/features/shell/floating/floating_card.dart';
 import 'package:hardline/features/shell/floating/pinned_dms.dart';
 import 'package:hardline/features/shell/floating/shell_prefs.dart';
 import 'package:hardline/features/shell/floating/side_card.dart';
@@ -407,6 +408,40 @@ void main() {
     await tester.pumpAndSettle();
     expect(blur, findsNothing);
     expect(fillOf(const Key('phone_tab_bar')).a, lessThan(1));
+  });
+
+  testWidgets('a card left without its blur is opaque, even where the theme '
+      'has a see-through card colour', (tester) async {
+    debugPhoneLayoutEverywhere = true;
+    addTearDown(tester.view.reset);
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [prefsProvider.overrideWithValue(prefs)],
+        child: MaterialApp(
+          theme: buildThemeData(
+            AppPalettes.dark.copyWith(cardSurface: const Color(0xCC1E1E21)),
+            AppMetrics.standard,
+          ),
+          home: const FloatingCard(child: SizedBox.expand()),
+        ),
+      ),
+    );
+    expect(find.byType(BackdropFilter), findsNothing);
+    final fill = tester
+        .widgetList<DecoratedBox>(
+          find.descendant(
+            of: find.byType(FloatingCard),
+            matching: find.byType(DecoratedBox),
+          ),
+        )
+        .map((box) => box.decoration)
+        .whereType<ShapeDecoration>()
+        .single;
+    expect(fill.color!.a, 1);
   });
 
   testWidgets('the emoji list stays below the header above a keyboard', (
