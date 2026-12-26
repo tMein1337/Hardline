@@ -20,6 +20,7 @@ import 'package:hardline/features/shell/selection_providers.dart';
 import 'package:hardline/features/shell/split_view.dart';
 import 'package:hardline/features/spaces/space_summary.dart';
 import 'package:hardline/theme/app_layout.dart';
+import 'package:hardline/theme/color_slots.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
@@ -412,7 +413,6 @@ void main() {
 
   testWidgets('a card left without its blur is opaque, even where the theme '
       'has a see-through card colour', (tester) async {
-    debugPhoneLayoutEverywhere = true;
     addTearDown(tester.view.reset);
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -423,7 +423,13 @@ void main() {
         overrides: [prefsProvider.overrideWithValue(prefs)],
         child: MaterialApp(
           theme: buildThemeData(
-            AppPalettes.dark.copyWith(cardSurface: const Color(0xCC1E1E21)),
+            AppPalette(
+              slots: {
+                ...AppPalettes.dark.slots,
+                ColorSlot.cardSurface: const Color(0xCC1E1E21),
+              },
+              avatarPalette: AppPalettes.dark.avatarPalette,
+            ),
             AppMetrics.standard,
           ),
           home: const FloatingCard(child: SizedBox.expand()),

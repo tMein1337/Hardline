@@ -109,6 +109,10 @@ Every gesture has a button that does the same. As a home-screen web app the
 app's background reaches under the status bar and the home indicator, and
 the app itself keeps clear of both.
 
+Themes with blurred cards get opaque ones here, because many phones cannot
+blur them while scrolling. On a fast phone, turn on **Blur on this phone**
+under Appearance.
+
 ## Building
 
 Needs Rust nightly with `rust-src` and the `wasm32-unknown-unknown` target,
