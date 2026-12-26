@@ -22,7 +22,9 @@ void main() {
     final boundary =
         shot.currentContext!.findRenderObject()! as RenderRepaintBoundary;
     final bytes = await tester.runAsync(() async {
-      final image = await boundary.toImage();
+      final image = await boundary.toImage(
+        pixelRatio: tester.view.devicePixelRatio,
+      );
       return image.toByteData(format: ui.ImageByteFormat.rawRgba);
     });
     return bytes!.buffer.asUint8List();
@@ -30,9 +32,18 @@ void main() {
 
   const base = Color(0xFF123456);
 
-  for (final kind in [ChatBackdrop.aurora, ChatBackdrop.dots]) {
+  for (final (kind, size, ratio) in [
+    (ChatBackdrop.aurora, const Size(800, 600), 1.0),
+    (ChatBackdrop.dots, const Size(800, 600), 1.0),
+    // Many Android phones are not a whole number of logical pixels wide.
+    (ChatBackdrop.aurora, const Size(1080, 2340), 2.625),
+    (ChatBackdrop.dots, const Size(1080, 2340), 2.625),
+  ]) {
     testWidgets('looks as the ${kind.name} background it stands for, also '
-        'after a change', (tester) async {
+        'after a change, at a pixel ratio of $ratio', (tester) async {
+      addTearDown(tester.view.reset);
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = ratio;
       // Another one first: the picture must not outlive its background.
       await pump(
         tester,
@@ -52,7 +63,8 @@ void main() {
         final off = (live[i] - still[i]).abs();
         if (off > most) most = off;
       }
-      expect(most, lessThanOrEqualTo(3));
+      // Out of 255: scaling the picture up rounds a little.
+      expect(most, lessThanOrEqualTo(5));
     });
   }
 

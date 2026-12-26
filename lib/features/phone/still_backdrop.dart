@@ -88,7 +88,7 @@ class _StillBackdropState extends State<StillBackdrop>
     // One colour is as cheap as a picture of it.
     if (widget.background.kind == ChatBackdrop.none) return backdrop;
     final media = MediaQuery.of(context);
-    return MediaQuery(
+    final still = MediaQuery(
       // Soft gradients look the same at a third of the resolution, for a
       // ninth of the memory.
       data: _isPlain(widget.background.kind)
@@ -99,6 +99,24 @@ class _StillBackdropState extends State<StillBackdrop>
         mode: SnapshotMode.permissive,
         autoresize: true,
         child: backdrop,
+      ),
+    );
+    // Rounded up to whole pixels: a picture's last column and row are partly
+    // see-through otherwise, which shows as a line along the edge.
+    return ClipRect(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth.ceilToDouble();
+          final height = constraints.maxHeight.ceilToDouble();
+          return OverflowBox(
+            alignment: Alignment.topLeft,
+            minWidth: width,
+            maxWidth: width,
+            minHeight: height,
+            maxHeight: height,
+            child: still,
+          );
+        },
       ),
     );
   }
