@@ -4,9 +4,12 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../theme/theme_context.dart';
 import '../../../theme/theme_shape.dart';
+import '../../phone/phone_layout.dart';
+import 'shell_prefs.dart';
 
 /// Space around the cards and between them.
 const kCardMargin = 12.0;
@@ -15,10 +18,11 @@ const kCardMargin = 12.0;
 /// card.
 ///
 /// Its fill follows the theme's card background: real blur behind a
-/// translucent surface, translucency alone, or a solid surface. Corners,
+/// translucent surface, translucency alone, or a solid surface. On a phone,
+/// blur is only used where [ShellPrefs.phoneBlur] asks for it. Corners,
 /// colours and translucency all come from the theme, so a duplicated theme can
 /// change every card at once.
-class FloatingCard extends StatelessWidget {
+class FloatingCard extends ConsumerWidget {
   const FloatingCard({
     super.key,
     required this.child,
@@ -43,10 +47,20 @@ class FloatingCard extends StatelessWidget {
   final bool plainBehind;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     final shapes = context.shapes;
-    final background = shapes.backgroundFor(inCall: inCall);
+    var background = shapes.backgroundFor(inCall: inCall);
+    if (background == CardBackground.blur) {
+      if (plainBehind) {
+        background = CardBackground.translucent;
+      } else if (isPhoneLayout(context) &&
+          !ref.watch(shellPrefsProvider.select((prefs) => prefs.phoneBlur))) {
+        // Opaque rather than translucent: messages passing behind the title
+        // would show through it.
+        background = CardBackground.solid;
+      }
+    }
 
     final surface = colors.cardSurface;
     final fill = background == CardBackground.solid
@@ -63,7 +77,7 @@ class FloatingCard extends StatelessWidget {
       decoration: ShapeDecoration(color: fill, shape: bordered),
       child: Padding(padding: padding, child: child),
     );
-    if (background == CardBackground.blur && !plainBehind) {
+    if (background == CardBackground.blur) {
       body = BackdropFilter(
         filter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
         child: body,

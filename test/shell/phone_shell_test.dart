@@ -370,20 +370,43 @@ void main() {
     expect(find.byKey(const Key('phone_chat')), findsNothing);
   });
 
-  testWidgets('the cards of the Chats tab blur only what blurring changes', (
-    tester,
-  ) async {
+  testWidgets('the cards are blurred only if asked to, and only over what '
+      'blurring changes', (tester) async {
     await pumpApp(tester, const PhoneShell());
-    final backgrounds = containerOf(
-      tester,
-    ).read(chatBackgroundsProvider.notifier);
-    backgrounds.choose(null, ChatBackdrop.aurora);
-    await tester.pumpAndSettle();
-    expect(find.byType(BackdropFilter), findsNothing);
+    final c = containerOf(tester);
+    final backgrounds = c.read(chatBackgroundsProvider.notifier);
+    final blur = find.byType(BackdropFilter);
+    Color fillOf(Key card) {
+      final box = tester.widget<DecoratedBox>(
+        find
+            .descendant(
+              of: find.descendant(
+                of: find.byKey(card),
+                matching: find.byType(ClipPath),
+              ),
+              matching: find.byType(DecoratedBox),
+            )
+            .first,
+      );
+      return (box.decoration as ShapeDecoration).color!;
+    }
 
     backgrounds.choose(null, ChatBackdrop.dots);
     await tester.pumpAndSettle();
-    expect(find.byType(BackdropFilter), findsNWidgets(2));
+    expect(blur, findsNothing);
+    expect(fillOf(const Key('phone_tab_bar')).a, 1);
+
+    await c
+        .read(shellPrefsProvider.notifier)
+        .update((p) => p.copyWith(phoneBlur: true));
+    await tester.pumpAndSettle();
+    expect(blur, findsNWidgets(2));
+    expect(fillOf(const Key('phone_tab_bar')).a, lessThan(1));
+
+    backgrounds.choose(null, ChatBackdrop.aurora);
+    await tester.pumpAndSettle();
+    expect(blur, findsNothing);
+    expect(fillOf(const Key('phone_tab_bar')).a, lessThan(1));
   });
 
   testWidgets('the emoji list stays below the header above a keyboard', (

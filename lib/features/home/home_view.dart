@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/matrix/group_chats.dart';
 import '../phone/phone_layout.dart';
+import '../phone/still_backdrop.dart';
 import 'package:matrix/matrix.dart' show Room;
 
 import '../../core/providers/injected_providers.dart';
@@ -666,6 +667,8 @@ class _HomeCardFrame extends ConsumerWidget {
         ),
       ),
       child: FloatingCard(
+        // On a phone only the background is behind it.
+        plainBehind: isPhoneLayout(context) && ref.watch(plainBackdropProvider),
         padding: const EdgeInsets.only(bottom: 8),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
