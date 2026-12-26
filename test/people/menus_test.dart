@@ -15,6 +15,7 @@ import 'package:hardline/features/notifications/notification_rules.dart';
 import 'package:hardline/features/notifications/timed_mute.dart';
 import 'package:hardline/features/rooms/room_admin.dart';
 import 'package:hardline/features/rooms/widgets/room_menu.dart';
+import 'package:hardline/features/spaces/widgets/invite_people_dialog.dart';
 import 'package:hardline/features/shell/floating/user_card.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
@@ -152,6 +153,32 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('room_menu_settings')), findsOneWidget);
     expect(find.byKey(const Key('room_menu_leave')), findsOneWidget);
+  });
+
+  testWidgets('a room menu invites people', (tester) async {
+    await pump(
+      tester,
+      (_) => opener((context) => openRoomMenu(context, _room)),
+    );
+    await tester.tap(find.byKey(const Key('open')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('room_menu_invite')));
+    await tester.pumpAndSettle();
+    expect(find.byType(InvitePeopleDialog), findsOneWidget);
+  });
+
+  testWidgets('a room menu does not offer an invitation that is refused', (
+    tester,
+  ) async {
+    client.addRoom(_room, name: 'Lobby', powerLevels: {'invite': 100});
+    await pump(
+      tester,
+      (_) => opener((context) => openRoomMenu(context, _room)),
+    );
+    await tester.tap(find.byKey(const Key('open')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('room_menu_settings')), findsOneWidget);
+    expect(find.byKey(const Key('room_menu_invite')), findsNothing);
   });
 
   // The card closes before the confirmation opens, so the leave has to run

@@ -142,7 +142,7 @@ class RoomMemberList {
   /// Both, because the name is what somebody remembers and the id is the only
   /// part of an identity that is unique — two people can be called Alex.
   RoomMemberList matching(String query) {
-    final needle = query.trim().toLowerCase();
+    final needle = _needle(query);
     if (needle.isEmpty) return this;
     return RoomMemberList([
       for (final member in members)
@@ -304,39 +304,44 @@ class KnownPerson {
   final String? avatarMxc;
 }
 
-/// Known people matching [query] who could still be invited to [roomId].
+/// Those of [people] who can still be invited to a room with [members].
 ///
-/// Pure over the client, so the matching can be tested without a widget.
-/// Nobody is offered who is already in the room, invited to it, or banned
-/// from it — the first two would fail, and the third should be a decision
-/// somebody makes on the member list rather than a name that autocompletes.
-List<KnownPerson> invitableMatching(
-  Client client, {
-  required String roomId,
-  required String query,
-  int limit = 6,
-}) {
-  final needle = query.trim().toLowerCase().replaceFirst('@', '');
-  if (needle.isEmpty) return const [];
-
-  final target = client.getRoomById(roomId);
-  return _knownPeople(
-    client,
-    needle,
-    skipRoom: roomId,
-    skip: (userId) {
-      final standing = target
-          ?.getState(EventTypes.RoomMember, userId)
-          ?.asUser(target)
-          .membership;
-      return standing == Membership.join ||
-          standing == Membership.invite ||
-          standing == Membership.ban;
-    },
-  ).take(limit).toList();
+/// Nobody who is already in the room, invited to it, or banned from it: the
+/// first two would fail, and the third should be a decision somebody makes on
+/// the member list. Somebody who asked to join can be, which lets them in.
+List<KnownPerson> invitablePeople(
+  List<KnownPerson> people,
+  RoomMemberList members,
+) {
+  final out = {
+    for (final member in members.members)
+      if (member.standing != MemberStanding.knocking) member.userId,
+  };
+  return [
+    for (final person in people)
+      if (!out.contains(person.userId)) person,
+  ];
 }
 
-/// Everybody this account knows, to start a chat with.
+/// Invites [userId] to [roomId]. See [waitingOutLimits].
+Future<void> inviteWhenAllowed(Client client, String roomId, String userId) =>
+    waitingOutLimits(() => client.inviteUser(roomId, userId));
+
+/// Sends [request], again after a wait when the homeserver says that these are
+/// too many at once: inviting several people runs into that.
+Future<T> waitingOutLimits<T>(Future<T> Function() request) async {
+  for (var tries = 1; ; tries++) {
+    try {
+      return await request();
+    } on MatrixException catch (error) {
+      final wait = error.retryAfterMs;
+      if (wait == null || wait > 30000 || tries == 5) rethrow;
+      await Future<void>.delayed(Duration(milliseconds: wait));
+    }
+  }
+}
+
+/// Everybody this account knows, to start a chat with or to invite.
 ///
 /// The people it already has a direct chat with come first, the latest chat at
 /// the top, because they are the likeliest answer before anything is typed.
@@ -362,64 +367,60 @@ List<KnownPerson> peopleToMessage(Client client) {
   }
   return [
     ...partners.values,
-    ..._knownPeople(client, '', skip: partners.containsKey),
+    ..._knownPeople(client, skip: partners.containsKey),
   ];
 }
 
-/// Those of [people] whose name or id contains [query], in the same order.
-List<KnownPerson> peopleMatching(
-  List<KnownPerson> people,
-  String query, {
-  int limit = 100,
-}) {
-  final needle = query.trim().toLowerCase().replaceFirst('@', '');
-  return people
-      .where(
-        (person) =>
-            person.name.toLowerCase().contains(needle) ||
-            person.userId.toLowerCase().contains(needle),
-      )
-      .take(limit)
-      .toList();
+/// Those of [people] whose name or id contains [query].
+///
+/// Somebody whose name starts with it is the likelier answer and comes first.
+/// The order stays the same otherwise.
+List<KnownPerson> peopleMatching(List<KnownPerson> people, String query) {
+  final needle = _needle(query);
+  final starting = <KnownPerson>[];
+  final containing = <KnownPerson>[];
+  for (final person in people) {
+    final name = person.name.toLowerCase();
+    if (name.startsWith(needle)) {
+      starting.add(person);
+    } else if (name.contains(needle) ||
+        person.userId.toLowerCase().contains(needle)) {
+      containing.add(person);
+    }
+  }
+  return [...starting, ...containing];
 }
 
-/// The people in this account's rooms whose name or id contains [needle],
-/// without this account and those [skip] says to leave out.
+/// What to look for in names and ids. An @ at the start may be meant as a
+/// mention, which is not in a name; one further in belongs to it.
+String _needle(String query) {
+  final text = query.trim().toLowerCase();
+  return text.startsWith('@') ? text.substring(1) : text;
+}
+
+/// The people in this account's rooms by name, without this account and those
+/// [skip] says to leave out.
 List<KnownPerson> _knownPeople(
-  Client client,
-  String needle, {
-  String? skipRoom,
+  Client client, {
   required bool Function(String userId) skip,
 }) {
   final me = client.userID;
   final found = <String, KnownPerson>{};
 
   for (final room in client.rooms) {
-    if (room.membership != Membership.join || room.id == skipRoom) continue;
+    if (room.membership != Membership.join) continue;
     for (final user in room.getParticipants(const [Membership.join])) {
       if (user.id == me || found.containsKey(user.id) || skip(user.id)) {
         continue;
       }
-
-      final name = displaySafeName(user.calcDisplayname());
-      if (!name.toLowerCase().contains(needle) &&
-          !user.id.toLowerCase().contains(needle)) {
-        continue;
-      }
       found[user.id] = KnownPerson(
         userId: user.id,
-        name: name,
+        name: displaySafeName(user.calcDisplayname()),
         avatarMxc: user.avatarUrl?.toString(),
       );
     }
   }
 
-  return found.values.toList()..sort((a, b) {
-    // Somebody whose name *starts* with what was typed is the likelier
-    // answer than somebody who has it in the middle.
-    final aStarts = a.name.toLowerCase().startsWith(needle) ? 0 : 1;
-    final bStarts = b.name.toLowerCase().startsWith(needle) ? 0 : 1;
-    if (aStarts != bStarts) return aStarts.compareTo(bStarts);
-    return a.name.toLowerCase().compareTo(b.name.toLowerCase());
-  });
+  return found.values.toList()
+    ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
 }

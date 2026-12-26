@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:matrix/matrix.dart';
@@ -78,7 +79,8 @@ typedef IdentityPolicy = ({String name, String url});
 /// Uses the Matrix client's own HTTP client, so a proxy set for the app is
 /// used here too.
 class IdentityServerSession {
-  IdentityServerSession._(this.client, this.server, this.token);
+  @visibleForTesting
+  IdentityServerSession(this.client, this.server, this.token);
 
   final Client client;
   final Uri server;
@@ -96,7 +98,7 @@ class IdentityServerSession {
   /// Registers with [server] and returns a session.
   static Future<IdentityServerSession> open(Client client, Uri server) async {
     final openId = await client.requestOpenIdToken(client.userID!, {});
-    final probe = IdentityServerSession._(client, server, '');
+    final probe = IdentityServerSession(client, server, '');
     final response = await probe._http.post(
       probe._url('account/register'),
       headers: {'content-type': 'application/json'},
@@ -108,7 +110,7 @@ class IdentityServerSession {
     final body = jsonDecode(response.body) as Map<String, Object?>;
     final token = body['token'] ?? body['access_token'];
     if (token is! String) throw Exception(l10n.noTokenIdentityServer);
-    return IdentityServerSession._(client, server, token);
+    return IdentityServerSession(client, server, token);
   }
 
   Map<String, String> get _auth => {
@@ -141,30 +143,73 @@ class IdentityServerSession {
   ///
   /// Hashed as the API asks, so the identity server never sees the address
   /// itself when it supports that.
+  ///
+  /// Throws when the server does not answer the question. That is not "no
+  /// account": the address would then be sent in the clear, in an invitation
+  /// by email.
   Future<String?> lookupEmail(String email) async {
-    final details = await _http.get(_url('hash_details'), headers: _auth);
-    if (details.statusCode != 200) return null;
+    // Once is enough for all the addresses of a session.
+    final details = _hashDetails ??= await _patiently(
+      () => _http.get(_url('hash_details'), headers: _auth),
+    );
+    if (details.statusCode != 200) {
+      _hashDetails = null;
+      throw Exception(l10n.identityServerLookupFailed(details.statusCode));
+    }
     final json = jsonDecode(details.body) as Map<String, Object?>;
     final pepper = json['lookup_pepper'] as String? ?? '';
     final algorithms = (json['algorithms'] as List?)?.cast<String>() ?? [];
     final hashed = algorithms.contains('sha256');
-    if (!hashed && !algorithms.contains('none')) return null;
+    if (!hashed && !algorithms.contains('none')) {
+      throw Exception(
+        l10n.identityServerLookupFailed('algorithms: ${algorithms.join(', ')}'),
+      );
+    }
     final address = hashed
         ? hashThreePid(email, 'email', pepper)
         : plainThreePid(email, 'email');
-    final response = await _http.post(
-      _url('lookup'),
-      headers: _auth,
-      body: jsonEncode({
-        'addresses': [address],
-        'algorithm': hashed ? 'sha256' : 'none',
-        'pepper': pepper,
-      }),
+    final response = await _patiently(
+      () => _http.post(
+        _url('lookup'),
+        headers: _auth,
+        body: jsonEncode({
+          'addresses': [address],
+          'algorithm': hashed ? 'sha256' : 'none',
+          'pepper': pepper,
+        }),
+      ),
     );
-    if (response.statusCode != 200) return null;
+    if (response.statusCode != 200) {
+      throw Exception(l10n.identityServerLookupFailed(response.statusCode));
+    }
     final mappings =
         (jsonDecode(response.body) as Map<String, Object?>)['mappings'];
     return mappings is Map ? mappings[address] as String? : null;
+  }
+
+  http.Response? _hashDetails;
+
+  /// Sends [request], again after a wait when the server says that these are
+  /// too many at once: looking up several addresses runs into that.
+  Future<http.Response> _patiently(
+    Future<http.Response> Function() request,
+  ) async {
+    for (var tries = 1; ; tries++) {
+      final response = await request();
+      if (response.statusCode != 429 || tries == 5) return response;
+      var wait = 2000;
+      try {
+        if (jsonDecode(response.body) case {
+          'retry_after_ms': final int asked,
+        }) {
+          wait = asked;
+        }
+      } on FormatException {
+        // No answer in JSON, so none on how long to wait.
+      }
+      if (wait > 30000) return response;
+      await Future<void>.delayed(Duration(milliseconds: wait));
+    }
   }
 
   /// Invites [email] to [roomId]: the identity server mails a link, and the
