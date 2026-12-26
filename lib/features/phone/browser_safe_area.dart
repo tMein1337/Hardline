@@ -14,8 +14,9 @@ import '../../core/platform/browser.dart'
 /// The page reaches every edge the phone lets it (`browserSafeArea`), and the
 /// status bar and anything left uncovered take the app's own background
 /// (`setBrowserPageColors`). Everything is then laid out inside the insets,
-/// the phone layout, the sign-in and the sheets alike. Always the same widgets whatever the insets, so a rotation
-/// or the first read of them does not rebuild the app below.
+/// the phone layout, the sign-in and the sheets alike. Always the same widgets
+/// whatever the insets, so a rotation or the first read of them does not
+/// rebuild the app below.
 class BrowserSafeArea extends StatefulWidget {
   const BrowserSafeArea({super.key, required this.child});
 
@@ -70,7 +71,9 @@ class _BrowserSafeAreaState extends State<BrowserSafeArea>
     final insets = EdgeInsets.fromLTRB(a.left, a.top, a.right, a.bottom);
     if (insets != _insets && mounted) {
       setState(() => _insets = insets);
-      _colorPage();
+      // The first read comes from initState, too early for the theme;
+      // didChangeDependencies follows it.
+      if (_pageBackground != null) _colorPage();
     }
   }
 

@@ -68,8 +68,10 @@ if (window.top !== window.self) {
 
   // On iOS, Flutter takes its height from the root element's clientHeight. In
   // a home-screen app that can stay short by the status bar after iOS has
-  // given the page the whole screen, while innerHeight is right (see
-  // web/index.html). So the larger of the two counts there.
+  // given the page the whole screen, while innerHeight and the visual
+  // viewport's height are right (measured:
+  // https://livingsparks10.github.io/ios-pwa-status-bar-gap/). So the larger
+  // of clientHeight and innerHeight counts there.
   if (window.navigator.standalone === true) {
     const root = document.documentElement;
     const { get } = Object.getOwnPropertyDescriptor(

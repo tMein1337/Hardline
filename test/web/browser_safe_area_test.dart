@@ -11,6 +11,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/features/phone/browser_safe_area.dart';
 
+/// Has the browser report [top] as the height of the status bar, until the
+/// test ends.
+void _reportStatusBar(double top) {
+  final original = globalContext.getProperty<JSFunction>(
+    'getComputedStyle'.toJS,
+  );
+  final style = JSObject()
+    ..['paddingTop'] = '${top}px'.toJS
+    ..['paddingRight'] = '0px'.toJS
+    ..['paddingBottom'] = '0px'.toJS
+    ..['paddingLeft'] = '0px'.toJS;
+  globalContext['getComputedStyle'] = ((JSAny? _) => style).toJS;
+  addTearDown(() => globalContext['getComputedStyle'] = original);
+}
+
 /// The background the browser draws behind the page, around the app.
 String _pageBackground() {
   final document = globalContext.getProperty<JSObject>('document'.toJS);
@@ -38,6 +53,15 @@ void main() {
     expect(_pageBackground(), 'rgb(245, 245, 247)');
 
     // Lets the repeated reads of the insets run out.
+    await tester.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('insets known at the very first read', (tester) async {
+    _reportStatusBar(47);
+    await tester.pumpWidget(_app(const Color(0xFFF5F5F7)));
+    expect(tester.takeException(), isNull);
+    expect(tester.widget<Positioned>(find.byType(Positioned).last).height, 47);
+
     await tester.pump(const Duration(seconds: 4));
   });
 }
