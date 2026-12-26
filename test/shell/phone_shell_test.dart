@@ -377,7 +377,9 @@ void main() {
     await pumpApp(tester, const PhoneShell());
     final c = containerOf(tester);
     final backgrounds = c.read(chatBackgroundsProvider.notifier);
-    final blur = find.byType(BackdropFilter);
+    final blur = find.byWidgetPredicate(
+      (widget) => widget is BackdropFilter && widget.enabled,
+    );
     Color fillOf(Key card) {
       final box = tester.widget<DecoratedBox>(
         find
@@ -418,6 +420,8 @@ void main() {
     tester.view.devicePixelRatio = 1;
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
+    final field = TextEditingController();
+    addTearDown(field.dispose);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [prefsProvider.overrideWithValue(prefs)],
@@ -432,22 +436,28 @@ void main() {
             ),
             AppMetrics.standard,
           ),
-          home: const FloatingCard(child: SizedBox.expand()),
+          home: Scaffold(
+            body: FloatingCard(child: TextField(controller: field)),
+          ),
         ),
       ),
     );
-    expect(find.byType(BackdropFilter), findsNothing);
-    final fill = tester
-        .widgetList<DecoratedBox>(
-          find.descendant(
-            of: find.byType(FloatingCard),
-            matching: find.byType(DecoratedBox),
-          ),
-        )
-        .map((box) => box.decoration)
-        .whereType<ShapeDecoration>()
-        .single;
+    BackdropFilter blur() => tester.widget(find.byType(BackdropFilter));
+    expect(blur().enabled, isFalse);
+    final fill = (blur().child! as DecoratedBox).decoration as ShapeDecoration;
     expect(fill.color!.a, 1);
+
+    // Turned on its side the phone is wide enough for the desktop layout,
+    // which has the blur. What is in the card stays as it was.
+    await tester.tap(find.byType(TextField));
+    await tester.pump();
+    expect(tester.testTextInput.hasAnyClients, isTrue);
+    final before = tester.state(find.byType(EditableText));
+    tester.view.physicalSize = const Size(844, 390);
+    await tester.pump();
+    expect(blur().enabled, isTrue);
+    expect(tester.state(find.byType(EditableText)), same(before));
+    expect(tester.testTextInput.hasAnyClients, isTrue);
   });
 
   testWidgets('the emoji list stays below the header above a keyboard', (

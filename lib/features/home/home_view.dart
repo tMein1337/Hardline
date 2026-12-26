@@ -667,8 +667,12 @@ class _HomeCardFrame extends ConsumerWidget {
         ),
       ),
       child: FloatingCard(
-        // On a phone only the background is behind it.
-        plainBehind: isPhoneLayout(context) && ref.watch(plainBackdropProvider),
+        // On a phone only the background is behind it, except for a card being
+        // dragged over the others.
+        plainBehind:
+            !editing &&
+            isPhoneLayout(context) &&
+            ref.watch(plainBackdropProvider),
         padding: const EdgeInsets.only(bottom: 8),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

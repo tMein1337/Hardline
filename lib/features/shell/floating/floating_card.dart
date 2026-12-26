@@ -83,17 +83,6 @@ class FloatingCard extends ConsumerWidget {
       BorderSide(color: colors.cardBorder),
     );
 
-    Widget body = DecoratedBox(
-      decoration: ShapeDecoration(color: fill, shape: bordered),
-      child: Padding(padding: padding, child: child),
-    );
-    if (background == CardBackground.blur) {
-      body = BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-        child: body,
-      );
-    }
-
     return DecoratedBox(
       // Always with circular corners: at this blur nobody can tell them from
       // a squircle's, and the renderer has a fast path for their shadow, where
@@ -110,7 +99,17 @@ class FloatingCard extends ConsumerWidget {
       ),
       child: ClipPath(
         clipper: ShapeBorderClipper(shape: outline),
-        child: body,
+        // Always in the tree, so that the card's contents keep their state
+        // when the blur comes or goes, as on turning the phone. Switched off,
+        // it costs nothing.
+        child: BackdropFilter(
+          enabled: background == CardBackground.blur,
+          filter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+          child: DecoratedBox(
+            decoration: ShapeDecoration(color: fill, shape: bordered),
+            child: Padding(padding: padding, child: child),
+          ),
+        ),
       ),
     );
   }
