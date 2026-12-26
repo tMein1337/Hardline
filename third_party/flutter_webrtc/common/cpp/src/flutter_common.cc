@@ -10,7 +10,9 @@
 // See SetEventChannelHostMessenger() in flutter_common.h. Only ever written
 // from plugin registration, which happens on the platform thread before any
 // event channel exists.
-static void* g_host_messenger = nullptr;
+// Hardline patch: [[maybe_unused]], because only Windows reads it and clang 23
+// rejects that elsewhere (-Wunused-but-set-global under -Werror).
+[[maybe_unused]] static void* g_host_messenger = nullptr;
 
 void SetEventChannelHostMessenger(void* messenger_ref) {
   g_host_messenger = messenger_ref;
