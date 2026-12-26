@@ -14,6 +14,7 @@ import '../../core/providers/injected_providers.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/theme_context.dart';
 import '../../theme/theme_controller.dart';
+import '../phone/browser_safe_area.dart';
 import '../settings/system/system_prefs.dart';
 import 'account_windows.dart';
 import 'browser_session.dart';
@@ -56,7 +57,8 @@ class _NoticeApp extends ConsumerWidget {
       locale: ref.watch(appLocaleProvider),
       supportedLocales: kSupportedLocales,
       localizationsDelegates: kLocalizationsDelegates,
-      builder: (context, child) => L10nScope(child: child),
+      builder: (context, child) =>
+          L10nScope(child: kIsWeb ? BrowserSafeArea(child: child!) : child),
       home: Builder(
         builder: (_) => AccountWindowNotice(title: title(), message: message()),
       ),
