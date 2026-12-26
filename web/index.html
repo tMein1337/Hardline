@@ -52,8 +52,11 @@
     #status-edge { display: none; }
     @media (display-mode: standalone), (display-mode: fullscreen) {
       /* An icon with the old status bar style gets the whole screen only if
-         the document is as tall as the screen. Elsewhere this is 100%. */
-      html { min-height: min(100lvh, calc(100% + env(safe-area-inset-top))); }
+         the document is as tall as the screen. The body, which holds the app,
+         then also takes taps down to the edge. Elsewhere this is 100%. */
+      html, body {
+        min-height: min(100lvh, calc(100% + env(safe-area-inset-top)));
+      }
       /* iOS colours the status bar like the fixed element at the top edge.
          This one paints nothing itself (there is no text to clip to). It has
          to be over 10px tall to count. */
