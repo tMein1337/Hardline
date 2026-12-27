@@ -91,7 +91,9 @@ void main() {
     });
 
     test('a removal passes over rooms they are not in', () async {
-      client.member(_news, _kai, membership: Membership.leave);
+      client
+        ..member(_news, _kai, membership: Membership.leave)
+        ..memberAnswers['$_news $_kai'] = Membership.leave;
       final result = await expelFromSpace(
         client.getRoomById(_studio)!,
         _kai,
@@ -149,6 +151,18 @@ void main() {
       expect(expelled(), contains('kick !there:example.org $_kai'));
       expect(expelled(), hasLength(4));
       expect(result.leftOut, ['broken']);
+    });
+
+    test('somebody who came back unnoticed is not passed over', () async {
+      client
+        ..member(_news, _kai, membership: Membership.leave)
+        ..memberAnswers['$_news $_kai'] = Membership.join;
+      await expelFromSpace(
+        client.getRoomById(_studio)!,
+        _kai,
+        Expulsion.remove,
+      );
+      expect(expelled(), contains('kick $_news $_kai'));
     });
 
     test('is offered only with the power in the space itself', () {
@@ -381,6 +395,48 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('was banned from'), findsNothing);
+      await settle(tester);
+    });
+
+    testWidgets('does not call it done when nothing was', (tester) async {
+      room(_studio, 'Studio', space: true, members: []);
+      room(_general, 'general');
+      client
+        ..child(_studio, _general)
+        ..memberAnswers['$_studio $_kai'] = Membership.leave
+        ..refuse['kick'] = FakeMatrixClient.forbidden();
+      await open(tester);
+      await tap(tester, remove);
+      await tap(tester, find.text('All of Studio'));
+      await tap(tester, confirm);
+      expect(find.textContaining('was removed from'), findsNothing);
+      expect(find.textContaining('homeserver refused'), findsOneWidget);
+      await settle(tester);
+    });
+
+    testWidgets('lists many rooms left out in a dialog', (tester) async {
+      room(_studio, 'Studio', space: true);
+      room(_general, 'general');
+      client.child(_studio, _general);
+      for (var i = 1; i <= 5; i++) {
+        room('!r$i:example.org', 'r$i', own: 0);
+        client.child(_studio, '!r$i:example.org');
+      }
+      client.child(_studio, '!elsewhere:example.org');
+      await open(tester);
+      await tap(tester, ban);
+      await tap(tester, find.text('All of Studio'));
+      await tap(tester, confirm);
+      expect(
+        find.text(
+          'Kai was banned from Studio. '
+          'Left out: r1, r2, r3 and 2 more, 1 room you are not in.',
+        ),
+        findsOneWidget,
+      );
+      await tap(tester, find.text('Show all'));
+      expect(find.text('r1\nr2\nr3\nr4\nr5'), findsOneWidget);
+      await tap(tester, find.text('Close'));
       await settle(tester);
     });
 

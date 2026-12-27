@@ -2835,6 +2835,17 @@
       "space": {}
     }
   },
+  "andMoreRooms": "{rooms} and {count} more",
+  "@andMoreRooms": {
+    "placeholders": {
+      "rooms": {},
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "leftOutTitle": "Left out",
+  "showAll": "Show all",
   "leftOutRooms": "Left out: {rooms}.",
   "@leftOutRooms": {
     "placeholders": {

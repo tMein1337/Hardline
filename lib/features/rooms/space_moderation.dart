@@ -97,6 +97,7 @@ class SpaceExpulsion {
     required this.leftOut,
     required this.notJoined,
     this.spaceError,
+    this.roomError,
   });
 
   /// How many rooms they were taken out of, or banned from.
@@ -111,6 +112,10 @@ class SpaceExpulsion {
   /// Why it failed in the space itself, which is not in [leftOut] then. They
   /// can still get into its other rooms from there.
   final Object? spaceError;
+
+  /// Why the last of [leftOut] failed, unless this account lacks the power in
+  /// all of them.
+  final Object? roomError;
 }
 
 /// Removes or bans [userId] in [space] and everything in it.
@@ -127,22 +132,16 @@ Future<SpaceExpulsion> expelFromSpace(
   final leftOut = <String>[];
   var changed = 0;
   Object? spaceError;
+  Object? roomError;
 
   for (final room in rooms) {
     if (room.isDirectChat) continue;
     try {
       await room.postLoad();
-      final due = switch (expulsion) {
-        // A ban keeps out somebody who has never been in there, too, and a
-        // second one does no harm: no need to ask the server first.
-        Expulsion.ban => _loaded(room, userId) != Membership.ban,
-        Expulsion.remove => const {
-          Membership.join,
-          Membership.invite,
-          Membership.knock,
-        }.contains(_loaded(room, userId) ?? await _onServer(room, userId)),
-      };
-      if (!due) continue;
+      if (!_isDue(expulsion, _loaded(room, userId)) &&
+          !_isDue(expulsion, await _onServer(room, userId))) {
+        continue;
+      }
       if (expulsion.allowedIn(room, userId)) {
         await waitingOutLimits(
           () => expulsion.run(space.client, room.id, userId, reason: reason),
@@ -156,6 +155,7 @@ Future<SpaceExpulsion> expelFromSpace(
         spaceError = error;
         continue;
       }
+      roomError = error;
     }
     leftOut.add(displaySafeName(room.getLocalizedDisplayname()));
   }
@@ -164,8 +164,24 @@ Future<SpaceExpulsion> expelFromSpace(
     leftOut: leftOut,
     notJoined: notJoined.length,
     spaceError: spaceError,
+    roomError: roomError,
   );
 }
+
+/// Whether somebody who stands like this in a room is still to be expelled
+/// from it.
+///
+/// A no from what is loaded has to be confirmed by the server: sync can leave
+/// out that somebody came back, and they would stay without a word about it.
+bool _isDue(Expulsion expulsion, Membership? standing) => switch (expulsion) {
+  // Keeps out somebody who has never been in there, too.
+  Expulsion.ban => standing != Membership.ban,
+  Expulsion.remove => const {
+    Membership.join,
+    Membership.invite,
+    Membership.knock,
+  }.contains(standing),
+};
 
 /// How [userId] stands in [room], as far as this client has loaded it.
 Membership? _loaded(Room room, String userId) =>

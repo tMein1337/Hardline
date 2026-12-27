@@ -230,10 +230,10 @@ class ModerationRows extends ConsumerWidget {
             : displaySafeName(space.getLocalizedDisplayname()),
       ),
     );
-    if (answer == null) return;
+    if (answer == null || !host.mounted) return;
 
     if (space != null && answer.wholeSpace) {
-      await _expelFromSpace(notices, space, expulsion, answer.reason);
+      await _expelFromSpace(host, notices, space, expulsion, answer.reason);
       return;
     }
     final admin = providers.read(roomAdminProvider);
@@ -249,6 +249,7 @@ class ModerationRows extends ConsumerWidget {
   }
 
   Future<void> _expelFromSpace(
+    BuildContext host,
     Notices? notices,
     Room space,
     Expulsion expulsion,
@@ -261,33 +262,73 @@ class ModerationRows extends ConsumerWidget {
       reason: reason,
     );
     final spaceName = displaySafeName(space.getLocalizedDisplayname());
+    final rooms = result.leftOut;
     final leftOut = [
-      ...result.leftOut,
+      rooms.length > _namedRooms
+          ? l10n.andMoreRooms(
+              rooms.take(_namedRooms).join(', '),
+              rooms.length - _namedRooms,
+            )
+          : rooms.join(', '),
       if (result.notJoined > 0) l10n.roomsYouAreNotIn(result.notJoined),
-    ];
-    final rest = leftOut.isEmpty
-        ? ''
-        : ' ${l10n.leftOutRooms(leftOut.join(', '))}';
+    ].where((part) => part.isNotEmpty);
+    final rest = leftOut.isEmpty ? '' : l10n.leftOutRooms(leftOut.join(', '));
+    // A notice holds three lines.
+    final showAll = rooms.length > _namedRooms
+        ? NoticeAction(
+            label: l10n.showAll,
+            onPressed: () {
+              if (host.mounted) _showLeftOut(host, rooms);
+            },
+          )
+        : null;
     const reading = Duration(seconds: 8);
-    if (result.spaceError case final error?) {
+
+    final error = result.spaceError ?? result.roomError;
+    if (result.changed == 0 && (error != null || rooms.isNotEmpty)) {
       notices?.failed(
-        result.changed == 0
-            ? _describe(error)
-            : '${l10n.onlyInRoomsOfSpace(result.changed, spaceName)}'
-                  '$rest ${_describe(error)}',
+        error == null ? rest : _describe(error),
+        action: showAll,
         duration: reading,
       );
-      return;
-    }
-    final done = expulsion == Expulsion.ban
-        ? l10n.nameBannedFromSpace(name, spaceName)
-        : l10n.nameRemovedFromSpace(name, spaceName);
-    if (rest.isEmpty) {
-      notices?.done(done);
+    } else if (result.spaceError case final error?) {
+      notices?.failed(
+        [
+          l10n.onlyInRoomsOfSpace(result.changed, spaceName),
+          if (rest.isNotEmpty) rest,
+          _describe(error),
+        ].join(' '),
+        action: showAll,
+        duration: reading,
+      );
     } else {
-      notices?.info('$done$rest', duration: reading);
+      final done = expulsion == Expulsion.ban
+          ? l10n.nameBannedFromSpace(name, spaceName)
+          : l10n.nameRemovedFromSpace(name, spaceName);
+      rest.isEmpty
+          ? notices?.done(done)
+          : notices?.info('$done $rest', action: showAll, duration: reading);
     }
   }
+
+  /// How many of the rooms left out a notice names.
+  static const _namedRooms = 3;
+
+  static Future<void> _showLeftOut(BuildContext host, List<String> rooms) =>
+      showDialog<void>(
+        context: host,
+        builder: (context) => SettingsDialog(
+          key: const Key('left_out_rooms'),
+          title: l10n.leftOutTitle,
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(l10n.close),
+            ),
+          ],
+          children: [SettingsDialogText(rooms.join('\n'))],
+        ),
+      );
 
   static RoomAdmin _adminOf(BuildContext host) =>
       ProviderScope.containerOf(host, listen: false).read(roomAdminProvider);
