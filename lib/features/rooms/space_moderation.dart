@@ -96,8 +96,8 @@ class SpaceExpulsion {
     required this.changed,
     required this.leftOut,
     required this.notJoined,
-    this.spaceError,
-    this.roomError,
+    required this.spaceFailed,
+    this.error,
   });
 
   /// How many rooms they were taken out of, or banned from.
@@ -109,13 +109,13 @@ class SpaceExpulsion {
   /// How many rooms of the space this account is not in.
   final int notJoined;
 
-  /// Why it failed in the space itself, which is not in [leftOut] then. They
-  /// can still get into its other rooms from there.
-  final Object? spaceError;
+  /// Whether it was not possible in the space itself, which is not in
+  /// [leftOut] then. They can still get into its other rooms from there.
+  final bool spaceFailed;
 
-  /// Why the last of [leftOut] failed, unless this account lacks the power in
-  /// all of them.
-  final Object? roomError;
+  /// Why it failed: in the space if it did there, else in the last room. Null
+  /// where this account lacks the power.
+  final Object? error;
 }
 
 /// Removes or bans [userId] in [space] and everything in it.
@@ -131,17 +131,15 @@ Future<SpaceExpulsion> expelFromSpace(
   final (:rooms, :notJoined) = contentsOf(space);
   final leftOut = <String>[];
   var changed = 0;
-  Object? spaceError;
-  Object? roomError;
+  var spaceFailed = false;
+  Object? failure;
 
   for (final room in rooms) {
-    if (room.isDirectChat) continue;
+    // Between the people in it, wherever it is filed.
+    if (isPeopleChat(room)) continue;
     try {
       await room.postLoad();
-      if (!_isDue(expulsion, _loaded(room, userId)) &&
-          !_isDue(expulsion, await _onServer(room, userId))) {
-        continue;
-      }
+      if (!await _isDue(room, userId, expulsion)) continue;
       if (expulsion.allowedIn(room, userId)) {
         await waitingOutLimits(
           () => expulsion.run(space.client, room.id, userId, reason: reason),
@@ -151,41 +149,43 @@ Future<SpaceExpulsion> expelFromSpace(
       }
     } catch (error, trace) {
       Logs().w('[Hardline] ${expulsion.name} in a space failed', error, trace);
-      if (room == space) {
-        spaceError = error;
-        continue;
-      }
-      roomError = error;
+      // The space's own reason counts for more than one of its rooms'.
+      if (!spaceFailed) failure = error;
     }
-    leftOut.add(displaySafeName(room.getLocalizedDisplayname()));
+    if (room == space) {
+      spaceFailed = true;
+    } else {
+      leftOut.add(displaySafeName(room.getLocalizedDisplayname()));
+    }
   }
   return SpaceExpulsion(
     changed: changed,
     leftOut: leftOut,
     notJoined: notJoined.length,
-    spaceError: spaceError,
-    roomError: roomError,
+    spaceFailed: spaceFailed,
+    error: failure,
   );
 }
 
-/// Whether somebody who stands like this in a room is still to be expelled
-/// from it.
+/// Whether [userId] is still to be expelled from [room].
 ///
-/// A no from what is loaded has to be confirmed by the server: sync can leave
-/// out that somebody came back, and they would stay without a word about it.
-bool _isDue(Expulsion expulsion, Membership? standing) => switch (expulsion) {
-  // Keeps out somebody who has never been in there, too.
-  Expulsion.ban => standing != Membership.ban,
-  Expulsion.remove => const {
-    Membership.join,
-    Membership.invite,
-    Membership.knock,
-  }.contains(standing),
-};
-
-/// How [userId] stands in [room], as far as this client has loaded it.
-Membership? _loaded(Room room, String userId) =>
-    room.getState(EventTypes.RoomMember, userId)?.asUser(room).membership;
+/// Asks the server rather than going by what is loaded: sync can leave out
+/// that somebody left or came back, and they would be tried in vain or stay
+/// without a word about it.
+Future<bool> _isDue(Room room, String userId, Expulsion expulsion) async =>
+    switch (expulsion) {
+      // Keeps out somebody who has never been in there, too. A second ban
+      // does no harm, so only a ban already loaded is worth checking.
+      Expulsion.ban =>
+        room.getState(EventTypes.RoomMember, userId)?.asUser(room).membership !=
+                Membership.ban ||
+            await _onServer(room, userId) != Membership.ban,
+      Expulsion.remove => const {
+        Membership.join,
+        Membership.invite,
+        Membership.knock,
+      }.contains(await _onServer(room, userId)),
+    };
 
 /// How [userId] stands in [room] according to the server. Null for somebody
 /// who was never there.

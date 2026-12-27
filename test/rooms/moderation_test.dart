@@ -90,10 +90,8 @@ void main() {
       ]);
     });
 
-    test('a removal passes over rooms they are not in', () async {
-      client
-        ..member(_news, _kai, membership: Membership.leave)
-        ..memberAnswers['$_news $_kai'] = Membership.leave;
+    test('a removal passes over rooms they left unnoticed', () async {
+      client.memberAnswers['$_news $_kai'] = Membership.leave;
       final result = await expelFromSpace(
         client.getRoomById(_studio)!,
         _kai,
@@ -163,6 +161,30 @@ void main() {
         Expulsion.remove,
       );
       expect(expelled(), contains('kick $_news $_kai'));
+    });
+
+    test(
+      'direct and group chats filed in the space stay as they are',
+      () async {
+        client.state(_news, kGroupChatType, kGroupChatContent);
+        await expelFromSpace(client.getRoomById(_studio)!, _kai, Expulsion.ban);
+        expect(expelled(), ['ban $_studio $_kai', 'ban $_general $_kai']);
+      },
+    );
+
+    test('power lost in the space itself counts as failed there', () async {
+      client.state(_studio, EventTypes.RoomPowerLevels, {
+        'users': {_me: 50, _kai: 50},
+        'ban': 50,
+      });
+      final result = await expelFromSpace(
+        client.getRoomById(_studio)!,
+        _kai,
+        Expulsion.ban,
+      );
+      expect(result.spaceFailed, isTrue);
+      expect(result.changed, 2);
+      expect(result.leftOut, isEmpty);
     });
 
     test('is offered only with the power in the space itself', () {

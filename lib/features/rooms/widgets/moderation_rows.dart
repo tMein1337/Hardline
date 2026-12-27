@@ -262,7 +262,10 @@ class ModerationRows extends ConsumerWidget {
       reason: reason,
     );
     final spaceName = displaySafeName(space.getLocalizedDisplayname());
-    final rooms = result.leftOut;
+    final rooms = [
+      if (result.spaceFailed && result.changed == 0) spaceName,
+      ...result.leftOut,
+    ];
     final leftOut = [
       rooms.length > _namedRooms
           ? l10n.andMoreRooms(
@@ -284,19 +287,19 @@ class ModerationRows extends ConsumerWidget {
         : null;
     const reading = Duration(seconds: 8);
 
-    final error = result.spaceError ?? result.roomError;
-    if (result.changed == 0 && (error != null || rooms.isNotEmpty)) {
+    final error = result.error;
+    if (result.changed == 0 && rooms.isNotEmpty) {
       notices?.failed(
         error == null ? rest : _describe(error),
         action: showAll,
         duration: reading,
       );
-    } else if (result.spaceError case final error?) {
+    } else if (result.spaceFailed) {
       notices?.failed(
         [
           l10n.onlyInRoomsOfSpace(result.changed, spaceName),
           if (rest.isNotEmpty) rest,
-          _describe(error),
+          if (error != null) _describe(error),
         ].join(' '),
         action: showAll,
         duration: reading,

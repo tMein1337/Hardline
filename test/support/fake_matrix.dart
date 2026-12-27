@@ -293,6 +293,8 @@ class FakeMatrixClient extends Client {
       final answer = memberAnswers['$roomId $stateKey'];
       if (answer is Membership) return {'membership': answer.name};
       if (answer != null) throw answer;
+      final loaded = getRoomById(roomId)?.getState(eventType, stateKey);
+      if (loaded != null) return loaded.content;
       return super.getRoomStateWithKey(
         roomId,
         eventType,
