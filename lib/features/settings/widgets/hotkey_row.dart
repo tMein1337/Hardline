@@ -3,6 +3,8 @@
 
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -40,6 +42,13 @@ String? hotkeyProblem(
       : conflictingAction(bindings, action, hotkey);
   if (clash != null) {
     return l10n.alsoBoundLabelOnly(clash.label);
+  }
+
+  // Known without asking, and the call's buttons are only asked for in a call.
+  if (hotkey != null &&
+      isMouseHotkey(hotkey) &&
+      !OverlayChannel.hasGlobalHotkeys) {
+    return l10n.globalChordsUnavailable;
   }
 
   if (rejected.contains(action)) {
@@ -81,8 +90,9 @@ class HotkeyRow extends StatefulWidget {
   /// rules below do not apply. Null for anything it cannot bind.
   final Hotkey? Function(LogicalKeyboardKey key)? keyOf;
 
-  /// Reads a mouse button as the binding, while capturing. Null when the row
-  /// takes keys only, or for a button it cannot bind.
+  /// Reads a mouse button as the whole binding, while capturing, or null for
+  /// one it cannot bind. Without this a button is the end of a chord, like a
+  /// key, with whatever modifiers are held.
   final Hotkey? Function(int buttons)? buttonOf;
 
   /// How the binding is spelled on the button.
@@ -125,6 +135,7 @@ class HotkeyRowState extends State<HotkeyRow> {
 
   @override
   void dispose() {
+    _setCapturing(false);
     _focus.dispose();
     super.dispose();
   }
@@ -134,7 +145,7 @@ class HotkeyRowState extends State<HotkeyRow> {
 
     if (event.logicalKey == LogicalKeyboardKey.escape) {
       setState(() {
-        _capturing = false;
+        _setCapturing(false);
         _refused = null;
       });
       _focus.unfocus();
@@ -164,10 +175,7 @@ class HotkeyRowState extends State<HotkeyRow> {
     // for the letter.
     if (key == null) return KeyEventResult.handled;
 
-    final hotkey = Hotkey(
-      modifiers: modifiersFrom(HardwareKeyboard.instance.logicalKeysPressed),
-      key: key,
-    );
+    final hotkey = Hotkey(modifiers: _heldModifiers, key: key);
 
     if (!isBindable(hotkey)) {
       setState(() => _refused = l10n.letterDigitOwnWould);
@@ -178,32 +186,64 @@ class HotkeyRowState extends State<HotkeyRow> {
     return KeyEventResult.handled;
   }
 
+  int get _heldModifiers {
+    final pressed = HardwareKeyboard.instance.logicalKeysPressed;
+    return widget.inApp ? appModifiersFrom(pressed) : modifiersFrom(pressed);
+  }
+
+  /// Whether the Windows or Command key is held without counting as Ctrl.
+  bool get _metaIgnored {
+    if (widget.inApp && !kIsWeb && Platform.isMacOS) return false;
+    final pressed = HardwareKeyboard.instance.logicalKeysPressed;
+    return pressed.contains(LogicalKeyboardKey.metaLeft) ||
+        pressed.contains(LogicalKeyboardKey.metaRight);
+  }
+
+  void _setCapturing(bool capturing) {
+    if (capturing == _capturing) return;
+    _capturing = capturing;
+    final router = GestureBinding.instance.pointerRouter;
+    if (capturing) {
+      HotkeyCapture.begin(this);
+      router.addGlobalRoute(_onPointer);
+    } else {
+      router.removeGlobalRoute(_onPointer);
+      HotkeyCapture.end(this);
+    }
+  }
+
   void _bind(Hotkey hotkey) {
     setState(() {
-      _capturing = false;
+      _setCapturing(false);
       _refused = null;
     });
     _focus.unfocus();
     widget.onChanged(hotkey);
   }
 
-  /// A mouse button pressed on the field while it is waiting.
-  void _onPointerDown(PointerDownEvent event) {
+  /// A mouse button pressed while the field is waiting, wherever the pointer
+  /// is: the field may have shrunk away from under it to fit the prompt.
+  void _onPointer(PointerEvent event) {
+    if (event is! PointerDownEvent || event.kind != PointerDeviceKind.mouse) {
+      return;
+    }
     final read = widget.buttonOf;
-    if (!_capturing || read == null) return;
-    final hotkey = read(event.buttons);
-    if (hotkey != null) _bind(hotkey);
+    final hotkey = read != null
+        ? read(event.buttons)
+        : mouseHotkeyFor(event.buttons, _heldModifiers);
+    if (hotkey == null) return;
+    // No chord holds the Windows or Command key. Left out, this would bind
+    // the bare button, which is not what was pressed.
+    if (read == null && _metaIgnored) {
+      setState(() => _refused = l10n.hotkeyOnlyModifiers);
+      return;
+    }
+    _bind(hotkey);
   }
-
-  /// The capture field, listening for mouse buttons when [HotkeyRow.buttonOf]
-  /// asks it to.
-  Widget _listening(Widget child) => widget.buttonOf == null
-      ? child
-      : Listener(onPointerDown: _onPointerDown, child: child);
 
   void _startCapture() {
     setState(() {
-      _capturing = true;
+      _setCapturing(true);
       _refused = null;
     });
     _focus.requestFocus();
@@ -219,40 +259,51 @@ class HotkeyRowState extends State<HotkeyRow> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  widget.label,
-                  style: text.messageBody.copyWith(color: colors.textHeader),
-                ),
-              ),
-              if (widget.inline case final words?) ...[
-                Text(
-                  words,
-                  style: text.timestamp.copyWith(
-                    fontSize: text.sized(12),
-                    color: colors.textMuted,
+          LayoutBuilder(
+            builder: (context, row) => Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    widget.label,
+                    style: text.messageBody.copyWith(color: colors.textHeader),
                   ),
                 ),
-                const SizedBox(width: 12),
-              ],
-              _listening(
+                if (widget.inline case final words?) ...[
+                  // A third and the field's half: both fit in a narrow row.
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: row.maxWidth / 3),
+                    child: Text(
+                      words,
+                      style: text.timestamp.copyWith(
+                        fontSize: text.sized(12),
+                        color: colors.textMuted,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                ],
                 Focus(
                   focusNode: _focus,
                   onKeyEvent: _onKey,
                   onFocusChange: (focused) {
                     if (!focused && _capturing) {
-                      setState(() => _capturing = false);
+                      setState(() => _setCapturing(false));
                     }
                   },
-                  child: SizedBox(
-                    width: 120,
-                    height: 30,
+                  child: ConstrainedBox(
+                    // Wide enough for the whole chord: cut short, mouse
+                    // buttons 4 and 5 read the same.
+                    constraints: BoxConstraints(
+                      minWidth: 120,
+                      maxWidth: (row.maxWidth / 2).clamp(120, 280),
+                      minHeight: 30,
+                      maxHeight: 30,
+                    ),
                     child: OutlinedButton(
                       style: OutlinedButton.styleFrom(
                         backgroundColor: Colors.transparent,
                         minimumSize: const Size(120, 30),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
                         side: BorderSide(
                           color: _capturing
                               ? colors.accent
@@ -286,8 +337,8 @@ class HotkeyRowState extends State<HotkeyRow> {
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           if (warning != null)
             Padding(

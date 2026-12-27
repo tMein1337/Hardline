@@ -45,11 +45,10 @@ class AudioDeviceRef {
 
 /// Volumes for one *device* of one person.
 ///
-/// Keyed per device rather than per person because volume is a calibration, not
-/// an opinion: the same colleague is quiet from their laptop's built-in
-/// microphone and loud from their desk mic, so a single per-person value would
-/// have to be re-adjusted on every device switch. Storing it per device means
-/// setting it once per device and never again.
+/// Keyed per device because the same colleague is quiet from their laptop's
+/// built-in microphone and loud from their desk mic. A device nobody has set
+/// yet starts at what was last chosen for the person, see
+/// [VoiceUserPrefs.latest].
 @immutable
 class VoiceDeviceAudio {
   const VoiceDeviceAudio({this.micVolume = 1.0, this.screenVolume = 1.0});
@@ -102,61 +101,107 @@ class VoiceDeviceAudio {
 ///
 /// Note the split: [locallyMuted] belongs to the *person* while [devices] holds
 /// per-device volumes. Muting someone is a statement about them — it should
-/// hold whichever machine they happen to be on — whereas a gain is a property
-/// of the microphone at the other end.
+/// hold whichever machine they happen to be on — whereas a gain is mostly a
+/// property of the microphone at the other end.
 @immutable
 class VoiceUserPrefs {
-  const VoiceUserPrefs({this.locallyMuted = false, this.devices = const {}});
+  const VoiceUserPrefs({
+    this.locallyMuted = false,
+    this.latest,
+    this.devices = const {},
+  });
 
   final bool locallyMuted;
 
-  /// Matrix device id to its volumes. Sparse: devices left at their defaults
-  /// are not stored.
+  /// The volumes last chosen for this person, on whichever device.
+  ///
+  /// Null when none were chosen since this exists. Settings from before are
+  /// written back without it, exactly as they were: settings sync would take
+  /// anything else for a change made just now, and undo newer ones. It is not
+  /// guessed from [devices] either: those left out a device at 100%, which
+  /// would now start at the volume of another.
+  final VoiceDeviceAudio? latest;
+
+  /// Matrix device id to the volumes chosen for it. One set back to 100% stays
+  /// too: it is a choice against [latest], now or after the next change.
   final Map<String, VoiceDeviceAudio> devices;
 
-  bool get isDefault => !locallyMuted && devices.isEmpty;
+  bool get isDefault => !locallyMuted && latest == null && devices.isEmpty;
 
   /// Volumes for one device.
   ///
-  /// Unknown devices deliberately start at 1.0 rather than inheriting from
-  /// another device of the same person: inheriting a boost calibrated for a
-  /// different microphone is precisely the mis-calibration this per-device
-  /// design exists to avoid, and arriving loud is worse than arriving neutral.
+  /// A device without its own starts at [latest] rather than at 100%. Signing
+  /// in again, or opening the web version in a private window, makes a new
+  /// device id for the same person at the same microphone, and somebody turned
+  /// down yesterday must not be back at full volume today.
+  ///
+  /// That goes for every device nobody moved a slider for, also one heard
+  /// before: it follows the last choice for the person. Keeping it where it
+  /// was would take an entry for each device ever met in a call, and each new
+  /// one would be synced as if it were a choice. A boost carries over like a
+  /// cut does: a quiet person is no louder for having signed in again.
   VoiceDeviceAudio forDevice(String deviceId) =>
-      devices[deviceId] ?? const VoiceDeviceAudio();
+      devices[deviceId] ?? latest ?? const VoiceDeviceAudio();
+
+  /// These settings with [update] applied to the volumes of [deviceId].
+  ///
+  /// [connected] are the devices the person is in the call with. The others
+  /// among them keep the volume they have: only the slider that was moved may
+  /// change anything that can be heard now.
+  ///
+  /// [settled] is false while the slider is still moving. Volumes it only
+  /// passes through are not where a device that joins meanwhile should start.
+  VoiceUserPrefs withDevice(
+    String deviceId,
+    VoiceDeviceAudio Function(VoiceDeviceAudio) update, {
+    Iterable<String> connected = const [],
+    bool settled = true,
+  }) {
+    return copyWith(
+      latest: settled ? update(latest ?? forDevice(deviceId)) : null,
+      devices: {
+        ...devices,
+        for (final other in connected) other: forDevice(other),
+        deviceId: update(forDevice(deviceId)),
+      },
+    );
+  }
 
   VoiceUserPrefs copyWith({
     bool? locallyMuted,
+    VoiceDeviceAudio? latest,
     Map<String, VoiceDeviceAudio>? devices,
   }) => VoiceUserPrefs(
     locallyMuted: locallyMuted ?? this.locallyMuted,
+    latest: latest ?? this.latest,
     devices: devices ?? this.devices,
   );
 
   Map<String, Object?> toJson() => {
     if (locallyMuted) 'muted': true,
+    if (latest case final latest?) 'latest': latest.toJson(),
     'devices': {
-      for (final entry in devices.entries)
-        if (!entry.value.isDefault) entry.key: entry.value.toJson(),
+      for (final entry in devices.entries) entry.key: entry.value.toJson(),
     },
   };
 
   static VoiceUserPrefs fromJson(Object? json) {
     if (json is! Map) return const VoiceUserPrefs();
     final rawDevices = json['devices'];
+    // A v1 blob stored `mic`/`screen` directly on the user. The mute flag
+    // still means what it did; the volumes are dropped, as they always were.
+    final devices = {
+      if (rawDevices is Map)
+        for (final entry in rawDevices.entries)
+          if (entry.key is String)
+            entry.key as String: VoiceDeviceAudio.fromJson(entry.value),
+    };
     return VoiceUserPrefs(
       locallyMuted: json['muted'] == true,
-      devices: rawDevices is Map
-          ? {
-              for (final entry in rawDevices.entries)
-                if (entry.key is String)
-                  entry.key as String: VoiceDeviceAudio.fromJson(entry.value),
-            }
-          // A v1 blob stored `mic`/`screen` directly on the user. The mute flag
-          // still means what it did, but those volumes were calibrated against
-          // "whatever device that person happened to be on" and cannot be
-          // attributed to one, so they are dropped rather than misapplied.
-          : const {},
+      latest: json['latest'] is Map
+          ? VoiceDeviceAudio.fromJson(json['latest'])
+          : null,
+      devices: devices,
     );
   }
 
@@ -165,11 +210,13 @@ class VoiceUserPrefs {
       identical(this, other) ||
       other is VoiceUserPrefs &&
           locallyMuted == other.locallyMuted &&
+          latest == other.latest &&
           mapEquals(devices, other.devices);
 
   @override
   int get hashCode => Object.hash(
     locallyMuted,
+    latest,
     Object.hashAllUnordered(
       devices.entries.map((e) => Object.hash(e.key, e.value)),
     ),
@@ -282,6 +329,7 @@ class VoicePrefsState {
     this.callSounds = true,
     this.participantSounds = true,
     this.controlSounds = true,
+    this.appVolume = 1.0,
     this.inputDevice,
     this.outputDevice,
     this.users = const {},
@@ -435,6 +483,13 @@ class VoicePrefsState {
   /// a window you cannot see, and the cue is the only confirmation you get.
   final bool controlSounds;
 
+  /// How loud Hardline plays everything: voices, shared screens, call cues
+  /// and the ringing of a direct call. Linear gain, 1.0 = unchanged.
+  ///
+  /// Multiplies the per-person volumes rather than replacing them, so turning
+  /// the whole app down keeps the balance somebody set between people.
+  final double appVolume;
+
   /// Null means "whatever the platform picks".
   ///
   /// Worth setting explicitly: livekit_client does not follow the OS default,
@@ -456,6 +511,17 @@ class VoicePrefsState {
   /// Convenience for the common lookup: this person, on this device.
   VoiceDeviceAudio audioFor(String userId, String deviceId) =>
       forUser(userId).forDevice(deviceId);
+
+  /// What a sound with a volume of its own plays at, with [appVolume] on top.
+  ///
+  /// Clamped again: two boosts in a row would otherwise reach four times the
+  /// level, which is distortion rather than loudness.
+  ///
+  /// [max] is the most this platform plays, 1 in a browser. [volume] is held
+  /// to it first: a person at 200%, synced from a desktop, already plays at
+  /// 100% there, and has to get quieter with everybody else.
+  double playbackVolume(double volume, {double max = kMaxVolume}) =>
+      (volume.clamp(0.0, max) * appVolume).clamp(0.0, max);
 
   VoicePrefsState copyWith({
     bool? selfMuted,
@@ -479,6 +545,7 @@ class VoicePrefsState {
     bool? callSounds,
     bool? participantSounds,
     bool? controlSounds,
+    double? appVolume,
     AudioDeviceRef? inputDevice,
     AudioDeviceRef? outputDevice,
     Map<String, VoiceUserPrefs>? users,
@@ -504,6 +571,7 @@ class VoicePrefsState {
     callSounds: callSounds ?? this.callSounds,
     participantSounds: participantSounds ?? this.participantSounds,
     controlSounds: controlSounds ?? this.controlSounds,
+    appVolume: appVolume ?? this.appVolume,
     inputDevice: inputDevice ?? this.inputDevice,
     outputDevice: outputDevice ?? this.outputDevice,
     users: users ?? this.users,
@@ -533,6 +601,7 @@ class VoicePrefsState {
     'callSounds': callSounds,
     'participantSounds': participantSounds,
     'controlSounds': controlSounds,
+    'appVolume': appVolume,
     if (inputDevice != null) 'inputDevice': inputDevice!.toJson(),
     if (outputDevice != null) 'outputDevice': outputDevice!.toJson(),
     'users': {
@@ -606,6 +675,11 @@ class VoicePrefsState {
       callSounds: json['callSounds'] != false,
       participantSounds: json['participantSounds'] != false,
       controlSounds: json['controlSounds'] != false,
+      // Clamped here for the reason given at [VoiceDeviceAudio.fromJson].
+      appVolume: switch (json['appVolume']) {
+        final num value => value.toDouble().clamp(0.0, kMaxVolume),
+        _ => 1.0,
+      },
       inputDevice: AudioDeviceRef.fromJson(json['inputDevice']),
       outputDevice: AudioDeviceRef.fromJson(json['outputDevice']),
       users: rawUsers is Map
@@ -643,6 +717,7 @@ class VoicePrefsState {
           callSounds == other.callSounds &&
           participantSounds == other.participantSounds &&
           controlSounds == other.controlSounds &&
+          appVolume == other.appVolume &&
           inputDevice == other.inputDevice &&
           outputDevice == other.outputDevice &&
           mapEquals(users, other.users);
@@ -670,6 +745,7 @@ class VoicePrefsState {
     callSounds,
     participantSounds,
     controlSounds,
+    appVolume,
     inputDevice,
     outputDevice,
     Object.hashAllUnordered(

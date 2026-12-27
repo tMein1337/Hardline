@@ -146,7 +146,7 @@ What is stored and sent, in detail, is in [`privacy.md`](privacy.md).
 | `chat` | Timeline, composer, Markdown/HTML, reactions, threads, polls, voice messages, attachments, link previews, export |
 | `common` | Small shared widgets (avatars, images, tooltips, badges) |
 | `home` | Home view and "For you" |
-| `hotkeys` | Global shortcuts, registered with Windows |
+| `hotkeys` | Global shortcuts: keys are registered with the system, mouse buttons only watched |
 | `notifications` | Desktop notifications, push rules, timed mute, quiet hours |
 | `overlay` | The call overlay (second engine, see below) |
 | `people` | Presence, own status, profile cards, "New message" and creating group chats |
@@ -275,9 +275,24 @@ the key backup on the homeserver.
   Windows only records at 16 kHz. It knows only the sound Hardline plays, so on
   speakers the others can hear what other programs play. See
   `third_party/README.md`.
+- **Audio devices:** WebRTC goes back to the system defaults each time its audio
+  devices wake, so joining keeps them awake from selecting the chosen ones until
+  the microphone is published (`audio_device_wake.dart`). On Windows, "System
+  default" is the default communications device.
+- **Volume:** the app volume (`VoicePrefsState.appVolume`) multiplies each
+  person's own, up to 200% together (`playbackVolume`), and scales call sounds,
+  ringing and direct calls. WebRTC measures remote levels after this gain, so
+  `AudioLevelSampler` divides it out again for the speaking rings.
 - **Screen sharing:** through `flutter_webrtc`; on Windows with the shared
   app's audio, on Wayland through `linux/screencast/`, with the audio of every
   program but Hardline (`app_audio.cc`).
+- **Stream quality:** a share goes out in up to three layers at 15, 30 (the
+  default) or 60 fps, and each viewer limits the resolution and frame rate they
+  receive, in the settings or per person in the tile's right-click menu. The
+  server applies the limits. `stream_bandwidth.dart` holds the bitrates and
+  works out the expected bandwidth, choosing a layer the way livekit-server
+  does. The server ignores a frame rate of 0, so lifting a limit asks for more
+  than any stream has (`fpsToRequest`).
 
 People are called from the header of their direct or group chat, a room from
 its row in the list. In the list of these chats and on a face pinned to the
@@ -316,6 +331,21 @@ texture ids.
 
 Because the engine finds `overlayMain` by name in the library with `main`, the
 integration tests must be run with `flutter drive`, not `flutter test`.
+
+## Hotkeys on mouse buttons
+
+A key is registered with the system as a global hotkey, which takes it from
+every other program. No system registers a mouse button, so the runner only
+watches the bound ones and reports each press (`watchMouseButtons` in
+`overlay_channel.dart`): raw input on Windows, event monitors on macOS,
+XInput 2 on X11. Wayland allows neither. `HotkeyBinder` decides what a press
+means:
+
+- The exact chord wins. Otherwise a button bound on its own fires whatever
+  modifiers are held, because a game often has Shift or Ctrl down.
+- The call's hotkeys are watched only during a call.
+- One press reaches system-wide hotkeys, the app's own and push to talk alike.
+  The settings name such a clash (`mouse_hotkey_clash.dart`).
 
 ## Two chats side by side
 

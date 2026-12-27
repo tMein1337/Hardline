@@ -471,6 +471,19 @@ int windowUnder(int x, int y) {
   return hit == 0 ? 0 : _getAncestor(hit, 2);
 }
 
+/// Clicks the real mouse's fourth button in the middle of [over].
+///
+/// Somewhere harmless has to be named, because the click goes to whatever is
+/// under the pointer: in a browser this button means "back".
+void clickMouseButton4(ScreenRect over) {
+  const xDown = 0x0080;
+  const xUp = 0x0100;
+  const xButton1 = 1;
+  _setCursorPos(over.left + over.width ~/ 2, over.top + over.height ~/ 2);
+  _mouseEvent(xDown, 0, 0, xButton1, 0);
+  _mouseEvent(xUp, 0, 0, xButton1, 0);
+}
+
 /// Drags the real mouse from one screen point to another.
 ///
 /// Only ever used over the overlay in edit mode, which covers its monitor with

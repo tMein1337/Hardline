@@ -33,6 +33,21 @@ void main() {
       expect(peak(CallSound.otherLeave), lessThan(peak(CallSound.selfLeave)));
     });
 
+    test('the app volume scales a cue without changing its length', () {
+      int peak(double volume) => callSoundPcm(
+        CallSound.selfJoin,
+        volume: volume,
+      ).map((v) => v.abs()).reduce((a, b) => a > b ? a : b);
+      expect(peak(0), 0);
+      expect(peak(0.5), closeTo(peak(1) / 2, 2));
+      expect(peak(kMaxVolume), closeTo(peak(1) * kMaxVolume, 2));
+      expect(peak(kMaxVolume), lessThan(32767));
+      expect(
+        callSoundWav(CallSound.selfJoin, volume: 0.3).length,
+        callSoundWav(CallSound.selfJoin).length,
+      );
+    });
+
     test('every cue sounds different from every other', () {
       final seen = <String>{};
       for (final sound in CallSound.values) {

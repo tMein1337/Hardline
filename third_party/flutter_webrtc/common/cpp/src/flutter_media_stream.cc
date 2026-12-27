@@ -2,6 +2,10 @@
 
 #include "flutter_utf8_sanitize.h"
 
+#ifdef _WIN32
+#include "default_capture_device.h"
+#endif
+
 #define DEFAULT_WIDTH 1280
 #define DEFAULT_HEIGHT 720
 #define DEFAULT_FPS 30
@@ -228,11 +232,26 @@ void FlutterMediaStream::GetUserAudio(const EncodableMap& constraints,
     }
 
     if (sourceId == "") {
-      base_->audio_device_->RecordingDeviceName(0, strRecordingName,
+      uint16_t index = 0;
+#ifdef _WIN32
+      // Hardline patch: the first device is the system default on Linux, but
+      // on Windows it is only the first one listed. Falls back to it when the
+      // default is not among them.
+      const std::string default_id = DefaultCaptureDeviceId();
+      for (uint16_t i = 0; default_id != "" && i < recording_devices; i++) {
+        base_->audio_device_->RecordingDeviceName(i, strRecordingName,
+                                                  strRecordingGuid);
+        if (default_id == strRecordingGuid) {
+          index = i;
+          break;
+        }
+      }
+#endif
+      base_->audio_device_->RecordingDeviceName(index, strRecordingName,
                                                 strRecordingGuid);
       sourceId = SanitizeDeviceIdFromAudioBuffers(strRecordingName,
                                                   strRecordingGuid);
-      base_->audio_device_->SetRecordingDevice(0);
+      base_->audio_device_->SetRecordingDevice(index);
     }
 
     char strPlayoutName[256];

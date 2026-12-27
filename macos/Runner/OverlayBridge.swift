@@ -39,6 +39,7 @@ final class OverlayBridge: NSObject {
 
   private var hotkeyHandler: EventHandlerRef?
   private var hotkeys: [Int: EventHotKeyRef] = [:]
+  private var mouseMonitors: [Any] = []
 
   /// 'HDLN': which application a Carbon hotkey belongs to.
   private static let hotkeySignature: OSType = 0x4844_4C4E
@@ -83,6 +84,7 @@ final class OverlayBridge: NSObject {
       NSWorkspace.shared.notificationCenter.removeObserver(observer)
       NotificationCenter.default.removeObserver(observer)
     }
+    for monitor in mouseMonitors { NSEvent.removeMonitor(monitor) }
     for ref in hotkeys.values { UnregisterEventHotKey(ref) }
     if let handler = hotkeyHandler { RemoveEventHandler(handler) }
   }
@@ -148,6 +150,8 @@ final class OverlayBridge: NSObject {
     case "unregisterHotkey":
       unregisterHotkey(id: args["id"] as? Int ?? 0)
       result(nil)
+    case "watchMouseButtons":
+      result(watchMouseButtons(Set(args["buttons"] as? [Int] ?? [])))
     case "setPushToTalkKey":
       result(false)
     case "foregroundApp":
@@ -333,6 +337,38 @@ final class OverlayBridge: NSObject {
 
   private func unregisterHotkey(id: Int) {
     if let ref = hotkeys.removeValue(forKey: id) { UnregisterEventHotKey(ref) }
+  }
+
+  /// Watches the mouse buttons hotkeys are bound to; none stops.
+  ///
+  /// Carbon takes no mouse button as a hotkey. An event monitor sees the
+  /// presses and leaves them with the program they were meant for, and for
+  /// the mouse, unlike the keyboard, needs no permission. One monitor covers
+  /// the other programs, the other Hardline's own windows.
+  private func watchMouseButtons(_ buttons: Set<Int>) -> Bool {
+    for monitor in mouseMonitors { NSEvent.removeMonitor(monitor) }
+    mouseMonitors = []
+    if buttons.isEmpty { return true }
+
+    let report: (NSEvent) -> Void = { [weak self] event in
+      // Middle, back and forward, as the Win32 codes Dart uses.
+      guard let key = [2: 0x04, 3: 0x05, 4: 0x06][event.buttonNumber],
+        buttons.contains(key)
+      else { return }
+      var modifiers = 0
+      if event.modifierFlags.contains(.option) { modifiers |= 1 }
+      if event.modifierFlags.contains(.control) { modifiers |= 2 }
+      if event.modifierFlags.contains(.shift) { modifiers |= 4 }
+      self?.events.invokeMethod(
+        "mouseButton", arguments: ["key": key, "modifiers": modifiers])
+    }
+    let others = NSEvent.addGlobalMonitorForEvents(matching: .otherMouseDown, handler: report)
+    let own = NSEvent.addLocalMonitorForEvents(matching: .otherMouseDown) { event in
+      report(event)
+      return event
+    }
+    mouseMonitors = [others, own].compactMap { $0 }
+    return others != nil
   }
 
   private func installHotkeyHandler() {

@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/chat/composer_insert.dart';
+import 'package:hardline/features/common/context_card.dart';
 import 'package:hardline/features/people/person_cards.dart';
 import 'package:hardline/features/shell/chat_windows.dart';
 import 'package:hardline/features/shell/floating/floating_shell.dart';
@@ -131,6 +132,7 @@ class _Call extends ChangeNotifier implements LiveKitCallController {
   @override
   void setVideoPolicy({
     required ReceiveLimit limit,
+    required ReceiveFps fps,
     required bool showCameras,
     required bool showScreens,
   }) {}
@@ -145,10 +147,47 @@ class _Call extends ChangeNotifier implements LiveKitCallController {
   bool hasScreenAudio(String userId) => false;
 
   @override
-  ReceiveLimit? personalReceiveLimit(String userId) => null;
+  ReceiveLimit? personalReceiveLimit(String userId) => limits[userId];
 
   @override
-  ReceiveLimit receiveLimitFor(String userId) => ReceiveLimit.none;
+  ReceiveLimit receiveLimitFor(String userId) =>
+      limits[userId] ?? ReceiveLimit.none;
+
+  final Map<String, ReceiveLimit> limits = {};
+
+  @override
+  ReceiveFps? personalReceiveFps(String userId) => rates[userId];
+
+  @override
+  ReceiveFps receiveFpsFor(String userId) => rates[userId] ?? ReceiveFps.none;
+
+  final Map<String, ReceiveFps> rates = {};
+
+  @override
+  void setReceiveFps(String userId, ReceiveFps fps) {
+    rates[userId] = fps;
+    notifyListeners();
+  }
+
+  int? expected;
+  num? received;
+
+  @override
+  int? expectedKbpsOf(CallVideoFeed feed, String userId) =>
+      rates[userId] == ReceiveFps.fps15 ? 1500 : expected;
+
+  @override
+  num? receivedKbpsOf(CallVideoFeed feed) => received;
+
+  @override
+  void setReceiveLimit(String userId, ReceiveLimit? limit) {
+    if (limit == null) {
+      limits.remove(userId);
+    } else {
+      limits[userId] = limit;
+    }
+    notifyListeners();
+  }
 
   /// The ping the top bar shows; null hides it.
   int? rtt;
@@ -252,6 +291,8 @@ void main() {
         pip: true,
         doubleClickMs: 300,
         receiveLimit: ReceiveLimit.p720,
+        receiveFps: ReceiveFps.fps15,
+        screenShareFps: ScreenShareFps.fps60,
         showScreens: false,
         hiddenDisplay: HiddenStreamDisplay.remove,
         sendScreenLayers: false,
@@ -648,6 +689,80 @@ void main() {
       // The camera still has its layers.
       await show(tester, call, CallTile(person: lena));
       expect(find.byKey(const Key('tile_limit_p720')), findsOneWidget);
+    });
+
+    testWidgets('marks the chosen limit right away', (tester) async {
+      final lena = person('lena');
+      final call = _Call([lena]);
+      await show(tester, call, CallTile(person: lena));
+
+      Color? fill(ReceiveLimit limit) {
+        final chip = tester.widget<Container>(
+          find.descendant(
+            of: find.byKey(Key('tile_limit_${limit.name}')),
+            matching: find.byType(Container),
+          ),
+        );
+        return (chip.decoration! as ShapeDecoration).color;
+      }
+
+      final selected = fill(ReceiveLimit.none);
+      expect(fill(ReceiveLimit.p720), isNot(selected));
+
+      await tester.tap(find.byKey(const Key('tile_limit_p720')));
+      await tester.pump();
+      expect(call.limits[lena.userId], ReceiveLimit.p720);
+      expect(fill(ReceiveLimit.p720), selected);
+      expect(fill(ReceiveLimit.none), isNot(selected));
+    });
+
+    testWidgets('scrolls to its last row in a short window', (tester) async {
+      tester.view.physicalSize = const Size(900, 260);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final lena = person('lena');
+      await show(tester, _Call([lena]), CallTile(person: lena));
+      expect(tester.takeException(), isNull);
+
+      final last = find.byType(ContextMenuRow).last;
+      await tester.ensureVisible(last);
+      await tester.pumpAndSettle();
+      expect(last.hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('limits the frame rate and says what the stream takes', (
+      tester,
+    ) async {
+      final lena = person('lena');
+      final call = _Call([lena])..expected = 2500;
+      await show(
+        tester,
+        call,
+        CallTile(
+          person: lena,
+          feed: CallVideoFeed(
+            key: '${lena.identity}|TR_1',
+            track: _Track(),
+            isScreenShare: true,
+            isLocal: false,
+          ),
+        ),
+      );
+      expect(find.text('up to 2.5 Mbit/s'), findsOneWidget);
+
+      call.received = 1800;
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('1.8 of up to 2.5 Mbit/s'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('tile_fps_fps15')));
+      await tester.pump();
+      expect(call.rates[lena.userId], ReceiveFps.fps15);
+      expect(find.text('Frame rate up to'), findsOneWidget);
+      expect(find.text('1.8 of up to 1.5 Mbit/s'), findsOneWidget);
+
+      // Nothing to receive, nothing to say.
+      await show(tester, call, CallTile(person: lena));
+      expect(find.byKey(const Key('tile_bandwidth')), findsNothing);
     });
   });
 

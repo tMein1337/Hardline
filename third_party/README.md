@@ -68,6 +68,13 @@ itself, because the plugin keeps one process-wide instance.
   suppression and gain control off, because libwebrtc has one set of these
   options for all tracks. The shared sound now asks for the microphone's.
 
+## Why: the default microphone on Windows
+
+- **flutter_webrtc** opens the first microphone in the list when none was
+  chosen. On Windows that is not the system default. The patch asks Windows
+  for its default communications device
+  (`windows/default_capture_device.cc`).
+
 ## Why: microphone processing in the browser
 
 - **livekit_client** hands a browser echo cancellation, noise suppression
@@ -85,6 +92,13 @@ itself, because the plugin keeps one process-wide instance.
   still being applied when the same person disconnects put them back into the
   room afterwards, and their tile stayed until the call ended. The patch
   drops such an update (`lib/src/core/room.dart`).
+
+## Why: the voice when a screen share starts
+
+- **livekit_client** starts sending a screen share at 90% of all its layers'
+  bitrates, up to 11.7 Mbit/s at 60 fps. On a slower line the voice on the
+  same connection drops out until the estimate has come down. The patch caps
+  the start at 2.5 Mbit/s (`lib/src/core/transport.dart`).
 
 ## Updating
 

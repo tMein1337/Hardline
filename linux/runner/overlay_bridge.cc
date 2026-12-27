@@ -8,12 +8,16 @@
 #include <unistd.h>
 
 #include <cstdio>
+#include <utility>
 
 #ifdef GDK_WINDOWING_X11
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
+#include <X11/extensions/XInput.h>
+#include <X11/extensions/XInput2.h>
 #include <X11/keysym.h>
 #include <gdk/gdkx.h>
+#include <glib-unix.h>
 #ifdef HARDLINE_XRES
 #include <X11/extensions/XRes.h>
 #endif
@@ -99,6 +103,42 @@ unsigned int X11Modifiers(int modifiers) {
 // the two; Num Lock is Mod2 on every common layout.
 constexpr unsigned int kIgnoredModifiers[] = {0, LockMask, Mod2Mask,
                                               LockMask | Mod2Mask};
+
+// The Win32 virtual-key code Dart uses for an X11 button, or zero. 4 to 7 are
+// the wheel.
+int VirtualKeyForButton(int button) {
+  switch (button) {
+    case 2:
+      return 0x04;  // VK_MBUTTON
+    case 8:
+      return 0x05;  // VK_XBUTTON1
+    case 9:
+      return 0x06;  // VK_XBUTTON2
+    default:
+      return 0;
+  }
+}
+
+// The button a raw press means once the user's own mappings are applied, as
+// every ordinary event has it. A raw one names the button on the device.
+// There are two, one after the other: the device's (`xinput set-button-map`)
+// and the pointer's (`xmodmap`).
+int MappedButton(Display* display, const XIRawEvent& press) {
+  int button = press.detail;
+  // The wheel. Not worth asking the server about at every notch.
+  if (button >= 4 && button <= 7) return button;
+  unsigned char map[256] = {};
+  XDevice* device = XOpenDevice(display, press.sourceid);
+  if (device != nullptr) {
+    const int count =
+        XGetDeviceButtonMapping(display, device, map, sizeof(map));
+    if (button >= 1 && button <= count) button = map[button - 1];
+    XCloseDevice(display, device);
+  }
+  const int count = XGetPointerMapping(display, map, sizeof(map));
+  if (button >= 1 && button <= count) button = map[button - 1];
+  return button;
+}
 
 // The modifiers a chord is matched on, with the lock keys left out.
 constexpr unsigned int kChordModifiers =
@@ -234,6 +274,7 @@ OverlayBridge::~OverlayBridge() {
 #ifdef GDK_WINDOWING_X11
   if (x11_) {
     while (!grabs_.empty()) UnregisterHotkey(grabs_.begin()->first);
+    WatchMouseButtons({});
     gdk_window_remove_filter(gdk_get_default_root_window(), FilterRootEvent,
                              this);
   }
@@ -462,6 +503,21 @@ FlMethodResponse* OverlayBridge::HandleCall(const gchar* method,
     return Respond();
   }
 
+  if (g_strcmp0(method, "watchMouseButtons") == 0) {
+    std::set<int> buttons;
+    FlValue* list = Lookup(args, "buttons");
+    if (list != nullptr && fl_value_get_type(list) == FL_VALUE_TYPE_LIST) {
+      for (size_t i = 0; i < fl_value_get_length(list); i++) {
+        FlValue* entry = fl_value_get_list_value(list, i);
+        if (fl_value_get_type(entry) != FL_VALUE_TYPE_INT) continue;
+        buttons.insert(static_cast<int>(fl_value_get_int(entry)));
+      }
+    }
+    g_autoptr(FlValue) value =
+        fl_value_new_bool(WatchMouseButtons(std::move(buttons)));
+    return Respond(value);
+  }
+
   if (g_strcmp0(method, "setPushToTalkKey") == 0) {
     g_autoptr(FlValue) value = fl_value_new_bool(FALSE);
     return Respond(value);
@@ -552,6 +608,96 @@ void OverlayBridge::UnregisterHotkey(int id) {
 #endif
   grabs_.erase(it);
 }
+
+bool OverlayBridge::WatchMouseButtons(std::set<int> buttons) {
+  watched_buttons_ = std::move(buttons);
+#ifdef GDK_WINDOWING_X11
+  if (watched_buttons_.empty()) {
+    if (mouse_source_ != 0) g_source_remove(mouse_source_);
+    mouse_source_ = 0;
+    if (mouse_display_ != nullptr) XCloseDisplay(mouse_display_);
+    mouse_display_ = nullptr;
+    return true;
+  }
+  if (!x11_) return false;
+  if (mouse_display_ != nullptr) return true;
+
+  // A connection of its own: which raw events arrive is chosen per connection
+  // and window, and GDK has already chosen for its own on the root window.
+  Display* display = XOpenDisplay(DisplayString(XDisplay()));
+  if (display == nullptr) return false;
+  int event = 0;
+  int error = 0;
+  int major = 2;
+  // From 2.1 on, raw events also arrive while another program has a grab, as
+  // games and open menus do; from 2.2 on, they name the device.
+  int minor = 2;
+  if (!XQueryExtension(display, "XInputExtension", &xinput_opcode_, &event,
+                       &error) ||
+      XIQueryVersion(display, &major, &minor) != Success) {
+    XCloseDisplay(display);
+    return false;
+  }
+  unsigned char bits[XIMaskLen(XI_LASTEVENT)] = {};
+  XISetMask(bits, XI_RawButtonPress);
+  XIEventMask mask = {XIAllMasterDevices, sizeof(bits), bits};
+  XISelectEvents(display, DefaultRootWindow(display), &mask, 1);
+  XFlush(display);
+  mouse_display_ = display;
+  mouse_source_ = g_unix_fd_add(
+      ConnectionNumber(display),
+      static_cast<GIOCondition>(G_IO_IN | G_IO_HUP | G_IO_ERR), OnMouseEvents,
+      this);
+  return true;
+#else
+  return watched_buttons_.empty();
+#endif
+}
+
+#ifdef GDK_WINDOWING_X11
+gboolean OverlayBridge::OnMouseEvents(gint, GIOCondition, gpointer self) {
+  auto* bridge = static_cast<OverlayBridge*>(self);
+  Display* display = bridge->mouse_display_;
+  while (XPending(display) > 0) {
+    XEvent event;
+    XNextEvent(display, &event);
+    if (event.type != GenericEvent ||
+        event.xcookie.extension != bridge->xinput_opcode_ ||
+        !XGetEventData(display, &event.xcookie)) {
+      continue;
+    }
+    int key = 0;
+    if (event.xcookie.evtype == XI_RawButtonPress) {
+      key = VirtualKeyForButton(MappedButton(
+          display, *static_cast<XIRawEvent*>(event.xcookie.data)));
+    }
+    XFreeEventData(display, &event.xcookie);
+    if (key != 0 && bridge->watched_buttons_.count(key) != 0) {
+      bridge->ReportMouseButton(key);
+    }
+  }
+  return G_SOURCE_CONTINUE;
+}
+
+void OverlayBridge::ReportMouseButton(int key) {
+  // A raw event does not say which modifiers are held.
+  Window root = None;
+  Window child = None;
+  int x = 0;
+  int y = 0;
+  unsigned int state = 0;
+  XQueryPointer(mouse_display_, DefaultRootWindow(mouse_display_), &root,
+                &child, &x, &y, &x, &y, &state);
+  int modifiers = 0;
+  if (state & Mod1Mask) modifiers |= kModAlt;
+  if (state & ControlMask) modifiers |= kModControl;
+  if (state & ShiftMask) modifiers |= kModShift;
+  g_autoptr(FlValue) value = fl_value_new_map();
+  fl_value_set_string_take(value, "key", fl_value_new_int(key));
+  fl_value_set_string_take(value, "modifiers", fl_value_new_int(modifiers));
+  Emit("mouseButton", value);
+}
+#endif
 
 FlValue* OverlayBridge::ForegroundApp() {
   FlValue* result = fl_value_new_map();

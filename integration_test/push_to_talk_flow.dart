@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/features/hotkeys/hotkey.dart';
 import 'package:hardline/features/overlay/overlay_channel.dart';
 import 'package:hardline/features/voice/push_to_talk.dart';
 import 'package:hardline/features/voice/push_to_talk_provider.dart';
@@ -97,6 +98,39 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
 
     expect(presses, isEmpty);
+  });
+
+  // Hotkeys on mouse buttons ride on the same raw input: `RegisterHotKey`
+  // takes no mouse button.
+  testWidgets('a watched mouse button is reported, until it is not', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const SizedBox());
+    final clicks = <Hotkey>[];
+    final listening = channel.mouseButtons.listen(clicks.add);
+    addTearDown(() async {
+      await channel.watchMouseButtons(const {});
+      await listening.cancel();
+    });
+    final window = appWindow.clientArea;
+
+    expect(await channel.watchMouseButtons({PushToTalkMouse.back}), isTrue);
+    // Push to talk coming and going must not take the mouse away with it.
+    expect(await channel.setPushToTalkKey(PushToTalkMouse.middle), isTrue);
+    expect(await channel.setPushToTalkKey(0), isTrue);
+
+    clickMouseButton4(window);
+    await pumpUntil(
+      tester,
+      () => clicks.length == 1,
+      reason: 'the click to arrive through raw input',
+    );
+    expect(clicks.single, const Hotkey(modifiers: 0, key: 0x05));
+
+    expect(await channel.watchMouseButtons(const {}), isTrue);
+    clickMouseButton4(window);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(clicks, hasLength(1));
   });
 
   testWidgets('through the binder, the key opens and shuts the latch', (

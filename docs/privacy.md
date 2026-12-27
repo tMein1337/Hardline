@@ -201,8 +201,8 @@ is a JSON file inside the same application data directory:
 | `search_index_v1` | Whether messages are added to the search index (the index itself is in the account database, see above) |
 | `room_directory_v1` | Other servers whose public room directory you added in "Join a room" or "Explore public spaces" |
 | `app_hotkeys_v1` | Keyboard shortcuts that work only inside the app, such as search |
-| `voice_prefs_v1:<user id>` | Chosen microphone and output device, noise gate, push to talk (on or off, its key and release delay) and microphone processing settings, call sounds, per-person volumes and local mutes |
-| `call_view_v1` | How the call view is laid out, and which video and screen shares it receives |
+| `voice_prefs_v1:<user id>` | Chosen microphone and output device, noise gate, push to talk (on or off, its key and release delay) and microphone processing settings, call sounds, the app volume, per-person volumes and local mutes |
+| `call_view_v1` | How the call view is laid out, and which video and screen shares it receives and at what quality, and the frame rate of your own share |
 | `activity_prefs_v1:<user id>` | Which people you have chosen to follow |
 | `kept_account_v1:<user id>` | Only after signing out with `Keep this account's settings here, encrypted`: the keys marked `<user id>`, encrypted (see below) |
 | `call_hotkeys_v1` | The global hotkeys you have bound |
@@ -233,7 +233,8 @@ No preference records whether on-device encryption is on. Hardline works that
 out from the database files themselves, so there is nothing in the preference
 store that could disagree with what is actually on disk.
 
-Per-person volume settings name the other person's user id and device id. They
+Per-person volume settings name the other person's user id and device id, and
+hold the volume you last chose for them, which their new devices start at. They
 leave your computer only with settings sync, encrypted (see
 [Settings sync](#settings-sync)).
 
@@ -555,6 +556,7 @@ feature:
 |---|---|---|
 | **Microphone** | When you join a call, change input device in settings, or record a voice message. Enumerating devices may require permission. | Captured audio goes only to the call server for that call, or, for a voice message, into the message you send. Muting stops transmission. While the noise gate holds your microphone shut, Hardline keeps reading it so it can open again when you speak, through a connection from your computer to itself that sends nothing over the network. |
 | **Keyboard and mouse (push to talk)** | Only while you are in a call with push to talk switched on and a key chosen. | On Windows, Hardline registers for raw keyboard input (or mouse input, for a mouse button) so the key works inside other programs. Windows then shows Hardline every key press; all but the chosen key are dropped immediately in the native part of the app and never stored, logged or sent anywhere. The key is not taken away from other programs. On macOS and Linux, the key only works while Hardline is in front, and nothing is read outside its window. |
+| **Mouse buttons (hotkeys)** | Only while a system-wide hotkey is bound to a mouse button: for the call hotkeys during a call, for the overlay's while the overlay is switched on. | Hardline watches the mouse so the button works inside other programs: raw mouse input on Windows, an event monitor on macOS, XInput on Linux with X11. Every press but those of the bound buttons is dropped immediately in the native part of the app, and so is all movement; nothing is stored, logged or sent anywhere. The button is not taken away from other programs. |
 | **Camera** | Only when you turn your camera on in a call. | Off by default; never enabled without an explicit action. |
 | **Screen sharing** | Only when you start a screen share and pick a source, or press the screen-share hotkey. | You choose the specific screen or window. The hotkey, by default, shares the window that is in front when you press it (or its screen, if you chose that); to find it, Hardline asks Windows which window is in front. |
 | **System audio** | Only as part of a screen share, when you enable it. | On Windows, loopback capture of the shared application's audio (all audio except Hardline's own when a whole screen is shared). On Linux with Wayland, a separate setting, also off by default: the audio of every program except Hardline, recorded per program through the sound server, because the desktop does not tell Hardline what was picked. |

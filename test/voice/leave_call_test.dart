@@ -65,7 +65,7 @@ void main() {
       client: client,
       tokenService: _NoTokens(client),
       readPrefs: () => const VoicePrefsState(),
-      playSound: (_) {},
+      playSound: (_, _) {},
     );
 
     unawaited(call.join(_a));
