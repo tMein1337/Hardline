@@ -76,189 +76,200 @@ class TileMenu extends ConsumerWidget {
         return ContextCardSurface(
           key: const Key('tile_menu'),
           padding: const EdgeInsets.fromLTRB(6, 10, 6, 6),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              CallPersonHeader(
-                userId: person.userId,
-                displayName: person.displayName,
-                avatarMxc: person.avatarMxc,
-              ),
-              if (!person.isLocal) ...[
-                const SizedBox(height: 8),
-                for (final deviceId in devices) ...[
-                  CallVolumeRow(
-                    key: Key('tile_volume_$deviceId'),
-                    label: devices.length > 1
-                        ? l10n.voiceDeviceId(deviceId)
-                        : l10n.voice2,
-                    value: audio.forDevice(deviceId).micVolume,
-                    enabled: !audio.locallyMuted,
-                    onChanged: (v) => notifier.setUserMicVolume(
-                      person.userId,
-                      deviceId,
-                      v,
-                      commit: false,
-                    ),
-                    onChangeEnd: (v) =>
-                        notifier.setUserMicVolume(person.userId, deviceId, v),
-                  ),
-                  if (screenAudio)
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                CallPersonHeader(
+                  userId: person.userId,
+                  displayName: person.displayName,
+                  avatarMxc: person.avatarMxc,
+                ),
+                if (!person.isLocal) ...[
+                  const SizedBox(height: 8),
+                  for (final deviceId in devices) ...[
                     CallVolumeRow(
-                      label: l10n.screenShareAudio,
-                      value: audio.forDevice(deviceId).screenVolume,
+                      key: Key('tile_volume_$deviceId'),
+                      label: devices.length > 1
+                          ? l10n.voiceDeviceId(deviceId)
+                          : l10n.voice2,
+                      value: audio.forDevice(deviceId).micVolume,
                       enabled: !audio.locallyMuted,
-                      onChanged: (v) => notifier.setUserScreenVolume(
+                      onChanged: (v) => notifier.setUserMicVolume(
                         person.userId,
                         deviceId,
                         v,
                         commit: false,
                       ),
-                      onChangeEnd: (v) => notifier.setUserScreenVolume(
-                        person.userId,
-                        deviceId,
-                        v,
+                      onChangeEnd: (v) =>
+                          notifier.setUserMicVolume(person.userId, deviceId, v),
+                    ),
+                    if (screenAudio)
+                      CallVolumeRow(
+                        label: l10n.screenShareAudio,
+                        value: audio.forDevice(deviceId).screenVolume,
+                        enabled: !audio.locallyMuted,
+                        onChanged: (v) => notifier.setUserScreenVolume(
+                          person.userId,
+                          deviceId,
+                          v,
+                          commit: false,
+                        ),
+                        onChangeEnd: (v) => notifier.setUserScreenVolume(
+                          person.userId,
+                          deviceId,
+                          v,
+                        ),
                       ),
-                    ),
-                ],
-                if (screen && controller.sendsOneScreenQuality(person.userId))
-                  Padding(
-                    key: const Key('tile_limit_off'),
-                    padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
-                    child: Text(
-                      l10n.displaynameTurnedOffLower(person.displayName),
-                      style: text.timestamp,
-                    ),
-                  )
-                else ...[
-                  _Limits(
-                    label: personal == null
-                        ? l10n.receiveVideoUpToDefault
-                        : l10n.receiveVideoUp,
-                    chips: [
-                      for (final limit in ReceiveLimit.values)
-                        _Chip(
-                          key: Key('tile_limit_${limit.name}'),
-                          label: limit.label,
-                          selected:
-                              controller.receiveLimitFor(person.userId) ==
+                  ],
+                  if (screen && controller.sendsOneScreenQuality(person.userId))
+                    Padding(
+                      key: const Key('tile_limit_off'),
+                      padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
+                      child: Text(
+                        l10n.displaynameTurnedOffLower(person.displayName),
+                        style: text.timestamp,
+                      ),
+                    )
+                  else ...[
+                    _Limits(
+                      label: personal == null
+                          ? l10n.receiveVideoUpToDefault
+                          : l10n.receiveVideoUp,
+                      chips: [
+                        for (final limit in ReceiveLimit.values)
+                          _Chip(
+                            key: Key('tile_limit_${limit.name}'),
+                            label: limit.label,
+                            selected:
+                                controller.receiveLimitFor(person.userId) ==
+                                limit,
+                            onTap: () => controller.setReceiveLimit(
+                              person.userId,
                               limit,
-                          onTap: () =>
-                              controller.setReceiveLimit(person.userId, limit),
-                        ),
-                    ],
-                  ),
-                  _Limits(
-                    label: controller.personalReceiveFps(person.userId) == null
-                        ? l10n.frameRateUpToDefault
-                        : l10n.frameRateUpTo,
-                    chips: [
-                      for (final fps in ReceiveFps.values)
-                        _Chip(
-                          key: Key('tile_fps_${fps.name}'),
-                          label: fps.label,
-                          selected:
-                              controller.receiveFpsFor(person.userId) == fps,
-                          onTap: () =>
-                              controller.setReceiveFps(person.userId, fps),
-                        ),
-                    ],
-                  ),
-                  if (tile.feed case final feed?)
-                    _Bandwidth(
-                      key: const Key('tile_bandwidth'),
-                      feed: feed,
-                      expected: controller.expectedKbpsOf(feed, person.userId),
+                            ),
+                          ),
+                      ],
                     ),
+                    _Limits(
+                      label:
+                          controller.personalReceiveFps(person.userId) == null
+                          ? l10n.frameRateUpToDefault
+                          : l10n.frameRateUpTo,
+                      chips: [
+                        for (final fps in ReceiveFps.values)
+                          _Chip(
+                            key: Key('tile_fps_${fps.name}'),
+                            label: fps.label,
+                            selected:
+                                controller.receiveFpsFor(person.userId) == fps,
+                            onTap: () =>
+                                controller.setReceiveFps(person.userId, fps),
+                          ),
+                      ],
+                    ),
+                    if (tile.feed case final feed?)
+                      _Bandwidth(
+                        key: const Key('tile_bandwidth'),
+                        feed: feed,
+                        expected: controller.expectedKbpsOf(
+                          feed,
+                          person.userId,
+                        ),
+                      ),
+                  ],
+                  const SizedBox(height: 4),
                 ],
-                const SizedBox(height: 4),
-              ],
-              const ContextDivider(),
-              ContextMenuRow(
-                action: CardAction(
-                  key: const Key('tile_focus'),
-                  label: focused ? l10n.leaveFocus : l10n.focus,
-                  icon: Icons.center_focus_strong_outlined,
-                  onTap: () => ref
-                      .read(focusedTileProvider.notifier)
-                      .set(focused ? null : tile.key),
-                ),
-              ),
-              // A phone has no full-screen tile: its large one already is.
-              if (tile.isVideo && !isPhoneLayout(context))
+                const ContextDivider(),
                 ContextMenuRow(
                   action: CardAction(
-                    key: const Key('tile_fullscreen'),
-                    label: l10n.fullscreen,
-                    icon: Icons.fullscreen,
-                    shortcut: 'Double-click',
-                    onTap: () =>
-                        ref.read(fullscreenTileProvider.notifier).set(tile.key),
+                    key: const Key('tile_focus'),
+                    label: focused ? l10n.leaveFocus : l10n.focus,
+                    icon: Icons.center_focus_strong_outlined,
+                    onTap: () => ref
+                        .read(focusedTileProvider.notifier)
+                        .set(focused ? null : tile.key),
                   ),
                 ),
-              if (!person.isLocal) ...[
-                ContextMenuRow(
-                  action: CardAction(
-                    key: const Key('tile_mute_for_me'),
-                    label: audio.locallyMuted ? l10n.unmuteMe : l10n.muteMe,
-                    icon: audio.locallyMuted
-                        ? Icons.volume_up
-                        : Icons.volume_off,
-                    onTap: () => notifier.setUserLocallyMuted(
-                      person.userId,
-                      !audio.locallyMuted,
-                    ),
-                  ),
-                ),
-                if (tile.isVideo)
+                // A phone has no full-screen tile: its large one already is.
+                if (tile.isVideo && !isPhoneLayout(context))
                   ContextMenuRow(
                     action: CardAction(
-                      key: const Key('tile_hide_stream'),
-                      label: screen ? l10n.hideScreenOnly : l10n.hideCameraOnly,
-                      icon: screen
-                          ? Icons.stop_screen_share_outlined
-                          : Icons.videocam_off_outlined,
-                      onTap: () => controller.setStreamHidden(
+                      key: const Key('tile_fullscreen'),
+                      label: l10n.fullscreen,
+                      icon: Icons.fullscreen,
+                      shortcut: 'Double-click',
+                      onTap: () => ref
+                          .read(fullscreenTileProvider.notifier)
+                          .set(tile.key),
+                    ),
+                  ),
+                if (!person.isLocal) ...[
+                  ContextMenuRow(
+                    action: CardAction(
+                      key: const Key('tile_mute_for_me'),
+                      label: audio.locallyMuted ? l10n.unmuteMe : l10n.muteMe,
+                      icon: audio.locallyMuted
+                          ? Icons.volume_up
+                          : Icons.volume_off,
+                      onTap: () => notifier.setUserLocallyMuted(
                         person.userId,
-                        screen: screen,
-                        hidden: true,
+                        !audio.locallyMuted,
                       ),
                     ),
                   ),
-                ContextMenuRow(
-                  action: CardAction(
-                    label: following ? l10n.unfollow : l10n.followActivity,
-                    icon: Icons.notifications_none,
-                    onTap: () => ref
-                        .read(activityPrefsProvider.notifier)
-                        .toggleFollow(person.userId),
+                  if (tile.isVideo)
+                    ContextMenuRow(
+                      action: CardAction(
+                        key: const Key('tile_hide_stream'),
+                        label: screen
+                            ? l10n.hideScreenOnly
+                            : l10n.hideCameraOnly,
+                        icon: screen
+                            ? Icons.stop_screen_share_outlined
+                            : Icons.videocam_off_outlined,
+                        onTap: () => controller.setStreamHidden(
+                          person.userId,
+                          screen: screen,
+                          hidden: true,
+                        ),
+                      ),
+                    ),
+                  ContextMenuRow(
+                    action: CardAction(
+                      label: following ? l10n.unfollow : l10n.followActivity,
+                      icon: Icons.notifications_none,
+                      onTap: () => ref
+                          .read(activityPrefsProvider.notifier)
+                          .toggleFollow(person.userId),
+                    ),
                   ),
-                ),
-                ContextMenuRow(
-                  action: CardAction(
-                    label: l10n.profile,
-                    icon: Icons.person_outline,
-                    onTap: () => showProfileCard(
-                      host,
-                      PersonRef(
-                        userId: person.userId,
-                        displayName: person.displayName,
-                        avatarMxc: person.avatarMxc,
+                  ContextMenuRow(
+                    action: CardAction(
+                      label: l10n.profile,
+                      icon: Icons.person_outline,
+                      onTap: () => showProfileCard(
+                        host,
+                        PersonRef(
+                          userId: person.userId,
+                          displayName: person.displayName,
+                          avatarMxc: person.avatarMxc,
+                        ),
                       ),
                     ),
                   ),
-                ),
+                ],
+                if (person.isLocal)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
+                    child: Text(
+                      l10n.thisIsYou,
+                      style: text.timestamp.copyWith(color: colors.textFaint),
+                    ),
+                  ),
               ],
-              if (person.isLocal)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
-                  child: Text(
-                    l10n.thisIsYou,
-                    style: text.timestamp.copyWith(color: colors.textFaint),
-                  ),
-                ),
-            ],
+            ),
           ),
         );
       },

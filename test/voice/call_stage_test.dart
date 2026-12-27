@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/chat/composer_insert.dart';
+import 'package:hardline/features/common/context_card.dart';
 import 'package:hardline/features/people/person_cards.dart';
 import 'package:hardline/features/shell/chat_windows.dart';
 import 'package:hardline/features/shell/floating/floating_shell.dart';
@@ -713,6 +714,20 @@ void main() {
       expect(call.limits[lena.userId], ReceiveLimit.p720);
       expect(fill(ReceiveLimit.p720), selected);
       expect(fill(ReceiveLimit.none), isNot(selected));
+    });
+
+    testWidgets('scrolls to its last row in a short window', (tester) async {
+      tester.view.physicalSize = const Size(900, 360);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final lena = person('lena');
+      await show(tester, _Call([lena]), CallTile(person: lena));
+      expect(tester.takeException(), isNull);
+
+      final last = find.byType(ContextMenuRow).last;
+      await tester.ensureVisible(last);
+      await tester.pumpAndSettle();
+      expect(last.hitTestable(), findsOneWidget);
     });
 
     testWidgets('limits the frame rate and says what the stream takes', (
