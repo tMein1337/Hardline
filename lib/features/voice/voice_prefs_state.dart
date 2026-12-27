@@ -138,7 +138,8 @@ class VoiceUserPrefs {
   /// That goes for every device nobody moved a slider for, also one heard
   /// before: it follows the last choice for the person. Keeping it where it
   /// was would take an entry for each device ever met in a call, and each new
-  /// one would be synced as if it were a choice.
+  /// one would be synced as if it were a choice. A boost carries over like a
+  /// cut does: a quiet person is no louder for having signed in again.
   VoiceDeviceAudio forDevice(String deviceId) =>
       devices[deviceId] ?? latest ?? const VoiceDeviceAudio();
 
