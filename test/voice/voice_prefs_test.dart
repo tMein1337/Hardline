@@ -3,6 +3,7 @@
 
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/features/voice/audio_devices_provider.dart';
 import 'package:hardline/features/voice/voice_prefs_state.dart';
@@ -149,6 +150,33 @@ void main() {
       expect(state.micThresholdDb, kDefaultThresholdDb);
       expect(state.micGainDb, 0);
       expect(state.noiseGate, isTrue, reason: 'the switch means what it did');
+    });
+
+    // Windows went from recording at 16 to 48 kHz, where noise reads louder.
+    test('a threshold from scale 2 moves up on Windows only', () {
+      double read({
+        int scale = 2,
+        bool echoCancellation = true,
+        double threshold = -61,
+      }) => VoicePrefsState.fromJson({
+        'meterScale': scale,
+        'micThresholdDb': threshold,
+        'echoCancellation': echoCancellation,
+      }).micThresholdDb;
+
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      expect(read(), -61 + kWindowsRateShiftDb);
+      expect(read(threshold: -31), kMaxThresholdDb);
+      expect(read(scale: 3), -61, reason: 'moved already');
+      expect(
+        read(echoCancellation: false),
+        -61,
+        reason: 'was recorded at 48 kHz before, too',
+      );
+
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      expect(read(), -61);
     });
 
     test('malformed JSON degrades to defaults instead of throwing', () {

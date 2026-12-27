@@ -518,13 +518,12 @@ void FlutterScreenCapture::GetDisplayMedia(
       loopback_capturer_.reset();
     }
 
-    // Disable all audio processing for loopback capture.  Echo cancellation,
-    // AGC, and noise suppression are designed for microphone input; applied to
-    // system audio they treat the captured content as echo/noise and destroy it.
-    RTCAudioOptions loopback_opts;
-    loopback_opts.echo_cancellation = false;
-    loopback_opts.auto_gain_control = false;
-    loopback_opts.noise_suppression = false;
+    // Hardline patch: upstream asks for no processing here. These options
+    // never reach this sound, which goes around WebRTC's audio processing
+    // (kCustom). They reach the microphone instead, and turned its echo
+    // cancellation, gain control and noise suppression off for the rest of
+    // the call. See microphone_options_.
+    const RTCAudioOptions loopback_opts = base_->microphone_options_;
     const std::string loopback_source_label =
       "screen_loopback_input_" + base_->GenerateUUID();
     loopback_audio_source_ = base_->factory_->CreateAudioSource(

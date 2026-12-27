@@ -18,6 +18,11 @@ namespace flutter_webrtc_plugin {
 // It asks for the system's canceller once, when the peer connection factory is
 // initialised. Around that call this registers, for this process only, a class
 // object under the canceller's id that refuses to create one.
+//
+// Without the canceller, WebRTC records from the microphone itself, and only
+// in the formats it knows. A microphone set to another one in Windows, such as
+// 192 kHz, would be silent. While one is connected nothing is refused: muffled
+// is better than mute.
 class SystemEchoCancellerBlock {
  public:
   SystemEchoCancellerBlock();
