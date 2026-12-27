@@ -134,7 +134,7 @@ class HotkeyRowState extends State<HotkeyRow> {
 
   @override
   void dispose() {
-    HotkeyCapture.end(this);
+    _setCapturing(false);
     _focus.dispose();
     super.dispose();
   }
@@ -191,8 +191,16 @@ class HotkeyRowState extends State<HotkeyRow> {
   }
 
   void _setCapturing(bool capturing) {
+    if (capturing == _capturing) return;
     _capturing = capturing;
-    capturing ? HotkeyCapture.begin(this) : HotkeyCapture.end(this);
+    final router = GestureBinding.instance.pointerRouter;
+    if (capturing) {
+      HotkeyCapture.begin(this);
+      router.addGlobalRoute(_onPointer);
+    } else {
+      router.removeGlobalRoute(_onPointer);
+      HotkeyCapture.end(this);
+    }
   }
 
   void _bind(Hotkey hotkey) {
@@ -204,9 +212,12 @@ class HotkeyRowState extends State<HotkeyRow> {
     widget.onChanged(hotkey);
   }
 
-  /// A mouse button pressed on the field while it is waiting.
-  void _onPointerDown(PointerDownEvent event) {
-    if (!_capturing || event.kind != PointerDeviceKind.mouse) return;
+  /// A mouse button pressed while the field is waiting, wherever the pointer
+  /// is: the field may have shrunk away from under it to fit the prompt.
+  void _onPointer(PointerEvent event) {
+    if (event is! PointerDownEvent || event.kind != PointerDeviceKind.mouse) {
+      return;
+    }
     final read = widget.buttonOf;
     final hotkey = read != null
         ? read(event.buttons)
@@ -251,61 +262,56 @@ class HotkeyRowState extends State<HotkeyRow> {
                   ),
                   const SizedBox(width: 12),
                 ],
-                Listener(
-                  onPointerDown: _onPointerDown,
-                  child: Focus(
-                    focusNode: _focus,
-                    onKeyEvent: _onKey,
-                    onFocusChange: (focused) {
-                      if (!focused && _capturing) {
-                        setState(() => _setCapturing(false));
-                      }
-                    },
-                    child: ConstrainedBox(
-                      // Wide enough for the whole chord: cut short, mouse
-                      // buttons 4 and 5 read the same.
-                      constraints: BoxConstraints(
-                        minWidth: 120,
-                        maxWidth: (row.maxWidth / 2).clamp(120, 280),
-                        minHeight: 30,
-                        maxHeight: 30,
-                      ),
-                      child: OutlinedButton(
-                        style: OutlinedButton.styleFrom(
-                          backgroundColor: Colors.transparent,
-                          minimumSize: const Size(120, 30),
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          side: BorderSide(
-                            color: _capturing
-                                ? colors.accent
-                                : warning != null
-                                ? colors.warning
-                                : colors.textHeader.withValues(alpha: 0.14),
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(7),
-                          ),
+                Focus(
+                  focusNode: _focus,
+                  onKeyEvent: _onKey,
+                  onFocusChange: (focused) {
+                    if (!focused && _capturing) {
+                      setState(() => _setCapturing(false));
+                    }
+                  },
+                  child: ConstrainedBox(
+                    // Wide enough for the whole chord: cut short, mouse
+                    // buttons 4 and 5 read the same.
+                    constraints: BoxConstraints(
+                      minWidth: 120,
+                      maxWidth: (row.maxWidth / 2).clamp(120, 280),
+                      minHeight: 30,
+                      maxHeight: 30,
+                    ),
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: Colors.transparent,
+                        minimumSize: const Size(120, 30),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        side: BorderSide(
+                          color: _capturing
+                              ? colors.accent
+                              : warning != null
+                              ? colors.warning
+                              : colors.textHeader.withValues(alpha: 0.14),
                         ),
-                        onPressed: _startCapture,
-                        child: Text(
-                          _capturing
-                              ? widget.prompt ?? l10n.pressChord
-                              : widget
-                                    .labelOf(widget.hotkey)
-                                    .replaceAll(' + ', '+'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: text.timestamp.copyWith(
-                            fontSize: text.sized(12.5),
-                            fontWeight: bound
-                                ? FontWeight.w600
-                                : FontWeight.w400,
-                            color: _capturing
-                                ? colors.accent
-                                : bound
-                                ? colors.textHeader
-                                : colors.textMuted,
-                          ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(7),
+                        ),
+                      ),
+                      onPressed: _startCapture,
+                      child: Text(
+                        _capturing
+                            ? widget.prompt ?? l10n.pressChord
+                            : widget
+                                  .labelOf(widget.hotkey)
+                                  .replaceAll(' + ', '+'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.timestamp.copyWith(
+                          fontSize: text.sized(12.5),
+                          fontWeight: bound ? FontWeight.w600 : FontWeight.w400,
+                          color: _capturing
+                              ? colors.accent
+                              : bound
+                              ? colors.textHeader
+                              : colors.textMuted,
                         ),
                       ),
                     ),

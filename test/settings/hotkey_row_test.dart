@@ -99,6 +99,25 @@ void main() {
       expect(find.text('Press a chord…'), findsNothing);
     });
 
+    testWidgets('counts away from the field too', (tester) async {
+      final changes = await pump(tester);
+      await tester.tap(find.byType(OutlinedButton));
+      await tester.pump();
+      for (var i = 0; i < 2; i++) {
+        final gesture = await tester.startGesture(
+          const Offset(5, 500),
+          kind: PointerDeviceKind.mouse,
+          buttons: kForwardMouseButton,
+        );
+        await gesture.up();
+        await tester.pump();
+      }
+      // Once: recording ended with the first.
+      expect(changes, [
+        const Hotkey(modifiers: 0, key: PushToTalkMouse.forward),
+      ]);
+    });
+
     testWidgets('takes the held modifiers with it', (tester) async {
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       expect(await press(tester, kForwardMouseButton), [
