@@ -115,31 +115,14 @@ class VoiceParticipantRow extends ConsumerWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  // Theirs, and the one piece of somebody's own audio state
-                  // that room state can carry — because this client puts it
-                  // there. See `kDeafenedKey`. Their *mute* still cannot be
-                  // shown here: that never reaches room state at all, and is
-                  // drawn only on a call we have actually joined.
-                  if (participant.deafened) ...[
-                    const SizedBox(width: 4),
-                    AppTooltip(
-                      message: l10n.deafenedTheyCannotHear,
-                      child: Icon(
-                        Icons.headset_off,
-                        size: 13,
-                        color: colors.voiceDeafenedIcon,
-                      ),
-                    ),
-                  ],
+                  _AudioStateBadge(roomId: roomId, participant: participant),
                   // Locally muted, i.e. our own choice — distinct from the
-                  // person having muted their own microphone, which does not
-                  // reach room state and so cannot be shown here at all.
+                  // person having muted their own microphone, above.
                   if (audio.locallyMuted) ...[
                     const SizedBox(width: 4),
                     AppTooltip(
-                      // Spelling out whose decision this was: the icon looks
-                      // identical to "they muted themselves", which is a
-                      // different fact and not one we can even observe.
+                      // Spelling out whose decision this was: "they muted
+                      // themselves" is a different fact.
                       message: l10n.mutedOnly,
                       child: Icon(
                         Icons.volume_off,
@@ -155,6 +138,57 @@ class VoiceParticipantRow extends ConsumerWidget {
                     StreamBadges(participant: participant),
                 ],
               ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Their own audio state: headphones off, or else microphone off.
+///
+/// Only one of the two, because deafening switches the microphone off too.
+///
+/// In the call we are in, LiveKit says who is muted, whatever client they use.
+/// For any other call there is only what Hardline puts on the membership; see
+/// `kMutedKey` and `kDeafenedKey`.
+class _AudioStateBadge extends ConsumerWidget {
+  const _AudioStateBadge({required this.roomId, required this.participant});
+
+  final String roomId;
+  final VoiceParticipant participant;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final controller = ref.watch(callControllerProvider);
+
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final inCall = controller.isInCallFor(roomId);
+        // Our own from the switch itself: the membership only follows it.
+        final deafened = inCall && participant.isSelf
+            ? controller.deafened
+            : participant.deafened;
+        final muted =
+            (inCall ? controller.isMicMuted(participant.userId) : null) ??
+            participant.muted;
+        if (!deafened && !muted) return const SizedBox.shrink();
+
+        final colors = context.colors;
+        return Padding(
+          padding: const EdgeInsets.only(left: 4),
+          child: AppTooltip(
+            message: deafened
+                ? l10n.deafenedTheyCannotHear
+                : l10n.micMutedLabel,
+            child: Icon(
+              deafened ? Icons.headset_off : Icons.mic_off,
+              size: 13,
+              color: deafened
+                  ? colors.voiceDeafenedIcon
+                  : colors.voiceMutedIcon,
             ),
           ),
         );

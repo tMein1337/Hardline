@@ -28,6 +28,13 @@ const String kCallApplication = 'm.call';
 /// other client omits it always.
 const String kDeafenedKey = 'io.hardline.deafened';
 
+/// Where this client publishes "my microphone is off".
+///
+/// Like [kDeafenedKey] a Hardline-to-Hardline courtesy: mute itself only
+/// reaches the SFU, so without this somebody who has not joined cannot see it.
+/// Absence means "not known to be muted".
+const String kMutedKey = 'io.hardline.muted';
+
 /// What this device sends besides its voice: `camera`, `screen`, or neither.
 ///
 /// Like [kDeafenedKey] not in the MSC, and read only from Hardline. Its
@@ -301,6 +308,7 @@ class MatrixRtcMembership {
     required this.focusPreferred,
     required this.intent,
     this.deafened = false,
+    this.muted = false,
     this.streams,
   });
 
@@ -333,6 +341,9 @@ class MatrixRtcMembership {
   /// False for every client that does not publish it, which is all of them
   /// except this one.
   final bool deafened;
+
+  /// Whether this device says its microphone is off. See [kMutedKey].
+  final bool muted;
 
   /// `camera` and `screen`, as far as this device says; null when it says
   /// nothing (another client). See [kStreamsKey].
@@ -406,6 +417,7 @@ class MatrixRtcMembership {
       focusPreferred: foci,
       intent: intent is String ? intent : null,
       deafened: content[kDeafenedKey] == true,
+      muted: content[kMutedKey] == true,
       streams: switch (content[kStreamsKey]) {
         final List<dynamic> list => {
           for (final s in list)

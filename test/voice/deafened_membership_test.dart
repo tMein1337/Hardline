@@ -5,13 +5,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/features/voice/matrix_rtc_membership.dart';
 
 /// A minimal well-formed membership body, so each test can vary one key.
-Map<String, Object?> _content({Object? deafened}) => {
+Map<String, Object?> _content({Object? deafened, Object? muted}) => {
   'application': kCallApplication,
   'device_id': 'DEVICE',
   'membershipID': '@a:example.org:DEVICE',
   'created_ts': DateTime.now().millisecondsSinceEpoch,
   'expires': 3600000,
   kDeafenedKey: ?deafened,
+  kMutedKey: ?muted,
 };
 
 void main() {
@@ -82,5 +83,24 @@ void main() {
       expect(kDeafenedKey, startsWith('io.hardline.'));
       expect(kDeafenedKey, isNot(startsWith('m.')));
     });
+  });
+
+  test('muted is read on its own, and only from the literal true', () {
+    bool? muted(Object? value) => MatrixRtcMembership.fromContent(
+      content: _content(muted: value),
+      userId: '@a:example.org',
+    )?.muted;
+
+    expect(muted(true), isTrue);
+    expect(muted(false), isFalse);
+    expect(muted(null), isFalse);
+    expect(muted('true'), isFalse);
+    expect(
+      MatrixRtcMembership.fromContent(
+        content: _content(deafened: true),
+        userId: '@a:example.org',
+      )!.muted,
+      isFalse,
+    );
   });
 }

@@ -57,6 +57,8 @@ final voiceParticipantsProvider =
             // Any device of theirs. Somebody listening on one machine is
             // listening, whatever the other one says.
             deafened: byUser[userId]!.any((m) => m.deafened),
+            // All of them: one open microphone is enough to be heard.
+            muted: byUser[userId]!.every((m) => m.muted),
             streams: _streamsOf(byUser[userId]!),
           ),
       ]);

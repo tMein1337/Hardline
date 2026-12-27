@@ -28,6 +28,7 @@ import '../../core/platform/browser_media.dart'
 import 'audio_level_sampler.dart';
 import 'call_view_prefs.dart';
 import 'matrix_rtc_membership.dart';
+import 'mute_announcer.dart';
 import 'noise_gate.dart';
 import 'ordered_writes.dart';
 import 'push_to_talk.dart';
@@ -903,6 +904,7 @@ class LiveKitCallController extends ChangeNotifier {
     _refreshTimer?.cancel();
     _refreshTimer = null;
     _outliveOldLeave?.cancel();
+    _muteAnnouncer.stop();
 
     // Before anything can fail. A ring left lit on a call that has ended is
     // worse than no ring at all — it says somebody is talking to you when
@@ -1293,11 +1295,26 @@ class LiveKitCallController extends ChangeNotifier {
     }
   }
 
+  /// Tells the room when our microphone goes off or on.
+  late final _muteAnnouncer = MuteAnnouncer(
+    current: () => _nothingHeard,
+    publish: () => unawaited(_republishMembership()),
+  );
+
+  /// What [kMutedKey] says about us. While joining, the stored state is not
+  /// applied yet, but it is what the call is about to start with.
+  bool get _nothingHeard {
+    if (_micBlocked) return true;
+    if (_status != CallStatus.joining) return _micMuted;
+    final prefs = readPrefs();
+    return prefs.selfMuted || prefs.deafened;
+  }
+
   /// Whether [_republishMembership] was asked for during the join.
   bool _republishOnceConnected = false;
 
   /// The SFU this call settled on, kept so the membership can be republished
-  /// when something on it changes — the deafened flag, today.
+  /// when something on it changes, such as the deafened flag.
   LiveKitFocus? _activeFocus;
 
   bool _cameraOn = false;
@@ -2119,6 +2136,30 @@ class LiveKitCallController extends ChangeNotifier {
     return room.remoteParticipants.values.any(sharing);
   }
 
+  /// Whether [userId]'s microphone is off in the call we are connected to, on
+  /// every device they are in it with. Null when they are not in it.
+  ///
+  /// Walks the publications directly, for the reason [isScreenSharing] does.
+  bool? isMicMuted(String userId) {
+    final room = _room;
+    if (room == null) return null;
+    bool? muted;
+    for (final participant in <lk.Participant>[
+      ?room.localParticipant,
+      ...room.remoteParticipants.values,
+    ]) {
+      if (matrixUserIdOf(participant.identity) != userId) continue;
+      final audible = participant.trackPublications.values.any(
+        (publication) =>
+            publication.source == lk.TrackSource.microphone &&
+            !publication.muted,
+      );
+      if (audible) return false;
+      muted = true;
+    }
+    return muted;
+  }
+
   /// Whether [userId] is currently sharing screen audio.
   ///
   /// Used to disable the screen-share volume slider rather than offer a control
@@ -2320,33 +2361,40 @@ class LiveKitCallController extends ChangeNotifier {
     final userId = client.userID!;
     final deviceId = client.deviceID!;
 
-    return client.setRoomStateWithKey(
-      room.id,
-      kCallMemberEventType,
-      MatrixRtcMembership.stateKeyFor(userId: userId, deviceId: deviceId),
-      {
-        'application': kCallApplication,
-        'call_id': '',
-        'scope': 'm.room',
-        'device_id': deviceId,
-        'membershipID': '$userId:$deviceId',
-        'created_ts': DateTime.now().millisecondsSinceEpoch,
-        'expires': kDefaultMembershipLifetime.inMilliseconds,
-        'm.call.intent': 'audio',
-        // Not in the MSC; see `kDeafenedKey`. Always written, so clearing it
-        // is a republish rather than a delete.
-        kDeafenedKey: _deafened,
-        kStreamsKey: [
-          if (_cameraOn) 'camera',
-          if (_shares.isNotEmpty) 'screen',
-        ],
-        'foci_preferred': [focus.toJson()],
-        'focus_active': {
-          'type': 'livekit',
-          'focus_selection': 'oldest_membership',
-        },
+    final content = {
+      'application': kCallApplication,
+      'call_id': '',
+      'scope': 'm.room',
+      'device_id': deviceId,
+      'membershipID': '$userId:$deviceId',
+      'created_ts': DateTime.now().millisecondsSinceEpoch,
+      'expires': kDefaultMembershipLifetime.inMilliseconds,
+      'm.call.intent': 'audio',
+      // Not in the MSC; see `kDeafenedKey`. Always written, so clearing it
+      // is a republish rather than a delete.
+      kDeafenedKey: _deafened,
+      kMutedKey: _muteAnnouncer.sending(),
+      kStreamsKey: [if (_cameraOn) 'camera', if (_shares.isNotEmpty) 'screen'],
+      'foci_preferred': [focus.toJson()],
+      'focus_active': {
+        'type': 'livekit',
+        'focus_selection': 'oldest_membership',
       },
-    );
+    };
+    try {
+      final eventId = await client.setRoomStateWithKey(
+        room.id,
+        kCallMemberEventType,
+        MatrixRtcMembership.stateKeyFor(userId: userId, deviceId: deviceId),
+        content,
+      );
+      _muteAnnouncer.succeeded();
+      return eventId;
+    } catch (_) {
+      // Only for the call still going: a retry after it would be for nothing.
+      if (isInCall) _muteAnnouncer.failed();
+      rethrow;
+    }
   }
 
   /// Rings everyone else in the room.
@@ -3038,6 +3086,9 @@ class LiveKitCallController extends ChangeNotifier {
             _status == CallStatus.connected || _status == CallStatus.joining,
       );
     }
+    // Here rather than where the microphone changes: the browser taking it
+    // away, a retry and the button all end up here.
+    if (_status == CallStatus.connected) _muteAnnouncer.check();
     super.notifyListeners();
   }
 
@@ -3052,6 +3103,7 @@ class LiveKitCallController extends ChangeNotifier {
       unawaited(WaylandScreencast.stop(share.sourceId));
     }
     _outliveOldLeave?.cancel();
+    _muteAnnouncer.stop();
     _refreshTimer?.cancel();
     // Stops the heartbeat but deliberately leaves the scheduled withdrawal
     // standing. `_teardown` below cancels it properly if it gets that far; if
