@@ -19,6 +19,11 @@ const _bob = '@bob:example.org';
 const _room = '!room:example.org';
 const _space = '!space:example.org';
 
+class _NoTimeline implements Timeline {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   late FakeMatrixClient client;
   late ProviderContainer container;
@@ -50,6 +55,17 @@ void main() {
     });
 
     // An admin deleted it there, which no sync tells the client.
+    test('a room that cannot be forgotten is left all the same', () async {
+      final room = client.getRoomById(_room)!;
+      client.archivedRooms.add(
+        ArchivedRoom(room: room, timeline: _NoTimeline()),
+      );
+      client.refuse['forget'] = FakeMatrixClient.forbidden();
+      await RoomAdmin(client).leave(_room);
+      expect(client.calls, ['leave $_room', 'forget $_room']);
+      expect(client.archivedRooms, isEmpty);
+    });
+
     test('leaving a room the server no longer knows', () async {
       final admin = RoomAdmin(client);
       client.refuse['leave'] = FakeMatrixClient.forbidden();
