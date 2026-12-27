@@ -140,6 +140,10 @@ void main() async {
                 : null,
             keyRingSze: options['keyRingSize'] ?? KEYRING_SIZE,
             discardFrameWhenCryptorNotReady: options['discardFrameWhenCryptorNotReady'] ?? false,
+            // Hardline patch
+            keyDerivationAlgorithm: KeyDerivationAlgorithm.fromIndex(
+              (options['keyDerivationAlgorithm'] as num?)?.toInt(),
+            ),
           );
           logger.config('Init with keyProviderOptions:\n ${keyProviderOptions.toString()}');
 

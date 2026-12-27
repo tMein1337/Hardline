@@ -11,6 +11,21 @@ import 'e2ee.utils.dart';
 const KEYRING_SIZE = 16;
 const IV_LENGTH = 12;
 
+// Hardline patch: the worker always used PBKDF2 and ignored the key
+// derivation asked for. The order is that of webrtc_interface's
+// KeyDerivationAlgorithm, whose index the app sends.
+enum KeyDerivationAlgorithm {
+  kPBKDF2('PBKDF2'),
+  kHKDF('HKDF');
+
+  const KeyDerivationAlgorithm(this.algorithmName);
+
+  /// What the Web Crypto API calls it.
+  final String algorithmName;
+
+  static KeyDerivationAlgorithm fromIndex(int? index) => index == kHKDF.index ? kHKDF : kPBKDF2;
+}
+
 class KeyOptions {
   KeyOptions({
     required this.sharedKey,
@@ -20,6 +35,7 @@ class KeyOptions {
     this.failureTolerance = -1,
     this.keyRingSze = KEYRING_SIZE,
     this.discardFrameWhenCryptorNotReady = false,
+    this.keyDerivationAlgorithm = KeyDerivationAlgorithm.kPBKDF2, // Hardline patch
   });
   bool sharedKey;
   Uint8List ratchetSalt;
@@ -28,6 +44,7 @@ class KeyOptions {
   Uint8List? uncryptedMagicBytes;
   int keyRingSze;
   bool discardFrameWhenCryptorNotReady;
+  KeyDerivationAlgorithm keyDerivationAlgorithm; // Hardline patch
 
   @override
   String toString() {
@@ -189,7 +206,8 @@ class ParticipantKeyHandler {
         .importKey(
           'raw',
           key.toJS,
-          {'name': 'PBKDF2'.toJS}.jsify() as JSAny,
+          // Hardline patch: was always PBKDF2.
+          {'name': keyOptions.keyDerivationAlgorithm.algorithmName.toJS}.jsify() as JSAny,
           false,
           ['deriveBits', 'deriveKey'].jsify() as JSArray<JSString>,
         )
@@ -235,7 +253,8 @@ class ParticipantKeyHandler {
   /// https://tools.ietf.org/html/draft-omara-sframe-00#section-4.3.5.1
 
   Future<Uint8List> ratchet(web.CryptoKey material, Uint8List salt) async {
-    final algorithmOptions = getAlgoOptions('PBKDF2', salt);
+    // Hardline patch: was always PBKDF2.
+    final algorithmOptions = getAlgoOptions(keyOptions.keyDerivationAlgorithm.algorithmName, salt);
 
     // https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/deriveBits
     final newKey = await worker.crypto.subtle
