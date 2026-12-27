@@ -106,8 +106,11 @@ void main() {
   });
 
   group('a click beside the picture', () {
+    var chatClicks = 0;
+    setUp(() => chatClicks = 0);
+
     /// Opens the viewer on a 400 × 200 picture, over a page to go back to.
-    Future<void> open(WidgetTester tester) async {
+    Future<void> open(WidgetTester tester, {bool wait = true}) async {
       tester.view.physicalSize = const Size(1200, 800);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -125,7 +128,11 @@ void main() {
           ],
           child: MaterialApp(
             theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
-            home: const Text('chat'),
+            home: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => chatClicks++,
+              child: const Text('chat'),
+            ),
           ),
         ),
       );
@@ -136,14 +143,15 @@ void main() {
         ),
       );
       await tester.pump();
-      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(milliseconds: 20));
       await tester.runAsync(
         () => precacheImage(
           tester.widget<Image>(_image).image,
           tester.element(_image),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      if (wait) await tester.pump(const Duration(seconds: 1));
       expect(tester.getSize(_image), const Size(400, 200));
     }
 
@@ -156,6 +164,40 @@ void main() {
       await tester.pumpAndSettle();
       expect(_viewer, findsNothing);
       expect(find.text('chat'), findsOneWidget);
+    });
+
+    testWidgets('closes it when the mouse slips a little', (tester) async {
+      await open(tester);
+      final gesture = await tester.startGesture(
+        tester.getRect(_image).centerRight + const Offset(40, 0),
+        kind: PointerDeviceKind.mouse,
+      );
+      await gesture.moveBy(const Offset(5, 0));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(_viewer, findsNothing);
+    });
+
+    testWidgets('is ignored right after opening', (tester) async {
+      await open(tester, wait: false);
+      final beside = tester.getRect(_image).centerRight + const Offset(40, 0);
+      await tester.tapAt(beside, kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+      expect(_viewer, findsOneWidget);
+    });
+
+    testWidgets('does not reach the chat with its second half', (tester) async {
+      await open(tester);
+      final beside = tester.getRect(_image).centerRight + const Offset(40, 0);
+      await tester.tapAt(beside, kind: PointerDeviceKind.mouse);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tapAt(beside, kind: PointerDeviceKind.mouse);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(_viewer, findsNothing);
+      expect(chatClicks, 0);
+      await tester.tapAt(beside, kind: PointerDeviceKind.mouse);
+      expect(chatClicks, 1);
     });
 
     testWidgets('on the picture itself does not', (tester) async {

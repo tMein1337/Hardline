@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -79,8 +80,32 @@ class _AttachmentViewerState extends ConsumerState<AttachmentViewer> {
 
   Event get _event => widget.items[_index];
 
+  /// Runs while a click may still be the second half of the double click that
+  /// opened the viewer.
+  final _opening = Timer(kDoubleTapTimeout, () {});
+
+  /// Closes after a click beside what is on show.
+  void _closeFromBackground() {
+    if (_opening.isActive || ModalRoute.of(context)?.isCurrent == false) return;
+    final overlay = Navigator.of(context).overlay;
+    Navigator.of(context).maybePop();
+    if (overlay == null) return;
+    // A closing route lets clicks through, so a double click would also press
+    // what is below it.
+    late final OverlayEntry shield;
+    shield = OverlayEntry(
+      builder: (_) => _ClickShield(
+        onDone: () => shield
+          ..remove()
+          ..dispose(),
+      ),
+    );
+    overlay.insert(shield);
+  }
+
   @override
   void dispose() {
+    _opening.cancel();
     _zoom.dispose();
     super.dispose();
   }
@@ -161,7 +186,7 @@ class _AttachmentViewerState extends ConsumerState<AttachmentViewer> {
               Positioned.fill(
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTap: () => Navigator.of(context).maybePop(),
+                  onTap: _closeFromBackground,
                 ),
               ),
               Positioned.fill(
@@ -173,6 +198,7 @@ class _AttachmentViewerState extends ConsumerState<AttachmentViewer> {
                       AttachmentKind.image => _ImagePane(
                         event: event,
                         zoom: _zoom,
+                        onClickBeside: _closeFromBackground,
                       ),
                       _ when isText => _TextPane(
                         event: event,
@@ -377,11 +403,48 @@ String? _size(Event event) {
   return size is int ? formatBytes(size) : null;
 }
 
+/// Takes every click for the length of a double click, then calls [onDone].
+class _ClickShield extends StatefulWidget {
+  const _ClickShield({required this.onDone});
+
+  final VoidCallback onDone;
+
+  @override
+  State<_ClickShield> createState() => _ClickShieldState();
+}
+
+class _ClickShieldState extends State<_ClickShield> {
+  late final Timer _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(kDoubleTapTimeout, widget.onDone);
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      const AbsorbPointer(child: SizedBox.expand());
+}
+
 class _ImagePane extends ConsumerStatefulWidget {
-  const _ImagePane({required this.event, required this.zoom});
+  const _ImagePane({
+    required this.event,
+    required this.zoom,
+    required this.onClickBeside,
+  });
 
   final Event event;
   final TransformationController zoom;
+
+  /// A click inside the zoom area that missed the picture.
+  final VoidCallback onClickBeside;
 
   @override
   ConsumerState<_ImagePane> createState() => _ImagePaneState();
@@ -391,6 +454,34 @@ class _ImagePaneState extends ConsumerState<_ImagePane> {
   static const _maxDecryptBytes = 60 * 1024 * 1024;
 
   late final Future<ImageProvider?> _image = _resolve();
+
+  /// The pointers that are down in the zoom area.
+  final _pointers = <int>{};
+
+  /// The last pointer that went down on the picture.
+  int? _onPicture;
+
+  /// The press that closes the viewer if it stays a click.
+  PointerDownEvent? _beside;
+
+  void _pointerDown(PointerDownEvent event) {
+    _pointers.add(event.pointer);
+    final click =
+        _pointers.length == 1 &&
+        event.pointer != _onPicture &&
+        event.buttons == kPrimaryButton;
+    _beside = click ? event : null;
+  }
+
+  void _pointerUp(PointerUpEvent event) {
+    _pointers.remove(event.pointer);
+    final down = _beside;
+    if (down == null || down.pointer != event.pointer) return;
+    _beside = null;
+    if ((event.position - down.position).distance <= kTouchSlop) {
+      widget.onClickBeside();
+    }
+  }
 
   Future<ImageProvider?> _resolve() async {
     final event = widget.event;
@@ -432,16 +523,20 @@ class _ImagePaneState extends ConsumerState<_ImagePane> {
             ),
           );
         }
-        // The zoom area is larger than the picture and would swallow a click
-        // beside it, so that click closes from here. One on the picture stays.
-        return GestureDetector(
-          onTap: () => Navigator.of(context).maybePop(),
+        // The zoom area is larger than the picture and swallows clicks beside
+        // it. A listener rather than a tap: the zoom area takes a mouse that
+        // moves by more than two pixels for a drag.
+        return Listener(
+          onPointerDown: _pointerDown,
+          onPointerUp: _pointerUp,
+          onPointerCancel: (event) => _pointers.remove(event.pointer),
           child: InteractiveViewer(
             transformationController: widget.zoom,
             maxScale: 8,
             child: Center(
-              child: GestureDetector(
-                onTap: () {},
+              child: Listener(
+                // Called before the outer one.
+                onPointerDown: (event) => _onPicture = event.pointer,
                 child: Image(
                   key: const Key('viewer_image'),
                   image: image,
