@@ -37,12 +37,11 @@ class _DockSpacesZoneState extends ConsumerState<DockSpacesZone> {
   int? _slot;
 
   /// See [DragPointer.away].
-  bool _meant(DmDragData data) =>
-      data.from != null || ref.read(dmDragProvider.notifier).pointer.away;
+  bool get _meant => ref.read(dmDragProvider.notifier).pointer.away;
 
   void _move(Offset at, DmDragData data) {
     // A target hears of drags it does not take as well.
-    if (data.space == null || !_meant(data)) return;
+    if (data.space == null || !_meant) return;
     ref.read(dmDragProvider.notifier).hoverSpaces();
     final box = _itemsKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return;
@@ -69,11 +68,13 @@ class _DockSpacesZoneState extends ConsumerState<DockSpacesZone> {
   }
 
   void _accept(DmDragData data) {
-    if (!_meant(data)) {
+    final slot = _slot ?? _staying.length;
+    // Back in its place, nothing has changed. Moving it in front of the next
+    // one would take it past a pinned space between them.
+    if (!_meant || slot == _ownPlace(ref.read(dmDragProvider))) {
       _leave();
       return;
     }
-    final slot = _slot ?? _staying.length;
     setState(() => _slot = null);
     placeSpace(
       ref,

@@ -98,16 +98,31 @@ abstract class _PinZoneState<T extends ConsumerStatefulWidget>
   /// Whether [data] can be pinned here.
   bool accepts(DmDragData data) => true;
 
-  /// The zone opens where the first space was, right under the pointer that
-  /// picks it up. That alone must not pin it.
+  /// What is pinned here, in the order shown.
+  Iterable<String> get pinned;
+
+  /// Where among the others the one lifted out of here was.
+  int? ownPlace(DmDragData? data) {
+    if (data?.from != zone) return null;
+    final at = pinned.toList().indexOf(data!.roomId);
+    return at < 0 ? null : at;
+  }
+
+  /// Picking up a space opens the zone right under the pointer, or folds its
+  /// subspaces away and moves the dock. That alone must not pin or move it.
   bool _meant(DmDragData data) =>
-      data.space == null ||
-      data.from != null ||
-      ref.read(dmDragProvider.notifier).pointer.away;
+      data.space == null || ref.read(dmDragProvider.notifier).pointer.away;
 
   void _move(DragTargetDetails<DmDragData> details, int count) {
     // A target hears of drags it does not take as well.
-    if (!accepts(details.data) || !_meant(details.data)) return;
+    if (!accepts(details.data)) return;
+    final own = ownPlace(details.data);
+    if (!_meant(details.data)) {
+      if (own == null) return;
+      ref.read(dmDragProvider.notifier).hover(zone);
+      if (slot != own) setState(() => slot = own);
+      return;
+    }
     ref.read(dmDragProvider.notifier).hover(zone);
     final box = itemsKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return;
@@ -125,9 +140,9 @@ abstract class _PinZoneState<T extends ConsumerStatefulWidget>
 
   /// Puts the dragged chat before [staying]'s entry at the gap.
   void _accept(DmDragData data, List<String> staying) {
-    if (!_meant(data)) return;
     final index = slot ?? staying.length;
-    setState(() => slot = null);
+    if (slot != null) setState(() => slot = null);
+    if (!_meant(data) || index == ownPlace(data)) return;
     ref
         .read(pinsOf(zone).notifier)
         .placeBefore(
@@ -169,12 +184,16 @@ class _DockPinZoneState extends _PinZoneState<DockPinZone> {
   /// Heights of the entries that stay.
   List<double> _heights = const [];
 
-  /// Where among them the one lifted out of here was.
-  int? _own;
+  @override
+  Iterable<String> get pinned =>
+      ref.read(dockPinsProvider).items.map((pin) => pin.id);
 
   @override
-  int indexAt(Offset local, int count) =>
-      dockSlotAt(local.dy, _heights, gap: slot ?? _own);
+  int indexAt(Offset local, int count) => dockSlotAt(
+    local.dy,
+    _heights,
+    gap: slot ?? ownPlace(ref.read(dmDragProvider)?.data),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -191,8 +210,6 @@ class _DockPinZoneState extends _PinZoneState<DockPinZone> {
       for (final pin in shown)
         if (pin.id != here.lifted) pin.id,
     ];
-    final own = shown.indexWhere((pin) => pin.id == here.lifted);
-    _own = own < 0 ? null : own;
     _heights = [
       for (final pin in shown)
         if (pin.id != here.lifted)
@@ -435,6 +452,10 @@ class TopPinZone extends ConsumerStatefulWidget {
 class _TopPinZoneState extends _PinZoneState<TopPinZone> {
   @override
   PinZone get zone => PinZone.top;
+
+  @override
+  Iterable<String> get pinned =>
+      ref.read(pinnedZoneDmsProvider(zone)).items.map((dm) => dm.id);
 
   double _tileWidth = 64;
 

@@ -1683,6 +1683,54 @@ void main() {
         expect(read(tester).read(pinnedDmsProvider).first, ids[1]);
       });
 
+      testWidgets('a space put back in its place changes nothing', (
+        tester,
+      ) async {
+        await pump(
+          tester,
+          values: {
+            ...open,
+            pinsKey: [_space],
+          },
+        );
+        final from = tester.getCenter(tile(kOtherRoomsId));
+        final gesture = await lift(tester, kOtherRoomsId);
+        await gesture.moveTo(from + const Offset(0, 40));
+        await tester.pumpAndSettle();
+        await gesture.moveTo(from);
+        await tester.pumpAndSettle();
+        await drop(tester, gesture);
+        expect(read(tester).read(spaceOrderProvider), isEmpty);
+      });
+
+      testWidgets('a slip on a pinned space with subspaces leaves it', (
+        tester,
+      ) async {
+        final ids = [for (var i = 0; i < 12; i++) '!s$i:example.org'];
+        for (final id in ids) {
+          client.addRoom(id, name: id, space: true);
+        }
+        for (var i = 0; i < 6; i++) {
+          client.addRoom('!in$i:example.org', name: 'In $i', space: true);
+          client.child(ids.last, '!in$i:example.org');
+        }
+        await pump(tester, values: {...open, pinsKey: ids});
+        read(tester).read(selectedSpaceIdProvider.notifier).select(ids.last);
+        await tester.pumpAndSettle();
+        final list = find.descendant(
+          of: find.byType(SpaceDock),
+          matching: find.byType(Scrollable),
+        );
+        final position = tester.state<ScrollableState>(list.first).position;
+        position.jumpTo(position.maxScrollExtent);
+        await tester.pumpAndSettle();
+        final gesture = await lift(tester, ids.last);
+        await gesture.moveBy(const Offset(2, 0));
+        await tester.pumpAndSettle();
+        await drop(tester, gesture);
+        expect(read(tester).read(pinnedDmsProvider), ids);
+      });
+
       testWidgets('Other rooms stays first until it is moved', (tester) async {
         await pump(tester, values: open);
         await read(tester)
@@ -1700,7 +1748,7 @@ void main() {
             values: {
               ...open,
               pinsKey: [second],
-              'pinned_top_dms_v1:@me:example.org': [_dm],
+              'pinned_dms_top_v1:@me:example.org': [_dm],
             },
           );
           await showHome(tester);

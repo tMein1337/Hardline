@@ -436,6 +436,9 @@ class _SpacesGridState extends ConsumerState<_SpacesGrid> {
   List<_GridItem> _staying = const [];
   int _pinned = 0;
 
+  /// The place among them of the one being dragged, where it was picked up.
+  int? _own;
+
   Size _cell = const Size(80, 98);
 
   /// The gap's place among [_staying], once a drag has gone somewhere.
@@ -466,7 +469,8 @@ class _SpacesGridState extends ConsumerState<_SpacesGrid> {
   void _accept(DmDragData data) {
     final slot = _slot;
     setState(() => _slot = null);
-    if (slot == null) return;
+    // See `DockSpacesZone` for its own place.
+    if (slot == null || slot == _own) return;
     // The pinned ones come first, and nothing on screen says where they end:
     // right behind the last of them a space stays what it was.
     final pin = slot < _pinned || slot == _pinned && data.from != null;
@@ -501,6 +505,8 @@ class _SpacesGridState extends ConsumerState<_SpacesGrid> {
         if (item.id != dragged) item,
     ];
     _pinned = pins.where((pin) => pin.id != dragged).length;
+    final own = items.indexWhere((item) => item.id == dragged);
+    _own = own < 0 ? null : own;
 
     Widget spaceCell(SpaceSummary space, {bool held = false}) => _SpaceCell(
       space: space,
@@ -522,10 +528,8 @@ class _SpacesGridState extends ConsumerState<_SpacesGrid> {
     // The one being dragged moves along in the grid as the gap: the drag ends
     // with its cell, so that has to stay.
     final shown = [..._staying];
-    final lifted = items.where((item) => item.id == dragged).firstOrNull;
-    if (lifted != null) {
-      final at = _slot ?? items.indexOf(lifted);
-      shown.insert(math.min(at, shown.length), lifted);
+    if (_own case final own?) {
+      shown.insert(math.min(_slot ?? own, shown.length), items[own]);
     }
 
     return Column(

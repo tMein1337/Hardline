@@ -17,6 +17,7 @@ import 'package:hardline/features/phone/phone_shell.dart';
 import 'package:hardline/features/shell/floating/dock_entries_provider.dart';
 import 'package:hardline/features/shell/floating/floating_card.dart';
 import 'package:hardline/features/shell/floating/pinned_dms.dart';
+import 'package:hardline/features/shell/floating/space_order.dart';
 import 'package:hardline/features/shell/floating/shell_prefs.dart';
 import 'package:hardline/features/shell/floating/side_card.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
@@ -229,6 +230,29 @@ void main() {
       await tester.longPress(find.byKey(const Key('phone_space_$_space')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('room_menu_leave')), findsOneWidget);
+    });
+
+    testWidgets('a space held in place after a drag keeps the order', (
+      tester,
+    ) async {
+      await pumpApp(tester, const PhoneShell());
+      final c = containerOf(tester);
+      await c.read(pinnedDmsProvider.notifier).toggle(_space);
+      await tester.tap(find.byKey(const Key('phone_space_name')));
+      await tester.pumpAndSettle();
+      final finger = await tester.startGesture(
+        tester.getCenter(find.byKey(const Key('phone_space_$_space'))),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await finger.moveTo(const Offset(200, 20));
+      await tester.pumpAndSettle();
+      await finger.up();
+      await tester.pumpAndSettle();
+      await tester.longPress(
+        find.byKey(const Key('phone_space_$kOtherRoomsId')),
+      );
+      await tester.pumpAndSettle();
+      expect(c.read(spaceOrderProvider), isEmpty);
     });
 
     testWidgets('a right-click on a space opens its menu', (tester) async {

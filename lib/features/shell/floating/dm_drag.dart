@@ -119,6 +119,8 @@ class DragPointer {
   /// Both recognizers start a drag at the pointer's first position.
   void claimAt(Offset position) {
     origin = position;
+    // Not left to [watch]: what is under it hears of the drag before that.
+    farthest = 0;
     int? best;
     var bestDistance = double.infinity;
     for (final MapEntry(key: pointer, value: down) in _downs.entries) {
@@ -156,7 +158,6 @@ class DragPointer {
   /// Calls [onUp] just after the pointer that carries the drag is gone.
   void watch(VoidCallback onUp) {
     cancelled = false;
-    farthest = 0;
     stop();
     final pointer = _pointer;
     final route = _pointerUp = (event) {
@@ -323,6 +324,8 @@ class DmDraggable extends ConsumerWidget {
         final drag = ref.read(dmDragProvider.notifier);
         if (drag.pointerCancelled) return;
         if (!unpinsOutside) return;
+        // Its subspaces fold away: the dock may have moved, not the pointer.
+        if (data.space != null && !drag.pointer.away) return;
         if (data.from case final zone?) _unpin(context, ref, zone);
       },
       child: child,
