@@ -115,6 +115,9 @@ VersionInfoCopyright=Copyright (C) 2026 Mein1337. Licensed under the GNU AGPLv3 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
+[CustomMessages]
+RestoreDefaultDir=Restore &default
+
 [Tasks]
 ; Unchecked by default. A desktop shortcut nobody asked for is clutter.
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
@@ -221,4 +224,47 @@ end;
 function RelaunchRequested(): Boolean;
 begin
   Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+end;
+
+// "Restore default" on the folder page.
+//
+// The default is whatever the page was first filled in with, not the
+// program-files constant: over an existing install that is the directory the
+// install lives in, and restoring anything else would put a second copy beside
+// it.
+
+var
+  PresetDir: String;
+  RestoreDirButton: TNewButton;
+
+procedure UpdateRestoreDirButton(Sender: TObject);
+begin
+  RestoreDirButton.Enabled := CompareText(WizardForm.DirEdit.Text, PresetDir) <> 0;
+end;
+
+procedure RestoreDirButtonClick(Sender: TObject);
+begin
+  // Focus moves first: restoring disables this button, and a disabled button
+  // that still has the focus leaves the keyboard nowhere.
+  WizardForm.ActiveControl := WizardForm.DirEdit;
+  WizardForm.DirEdit.Text := PresetDir;
+end;
+
+procedure InitializeWizard();
+begin
+  PresetDir := WizardForm.DirEdit.Text;
+
+  RestoreDirButton := TNewButton.Create(WizardForm);
+  RestoreDirButton.Parent := WizardForm.SelectDirPage;
+  RestoreDirButton.Caption := CustomMessage('RestoreDefaultDir');
+  RestoreDirButton.Left := WizardForm.DirEdit.Left;
+  RestoreDirButton.Top := WizardForm.DirEdit.Top + WizardForm.DirEdit.Height + ScaleY(10);
+  RestoreDirButton.Width := WizardForm.CalculateButtonWidth([RestoreDirButton.Caption]);
+  RestoreDirButton.Height := WizardForm.DirBrowseButton.Height;
+  RestoreDirButton.TabOrder := WizardForm.DirBrowseButton.TabOrder + 1;
+  RestoreDirButton.OnClick := @RestoreDirButtonClick;
+
+  // Typing and Browse both end up here.
+  WizardForm.DirEdit.OnChange := @UpdateRestoreDirButton;
+  UpdateRestoreDirButton(nil);
 end;
