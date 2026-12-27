@@ -455,6 +455,7 @@
   "checkInbox": "Check your inbox",
   "checkNow": "Check now",
   "checkUpdatesAutomatically": "Check for updates automatically",
+  "checkUpdatesSeeNotes": "Check for updates to see what’s new in this version.",
   "checkUpdatesSeeVersions": "Check for updates to see the versions.",
   "checkedHoursDAgo": " Checked {hours} d ago.",
   "@checkedHoursDAgo": {
@@ -4873,6 +4874,7 @@
       "current": {}
     }
   },
+  "whatSNewThisVersion": "What’s new in this version",
   "whatSentWhere": "What is sent where",
   "whatShow": "What to show",
   "whatStoredComputer": "What is stored on this computer",

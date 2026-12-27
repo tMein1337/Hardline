@@ -385,6 +385,10 @@ its hash is in `SHA256SUMS.txt` and that file carries a valid SSH signature
 from the maintainer (`release_signature.dart`). How releases are made:
 [`releasing.md`](releasing.md).
 
+Settings › Updates shows the "Quick patch notes" of each release
+(`patch_notes.dart`). Every check stores these lists, so a new version can show
+its own right after the update and offline.
+
 ## CI
 
 GitHub Actions in `.github/workflows/`:

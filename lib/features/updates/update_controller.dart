@@ -10,6 +10,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import '../../core/app_info.dart';
+import '../../core/providers/injected_providers.dart';
+import 'patch_notes.dart';
 import 'release_feed.dart';
 import 'release_version.dart';
 import 'update_installer.dart';
@@ -176,6 +178,7 @@ class UpdateController extends Notifier<UpdateStatus> {
         lastChecked: DateTime.now(),
         releases: releases,
       );
+      unawaited(savePatchNotes(ref.read(prefsProvider), releases));
     } catch (error) {
       debugPrint('Update check failed: $error');
       state = automatic

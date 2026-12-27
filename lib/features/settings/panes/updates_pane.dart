@@ -5,8 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/app_info.dart';
+import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
+import '../../updates/patch_notes.dart';
 import '../../updates/release_feed.dart';
+import '../../updates/release_version.dart';
+import '../../updates/update_actions.dart';
 import '../../updates/update_controller.dart';
 import '../../updates/update_installer.dart';
 import '../../updates/update_prefs.dart';
@@ -167,6 +171,9 @@ class UpdatesPane extends ConsumerWidget {
           const SizedBox(height: 6),
           Text(l10n.preReleasesTestedLess, style: note),
         ],
+        const SizedBox(height: 22),
+        SettingsLabel(l10n.whatSNewThisVersion),
+        _InstalledNotes(status),
       ],
     );
   }
@@ -211,6 +218,56 @@ class UpdatesPane extends ConsumerWidget {
     InstallMethod.nix => l10n.nixSystemConfigurationUpdates,
     InstallMethod.manual => l10n.copyCannotReplaceItself,
   };
+}
+
+/// The patch notes of the version that is running, whatever newer or older
+/// one is selected in the version list.
+class _InstalledNotes extends ConsumerWidget {
+  const _InstalledNotes(this.status);
+
+  final UpdateStatus status;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final current = ReleaseVersion.tryParse(kAppVersion);
+    final (:release, :notes) = current == null
+        ? (release: null, notes: const <String>[])
+        : installedPatchNotes(
+            status.releases,
+            current,
+            saved: savedPatchNotes(ref.watch(prefsProvider)),
+          );
+    return SettingsCard(
+      key: const Key('updates_installed_notes'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (notes.isNotEmpty)
+            PatchNoteLines(notes, dot: context.colors.accent)
+          else
+            Text(
+              status.releases.isNotEmpty || current == null
+                  ? l10n.noListRelease
+                  : status.phase == UpdatePhase.checking
+                  ? l10n.askingGitHub
+                  : l10n.checkUpdatesSeeNotes,
+              style: context.text.subtitle,
+            ),
+          if (release != null) ...[
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: () => openReleasePage(release),
+                icon: const Icon(Icons.open_in_new, size: 16),
+                label: Text(l10n.releaseNotes),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 class _ErrorLine extends StatelessWidget {
