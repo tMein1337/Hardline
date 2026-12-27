@@ -292,17 +292,24 @@ class RoomAdmin {
   Future<void> leave(String roomId) async {
     final room = _require(roomId);
     await hangUp?.call(roomId);
+    var gone = false;
     try {
       await room.leave();
     } on MatrixException catch (error) {
       // A server that no longer knows the room has nothing to leave: an admin
       // removed it there. The SDK has already dropped it here.
-      if (!_roomIsGone(error)) rethrow;
+      gone = _roomIsGone(error);
+      if (!gone) rethrow;
     }
     // Forgotten as well, so it does not sit in the account as a room this
     // client has left. Leaving without forgetting is how a space you walked
     // out of comes back on the next fresh sync.
-    await room.forget();
+    try {
+      await room.forget();
+    } on MatrixException {
+      // Nor does it have to be able to forget what it does not know.
+      if (!gone) rethrow;
+    }
   }
 
   /// Takes a room or a space apart, as far as Matrix allows.

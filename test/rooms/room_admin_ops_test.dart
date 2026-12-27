@@ -64,6 +64,7 @@ void main() {
           'errcode': code,
           'error': code == 'M_UNKNOWN' ? 'Not a known room' : 'No such room',
         });
+        client.refuse['forget'] = client.refuse['leave']!;
         await admin.leave(_room);
         expect(client.calls, ['leave $_room', 'forget $_room']);
       }
