@@ -10,11 +10,13 @@ import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/hotkeys/hotkey.dart';
 import 'package:hardline/features/hotkeys/hotkey_action.dart';
 import 'package:hardline/features/hotkeys/hotkey_binder.dart';
+import 'package:hardline/features/hotkeys/hotkey_keys.dart';
 import 'package:hardline/features/hotkeys/hotkeys_controller.dart';
 import 'package:hardline/features/hotkeys/hotkeys_state.dart';
 import 'package:hardline/features/overlay/overlay_channel.dart';
 import 'package:hardline/features/overlay/overlay_controller.dart';
 import 'package:hardline/features/voice/livekit_call_controller.dart';
+import 'package:hardline/features/voice/push_to_talk.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _altShiftM = Hotkey(
@@ -38,6 +40,7 @@ const _empty = HotkeysState(bindings: {});
 /// which plays the part of a chord some other program got to first.
 class _FakeChannel extends OverlayChannel {
   final _fired = StreamController<int>.broadcast(sync: true);
+  final _pressed = StreamController<Hotkey>.broadcast(sync: true);
 
   /// id to chord, as the window manager would have it.
   final held = <int, Hotkey>{};
@@ -48,6 +51,26 @@ class _FakeChannel extends OverlayChannel {
   Duration latency = Duration.zero;
 
   void fire(int id) => _fired.add(id);
+
+  /// The mouse buttons being watched, and whether watching works at all.
+  Set<int> watched = const {};
+  bool canWatch = true;
+
+  void press(int key, [int modifiers = 0]) {
+    if (watched.contains(key)) {
+      _pressed.add(Hotkey(modifiers: modifiers, key: key));
+    }
+  }
+
+  @override
+  Stream<Hotkey> get mouseButtons => _pressed.stream;
+
+  @override
+  Future<bool> watchMouseButtons(Set<int> buttons) async {
+    log.add('watch ${buttons.join(',')}');
+    if (canWatch) watched = buttons;
+    return canWatch;
+  }
 
   @override
   Stream<int> get hotkeys => _fired.stream;
@@ -524,6 +547,144 @@ void main() {
       test('ignores an id nothing claims', () {
         channel.fire(99);
         expect(overlay.toggles, 0);
+      });
+    });
+
+    group('mouse buttons', () {
+      const back = Hotkey(modifiers: 0, key: PushToTalkMouse.back);
+      const shiftBack = Hotkey(
+        modifiers: HotkeyModifier.shift,
+        key: PushToTalkMouse.back,
+      );
+      const middle = Hotkey(modifiers: 0, key: PushToTalkMouse.middle);
+
+      final onMouse = _empty
+          .withBinding(HotkeyAction.toggleMute, back)
+          .withBinding(HotkeyAction.toggleDeafen, shiftBack)
+          .withBinding(HotkeyAction.overlayToggle, middle);
+
+      // `RegisterHotKey` takes a mouse button's code without complaint and
+      // then never fires, so it must not be asked.
+      test('are watched, never registered', () async {
+        call.isInCall = true;
+        await binder.apply(onMouse, overlayEnabled: true);
+        expect(channel.held, isEmpty);
+        expect(channel.watched, {back.key, middle.key});
+        expect(binder.rejected.value, isEmpty);
+      });
+
+      test('are only watched while the action could do something', () async {
+        await binder.apply(onMouse, overlayEnabled: false);
+        expect(channel.watched, isEmpty);
+
+        await binder.apply(onMouse, overlayEnabled: true);
+        expect(channel.watched, {middle.key});
+
+        call.isInCall = true;
+        await binder.apply(onMouse, overlayEnabled: false);
+        expect(channel.watched, {back.key});
+
+        call.isInCall = false;
+        await binder.apply(onMouse, overlayEnabled: false);
+        expect(channel.watched, isEmpty);
+      });
+
+      test('run the chord as pressed, else the bare button', () async {
+        call.isInCall = true;
+        await binder.apply(onMouse, overlayEnabled: false);
+
+        channel.press(back.key);
+        expect((call.micMuted, call.deafened), (true, false));
+        channel.press(back.key, HotkeyModifier.shift);
+        expect((call.micMuted, call.deafened), (true, true));
+        // Ctrl is held to crouch; nothing is bound to Ctrl with this button.
+        channel.press(back.key, HotkeyModifier.control);
+        expect((call.micMuted, call.deafened), (false, true));
+      });
+
+      test('a chord gated off still owns its press', () async {
+        final state = _empty
+            .withBinding(HotkeyAction.overlayToggle, back)
+            .withBinding(HotkeyAction.toggleMute, shiftBack);
+        await binder.apply(state, overlayEnabled: true);
+        channel.press(back.key, HotkeyModifier.shift);
+        expect(overlay.toggles, 0);
+        channel.press(back.key);
+        expect(overlay.toggles, 1);
+      });
+
+      test('a chord with a modifier needs it', () async {
+        call.isInCall = true;
+        await binder.apply(
+          _empty.withBinding(HotkeyAction.toggleMute, shiftBack),
+          overlayEnabled: false,
+        );
+        channel.press(back.key);
+        expect(call.micMuted, isFalse);
+      });
+
+      test('do nothing while a field is recording one', () async {
+        call.isInCall = true;
+        await binder.apply(onMouse, overlayEnabled: false);
+        final field = Object();
+        HotkeyCapture.begin(field);
+        channel.press(back.key);
+        expect(call.micMuted, isFalse);
+
+        // The watch may report the recorded press only after the field did.
+        HotkeyCapture.end(field);
+        channel.press(back.key);
+        expect(call.micMuted, isFalse);
+
+        await Future<void>.delayed(const Duration(milliseconds: 350));
+        channel.press(back.key);
+        expect(call.micMuted, isTrue);
+      });
+
+      test('change places with keys', () async {
+        call.isInCall = true;
+        await binder.apply(bindings, overlayEnabled: false);
+        await binder.apply(
+          bindings.withBinding(HotkeyAction.toggleMute, back),
+          overlayEnabled: false,
+        );
+        expect(channel.held, isEmpty);
+        expect(channel.watched, {back.key});
+
+        await binder.apply(bindings, overlayEnabled: false);
+        expect(channel.held, {HotkeyAction.toggleMute.id: _altShiftM});
+        expect(channel.watched, isEmpty);
+      });
+
+      test('that cannot be watched are reported until rebound', () async {
+        call.isInCall = true;
+        channel.canWatch = false;
+        await binder.apply(
+          _empty.withBinding(HotkeyAction.toggleMute, back),
+          overlayEnabled: false,
+        );
+        expect(binder.rejected.value, {HotkeyAction.toggleMute});
+
+        await binder.apply(bindings, overlayEnabled: false);
+        expect(binder.rejected.value, isEmpty);
+      });
+
+      test('are let go of by a dispose in the middle of a pass', () async {
+        call.isInCall = true;
+        await binder.apply(onMouse, overlayEnabled: false);
+        channel.latency = const Duration(milliseconds: 5);
+        final pass = binder.apply(bindings, overlayEnabled: false);
+        await Future<void>.delayed(Duration.zero);
+        await binder.dispose();
+        await pass;
+        expect(channel.watched, isEmpty);
+      });
+
+      test('are let go of on dispose', () async {
+        call.isInCall = true;
+        await binder.apply(onMouse, overlayEnabled: false);
+        await binder.dispose();
+        expect(channel.watched, isEmpty);
       });
     });
 

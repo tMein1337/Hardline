@@ -139,6 +139,7 @@ class OverlayChannel {
 
   final _foreground = StreamController<ForegroundApp>.broadcast();
   final _hotkeys = StreamController<int>.broadcast();
+  final _mouseButtons = StreamController<Hotkey>.broadcast();
   final _pushToTalk = StreamController<bool>.broadcast();
   final _edits = StreamController<String>.broadcast();
 
@@ -151,6 +152,10 @@ class OverlayChannel {
 
   /// The id of a chord that fired; see [registerHotkey].
   Stream<int> get hotkeys => _hotkeys.stream;
+
+  /// A watched mouse button going down, with the modifiers held at that
+  /// moment; see [watchMouseButtons].
+  Stream<Hotkey> get mouseButtons => _mouseButtons.stream;
 
   /// The push-to-talk key going down (true) and up (false); see
   /// [setPushToTalkKey].
@@ -168,6 +173,7 @@ class OverlayChannel {
     await _niri?.dispose();
     await _foreground.close();
     await _hotkeys.close();
+    await _mouseButtons.close();
     await _pushToTalk.close();
     await _edits.close();
   }
@@ -276,6 +282,22 @@ class OverlayChannel {
   Future<void> unregisterHotkey(int id) =>
       _invoke<void>('unregisterHotkey', {'id': id});
 
+  /// Watches [buttons] system-wide, for the hotkeys bound to one; empty stops.
+  ///
+  /// [buttons] are the codes in `PushToTalkMouse`. No system registers a mouse
+  /// button as a hotkey, so nothing is claimed here: the click still reaches
+  /// the program under the pointer. The runner reports only the presses of
+  /// these buttons, and nothing about where the pointer is. Goes with
+  /// [hasGlobalHotkeys]: Wayland shows one program another's clicks as little
+  /// as its keys.
+  Future<bool> watchMouseButtons(Set<int> buttons) async {
+    if (!hasGlobalHotkeys) return buttons.isEmpty;
+    final ok = await _invoke<bool>('watchMouseButtons', {
+      'buttons': buttons.toList(),
+    });
+    return ok ?? false;
+  }
+
   /// Watches [key] system-wide for push to talk; zero stops watching.
   ///
   /// [key] is a Win32 virtual-key code, or one of the three mouse buttons in
@@ -357,6 +379,11 @@ class OverlayChannel {
         if (args is Map) _reportForeground(_foregroundOf(args));
       case 'hotkey':
         if (call.arguments is int) _hotkeys.add(call.arguments as int);
+      case 'mouseButton':
+        final args = call.arguments;
+        if (args is Map) {
+          _mouseButtons.add(Hotkey.fromJson(args.cast<String, Object?>()));
+        }
       case 'pushToTalk':
         if (call.arguments is bool) _pushToTalk.add(call.arguments as bool);
       case 'overlayEvent':

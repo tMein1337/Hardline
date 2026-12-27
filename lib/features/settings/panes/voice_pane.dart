@@ -21,6 +21,7 @@ import '../../voice/wayland_screencast.dart';
 import '../../voice/widgets/call_person_card.dart';
 import '../../voice/widgets/mic_level_meter.dart';
 import '../widgets/hotkey_row.dart';
+import '../widgets/mouse_hotkey_clash.dart';
 import '../widgets/settings_layout.dart';
 import '../widgets/settings_menu_button.dart';
 import 'call_view_settings.dart';
@@ -572,6 +573,11 @@ class _PushToTalkSettings extends ConsumerWidget {
     final prefs = ref.watch(voicePrefsProvider);
     final binder = ref.watch(pushToTalkBinderProvider);
     final notifier = ref.read(voicePrefsProvider.notifier);
+    final clash = mouseHotkeyClash(
+      ref,
+      MouseHotkeyKind.pushToTalk,
+      Hotkey(modifiers: 0, key: prefs.pushToTalkKey),
+    );
 
     return SettingsCard(
       child: Column(
@@ -617,7 +623,7 @@ class _PushToTalkSettings extends ConsumerWidget {
                     ? l10n.pushToTalkNoKey
                     : failed
                     ? l10n.pushToTalkWatchFailed
-                    : null,
+                    : clash,
                 onChanged: (hotkey) => notifier.setPushToTalkKey(hotkey.key),
               ),
             ),

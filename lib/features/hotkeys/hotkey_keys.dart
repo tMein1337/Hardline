@@ -1,8 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../voice/push_to_talk.dart';
 import 'hotkey.dart';
 import '../../l10n/l10n.dart';
 
@@ -58,6 +62,21 @@ const kVkUp = 0x26;
 const kVkDown = 0x28;
 const kVkSlash = 0xBF;
 
+/// Whether [hotkey] ends in a mouse button rather than a key.
+///
+/// No system registers a mouse button as a hotkey, so these are watched
+/// instead: seen on their way to whatever is in front, and taken from nobody.
+bool isMouseHotkey(Hotkey hotkey) => PushToTalkMouse.isMouse(hotkey.key);
+
+/// The chord a press of the mouse [buttons] makes with [modifiers] held, or
+/// null for a button that cannot be bound. The left and right ones cannot:
+/// see [PushToTalkMouse].
+Hotkey? mouseHotkeyFor(int buttons, int modifiers) =>
+    switch (pushToTalkButtonFor(buttons)) {
+      final int key => Hotkey(modifiers: modifiers, key: key),
+      null => null,
+    };
+
 /// A chord, spelled the way it would be written down.
 String hotkeyLabel(Hotkey hotkey) {
   if (!hotkey.isBound) return l10n.notSet;
@@ -89,16 +108,68 @@ int modifiersFrom(Set<LogicalKeyboardKey> pressed) {
   return modifiers;
 }
 
+/// [modifiersFrom] for the chords Hardline reads itself. On macOS Command
+/// counts as Ctrl there, so Cmd+K does what Ctrl+K does elsewhere.
+int appModifiersFrom(Set<LogicalKeyboardKey> pressed) {
+  final modifiers = modifiersFrom(pressed);
+  final command =
+      !kIsWeb &&
+      Platform.isMacOS &&
+      (pressed.contains(LogicalKeyboardKey.metaLeft) ||
+          pressed.contains(LogicalKeyboardKey.metaRight));
+  return command ? modifiers | HotkeyModifier.control : modifiers;
+}
+
+/// Whether the system-wide [bound] is what the mouse press [pressed] sets
+/// off, as long as no other one is bound to exactly [pressed].
+///
+/// A button bound on its own counts with modifiers held as well: in a game
+/// Shift or Ctrl is often held to run or crouch, and muting must not depend on
+/// standing still.
+bool firesSystemMouseHotkey(Hotkey bound, Hotkey pressed) =>
+    isMouseHotkey(bound) &&
+    bound.key == pressed.key &&
+    (bound.modifiers == 0 || bound.modifiers == pressed.modifiers);
+
+/// Whether a hotkey field is recording, or was a moment ago.
+///
+/// The press being recorded is seen by the system-wide watch as well, sooner
+/// or later than by the field, and must not also run whatever that button
+/// does or has just been bound to.
+///
+/// Per process: another account's window counts as another program here, for
+/// this as for every hotkey.
+abstract final class HotkeyCapture {
+  static const _settle = Duration(milliseconds: 300);
+  static Object? _field;
+  static DateTime? _ended;
+
+  static void begin(Object field) => _field = field;
+
+  static void end(Object field) {
+    if (_field != field) return;
+    _field = null;
+    _ended = DateTime.now();
+  }
+
+  static bool get active {
+    if (_field != null) return true;
+    final ended = _ended;
+    return ended != null && DateTime.now().difference(ended).abs() < _settle;
+  }
+}
+
 /// Whether a chord is worth offering to Windows.
 ///
 /// A bare letter would be swallowed globally — every time it was typed, in any
 /// program — so at least one modifier is required. Function keys are exempt:
 /// F13 and up do not appear on most keyboards, but F1 to F12 with no modifier
 /// is a binding people genuinely make for a push-to-talk-shaped control, and
-/// refusing it would be us deciding for them.
+/// refusing it would be us deciding for them. Mouse buttons are exempt too:
+/// they are only watched, so a bare one costs other programs nothing.
 bool isBindable(Hotkey hotkey) {
   if (!hotkey.isBound) return false;
-  if (hotkey.modifiers != 0) return true;
+  if (hotkey.modifiers != 0 || isMouseHotkey(hotkey)) return true;
   return hotkey.key >= 0x70 && hotkey.key <= 0x7B;
 }
 
@@ -111,6 +182,9 @@ String _keyName(int virtualKey) {
   }
   if (virtualKey >= 0x70 && virtualKey <= 0x7B) {
     return 'F${virtualKey - 0x6F}';
+  }
+  if (PushToTalkMouse.isMouse(virtualKey)) {
+    return pushToTalkKeyLabel(virtualKey);
   }
   if (virtualKey == kVkUp) return '↑';
   if (virtualKey == kVkDown) return '↓';

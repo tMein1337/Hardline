@@ -50,4 +50,6 @@ with pkgs;
   gtk-layer-shell
   # Which process made an X11 window, for the overlay's per-game layouts.
   libxres
+  # Mouse buttons pressed in other programs, for the hotkeys on X11.
+  libxi
 ]
