@@ -1989,6 +1989,11 @@ void main() {
       );
       await gesture.moveBy(const Offset(7, 0));
       await tester.pumpAndSettle();
+      // Something changes in the dock meanwhile.
+      await ProviderScope.containerOf(
+        tester.element(find.byType(FloatingShell)),
+      ).read(pinnedDmsProvider.notifier).toggle(_space);
+      await tester.pumpAndSettle();
       await gesture.up();
       await tester.pumpAndSettle();
       final c = ProviderScope.containerOf(

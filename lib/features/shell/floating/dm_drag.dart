@@ -640,6 +640,8 @@ class _DragAutoScrollState extends ConsumerState<DragAutoScroll>
 
   void _lookAgain() {
     if (_pointer.position.value == null) return;
+    // One that only slipped is not on its way to what opened under it.
+    if (!_pointer.away && !_pointer.awayInList) return;
     // Something else is under the pointer once that is laid out.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _pointer.moveInPlace();
