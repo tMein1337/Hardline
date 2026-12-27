@@ -255,6 +255,37 @@ void main() {
       expect(c.read(spaceOrderProvider), isEmpty);
     });
 
+    testWidgets('a second finger does not disturb a drag', (tester) async {
+      const ids = ['!s1:example.org', '!s2:example.org', '!s3:example.org'];
+      for (final id in ids) {
+        client.addRoom(id, name: id, space: true);
+      }
+      await pumpApp(tester, const PhoneShell());
+      final c = containerOf(tester);
+      await tester.tap(find.byKey(const Key('phone_space_name')));
+      await tester.pumpAndSettle();
+      Offset at(String id) =>
+          tester.getCenter(find.byKey(Key('phone_space_$id')));
+      final finger = await tester.startGesture(at(ids[0]));
+      await tester.pump(const Duration(seconds: 1));
+      await finger.moveTo(at(ids[1]));
+      await tester.pumpAndSettle();
+      final second = await tester.startGesture(at(ids[2]));
+      await tester.pump(const Duration(seconds: 1));
+      await finger.up();
+      await tester.pumpAndSettle();
+      await second.up();
+      await tester.pumpAndSettle();
+      expect(c.read(spaceOrderProvider), [
+        kOtherRoomsId,
+        _space,
+        ids[1],
+        ids[0],
+        ids[2],
+      ]);
+      expect(find.byKey(const Key('room_menu_leave')), findsNothing);
+    });
+
     testWidgets('a right-click on a space opens its menu', (tester) async {
       await pumpApp(tester, const PhoneShell());
       await tester.tap(find.byKey(const Key('phone_space_name')));

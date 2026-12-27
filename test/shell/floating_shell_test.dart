@@ -1660,6 +1660,33 @@ void main() {
         expect(drawn(tester).last, kOtherRoomsId);
       });
 
+      testWidgets('picking up a space at the edge does not scroll', (
+        tester,
+      ) async {
+        for (var i = 0; i < 25; i++) {
+          client.addRoom('!s$i:example.org', name: 'Space $i', space: true);
+        }
+        await pump(tester, values: open);
+        final list = find.descendant(
+          of: find.byType(SpaceDock),
+          matching: find.byType(Scrollable),
+        );
+        final position = tester.state<ScrollableState>(list.first).position;
+        final gesture = await tester.startGesture(
+          tester.getRect(list.first).bottomCenter - const Offset(0, 12),
+          kind: PointerDeviceKind.mouse,
+        );
+        await gesture.moveBy(const Offset(0, 8));
+        await gesture.moveBy(const Offset(0, 2));
+        for (var i = 0; i < 20; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        expect(read(tester).read(dmDragProvider), isNotNull);
+        expect(position.pixels, 0);
+        await drop(tester, gesture);
+        expect(read(tester).read(spaceOrderProvider), isEmpty);
+      });
+
       testWidgets('a long pin zone keeps up while it scrolls', (tester) async {
         final ids = [for (var i = 0; i < 25; i++) '!s$i:example.org'];
         for (final id in ids) {

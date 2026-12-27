@@ -117,7 +117,10 @@ class DragPointer {
 
   /// A drag is starting where a pointer went down: that pointer carries it.
   /// Both recognizers start a drag at the pointer's first position.
-  void claimAt(Offset position) {
+  ///
+  /// False while another drag runs: what it can be dropped on follows one.
+  bool claimAt(Offset position) {
+    if (_pointerUp != null) return false;
     origin = position;
     // Not left to [watch]: what is under it hears of the drag before that.
     farthest = 0;
@@ -131,6 +134,7 @@ class DragPointer {
       }
     }
     _pointer = best;
+    return true;
   }
 
   /// Heard from the entry being dragged as well: that one hears of a move
@@ -364,8 +368,8 @@ class DeviceDraggable<T extends Object> extends Draggable<T> {
   /// How far a mouse has to move before a click becomes a drag.
   final double mouseSlop;
 
-  /// Told where the drag starts, before it does.
-  final void Function(Offset position) onPick;
+  /// Told where the drag starts, before it does; it does not if this is false.
+  final bool Function(Offset position) onPick;
 
   static const _touchKinds = {
     PointerDeviceKind.touch,
@@ -380,7 +384,7 @@ class DeviceDraggable<T extends Object> extends Draggable<T> {
     if (touch) {
       return DelayedMultiDragGestureRecognizer(supportedDevices: _touchKinds)
         ..onStart = (position) {
-          onPick(position);
+          if (!onPick(position)) return null;
           final drag = onStart(position);
           if (drag != null) HapticFeedback.selectionClick();
           return drag;
@@ -394,8 +398,7 @@ class DeviceDraggable<T extends Object> extends Draggable<T> {
         },
       )
       ..onStart = (position) {
-        onPick(position);
-        return onStart(position);
+        return onPick(position) ? onStart(position) : null;
       };
   }
 }
@@ -541,6 +544,8 @@ class _DragAutoScrollState extends ConsumerState<DragAutoScroll>
   /// How fast to scroll for where the pointer is, up being negative.
   double get _pull {
     final at = _pointer.position.value;
+    // Picked up near the edge, it has to go somewhere first.
+    if (!_pointer.away) return 0;
     final box = Scrollable.of(context).context.findRenderObject() as RenderBox?;
     if (at == null || box == null || !box.hasSize) return 0;
     final local = box.globalToLocal(at);
