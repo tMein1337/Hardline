@@ -124,6 +124,14 @@ void main() {
       expect(await read(r'$earlier', 10), isTrue);
     });
 
+    test('a failed lookup does not hold up another receipt', () async {
+      client.holdEvents(() => Future.error(StateError('offline')));
+      client.storedOrder([r'$new']);
+      receipt(r'$new', 90);
+      room.receiptState.global.ownPrivate = at(5);
+      expect(await read(r'$gone', 10), isTrue);
+    });
+
     test('an event that arrives after its receipt still counts', () async {
       client.storedOrder([r'$mention']);
       receipt(r'$named', 50);

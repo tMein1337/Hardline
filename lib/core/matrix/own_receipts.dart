@@ -69,11 +69,12 @@ class _TryLater implements Exception {}
 /// timeline decides, not when the receipt was sent: one sent just now while
 /// scrolled up in the backlog reads nothing newer.
 class ReadElsewhere {
-  ReadElsewhere(this._client, {DateTime Function() now = DateTime.now})
-    : _now = now;
+  ReadElsewhere(this._client, {this.now = DateTime.now});
 
   final Client _client;
-  final DateTime Function() _now;
+
+  @visibleForTesting
+  final DateTime Function() now;
 
   /// What was asked of the server or the store before, by event id.
   final _found = <String, Future<({DateTime sentAt, String thread})?>>{};
@@ -96,8 +97,6 @@ class ReadElsewhere {
         () async {
           try {
             if (await _isRead(item, orders)) onRead(item.eventId);
-          } on _TryLater {
-            // With one of the next syncs.
           } catch (error) {
             debugPrint('Could not check receipts for ${item.eventId}: $error');
           }
@@ -113,8 +112,8 @@ class ReadElsewhere {
     if (room == null) return false;
 
     // Every sync asks, and hardly any brings a receipt.
-    final now = _fingerprint(room);
-    if (now.isEmpty || _checked[item.eventId] == now) return false;
+    final state = _fingerprint(room);
+    if (state.isEmpty || _checked[item.eventId] == state) return false;
 
     var settled = true;
     var thread = item.thread;
@@ -130,6 +129,7 @@ class ReadElsewhere {
     if (receipts.isNotEmpty) {
       final order = await (orders[room.id] ??= _order(room));
       final own = order.indexOf(item.eventId);
+      final byTime = <String>{};
       for (final receipt in receipts) {
         if (receipt.eventId == item.eventId) return true;
         // Other clients put no receipt on a reaction, so for one it has to do
@@ -138,25 +138,31 @@ class ReadElsewhere {
           return true;
         }
         final named = order.indexOf(receipt.eventId);
-        if (named >= 0) {
-          // Newest first. What a sync brought and is not there any more is from
-          // before a gap. The rest may be newer than anything stored.
-          if (own >= 0 ? named <= own : item.synced) return true;
-          if (own >= 0) continue;
-          final sentAt = (await _find(room, receipt.eventId))?.sentAt;
-          if (sentAt != null && !sentAt.isBefore(item.time)) return true;
-          settled = false;
-        } else if (own >= 0) {
+        if (own >= 0) {
+          // Newest first.
+          if (named >= 0 && named <= own) return true;
           // Older than what is stored, or not here yet: ask again.
-          settled = false;
-        } else {
-          // Both from before a gap: only their times are left to compare.
-          final sentAt = (await _find(room, receipt.eventId))?.sentAt;
+          if (named < 0) settled = false;
+          continue;
+        }
+        // What a sync brought and is not there any more is from before a gap.
+        // The rest may be newer than anything stored.
+        if (named >= 0 && item.synced) return true;
+        if (named >= 0) settled = false;
+        byTime.add(receipt.eventId);
+      }
+      // Only the times are left to compare. Last, as it may take the server,
+      // and each for itself, as one that fails says nothing about the others.
+      for (final named in byTime) {
+        try {
+          final sentAt = (await _find(room, named))?.sentAt;
           if (sentAt != null && !sentAt.isBefore(item.time)) return true;
+        } on _TryLater {
+          settled = false;
         }
       }
     }
-    if (settled) _checked[item.eventId] = now;
+    if (settled) _checked[item.eventId] = state;
     return false;
   }
 
@@ -176,7 +182,7 @@ class ReadElsewhere {
   /// could not be asked, and then does not ask again for a while.
   Future<({DateTime sentAt, String thread})?> _find(Room room, String eventId) {
     final failed = _failed[eventId];
-    if (failed != null && _now().isBefore(failed.retry)) {
+    if (failed != null && now().isBefore(failed.retry)) {
       return Future.error(_TryLater());
     }
     return _found[eventId] ??= () async {
@@ -192,7 +198,7 @@ class ReadElsewhere {
         _failed[eventId] = (
           times: times + 1,
           // One minute, doubling to about an hour.
-          retry: _now().add(Duration(minutes: 1 << min(times, 6))),
+          retry: now().add(Duration(minutes: 1 << min(times, 6))),
         );
         throw _TryLater();
       }
