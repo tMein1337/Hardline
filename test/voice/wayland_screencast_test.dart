@@ -48,6 +48,16 @@ void main() {
     },
   );
 
+  test('the frame rate goes to the capture', () async {
+    MethodCall? call;
+    answer((c) {
+      call = c;
+      return null;
+    });
+    await WaylandScreencast.start(fps: 60);
+    expect((call!.arguments as Map)['fps'], 60);
+  });
+
   test('a cancelled picker is null, not an error', () async {
     answer((_) => null);
     expect(await WaylandScreencast.start(), isNull);

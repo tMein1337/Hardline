@@ -144,10 +144,12 @@ const _fields = <SyncGroup, Map<String, List<String>>>{
       'pip',
       'doubleClickMs',
       'receiveLimit',
+      'receiveFps',
       'showCameras',
       'showScreens',
       'hiddenDisplay',
       'sendScreenLayers',
+      'screenShareFps',
     ],
     'voice_prefs_v1': [
       'askAudioWhenSharing',
