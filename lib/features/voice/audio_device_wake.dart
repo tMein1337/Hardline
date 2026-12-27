@@ -33,11 +33,20 @@ import 'package:livekit_client/livekit_client.dart' as lk;
 ///
 /// Cheap when it is not needed: if the module already lists devices — any
 /// time a call is up — [body] simply runs.
-Future<T> withAudioDevicesAwake<T>(Future<T> Function() body) async {
+///
+/// **A choice does not outlive the module's sleep.** Every time it wakes,
+/// WebRTC sets the output and the microphone back to the system default. So
+/// whatever is to use the devices [body] selects has to exist before this
+/// returns. [hold] wakes the module even if it is awake already: whoever woke
+/// it may be about to let it sleep again, in the middle of [body].
+Future<T> withAudioDevicesAwake<T>(
+  Future<T> Function() body, {
+  bool hold = false,
+}) async {
   // A browser lists its devices whenever it is asked (with names once the
   // page may use the microphone), and has no module to wake.
   if (kIsWeb) return body();
-  if (_hasAudio(await lk.Hardware.instance.enumerateDevices())) {
+  if (!hold && _hasAudio(await lk.Hardware.instance.enumerateDevices())) {
     return body();
   }
 

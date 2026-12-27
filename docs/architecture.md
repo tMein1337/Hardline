@@ -271,6 +271,10 @@ the key backup on the homeserver.
   plus Hardline's own noise gate (`noise_gate.dart`) and push-to-talk.
   Changes apply to the running call, except the bitrate: it is read on joining,
   and the settings say so while the two differ (`callMicBitrateKbps`).
+- **Audio devices:** WebRTC goes back to the system defaults each time its audio
+  devices wake, so joining keeps them awake from selecting the chosen ones until
+  the microphone is published (`audio_device_wake.dart`). On Windows, "System
+  default" is the default communications device.
 - **Volume:** the app volume (`VoicePrefsState.appVolume`) multiplies each
   person's own, up to 200% together (`playbackVolume`), and scales call sounds,
   ringing and direct calls. WebRTC measures remote levels after this gain, so
