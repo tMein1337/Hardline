@@ -204,25 +204,11 @@ class _VersionCard extends ConsumerWidget {
                     ),
                   ),
                   if (notes.isEmpty)
-                    Text(l10n.noListRelease, style: context.text.timestamp),
-                  for (final note in notes)
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.only(top: 6, right: 8),
-                          child: Icon(
-                            Icons.circle,
-                            size: 5,
-                            color: comparison.newer
-                                ? colors.accent
-                                : colors.warning,
-                          ),
-                        ),
-                        Expanded(
-                          child: Text(note, style: context.text.messageBody),
-                        ),
-                      ],
+                    Text(l10n.noListRelease, style: context.text.timestamp)
+                  else
+                    PatchNoteLines(
+                      notes,
+                      dot: comparison.newer ? colors.accent : colors.warning,
                     ),
                 ],
                 const SizedBox(height: 6),
@@ -251,6 +237,33 @@ class _VersionCard extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// A release's patch notes, one dotted line each.
+class PatchNoteLines extends StatelessWidget {
+  const PatchNoteLines(this.notes, {super.key, required this.dot});
+
+  final List<String> notes;
+  final Color dot;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 4,
+    children: [
+      for (final note in notes)
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 6, right: 8),
+              child: Icon(Icons.circle, size: 5, color: dot),
+            ),
+            Expanded(child: Text(note, style: context.text.messageBody)),
+          ],
+        ),
+    ],
+  );
 }
 
 /// The fold for releases older than this one, drawn like a version card.

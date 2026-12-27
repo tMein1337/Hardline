@@ -93,6 +93,24 @@ List<String> patchNotesFor(ReleaseInfo release) {
   return kBundledPatchNotes[_plainVersion(release.version)] ?? const [];
 }
 
+/// What the installed version [current] brought: its release among [releases],
+/// null while that is not known, and its list. The bundled lists need no
+/// check.
+({ReleaseInfo? release, List<String> notes}) installedPatchNotes(
+  List<ReleaseInfo> releases,
+  ReleaseVersion current,
+) {
+  final release = releases
+      .where((r) => r.version.compareTo(current) == 0)
+      .firstOrNull;
+  return (
+    release: release,
+    notes: release != null
+        ? patchNotesFor(release)
+        : kBundledPatchNotes[_plainVersion(current)] ?? const [],
+  );
+}
+
 String _plainVersion(ReleaseVersion v) =>
     '${v.major}.${v.minor}.${v.patch}'
     '${v.preRelease.isEmpty ? '' : '-${v.preRelease.join('.')}'}';
