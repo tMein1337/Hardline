@@ -56,6 +56,13 @@ itself, because the plugin keeps one process-wide instance.
   (adaptive stream). `VideoTrack.setExternalView` counts a view drawn
   elsewhere, at the size it is drawn.
 
+## Why: muffled microphones on Windows
+
+- **flutter_webrtc**'s prebuilt libwebrtc hands echo cancellation to Windows,
+  whose canceller only records at 16 kHz. The patch hides it while WebRTC
+  starts, so WebRTC uses its own at 48 kHz, as on Linux
+  (`windows/system_echo_canceller_block.cc`).
+
 ## Why: microphone processing in the browser
 
 - **livekit_client** hands a browser echo cancellation, noise suppression

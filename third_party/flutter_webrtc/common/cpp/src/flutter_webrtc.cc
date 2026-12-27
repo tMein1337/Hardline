@@ -3,6 +3,10 @@
 
 #include "flutter_webrtc/flutter_web_r_t_c_plugin.h"
 
+#ifdef _WIN32
+#include "system_echo_canceller_block.h"
+#endif
+
 namespace flutter_webrtc_plugin {
 
 static EventChannelProxy* eventChannelProxy = nullptr;
@@ -527,6 +531,12 @@ void FlutterWebRTC::HandleMethodCall(
 
     VideoRendererSetSrcObject(texture_id, stream_id, owner_tag, track_id);
     result->Success();
+#ifdef _WIN32
+  } else if (method_call.method_name().compare(
+                 "hardlineSystemEchoCancellerRefusals") == 0) {
+    // Hardline patch: for the integration test, see SystemEchoCancellerBlock.
+    result->Success(EncodableValue(SystemEchoCancellerBlock::refusals()));
+#endif
   } else if (method_call.method_name().compare(
                  "hardlineOverlayRendererCreate") == 0) {
     // Hardline patch: video drawn by the call overlay's engine, see
