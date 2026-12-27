@@ -122,7 +122,7 @@ already indexed stays until `Delete index…`, in the row under it, is used.
 ### "For you" on Home
 
 Home's "For you" keeps the last 30 replies, mentions and reactions addressed to
-you: room, sender, time and **the text of the message** (for a reaction, your
+you: room, thread, sender, time and **the text of the message** (for a reaction, your
 own message), and which you have read. An entry goes when its message (or, for
 a reaction, your message) is deleted. It lives in a `hardline_values` table
 **inside the account database**, one list per account, so on-device encryption

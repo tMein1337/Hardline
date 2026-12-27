@@ -157,6 +157,39 @@ void main() {
       expect(found?.target, r'$mine');
     });
 
+    test('knows the thread, of a reaction from the message it is on', () async {
+      const inThread = {
+        'rel_type': 'm.thread',
+        'event_id': r'$root',
+        'is_falling_back': true,
+        'm.in_reply_to': {'event_id': r'$mine'},
+      };
+      final reply = await classifyForYou(
+        event({'msgtype': 'm.text', 'body': 'yes', 'm.relates_to': inThread}),
+        _me,
+        lookup,
+      );
+      expect(reply?.thread, r'$root');
+      expect(ForYouEntry.fromJson(reply!.toJson()).thread, r'$root');
+
+      final reaction = await classifyForYou(
+        event({
+          'm.relates_to': {
+            'rel_type': 'm.annotation',
+            'event_id': r'$mine',
+            'key': '👍',
+          },
+        }, type: 'm.reaction'),
+        _me,
+        (_) async => event({
+          'msgtype': 'm.text',
+          'body': 'my message',
+          'm.relates_to': inThread,
+        }, sender: _me),
+      );
+      expect(reaction?.thread, r'$root');
+    });
+
     test('nothing for my own messages or other people\'s', () async {
       expect(await classifyForYou(mine(), _me, lookup), isNull);
       expect(
@@ -270,6 +303,91 @@ void main() {
       log.record(entry('b', 2));
       expect(c.read(forYouProvider).unread, 1);
       expect(c.read(forYouProvider).isRead(entry('a', 1)), isTrue);
+    });
+
+    group('read on another device', () {
+      LatestReceiptStateForTimeline readAt(int minute) =>
+          LatestReceiptStateForTimeline.empty()
+            ..ownPublic = LatestReceiptStateData(
+              r'$read',
+              DateTime(2026, 12, 12, 14, minute).millisecondsSinceEpoch,
+            );
+      LatestReceiptState receipts({
+        LatestReceiptStateForTimeline? main,
+        Map<String, LatestReceiptStateForTimeline> threads = const {},
+      }) => LatestReceiptState(
+        global: LatestReceiptStateForTimeline.empty(),
+        mainThread: main,
+        byThread: threads,
+      );
+      ForYouEntry threaded(String id, int minute) => ForYouEntry(
+        eventId: id,
+        roomId: _room,
+        senderId: _friend,
+        kind: ForYouKind.reply,
+        text: id,
+        time: DateTime(2026, 12, 12, 14, minute),
+        thread: r'$root',
+      );
+      List<String> unread(ProviderContainer c) {
+        final state = c.read(forYouProvider);
+        return [
+          for (final e in state.entries)
+            if (!state.isRead(e)) e.eventId,
+        ];
+      }
+
+      test('in the main timeline, by a client that knows threads', () async {
+        final c = await container();
+        final log = c.read(forYouProvider.notifier);
+        await log.ready;
+        log
+          ..record(entry('before', 1))
+          ..record(threaded('thread', 1))
+          ..record(entry('after', 3));
+        client.getRoomById(_room)!.receiptState = receipts(main: readAt(2));
+        client.synced();
+        await pumpEventQueue();
+        expect(unread(c), ['after', 'thread']);
+      });
+
+      test('in a thread', () async {
+        final c = await container();
+        final log = c.read(forYouProvider.notifier);
+        await log.ready;
+        log
+          ..record(entry('main', 1))
+          ..record(threaded('thread', 1));
+        client.getRoomById(_room)!.receiptState = receipts(
+          threads: {r'$root': readAt(2)},
+        );
+        client.synced();
+        await pumpEventQueue();
+        expect(unread(c), ['main']);
+      });
+
+      test('before the entry was recorded', () async {
+        final c = await container();
+        client.getRoomById(_room)!.receiptState = receipts(main: readAt(2));
+        c.read(forYouProvider.notifier)
+          ..record(entry('before', 1))
+          ..record(entry('after', 3));
+        expect(unread(c), ['after']);
+      });
+
+      test('while Hardline was closed', () async {
+        final first = await container();
+        await first.read(forYouProvider.notifier).ready;
+        first.read(forYouProvider.notifier).record(entry('a', 1));
+        await pumpEventQueue();
+        expect(unread(first), ['a']);
+
+        client.getRoomById(_room)!.receiptState = receipts(main: readAt(2));
+        final second = await container();
+        await second.read(forYouProvider.notifier).ready;
+        expect(second.read(forYouProvider).entries, hasLength(1));
+        expect(unread(second), isEmpty);
+      });
     });
 
     test('keeps nothing in the preference store', () async {
