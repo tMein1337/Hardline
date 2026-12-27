@@ -74,6 +74,10 @@ void main() {
     final prefs = c.read(prefsProvider);
     expect(savedPatchNotes(prefs)['$newer'], ['New in $newer']);
 
+    // Neither an empty answer nor one without that release takes it away.
+    await savePatchNotes(prefs, const []);
+    expect(savedPatchNotes(prefs)['$newer'], ['New in $newer']);
+
     await prefs.setString('patch_notes_v1', '{"$newer":7}');
     expect(savedPatchNotes(prefs), isEmpty);
   });

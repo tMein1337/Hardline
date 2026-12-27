@@ -124,12 +124,14 @@ const _savedKey = 'patch_notes_v1';
 
 /// Keeps the lists of [releases]. The check that finds an update runs in the
 /// version before it, so this is how the new version knows what it brought
-/// right after the restart, and offline.
+/// right after the restart, and offline. Lists kept earlier stay: a check only
+/// returns the newest releases, and the installed one may be older.
 Future<void> savePatchNotes(
   SharedPreferences prefs,
   List<ReleaseInfo> releases,
 ) async {
   final json = jsonEncode({
+    ...savedPatchNotes(prefs),
     for (final release in releases)
       if (quickPatchNotes(release.notes) case final notes when notes.isNotEmpty)
         _plainVersion(release.version): notes,
