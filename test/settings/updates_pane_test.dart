@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/app_info.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/settings/panes/updates_pane.dart';
+import 'package:hardline/features/updates/patch_notes.dart';
 import 'package:hardline/features/updates/release_feed.dart';
 import 'package:hardline/features/updates/release_version.dart';
 import 'package:hardline/features/updates/update_controller.dart';
@@ -33,12 +34,17 @@ ReleaseInfo _release(String version, String note) => ReleaseInfo(
   notes: '### Quick patch notes\n\n- $note',
 );
 
-Future<void> _pump(WidgetTester tester, UpdateStatus status) async {
+Future<void> _pump(
+  WidgetTester tester,
+  UpdateStatus status, {
+  List<ReleaseInfo> saved = const [],
+}) async {
   tester.view.physicalSize = const Size(1240, 900);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   SharedPreferences.setMockInitialValues(<String, Object>{});
   final prefs = await SharedPreferences.getInstance();
+  await savePatchNotes(prefs, saved);
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -95,6 +101,20 @@ void main() {
           'Check for updates to see what’s new in this version.',
         ),
       ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('right after an update the list is there without a check', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      const UpdateStatus(),
+      saved: [_release(kAppVersion, 'Already here')],
+    );
+    expect(
+      find.descendant(of: notes, matching: find.text('Already here')),
       findsOneWidget,
     );
   });

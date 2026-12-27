@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/app_info.dart';
+import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
 import '../../updates/patch_notes.dart';
 import '../../updates/release_feed.dart';
@@ -221,17 +222,21 @@ class UpdatesPane extends ConsumerWidget {
 
 /// The patch notes of the version that is running, whatever newer or older
 /// one is selected in the version list.
-class _InstalledNotes extends StatelessWidget {
+class _InstalledNotes extends ConsumerWidget {
   const _InstalledNotes(this.status);
 
   final UpdateStatus status;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final current = ReleaseVersion.tryParse(kAppVersion);
     final (:release, :notes) = current == null
         ? (release: null, notes: const <String>[])
-        : installedPatchNotes(status.releases, current);
+        : installedPatchNotes(
+            status.releases,
+            current,
+            saved: savedPatchNotes(ref.watch(prefsProvider)),
+          );
     return SettingsCard(
       key: const Key('updates_installed_notes'),
       child: Column(

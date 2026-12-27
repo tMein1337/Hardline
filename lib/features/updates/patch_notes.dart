@@ -5,6 +5,10 @@
 /// lists bundled for releases published before there was one.
 library;
 
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
 import 'release_feed.dart';
 import 'release_version.dart';
 import '../../l10n/l10n.dart';
@@ -94,12 +98,15 @@ List<String> patchNotesFor(ReleaseInfo release) {
 }
 
 /// What the installed version [current] brought: its release among [releases],
-/// null while that is not known, and its list. The bundled lists need no
-/// check.
+/// null while that is not known, and its list.
+///
+/// Before a check in this run that is the list [saved] by an earlier one, or
+/// a bundled one.
 ({ReleaseInfo? release, List<String> notes}) installedPatchNotes(
   List<ReleaseInfo> releases,
-  ReleaseVersion current,
-) {
+  ReleaseVersion current, {
+  Map<String, List<String>> saved = const {},
+}) {
   final release = releases
       .where((r) => r.version.compareTo(current) == 0)
       .firstOrNull;
@@ -107,8 +114,45 @@ List<String> patchNotesFor(ReleaseInfo release) {
     release: release,
     notes: release != null
         ? patchNotesFor(release)
-        : kBundledPatchNotes[_plainVersion(current)] ?? const [],
+        : saved[_plainVersion(current)] ??
+              kBundledPatchNotes[_plainVersion(current)] ??
+              const [],
   );
+}
+
+const _savedKey = 'patch_notes_v1';
+
+/// Keeps the lists of [releases]. The check that finds an update runs in the
+/// version before it, so this is how the new version knows what it brought
+/// right after the restart, and offline.
+Future<void> savePatchNotes(
+  SharedPreferences prefs,
+  List<ReleaseInfo> releases,
+) async {
+  final json = jsonEncode({
+    for (final release in releases)
+      if (quickPatchNotes(release.notes) case final notes when notes.isNotEmpty)
+        _plainVersion(release.version): notes,
+  });
+  if (json != prefs.getString(_savedKey)) {
+    await prefs.setString(_savedKey, json);
+  }
+}
+
+/// The lists kept by [savePatchNotes], by version.
+Map<String, List<String>> savedPatchNotes(SharedPreferences prefs) {
+  final raw = prefs.getString(_savedKey);
+  if (raw == null) return const {};
+  try {
+    return {
+      for (final MapEntry(:key, :value)
+          in (jsonDecode(raw) as Map<String, Object?>).entries)
+        key: (value as List<Object?>).cast<String>().toList(),
+    };
+  } catch (_) {
+    // Unreadable: the next check writes it anew.
+    return const {};
+  }
 }
 
 String _plainVersion(ReleaseVersion v) =>

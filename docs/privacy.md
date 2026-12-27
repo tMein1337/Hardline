@@ -216,6 +216,7 @@ is a JSON file inside the same application data directory:
 | `settings_sync_voice_v1:<user id>` | Only after sync switched push-to-talk while no call was on: which way, to say so in the next call |
 | `settings_sync_before_v1` | Browser only: the shared settings from before sync, put back when that account signs out |
 | `update_prefs_v1` | Whether updates are looked for automatically, the update channel, and a version you chose to skip |
+| `patch_notes_v1` | The short patch notes of Hardline's own releases, from the last update check |
 
 **The preference store is not encrypted**, even with on-device encryption
 turned on — it has to be readable before the passphrase is asked for, to draw
