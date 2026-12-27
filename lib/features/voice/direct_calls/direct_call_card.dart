@@ -128,7 +128,9 @@ class _DirectCallCardState extends State<DirectCallCard> {
     _clock = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted && widget.calls.connectedAt != null) setState(() {});
     });
-    if (call.type == CallType.kVideo) _initRenderers();
+    // A browser plays the other side through the renderer's audio element, so
+    // a voice call needs one there too. On the desktop WebRTC plays by itself.
+    if (call.type == CallType.kVideo || kIsWeb) _initRenderers();
   }
 
   Future<void> _initRenderers() async {

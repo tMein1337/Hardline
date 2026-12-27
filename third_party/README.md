@@ -74,6 +74,14 @@ itself, because the plugin keeps one process-wide instance.
   restart, and so every unmute, replaced it unwatched. The patch watches the
   new one too (`lib/src/track/local/local.dart`).
 
+## Why: encrypted calls between the browser and everything else
+
+- **livekit_client**'s encryption worker for browsers derived media keys with
+  PBKDF2 whatever it was asked for. MatrixRTC uses HKDF, as do the desktop
+  builds and Element Call, so a browser in an encrypted call heard nobody and
+  nobody heard it. The patch honours `keyDerivationAlgorithm`
+  (`web/e2ee.keyhandler.dart`, `web/e2ee.worker.dart`).
+
 ## Why: people who left staying in the call
 
 - **livekit_client** handles participant updates concurrently. An update
