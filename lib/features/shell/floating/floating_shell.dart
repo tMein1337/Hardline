@@ -217,7 +217,8 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
             portrait &&
             ref.watch(paneDragProvider.select((drag) => drag != null));
         final leftOut = (_peek || _clickOpen) && !tourElsewhere && !chatDragged;
-        final dockOut = dockPinned || leftOut || dragging;
+        final dockOut =
+            dockPinned || leftOut || dragging || tourStep == TourStep.join;
         final roomOut = !portrait || leftOut || dragging || tourOnLeft;
         final sideOpen =
             (wide ? prefs.sideCardOpenWide : prefs.sideCardOpen) &&

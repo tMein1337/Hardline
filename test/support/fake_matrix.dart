@@ -274,6 +274,9 @@ class FakeMatrixClient extends Client {
   bool holdState = false;
   final heldState = <void Function()>[];
 
+  /// Create events of rooms only the server knows, by room id.
+  final unsyncedCreate = <String, Map<String, Object?>>{};
+
   @override
   Future<Map<String, Object?>> getRoomStateWithKey(
     String roomId,
@@ -291,6 +294,9 @@ class FakeMatrixClient extends Client {
       );
     }
     _request('read $roomId $eventType');
+    if (eventType == EventTypes.RoomCreate) {
+      if (unsyncedCreate[roomId] case final content?) return content;
+    }
     return getRoomById(roomId)!.getState(eventType, stateKey)!.content;
   }
 

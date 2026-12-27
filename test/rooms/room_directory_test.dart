@@ -296,6 +296,50 @@ void main() {
       expect(find.byKey(const Key('explore_card')), findsNothing);
     });
 
+    testWidgets('an address joined among spaces opens as a space', (
+      tester,
+    ) async {
+      await pump(tester, kind: DirectoryKind.spaces);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byKey(const Key('explore_card'))),
+      );
+      await type(tester, '!far:other.org');
+      await tester.tap(find.byKey(const Key('explore_join_address')));
+      // Sync never brings it: the wait for it runs out.
+      await tester.pump(const Duration(seconds: 11));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('explore_card')), findsNothing);
+      expect(container.read(selectedSpaceIdProvider), '!far:other.org');
+    });
+
+    testWidgets('a late address opens as what the server says it is', (
+      tester,
+    ) async {
+      client.unsyncedCreate['!chat:other.org'] = {};
+      client.unsyncedCreate['!far:other.org'] = {'type': 'm.space'};
+      Future<String> join(String id, DirectoryKind kind) async {
+        await pump(tester, kind: kind);
+        final container = ProviderScope.containerOf(
+          tester.element(find.byKey(const Key('explore_card'))),
+        );
+        await type(tester, id);
+        await tester.tap(find.byKey(const Key('explore_join_address')));
+        await tester.pump(const Duration(seconds: 11));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('explore_card')), findsNothing);
+        return container.read(selectedSpaceIdProvider);
+      }
+
+      expect(
+        await join('!chat:other.org', DirectoryKind.spaces),
+        isNot('!chat:other.org'),
+      );
+      expect(
+        await join('!far:other.org', DirectoryKind.rooms),
+        '!far:other.org',
+      );
+    });
+
     testWidgets('a refused join is explained on the row', (tester) async {
       client.refuse['join'] = FakeMatrixClient.forbidden();
       await pump(tester);

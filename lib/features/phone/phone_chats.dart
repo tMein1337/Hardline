@@ -16,6 +16,7 @@ import '../common/unread_badge.dart';
 import '../home/home_prefs.dart';
 import '../home/home_view.dart';
 import '../rooms/directory/explore_rooms_card.dart';
+import '../rooms/directory/room_directory.dart';
 import '../rooms/invites_provider.dart';
 import '../rooms/room_list_item.dart';
 import '../rooms/room_tags.dart';
@@ -36,7 +37,6 @@ import '../shell/selection_providers.dart';
 import '../spaces/space_rail.dart';
 import '../spaces/space_summary.dart';
 import '../spaces/widgets/create_room_dialog.dart';
-import '../spaces/widgets/join_space_dialog.dart';
 import '../../l10n/l10n.dart';
 import 'phone_layout.dart';
 import 'phone_sheet.dart';
@@ -77,30 +77,21 @@ class PhoneChatsTab extends ConsumerWidget {
           child: Row(
             children: [
               const Expanded(child: _SpaceButton()),
-              _RoundButton(
-                key: const Key('phone_explore'),
-                icon: Icons.travel_explore,
-                label: l10n.explorePublicRooms,
-                onTap: () => showExploreRoomsCard(context),
-              ),
               if (_canCreateIn(ref, spaceId))
                 _RoundButton(
                   key: const Key('phone_new_room'),
                   icon: Icons.add,
-                  label: switch (spaceId) {
-                    kHomeSpaceId => l10n.newMessageOrRoom,
-                    kOtherRoomsId => l10n.createRoom,
-                    _ => l10n.createRoomSpace,
-                  },
-                  onTap: () => isHome
-                      ? showNewChatMenu(context)
-                      : CreateRoomDialog.show(
-                          context,
-                          kind: CreateKind.room,
-                          parentSpaceId: spaceId.startsWith('@')
-                              ? null
-                              : spaceId,
-                        ),
+                  label: newChatMenuLabel(spaceId),
+                  onTap: () => showNewChatMenu(
+                    context,
+                    spaceId: spaceId,
+                    spaceName: switch (ref
+                        .read(clientProvider)
+                        .getRoomById(spaceId)) {
+                      final room? => SpaceSummary.from(room).name,
+                      null => null,
+                    },
+                  ),
                 ),
             ],
           ),
@@ -654,7 +645,8 @@ class _SpacesGridState extends ConsumerState<_SpacesGrid> {
                   label: l10n.joinSpace2,
                   onTap: () {
                     Navigator.of(context).pop();
-                    JoinSpaceDialog.show(context);
+                    // Public ones, and the address somebody gave you.
+                    showExploreRoomsCard(context, kind: DirectoryKind.spaces);
                   },
                 ),
               ),

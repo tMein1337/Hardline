@@ -18,9 +18,7 @@ import '../../rooms/widgets/invite_card.dart';
 import '../../rooms/widgets/room_list_tile.dart';
 import '../../spaces/space_summary.dart';
 import '../../spaces/widgets/space_picture.dart';
-import '../../spaces/widgets/create_room_dialog.dart';
 import '../../voice/join_voice_action.dart';
-import '../../rooms/directory/explore_rooms_card.dart';
 import '../../voice/widgets/voice_channel_participants.dart';
 import '../../voice/widgets/voice_status_footer.dart';
 import '../selection_providers.dart';
@@ -313,29 +311,17 @@ class _RoomCardHeader extends ConsumerWidget {
               onTap: () => showSearchCard(context, ref),
             ),
           ),
-          CardIconButton(
-            key: const Key('room_card_explore'),
-            icon: Icons.travel_explore,
-            tooltip: l10n.explorePublicRooms,
-            onTap: () => showExploreRoomsCard(context),
-          ),
           if (_canCreateHere(ref))
             Builder(
               builder: (context) => CardIconButton(
                 key: const Key('room_card_new'),
                 icon: Icons.add,
-                tooltip: switch (spaceId) {
-                  kHomeSpaceId => l10n.newMessageOrRoom,
-                  kOtherRoomsId => l10n.createRoom,
-                  _ => l10n.createRoomSpace,
-                },
-                onTap: () => spaceId == kHomeSpaceId
-                    ? showNewChatMenu(context)
-                    : CreateRoomDialog.show(
-                        context,
-                        kind: CreateKind.room,
-                        parentSpaceId: spaceId.startsWith('@') ? null : spaceId,
-                      ),
+                tooltip: newChatMenuLabel(spaceId),
+                onTap: () => showNewChatMenu(
+                  context,
+                  spaceId: spaceId,
+                  spaceName: spaceId.startsWith('@') ? null : name,
+                ),
               ),
             ),
         ],

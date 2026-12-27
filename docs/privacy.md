@@ -199,7 +199,7 @@ is a JSON file inside the same application data directory:
 | `preview_templates_v1` | Which preview templates are on, their order, and the text of templates you imported |
 | `media_prefs_v1` | Whether files show a preview, how large a file may be to load on its own, and the folder `Keep opened files` saves to, if you turned it on |
 | `search_index_v1` | Whether messages are added to the search index (the index itself is in the account database, see above) |
-| `room_directory_v1` | Other servers whose public room directory you added in "Explore public rooms" |
+| `room_directory_v1` | Other servers whose public room directory you added in "Join a room" or "Explore public spaces" |
 | `app_hotkeys_v1` | Keyboard shortcuts that work only inside the app, such as search |
 | `voice_prefs_v1:<user id>` | Chosen microphone and output device, noise gate, push to talk (on or off, its key and release delay) and microphone processing settings, call sounds, per-person volumes and local mutes |
 | `call_view_v1` | How the call view is laid out, and which video and screen shares it receives |
@@ -324,7 +324,8 @@ traffic. Also, when you use the matching feature:
   a reaction, for "Recent" in the picker. It is account data of type
   `io.element.recent_emoji`, shared with Element and readable by the
   homeserver operator.
-- **Room directory:** in "Explore public rooms", the words you search for and,
+- **Room directory:** when you browse public rooms or spaces to join, or enter
+  an address there, the words you search for or the address and,
   when you browse another server, that server's name. Your homeserver then asks
   that server for its directory itself, from its own address.
 - **Account settings:** an email address you add (the homeserver sends it a

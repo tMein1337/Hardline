@@ -131,7 +131,7 @@ void main() {
       final c = await pump(tester, values: {_tourKey: 'pending'});
       expect(c.read(tourProvider), TourStep.spaces);
       expect(find.text(l10n.tourSpacesTitle), findsOneWidget);
-      expect(find.text(l10n.tourStepOf(1, 5)), findsOneWidget);
+      expect(find.text(l10n.tourStepOf(1, 6)), findsOneWidget);
 
       final name = tester.getRect(
         find.byKey(const Key('room_card_space_name')),
@@ -156,9 +156,7 @@ void main() {
       expect(find.byKey(const Key('tour_next')), findsNothing);
     });
 
-    testWidgets('walks through all five steps and is then done', (
-      tester,
-    ) async {
+    testWidgets('walks through all six steps and is then done', (tester) async {
       final c = await pump(tester, values: {_tourKey: 'pending'});
       final seen = <TourStep>[];
       while (true) {
@@ -177,8 +175,10 @@ void main() {
 
     testWidgets('Back goes one step back', (tester) async {
       final c = await pump(tester, values: {_tourKey: 'pending'});
-      await tester.tap(find.byKey(const Key('tour_next')));
-      await tester.pumpAndSettle();
+      for (var i = 0; i < 2; i++) {
+        await tester.tap(find.byKey(const Key('tour_next')));
+        await tester.pumpAndSettle();
+      }
       expect(c.read(tourProvider), TourStep.jump);
       // Below the search button.
       final search = tester.getRect(find.byKey(const Key('room_card_search')));
@@ -186,7 +186,37 @@ void main() {
 
       await tester.tap(find.byKey(const Key('tour_back')));
       await tester.pumpAndSettle();
-      expect(c.read(tourProvider), TourStep.spaces);
+      expect(c.read(tourProvider), TourStep.join);
+    });
+
+    testWidgets('the dock comes out for its plus and goes again', (
+      tester,
+    ) async {
+      final c = await pump(tester, values: {_tourKey: 'pending'});
+      double handle() => tester
+          .widget<AnimatedOpacity>(find.byKey(const Key('dock_edge_handle')))
+          .opacity;
+      expect(handle(), 1);
+      await tester.tap(find.byKey(const Key('tour_next')));
+      await tester.pumpAndSettle();
+      expect(c.read(tourProvider), TourStep.join);
+      expect(handle(), 0);
+      expect(find.text(l10n.tourJoinTitle), findsOneWidget);
+      final plus = tester.getRect(find.byKey(const Key('dock_add_space')));
+      final shown = tester.getRect(card(TourStep.join));
+      expect(shown.left, greaterThan(plus.right));
+      expect(shown.bottom - 28, moreOrLessEquals(plus.center.dy, epsilon: 1));
+      expect(
+        find.byKey(const Key('tour_mask')),
+        paints
+          ..path(includes: [const Offset(700, 450)], excludes: [plus.center])
+          ..rrect(),
+      );
+
+      await tester.tap(find.byKey(const Key('tour_next')));
+      await tester.pumpAndSettle();
+      expect(handle(), 1);
+      expect(c.read(shellPrefsProvider).dockAutoHide, isTrue);
     });
 
     testWidgets('Skip ends it for good', (tester) async {
@@ -200,7 +230,7 @@ void main() {
     testWidgets('the last step has Done and no Skip', (tester) async {
       final c = await pump(tester);
       c.read(tourProvider.notifier).start();
-      for (var i = 0; i < 4; i++) {
+      for (var i = 0; i < 5; i++) {
         c.read(tourProvider.notifier).next();
       }
       await tester.pumpAndSettle();
@@ -220,6 +250,7 @@ void main() {
       final c = await pump(tester);
       c.read(tourProvider.notifier)
         ..start()
+        ..next()
         ..next()
         ..next();
       await tester.pumpAndSettle();
@@ -244,6 +275,7 @@ void main() {
       c.read(tourProvider.notifier)
         ..start()
         ..next()
+        ..next()
         ..next();
       await tester.pumpAndSettle();
       expect(find.text(l10n.tourSideCardBody), findsOneWidget);
@@ -255,12 +287,13 @@ void main() {
       expect(c.read(shellPrefsProvider).sideCardOpen, isTrue);
     });
 
-    testWidgets('the side card opening and closing under step 3 moves it', (
+    testWidgets('the side card opening and closing under its step moves it', (
       tester,
     ) async {
       final c = await pump(tester);
       c.read(tourProvider.notifier)
         ..start()
+        ..next()
         ..next()
         ..next();
       await tester.pumpAndSettle();
@@ -297,7 +330,7 @@ void main() {
     ) async {
       final c = await pump(tester);
       c.read(tourProvider.notifier).start();
-      for (var i = 0; i < 3; i++) {
+      for (var i = 0; i < 4; i++) {
         c.read(tourProvider.notifier).next();
       }
       await tester.pumpAndSettle();
@@ -385,8 +418,10 @@ void main() {
           ..rrect(),
       );
 
-      await tester.tap(find.byKey(const Key('tour_next')));
-      await tester.pumpAndSettle();
+      for (var i = 0; i < 2; i++) {
+        await tester.tap(find.byKey(const Key('tour_next')));
+        await tester.pumpAndSettle();
+      }
       final search = tester.getCenter(
         find.byKey(const Key('room_card_search')),
       );
@@ -410,6 +445,7 @@ void main() {
       );
       c.read(tourProvider.notifier)
         ..start()
+        ..next()
         ..next()
         ..next();
       await tester.pumpAndSettle();
@@ -444,7 +480,7 @@ void main() {
         await tester.pumpAndSettle();
       }
       await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
-      expect(c.read(tourProvider), TourStep.jump);
+      expect(c.read(tourProvider), TourStep.join);
     });
 
     testWidgets('hides only the shell under it from screen readers', (
@@ -472,11 +508,11 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
-      expect(c.read(tourProvider), TourStep.jump);
+      expect(c.read(tourProvider), TourStep.join);
       // Next has the focus again.
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
-      expect(c.read(tourProvider), TourStep.sideCard);
+      expect(c.read(tourProvider), TourStep.jump);
 
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
@@ -743,7 +779,7 @@ void main() {
         tester.element(find.byType(FloatingShell)),
       );
       const window = Rect.fromLTWH(0, 0, 460, 800);
-      for (final step in [TourStep.spaces, TourStep.settings]) {
+      for (final step in [TourStep.spaces, TourStep.join, TourStep.settings]) {
         while (c.read(tourProvider) != step) {
           c.read(tourProvider.notifier).next();
         }
