@@ -11,6 +11,7 @@ import '../../spaces/space_rail.dart';
 import 'dock_button.dart';
 import 'dock_entries_provider.dart';
 import 'dock_spaces_zone.dart';
+import 'first_start_tour.dart';
 import 'pin_zones.dart';
 import 'floating_card.dart';
 import 'shell_prefs.dart';
@@ -71,10 +72,14 @@ class SpaceDock extends ConsumerWidget {
               onTap: () =>
                   ref.read(shellPrefsProvider.notifier).toggleDockPinned(),
             ),
-            _DockTool(
-              icon: Icons.add,
-              label: l10n.addSpace,
-              onTap: () => AddSpaceDialog.show(context),
+            TourTarget(
+              step: TourStep.join,
+              child: _DockTool(
+                key: const Key('dock_add_space'),
+                icon: Icons.add,
+                label: l10n.addSpace,
+                onTap: () => AddSpaceDialog.show(context),
+              ),
             ),
             const SizedBox(height: 10),
           ],

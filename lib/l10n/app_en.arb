@@ -989,9 +989,17 @@
   "createAccount": "Create an account",
   "createAccount2": "Create account",
   "createGroup": "Create group",
+  "createOrJoinRoom": "Create or join a room",
   "createRoom": "Create a room",
   "createRoomDetail": "With a topic, public if you like",
-  "createRoomSpace": "Create a room in this space",
+  "createRoomInSpace": "In {name}",
+  "@createRoomInSpace": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "createRoomsSpacesRegister": "Create rooms and spaces, register an account",
   "createSpace": "Create a space",
   "created": "Created by",
@@ -1272,7 +1280,6 @@
   "existingRecoveryKey": "Existing recovery key",
   "expectedHostPort": "Expected host:port",
   "expectedHttpsAddress": "Expected an https:// address.",
-  "explorePublicRooms": "Explore public rooms",
   "explorePublicSpaces": "Explore public spaces",
   "exportChat": "Export chat",
   "exportChat2": "Export chat…",
@@ -1849,6 +1856,8 @@
   "joinCallSeeMicrophone": "Join a call to see your microphone level. The breakpoint is where you start counting as speaking.",
   "joinedShowsUpSoon": "You have joined. The new one shows up in the list as soon as the connection allows.",
   "joinRoomFirst": "Join the room first",
+  "joinRoom": "Join a room",
+  "joinRoomDetail": "Public ones, or by address",
   "joinRule": "Join rule",
   "joinSpace": "Join space",
   "joinSpace2": "Join a space",
@@ -4373,6 +4382,8 @@
   "topicOptional": "Topic (optional)",
   "tourAttachBody": "They are behind the +. A right-click on a message lets you reply, react or forward it.",
   "tourAttachTitle": "Files, polls and more",
+  "tourJoinBody": "Behind the + you join one by its address, browse public ones or create your own. Invitations show up in this bar by themselves.",
+  "tourJoinTitle": "Join another space",
   "tourJumpBody": "{search} and a few letters take you there. {previous} and {next} go to the room above or below.",
   "@tourJumpBody": {
     "placeholders": {

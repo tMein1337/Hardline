@@ -16,7 +16,7 @@ import '../../hotkeys/hotkey_keys.dart';
 import '../../search/search_prefs.dart';
 import 'shell_prefs.dart';
 
-/// The first-start tour: five cards, each pointing at the thing it explains.
+/// The first-start tour: a few cards, each pointing at the thing it explains.
 ///
 /// It runs once, the first time the main window opens after somebody signed
 /// in on this computer, and again from Settings › About. Everything but the
@@ -25,6 +25,10 @@ import 'shell_prefs.dart';
 enum TourStep {
   /// The space name in the room card: the dock with the other spaces.
   spaces,
+
+  /// The dock's plus: joining or creating a space. The shell brings the dock
+  /// out for it.
+  join,
 
   /// Search in the room card: jumping to a room by its name.
   jump,
@@ -229,7 +233,7 @@ class _TourTargetState extends ConsumerState<TourTarget> {
 enum _Side { left, right, above, below }
 
 /// Where the card goes for each step, after the design board: beside the
-/// space name and the settings button, below the search button, left of the
+/// space name, the dock's plus and the settings button, below the search button, left of the
 /// side card's tabs (below the button that stands in for them), above the
 /// plus.
 ({Alignment target, Alignment card, _Side side, bool far}) _placement(
@@ -241,6 +245,12 @@ enum _Side { left, right, above, below }
     card: Alignment.topLeft,
     side: _Side.right,
     far: false,
+  ),
+  TourStep.join => (
+    target: Alignment.centerRight,
+    card: Alignment.bottomLeft,
+    side: _Side.right,
+    far: true,
   ),
   TourStep.jump => (
     target: Alignment.bottomCenter,
@@ -915,6 +925,8 @@ class _TourCard extends ConsumerWidget {
     switch (step) {
       case TourStep.spaces:
         return (l10n.tourSpacesTitle, l10n.tourSpacesBody);
+      case TourStep.join:
+        return (l10n.tourJoinTitle, l10n.tourJoinBody);
       case TourStep.jump:
         final keys = ref.watch(appHotkeysProvider);
         return (

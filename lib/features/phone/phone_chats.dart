@@ -15,7 +15,6 @@ import '../common/mx_avatar.dart';
 import '../common/unread_badge.dart';
 import '../home/home_prefs.dart';
 import '../home/home_view.dart';
-import '../rooms/directory/explore_rooms_card.dart';
 import '../rooms/invites_provider.dart';
 import '../rooms/room_list_item.dart';
 import '../rooms/room_tags.dart';
@@ -77,30 +76,21 @@ class PhoneChatsTab extends ConsumerWidget {
           child: Row(
             children: [
               const Expanded(child: _SpaceButton()),
-              _RoundButton(
-                key: const Key('phone_explore'),
-                icon: Icons.travel_explore,
-                label: l10n.explorePublicRooms,
-                onTap: () => showExploreRoomsCard(context),
-              ),
               if (_canCreateIn(ref, spaceId))
                 _RoundButton(
                   key: const Key('phone_new_room'),
                   icon: Icons.add,
-                  label: switch (spaceId) {
-                    kHomeSpaceId => l10n.newMessageOrRoom,
-                    kOtherRoomsId => l10n.createRoom,
-                    _ => l10n.createRoomSpace,
-                  },
-                  onTap: () => isHome
-                      ? showNewChatMenu(context)
-                      : CreateRoomDialog.show(
-                          context,
-                          kind: CreateKind.room,
-                          parentSpaceId: spaceId.startsWith('@')
-                              ? null
-                              : spaceId,
-                        ),
+                  label: newChatMenuLabel(spaceId),
+                  onTap: () => showNewChatMenu(
+                    context,
+                    spaceId: spaceId,
+                    spaceName: spaceId.startsWith('@')
+                        ? null
+                        : ref
+                              .read(clientProvider)
+                              .getRoomById(spaceId)
+                              ?.getLocalizedDisplayname(),
+                  ),
                 ),
             ],
           ),

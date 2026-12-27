@@ -80,7 +80,8 @@ void main() {
           home: Scaffold(
             body: Builder(
               builder: (context) => TextButton(
-                onPressed: () => showNewChatMenu(context),
+                onPressed: () =>
+                    showNewChatMenu(context, spaceId: kHomeSpaceId),
                 child: const Text('plus'),
               ),
             ),
