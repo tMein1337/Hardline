@@ -1130,6 +1130,42 @@ void main() {
     expect(b.prefs.getStringList(key), ['!anna:o', '!x:o']);
   });
 
+  test('a default does not reset an order of spaces found elsewhere', () {
+    const key = 'space_order_v1';
+    // Both have just updated from a version without the setting.
+    const known = {'activity_prefs_v1/showVoice': KnownItem('x', 1)};
+    SyncMerge merge(
+      Object? local,
+      Map<String, SyncEntry> copy, [
+      Map<String, KnownItem> known = known,
+    ]) => mergeSettings(
+      group: SyncGroup.people,
+      local: {key: local},
+      known: known,
+      copy: copy,
+      now: 100,
+    );
+
+    // Which of the two won was down to their fingerprints: try a few.
+    for (final id in ['!s1:o', '!s2:o', '!s3:o', '!s4:o']) {
+      final order = [id, '!z:o'];
+      final nothing = merge(null, const {});
+
+      // The one without an order was first.
+      final second = merge(order, nothing.copy);
+      expect(second.apply, isEmpty);
+      expect(second.copy[key]?.value, order);
+      expect(merge(null, second.copy, nothing.known).apply, {key: order});
+
+      // Both at once, and the one without an order overwrote the other.
+      final atOnce = merge(order, const {});
+      final again = merge(order, nothing.copy, atOnce.known);
+      expect(again.apply, isEmpty);
+      expect(again.copy[key]?.value, order);
+      expect(merge(null, again.copy, nothing.known).apply, {key: order});
+    }
+  });
+
   test('the text size stays, the theme travels', () async {
     final a = await computer(
       settings: {'app_theme_v1': '{"presetId":"light","textScale":1.4}'},

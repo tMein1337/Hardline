@@ -40,6 +40,10 @@ class KnownItem {
 /// The time of a setting that was found, not changed: older than any change.
 const _found = 1;
 
+/// The time of one that was found and is not as Hardline comes. Later than
+/// [_found]: a computer where nobody ever chose anything must not reset it.
+const _foundChosen = 2;
+
 @immutable
 class SyncMerge {
   const SyncMerge({
@@ -70,7 +74,8 @@ class SyncMerge {
 ///
 /// Two values with the same time, both found when sync was switched on in
 /// two places at once, are settled by their fingerprints, so that every
-/// computer picks the same one.
+/// computer picks the same one. One that somebody chose wins over a default
+/// that was only found.
 ///
 /// Anything in [copy] that this version does not know stays in it, so an
 /// older Hardline does not undo what a newer one stored.
@@ -93,12 +98,20 @@ SyncMerge mergeSettings({
       continue;
     }
     final print = fingerprint(value);
+    final theirs = copy[id];
+    // New to this version, or to the copy: another computer that was first
+    // here has only said that nothing was chosen there.
+    final chosenHere =
+        !joining &&
+        !isMapEntry(id) &&
+        !isUntouched(id, value) &&
+        (theirs == null ||
+            theirs.time <= _found && isUntouched(id, theirs.value));
     final time = switch (before) {
-      null => 0,
+      null => chosenHere ? _foundChosen : 0,
       _ when before.print == print => before.time,
       _ => max(now, before.time + 1),
     };
-    final theirs = copy[id];
     if (joining &&
         value != null &&
         theirs != null &&
