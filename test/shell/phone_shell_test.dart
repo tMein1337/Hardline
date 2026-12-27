@@ -297,6 +297,45 @@ void main() {
       expect(find.byKey(const Key('room_menu_leave')), findsNothing);
     });
 
+    testWidgets('a space keeps its subspaces while it is dragged', (
+      tester,
+    ) async {
+      const ids = ['!s1:example.org', '!s2:example.org', '!s3:example.org'];
+      for (final id in ids) {
+        client.addRoom(id, name: id, space: true);
+      }
+      for (final id in ['!in1:example.org', '!in2:example.org']) {
+        client.addRoom(id, name: id, space: true);
+        client.child(ids[0], id);
+      }
+      await pumpApp(tester, const PhoneShell());
+      final c = containerOf(tester);
+      c.read(selectedSpaceIdProvider.notifier).select(ids[0]);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('phone_space_name')));
+      await tester.pumpAndSettle();
+      Offset at(String id) =>
+          tester.getCenter(find.byKey(Key('phone_space_$id')));
+
+      final inside = at('!in1:example.org');
+      final finger = await tester.startGesture(at(ids[0]));
+      await tester.pump(const Duration(seconds: 1));
+      await finger.moveBy(const Offset(19, 0));
+      await tester.pumpAndSettle();
+      expect(at('!in1:example.org'), inside);
+      await finger.moveTo(at(ids[1]));
+      await tester.pumpAndSettle();
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(c.read(spaceOrderProvider), [
+        kOtherRoomsId,
+        _space,
+        ids[1],
+        ids[0],
+        ids[2],
+      ]);
+    });
+
     testWidgets('a click on a pinned chat may slip', (tester) async {
       const dm = '!dm:example.org';
       client.addRoom(dm, members: ['@friend:example.org']);

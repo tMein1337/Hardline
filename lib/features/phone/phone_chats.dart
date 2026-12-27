@@ -440,6 +440,9 @@ class _SpacesGridState extends ConsumerState<_SpacesGrid> {
   /// The place among them of the one being dragged, where it was picked up.
   int? _own;
 
+  /// How many cells that one takes, with its subspaces.
+  int _liftedCells = 1;
+
   /// Works these out for the drag of [dragged]. Again for every move: a quick
   /// one can be over before the next build.
   void _lift(String? dragged) {
@@ -452,6 +455,7 @@ class _SpacesGridState extends ConsumerState<_SpacesGrid> {
     _pinned = pins.where((pin) => pin.id != dragged).length;
     final own = items.indexWhere((item) => item.id == dragged);
     _own = own < 0 ? null : own;
+    _liftedCells = own < 0 ? 1 : items[own].block?.length ?? 1;
   }
 
   List<_GridItem> _items() => [
@@ -475,12 +479,18 @@ class _SpacesGridState extends ConsumerState<_SpacesGrid> {
     final row = math.max(0, (local.dy / _cell.height).floor());
     // Home has the first cell and keeps it.
     final cell = row * _perRow + column - 1;
+    final gap = _slot ?? _own;
     var next = 0;
-    var before = 0.0;
+    var start = 0;
     for (final item in _staying) {
+      if (next == gap) start += _liftedCells;
       final cells = item.block?.length ?? 1;
-      if (before + cells / 2 > cell) break;
-      before += cells;
+      // Its first half is in front of it. The cell in the middle is on the
+      // far side of the gap, so that going there swaps the two.
+      final middle = start + cells / 2;
+      final behindGap = gap != null && next >= gap;
+      if (behindGap ? cell + 1 <= middle : cell < middle) break;
+      start += cells;
       next++;
     }
     // People stay among what is pinned.
@@ -591,11 +601,17 @@ class _SpacesGridState extends ConsumerState<_SpacesGrid> {
                               },
                             ),
                           ),
-                          if (item.id != dragged)
-                            for (final inside
-                                in item.block?.items.skip(1) ??
-                                    const <SpaceSummary>[])
-                              cell(spaceCell(inside)),
+                          // They come along: folded away, the grid would move
+                          // under the finger.
+                          for (final inside
+                              in item.block?.items.skip(1) ??
+                                  const <SpaceSummary>[])
+                            cell(
+                              Opacity(
+                                opacity: item.id == dragged ? 0.35 : 1,
+                                child: spaceCell(inside),
+                              ),
+                            ),
                         ],
                         for (final invite in invites)
                           cell(

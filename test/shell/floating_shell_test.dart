@@ -1768,6 +1768,25 @@ void main() {
         expect(read(tester).read(spaceOrderProvider), isEmpty);
       });
 
+      testWidgets('the wheel moves the gap as well', (tester) async {
+        for (var i = 0; i < 30; i++) {
+          client.addRoom('!s$i:example.org', name: 'Space $i', space: true);
+        }
+        await pump(tester, values: open);
+        final gesture = await lift(tester, kOtherRoomsId);
+        final at = tester.getCenter(tile('!s3:example.org'));
+        await gesture.moveTo(at);
+        await tester.pumpAndSettle();
+        await tester.sendEventToBinding(
+          PointerScrollEvent(position: at, scrollDelta: const Offset(0, 500)),
+        );
+        await tester.pumpAndSettle();
+        final slot = tester.getCenter(find.byKey(const Key('dock_space_slot')));
+        expect((slot.dy - at.dy).abs(), lessThan(60));
+        await drop(tester, gesture);
+        expect(drawn(tester).indexOf(kOtherRoomsId), greaterThan(10));
+      });
+
       testWidgets('a long pin zone keeps up while it scrolls', (tester) async {
         final ids = [for (var i = 0; i < 25; i++) '!s$i:example.org'];
         for (final id in ids) {

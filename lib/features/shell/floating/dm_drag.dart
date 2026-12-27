@@ -544,7 +544,8 @@ class _DragGhost extends ConsumerWidget {
   }
 }
 
-/// Scrolls the list around [child] while a drag is held near its edge.
+/// Scrolls the list around [child] while a drag is held near its edge, and
+/// keeps the drag up to date however the list is scrolled.
 class DragAutoScroll extends ConsumerStatefulWidget {
   const DragAutoScroll({super.key, required this.child});
 
@@ -568,6 +569,7 @@ class _DragAutoScrollState extends ConsumerState<DragAutoScroll>
   // takes no pointers, so nothing in it could be dropped on.
   late final Ticker _ticker;
   Duration _last = Duration.zero;
+  ScrollPosition? _list;
 
   @override
   void initState() {
@@ -577,7 +579,17 @@ class _DragAutoScrollState extends ConsumerState<DragAutoScroll>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final list = Scrollable.of(context).position;
+    if (list == _list) return;
+    _list?.removeListener(_scrolled);
+    _list = list..addListener(_scrolled);
+  }
+
+  @override
   void dispose() {
+    _list?.removeListener(_scrolled);
     _pointer.position.removeListener(_follow);
     _ticker.dispose();
     super.dispose();
@@ -615,6 +627,15 @@ class _DragAutoScrollState extends ConsumerState<DragAutoScroll>
     }
   }
 
+  void _scrolled() {
+    if (_pointer.position.value == null) return;
+    _pointer.noteScroll();
+    // Something else is under the pointer once that is laid out.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _pointer.moveInPlace();
+    });
+  }
+
   void _tick(Duration elapsed) {
     final seconds = (elapsed - _last).inMicroseconds / 1e6;
     _last = elapsed;
@@ -629,11 +650,6 @@ class _DragAutoScrollState extends ConsumerState<DragAutoScroll>
       return;
     }
     position.jumpTo(to);
-    _pointer.noteScroll();
-    // Something else is under the pointer once that is laid out.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _pointer.moveInPlace();
-    });
   }
 
   @override
