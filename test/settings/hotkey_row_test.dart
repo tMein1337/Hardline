@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/features/hotkeys/hotkey.dart';
 import 'package:hardline/features/settings/widgets/hotkey_row.dart';
 import 'package:hardline/features/voice/push_to_talk.dart';
+import 'package:hardline/l10n/l10n.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
@@ -58,7 +59,7 @@ void main() {
                 width: row,
                 child: HotkeyRow(
                   label: 'Hide or show the overlay',
-                  inline: 'only while on',
+                  inline: 'only while the overlay is on',
                   hotkey: hotkey,
                   onChanged: (_) {},
                 ),
@@ -75,6 +76,7 @@ void main() {
     expect(await widthOf(const Hotkey(modifiers: 0, key: 0x76)), 120);
     expect(await widthOf(long), 280);
     expect(await widthOf(long, row: 400), 200);
+    expect(await widthOf(long, row: 300), 150);
   });
 
   group('a mouse button in a chord', () {
@@ -127,6 +129,15 @@ void main() {
         ),
       ]);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    });
+
+    testWidgets('is not bound without the Windows or Command key held', (
+      tester,
+    ) async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      expect(await press(tester, kBackMouseButton), isEmpty);
+      expect(find.text(l10n.pttKeyCannotBind), findsOneWidget);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
     });
 
     testWidgets('cannot be the left or right one', (tester) async {

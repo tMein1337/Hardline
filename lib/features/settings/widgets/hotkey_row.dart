@@ -3,6 +3,7 @@
 
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -190,6 +191,14 @@ class HotkeyRowState extends State<HotkeyRow> {
     return widget.inApp ? appModifiersFrom(pressed) : modifiersFrom(pressed);
   }
 
+  /// Whether the Windows or Command key is held without counting as Ctrl.
+  bool get _metaIgnored {
+    if (widget.inApp && !kIsWeb && Platform.isMacOS) return false;
+    final pressed = HardwareKeyboard.instance.logicalKeysPressed;
+    return pressed.contains(LogicalKeyboardKey.metaLeft) ||
+        pressed.contains(LogicalKeyboardKey.metaRight);
+  }
+
   void _setCapturing(bool capturing) {
     if (capturing == _capturing) return;
     _capturing = capturing;
@@ -222,7 +231,14 @@ class HotkeyRowState extends State<HotkeyRow> {
     final hotkey = read != null
         ? read(event.buttons)
         : mouseHotkeyFor(event.buttons, _heldModifiers);
-    if (hotkey != null) _bind(hotkey);
+    if (hotkey == null) return;
+    // No chord holds the Windows or Command key. Left out, this would bind
+    // the bare button, which is not what was pressed.
+    if (read == null && _metaIgnored) {
+      setState(() => _refused = l10n.pttKeyCannotBind);
+      return;
+    }
+    _bind(hotkey);
   }
 
   void _startCapture() {
@@ -253,11 +269,15 @@ class HotkeyRowState extends State<HotkeyRow> {
                   ),
                 ),
                 if (widget.inline case final words?) ...[
-                  Text(
-                    words,
-                    style: text.timestamp.copyWith(
-                      fontSize: text.sized(12),
-                      color: colors.textMuted,
+                  // A third and the field's half: both fit in a narrow row.
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: row.maxWidth / 3),
+                    child: Text(
+                      words,
+                      style: text.timestamp.copyWith(
+                        fontSize: text.sized(12),
+                        color: colors.textMuted,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 12),

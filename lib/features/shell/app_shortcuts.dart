@@ -91,7 +91,15 @@ class _AppShortcutsState extends ConsumerState<AppShortcuts> {
       ref.read(appHotkeysProvider),
       HardwareKeyboard.instance.logicalKeysPressed,
     );
-    return action != null && _run(action);
+    if (action == null) return false;
+    // The keyboard is the whole engine's, and a chat window is another view
+    // of it: a key typed while one is in front is not for this window. Asked
+    // of the windows, as the runner reports them, rather than of the focus,
+    // which need not follow a click on a title bar into its view.
+    if (ref.read(chatWindowsProvider).any((entry) => entry.active)) {
+      return false;
+    }
+    return _run(action);
   }
 
   /// A chord may end in a mouse button as well, wherever in the window it is
@@ -116,13 +124,6 @@ class _AppShortcutsState extends ConsumerState<AppShortcuts> {
   /// Does what [action] says, or returns false when it is not for this window
   /// or not now.
   bool _run(AppHotkey action) {
-    // The keyboard is the whole engine's, and a chat window is another view
-    // of it: a key typed while one is in front is not for this window. Asked
-    // of the windows, as the runner reports them, rather than of the focus,
-    // which need not follow a click on a title bar into its view.
-    if (ref.read(chatWindowsProvider).any((entry) => entry.active)) {
-      return false;
-    }
     if (!(ModalRoute.of(context)?.isCurrent ?? true)) return false;
     // Signing out: what is under the splash is about to go.
     if (ref.read(accountActionsProvider).busy) return false;
