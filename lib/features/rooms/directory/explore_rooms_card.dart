@@ -275,9 +275,12 @@ class _ExploreRoomsCardState extends ConsumerState<ExploreRoomsCard> {
       );
       await _waitUntilJoined(client, roomId);
       if (!mounted) return;
-      // Not here yet, nothing says what it is but what was looked for.
-      final room = client.getRoomById(roomId);
-      _open(roomId, space: room?.isSpace ?? spaces);
+      final space =
+          client.getRoomById(roomId)?.isSpace ??
+          await _isSpaceOnServer(client, roomId) ??
+          spaces;
+      if (!mounted) return;
+      _open(roomId, space: space);
     } catch (error) {
       if (mounted) {
         setState(() => _joins[address] = _JoinFailed(describeJoinError(error)));
@@ -296,6 +299,19 @@ class _ExploreRoomsCardState extends ConsumerState<ExploreRoomsCard> {
           .timeout(const Duration(seconds: 10));
     } on TimeoutException {
       // Open it anyway; the list catches up when sync does.
+    }
+  }
+
+  /// What the server says a joined room is that sync has not brought yet. Null
+  /// when it does not say.
+  Future<bool?> _isSpaceOnServer(Client client, String roomId) async {
+    try {
+      final create = await client
+          .getRoomStateWithKey(roomId, EventTypes.RoomCreate, '')
+          .timeout(const Duration(seconds: 5));
+      return create['type'] == 'm.space';
+    } catch (_) {
+      return null;
     }
   }
 
