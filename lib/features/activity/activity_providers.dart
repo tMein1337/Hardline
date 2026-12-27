@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
@@ -14,6 +16,7 @@ import '../voice/voice_expiry_tick_provider.dart';
 import '../voice/voice_joinability.dart';
 import 'activity_entries.dart';
 import 'activity_prefs_controller.dart';
+import 'activity_prefs_state.dart';
 import 'activity_reducers.dart';
 import 'message_activity_log.dart';
 import '../../core/util/display_name.dart';
@@ -115,6 +118,8 @@ final followedMessagesProvider = Provider<ListSnapshot<MessageActivity>>((ref) {
     cap: _maxMessageRows,
   );
 
+  final readElsewhere = ref.watch(_readElsewhereProvider);
+
   return ListSnapshot([
     for (final record in selected)
       if (client.getRoomById(record.roomId) case final room?)
@@ -124,10 +129,9 @@ final followedMessagesProvider = Provider<ListSnapshot<MessageActivity>>((ref) {
         // homeserver's own answer to "has this been seen", the same one the
         // unread badges use, so the two can never disagree.
         //
-        // Whole-room rather than per-message: the read marker names an event,
-        // not a time, so deciding this record-by-record would mean walking the
-        // timeline for a position the server already summarises.
-        if (!_isRead(room))
+        // A client that knows threads says it for one timeline at a time,
+        // which the SDK does not count: those are asked per message.
+        if (!_isRead(room, record, readElsewhere))
           MessageActivity(
             eventId: record.eventId,
             roomId: record.roomId,
@@ -148,15 +152,72 @@ final followedMessagesProvider = Provider<ListSnapshot<MessageActivity>>((ref) {
   ]);
 });
 
-/// Whether [room] has nothing left to catch up on.
+/// Whether [record] in [room] has been read.
 ///
-/// All three are needed: `notificationCount` misses a room whose notifications
-/// are muted, `highlightCount` only counts mentions, and `hasUnseenMessages`
-/// covers the case where the marker has not moved but the timeline has.
-bool _isRead(Room room) =>
+/// The counts and the marker are both needed: `notificationCount` misses a room
+/// whose notifications are muted, `highlightCount` only counts mentions, and
+/// the receipts cover the case where the marker has not moved but the timeline
+/// has.
+bool _isRead(Room room, MessageRecord record, Set<String> readElsewhere) =>
     room.notificationCount == 0 &&
     room.highlightCount == 0 &&
-    !hasUnseenMessages(room);
+    (!room.hasNewMessages || readElsewhere.contains(record.eventId));
+
+/// Messages from followed people that a receipt from another device covers,
+/// where `Room.hasNewMessages` does not see it.
+class _ReadElsewhereLog extends Notifier<Set<String>> {
+  @override
+  Set<String> build() {
+    final client = ref.watch(clientProvider);
+    final readElsewhere = ReadElsewhere(client);
+
+    void check() => unawaited(
+      readElsewhere.check(
+        [
+          for (final r in messagesOf(
+            ref.read(_recordsProvider).items,
+            ref.read(activityPrefsProvider).following,
+            now: DateTime.now(),
+            window: kMaxRecentWindow,
+            cap: _maxMessageRows,
+          ))
+            if (!state.contains(r.eventId) &&
+                (client.getRoomById(r.roomId)?.hasNewMessages ?? false))
+              (
+                eventId: r.eventId,
+                roomId: r.roomId,
+                time: r.timestamp,
+                thread: r.thread,
+                threadFrom: r.eventId,
+                isReaction: false,
+                // Or the backfill did, which is ahead of the first sync.
+                synced: false,
+              ),
+        ],
+        (eventId) {
+          if (!ref.mounted || !identical(client, ref.read(clientProvider))) {
+            return;
+          }
+          state = {...state, eventId};
+        },
+      ),
+    );
+
+    final syncs = client.onSync.stream.listen((_) => check());
+    ref.onDispose(syncs.cancel);
+    ref.listen(_recordsProvider, (_, _) => check());
+    ref.listen(activityPrefsProvider, (_, _) => check());
+    // Not before `state` exists.
+    scheduleMicrotask(() {
+      if (ref.mounted) check();
+    });
+    return const {};
+  }
+}
+
+final _readElsewhereProvider = NotifierProvider<_ReadElsewhereLog, Set<String>>(
+  _ReadElsewhereLog.new,
+);
 
 /// Everyone in a joined room who could be followed but is not yet.
 ///
