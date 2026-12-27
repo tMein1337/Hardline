@@ -100,10 +100,15 @@ class TileMenu extends ConsumerWidget {
                         person.userId,
                         deviceId,
                         v,
+                        connected: devices,
                         commit: false,
                       ),
-                      onChangeEnd: (v) =>
-                          notifier.setUserMicVolume(person.userId, deviceId, v),
+                      onChangeEnd: (v) => notifier.setUserMicVolume(
+                        person.userId,
+                        deviceId,
+                        v,
+                        connected: devices,
+                      ),
                     ),
                     if (screenAudio)
                       CallVolumeRow(
@@ -114,12 +119,14 @@ class TileMenu extends ConsumerWidget {
                           person.userId,
                           deviceId,
                           v,
+                          connected: devices,
                           commit: false,
                         ),
                         onChangeEnd: (v) => notifier.setUserScreenVolume(
                           person.userId,
                           deviceId,
                           v,
+                          connected: devices,
                         ),
                       ),
                   ],

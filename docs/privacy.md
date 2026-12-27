@@ -233,7 +233,8 @@ No preference records whether on-device encryption is on. Hardline works that
 out from the database files themselves, so there is nothing in the preference
 store that could disagree with what is actually on disk.
 
-Per-person volume settings name the other person's user id and device id. They
+Per-person volume settings name the other person's user id and device id, and
+hold the volume you last chose for them, which their new devices start at. They
 leave your computer only with settings sync, encrypted (see
 [Settings sync](#settings-sync)).
 
