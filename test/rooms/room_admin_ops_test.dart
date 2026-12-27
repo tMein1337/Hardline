@@ -258,12 +258,12 @@ void main() {
     });
   });
 
-  group('the member list', () {
-    RoomMemberList members() {
-      container.invalidate(roomMembersProvider(_room));
-      return container.read(roomMembersProvider(_room));
-    }
+  RoomMemberList members() {
+    container.invalidate(roomMembersProvider(_room));
+    return container.read(roomMembersProvider(_room));
+  }
 
+  group('the member list', () {
     setUp(() {
       client.addRoom(
         _room,
@@ -357,6 +357,9 @@ void main() {
       client.member(_room, _alice, displayName: 'Alice Liddell');
       expect(members().matching('LIDD').members.single.userId, _alice);
       expect(members().matching('bob:ex').members.single.userId, _bob);
+      expect(members().matching('@Ali').members.single.userId, _alice);
+      client.member(_room, _bob, displayName: 'bob@work.example');
+      expect(members().matching('bob@work').members.single.userId, _bob);
       expect(members().matching('nobody').members, isEmpty);
       expect(members().matching('  ').members, hasLength(3));
     });
@@ -371,10 +374,9 @@ void main() {
     });
 
     List<String> offered(String query) => [
-      for (final person in invitableMatching(
-        client,
-        roomId: _room,
-        query: query,
+      for (final person in peopleMatching(
+        invitablePeople(peopleToMessage(client), members()),
+        query,
       ))
         person.userId,
     ];
@@ -385,9 +387,9 @@ void main() {
       expect(offered('example.org'), [_alice, _bob]);
     });
 
-    test('nobody until something is typed', () {
-      expect(offered(''), isEmpty);
-      expect(offered('   '), isEmpty);
+    test('everybody before anything is typed', () {
+      expect(offered(''), [_alice, _bob]);
+      expect(offered('   '), [_alice, _bob]);
     });
 
     test('never this account', () {
@@ -409,9 +411,15 @@ void main() {
     });
 
     test('a name that starts with the text comes first', () {
-      client.member('!other:x', '@zalice:example.org', displayName: 'Xalia');
-      client.member('!other:x', _alice, displayName: 'Alia');
-      expect(offered('ali').first, _alice);
+      client.member('!other:x', _alice, displayName: 'Natalia');
+      client.member('!other:x', _bob, displayName: 'Talia');
+      expect(offered(''), [_alice, _bob]);
+      expect(offered('tal'), [_bob, _alice]);
+    });
+
+    test('somebody who asked to join can be let in', () {
+      client.member(_room, _bob, membership: Membership.knock);
+      expect(offered('@bob'), [_bob]);
     });
   });
 }

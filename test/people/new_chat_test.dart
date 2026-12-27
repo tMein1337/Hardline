@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/matrix/group_chats.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/people/new_chat.dart';
+import 'package:hardline/features/people/people_picker.dart';
 import 'package:hardline/features/phone/phone_layout.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
 import 'package:hardline/features/spaces/space_summary.dart';
@@ -105,7 +106,7 @@ void main() {
 
   bool canGo(WidgetTester tester) =>
       tester
-          .widget<FilledButton>(find.byKey(const Key('new_message_go')))
+          .widget<PickerGoButton>(find.byKey(const Key('new_message_go')))
           .onPressed !=
       null;
 

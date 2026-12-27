@@ -20,11 +20,11 @@ import '../../common/notice.dart';
 /// is handed to [onProblem].
 Future<IdentityServerSession?> openIdentitySession(
   BuildContext context,
-  WidgetRef ref, {
+  ProviderContainer providers, {
   required ValueChanged<String> onProblem,
 }) async {
-  final client = ref.read(clientProvider);
-  final server = await ref.read(identityServerProvider.future);
+  final client = providers.read(clientProvider);
+  final server = await providers.read(identityServerProvider.future);
   if (server == null) {
     onProblem(l10n.invitingEmailNeedsIdentity);
     return null;

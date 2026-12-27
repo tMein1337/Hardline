@@ -1,31 +1,33 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import '../../settings/widgets/identity_server_ui.dart';
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers/injected_providers.dart';
+import '../../../l10n/l10n.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/mx_avatar.dart';
+import '../../common/notice.dart';
+import '../../notifications/push_routes.dart';
+import '../../people/people_picker.dart';
+import '../../phone/phone_layout.dart';
 import '../../rooms/room_members.dart';
+import '../../settings/identity_server.dart';
+import '../../settings/widgets/identity_server_ui.dart';
 import '../../settings/widgets/settings_dialog.dart';
-import '../../../l10n/l10n.dart';
 
-/// Invites somebody to a room or a space, by user id.
+/// Invites people to a room or a space: several are picked, then all of them
+/// are invited at once.
 ///
-/// By id rather than by search, and that is a real limitation rather than a
-/// simplification: the user directory would let somebody be found by name, but
-/// it is a per-homeserver feature that many deployments disable, and a search
-/// box that silently returns nothing on half of them is worse than a field
-/// that says what it wants.
-///
-/// What it can do without a directory is complete from people this account
-/// is already in a room with — see `invitableMatching`. Their ids are in local
-/// state, so typing part of a name offers them and no request is made.
-///
-/// Several at once, because inviting a group to a new space one dialog at a
-/// time is the kind of thing that makes people give up and use Element.
+/// The list has everybody this account already knows, and there is no search
+/// beyond that, which is a real limitation rather than a simplification: the
+/// user directory would let somebody be found by name, but it is a
+/// per-homeserver feature that many deployments disable, and a search that
+/// silently returns nothing on half of them is worse than a field that says
+/// what it wants. It takes any user id, and any email address.
 class InvitePeopleDialog extends ConsumerStatefulWidget {
   const InvitePeopleDialog({
     super.key,
@@ -39,8 +41,8 @@ class InvitePeopleDialog extends ConsumerStatefulWidget {
   final String roomName;
   final bool isSpace;
 
-  /// Invitations that already went wrong, and why: listed from the start, to
-  /// be tried again.
+  /// Invitations that already went wrong, and why: shown in place of the
+  /// list of people, to be tried again.
   final Map<KnownPerson, Object> failed;
 
   static Future<void> show(
@@ -49,8 +51,8 @@ class InvitePeopleDialog extends ConsumerStatefulWidget {
     required String roomName,
     required bool isSpace,
     Map<KnownPerson, Object> failed = const {},
-  }) => showDialog(
-    context: context,
+  }) => showPeoplePicker(
+    context,
     builder: (_) => InvitePeopleDialog(
       roomId: roomId,
       roomName: roomName,
@@ -83,165 +85,153 @@ class InvitePeopleDialog extends ConsumerStatefulWidget {
   ConsumerState<InvitePeopleDialog> createState() => _InvitePeopleDialogState();
 }
 
-class _InvitePeopleDialogState extends ConsumerState<InvitePeopleDialog> {
-  final _input = TextEditingController();
+class _InvitePeopleDialogState extends ConsumerState<InvitePeopleDialog>
+    with PeoplePicking {
+  /// As of when this opened: too much to go through with every sync.
+  late final _known = peopleToMessage(ref.read(clientProvider));
 
-  /// Everybody invited in this sitting, and how it went.
-  ///
-  /// Kept rather than replaced so inviting five people leaves five rows
-  /// saying what happened to each, instead of only the last one. By what was
-  /// invited, so trying again replaces the row that failed.
-  final _results = <String, _Outcome>{};
+  /// The invitations that did not work, by user id or email address.
+  late var _failed = {
+    for (final MapEntry(key: person, value: error) in widget.failed.entries)
+      person.userId: (person: person, error: error),
+  };
+
+  /// How many did.
+  int _sent = 0;
 
   bool _busy = false;
-  String? _error;
 
   @override
-  void initState() {
-    super.initState();
-    for (final MapEntry(key: person, value: error) in widget.failed.entries) {
-      _results[person.userId] = _Outcome(
-        name: person.name,
-        id: person.userId,
-        avatarMxc: person.avatarMxc,
-        failure: _describe(error),
-        retry: () => _invitePerson(person, again: true),
-      );
-    }
-  }
+  bool get locked => _busy;
 
   @override
-  void dispose() {
-    _input.dispose();
-    super.dispose();
+  void onEnter() => unawaited(_go());
+
+  Future<void> _go() async {
+    if (canGo) await _invite(picked.values.toList());
   }
 
-  Future<void> _invite() async {
-    final userId = _input.text.trim();
-    if (InvitePeopleDialog.looksLikeEmail(userId)) return _inviteEmail(userId);
-    final problem = InvitePeopleDialog.validateUserId(userId);
-    if (problem != null) {
-      // What was typed is not an id. If it names exactly one person this
-      // account already knows, that is plainly who was meant — pressing Enter
-      // on "ali" with one Alice on offer should not be answered with a
-      // lecture about what a user id starts with.
-      // Everybody it could mean, also whoever has a row already: with one of
-      // two left in the list, the other may still be the one meant.
-      final known = _known();
-      if (known.length == 1) return _invitePerson(known.single);
-      setState(() => _error = problem);
-      return;
-    }
-    await _inviteId(userId);
-  }
+  /// Invites [people] one after the other. Closes once nobody is left who
+  /// could not be invited.
+  ///
+  /// Goes on when this is dismissed meanwhile: they were asked for. How it
+  /// went is then said in a notice.
+  Future<void> _invite(List<KnownPerson> people) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final providers = ProviderScope.containerOf(context, listen: false);
+    final client = providers.read(clientProvider);
+    final navigator = Navigator.of(context);
+    final host = Navigator.of(context, rootNavigator: true).context;
+    final route = ModalRoute.of(context);
+    bool open() => mounted && (route?.isActive ?? false);
 
-  /// Whether [key] was invited in this sitting, which the row says already.
-  bool _alreadyInvited(String key) {
-    final outcome = _results[key];
-    if (outcome == null || outcome.failure != null) return false;
-    setState(_input.clear);
-    return true;
-  }
+    bool byEmail(KnownPerson person) =>
+        InvitePeopleDialog.looksLikeEmail(person.userId);
 
-  /// Invites by email through the identity server: to the account the
-  /// address belongs to when the server knows it, otherwise with an email
-  /// that carries the invitation until the address is registered.
-  Future<void> _inviteEmail(String email, {bool again = false}) async {
-    if (_busy || _alreadyInvited(email)) return;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    final session = await openIdentitySession(
-      context,
-      ref,
-      onProblem: (problem) {
-        if (mounted) setState(() => _error = problem);
-      },
-    );
-    if (!mounted) return;
-    if (session == null) {
-      setState(() => _busy = false);
-      return;
-    }
-    String? failure;
-    var name = email;
-    String? id;
-    try {
-      final userId = await session.lookupEmail(email);
-      if (userId != null) {
-        id = userId;
-        // As in _invitePerson: a room that is gone must not read as "invited".
-        final room = ref.read(clientProvider).getRoomById(widget.roomId);
-        if (room == null) throw StateError(l10n.roomNoLongerHere);
-        await room.invite(userId);
-      } else {
-        await session.inviteEmail(widget.roomId, email);
-        name = l10n.emailEmail(email);
+    // Only for email addresses, and only once they are reached: nobody else
+    // waits for the identity server or fails with it.
+    IdentityServerSession? session;
+    String? noSession;
+    late final opened = () async {
+      // Not as another account that was switched to meanwhile.
+      if (!host.mounted || !identical(providers.read(clientProvider), client)) {
+        noSession = l10n.notEverybodyInvited;
+        return;
       }
-    } catch (error) {
-      failure = _describe(error);
-    }
-    if (!mounted) return;
-    setState(() {
-      _results[email] = _Outcome(
-        name: name,
-        id: id,
-        failure: failure,
-        retry: () => _inviteEmail(email, again: true),
+      // Its terms are asked for even when this was dismissed meanwhile.
+      session = await openIdentitySession(
+        host,
+        providers,
+        onProblem: (text) => noSession = text,
       );
-      _busy = false;
-      // By then the field may hold the next one.
-      if (!again) _input.clear();
-    });
-  }
+    }();
 
-  /// People already known to this account whom the text could mean.
-  List<KnownPerson> _known() => invitableMatching(
-    ref.read(clientProvider),
-    roomId: widget.roomId,
-    query: _input.text,
-  );
-
-  /// The same without those who have a row saying how their invitation went.
-  List<KnownPerson> _suggestions() => [
-    for (final person in _known())
-      if (!_results.containsKey(person.userId)) person,
-  ];
-
-  Future<void> _inviteId(String userId) =>
-      _invitePerson(KnownPerson(userId: userId, name: userId, avatarMxc: null));
-
-  Future<void> _invitePerson(KnownPerson person, {bool again = false}) async {
-    final userId = person.userId;
-    if (_busy || _alreadyInvited(userId)) return;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-
-    String? failure;
-    try {
-      final room = ref.read(clientProvider).getRoomById(widget.roomId);
-      if (room == null) throw StateError(l10n.roomNoLongerHere);
-      await room.invite(userId);
-    } catch (error) {
-      failure = _describe(error);
+    final failed = <KnownPerson, Object>{};
+    final invited = <String>[];
+    for (final person in [
+      ...people.where((person) => !byEmail(person)),
+      ...people.where(byEmail),
+    ]) {
+      try {
+        // A room that is gone must not read as "invited".
+        if (client.getRoomById(widget.roomId) == null) {
+          throw StateError(l10n.roomNoLongerHere);
+        }
+        if (byEmail(person)) {
+          await opened;
+          final emails = session;
+          if (emails == null) {
+            failed[person] = noSession ?? l10n.identityTermsNotAccepted;
+            continue;
+          }
+          // To the account the address belongs to, when the server knows one.
+          // Otherwise an email carries the invitation until it is registered.
+          final userId = await emails.lookupEmail(person.userId);
+          userId != null
+              ? await inviteWhenAllowed(client, widget.roomId, userId)
+              : await waitingOutLimits(
+                  () => emails.inviteEmail(widget.roomId, person.userId),
+                );
+        } else {
+          await inviteWhenAllowed(client, widget.roomId, person.userId);
+        }
+        invited.add(person.userId);
+      } catch (error) {
+        failed[person] = error;
+      }
     }
+    final sent = _sent + invited.length;
+    final left = {
+      for (final MapEntry(key: id, value: failure) in _failed.entries)
+        if (!invited.contains(id)) id: failure,
+      for (final MapEntry(key: person, value: error) in failed.entries)
+        person.userId: (person: person, error: error),
+    };
 
-    if (!mounted) return;
-    setState(() {
-      _results[userId] = _Outcome(
-        name: person.name,
-        id: userId,
-        avatarMxc: person.avatarMxc,
-        failure: failure,
-        retry: () => _invitePerson(person, again: true),
-      );
-      _busy = false;
-      // By then the field may hold the next one.
-      if (!again) _input.clear();
-    });
+    if (open()) {
+      if (left.isEmpty) {
+        // What is on screen stays as it is while this closes.
+        route!.isCurrent ? navigator.pop() : navigator.removeRoute(route);
+        if (host.mounted) Notices.maybeOf(host)?.done(l10n.invitedCount(sent));
+        return;
+      }
+      setState(() {
+        _busy = false;
+        _sent = sent;
+        _failed = left;
+        picked.clear();
+      });
+      return;
+    }
+    if (!host.mounted) return;
+    final notices = Notices.maybeOf(host);
+    if (left.isEmpty) {
+      notices?.done(l10n.invitedCount(sent));
+      return;
+    }
+    notices?.failed(
+      l10n.notEverybodyInvited,
+      action: NoticeAction(
+        label: l10n.open,
+        onPressed: () {
+          // Not from another account that was switched to meanwhile.
+          if (!host.mounted ||
+              !identical(providers.read(clientProvider), client)) {
+            return;
+          }
+          InvitePeopleDialog.show(
+            host,
+            roomId: widget.roomId,
+            roomName: widget.roomName,
+            isSpace: widget.isSpace,
+            failed: {
+              for (final (:person, :error) in left.values) person: error,
+            },
+          );
+        },
+      ),
+    );
   }
 
   String _describe(Object error) {
@@ -257,119 +247,179 @@ class _InvitePeopleDialogState extends ConsumerState<InvitePeopleDialog> {
     return text;
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final typed = _input.text.trim();
-    // Offered, never required: the field still takes any id. These are only
-    // the people whose id is already sitting in a room this account shares
-    // with them, which is nearly everybody anybody wants to invite, and needs
-    // no directory to find.
-    final suggestions = _suggestions();
-    // Somebody not known here, but complete enough to be invited.
-    final stranger =
-        typed.isNotEmpty &&
-        !_results.containsKey(typed) &&
-        !suggestions.any((person) => person.userId == typed) &&
-        (InvitePeopleDialog.looksLikeEmail(typed) ||
-            InvitePeopleDialog.validateUserId(typed) == null);
+  /// Somebody not known here whose whole id or email address was typed.
+  KnownPerson? _stranger(Iterable<String> listed) {
+    final typed = query.text.trim();
+    if (!InvitePeopleDialog.looksLikeEmail(typed) &&
+            InvitePeopleDialog.validateUserId(typed) != null ||
+        typed == ref.read(clientProvider).userID ||
+        listed.contains(typed)) {
+      return null;
+    }
+    return KnownPerson(userId: typed, name: typed, avatarMxc: null);
+  }
 
-    return SettingsDialog(
-      width: 420,
+  @override
+  Widget build(BuildContext context) => UnsavedInput(
+    unsaved: () => _busy || hasInput || _failed.isNotEmpty,
+    child: _failed.isNotEmpty ? _failures(context) : _picker(context),
+  );
+
+  Widget _picker(BuildContext context) {
+    final members = ref.watch(roomMembersProvider(widget.roomId));
+    // The full list arrives a little later, and may have somebody in it who
+    // was picked meanwhile.
+    ref.listen(roomMembersProvider(widget.roomId), (_, now) {
+      final left = invitablePeople(picked.values.toList(), now);
+      if (_busy || left.length == picked.length) return;
+      setState(
+        () => picked
+          ..clear()
+          ..addAll({for (final person in left) person.userId: person}),
+      );
+    });
+    // Who asked to join is waiting for this, and may share no other room with
+    // this account.
+    final asking = members.standing(MemberStanding.knocking);
+    final askingIds = {for (final member in asking) member.userId};
+    final people = peopleMatching([
+      for (final member in asking)
+        KnownPerson(
+          userId: member.userId,
+          name: member.name,
+          avatarMxc: member.avatarMxc,
+        ),
+      for (final person in invitablePeople(_known, members))
+        if (!askingIds.contains(person.userId)) person,
+    ], query.text);
+    // Who is here already is only of interest when looked for: otherwise the
+    // person seems to be unknown.
+    final here = query.text.trim().isEmpty
+        ? const <RoomMember>[]
+        : [
+            for (final member in members.matching(query.text).members)
+              if (member.standing != MemberStanding.knocking) member,
+          ];
+    final stranger = _stranger([
+      for (final person in people) person.userId,
+      for (final member in here) member.userId,
+    ]);
+    final offered = [...people, ?stranger];
+
+    return PeoplePickerFrame(
       title: l10n.inviteRoomName(widget.roomName),
-      actions: [
-        TextButton(
-          onPressed: _busy ? null : () => Navigator.of(context).pop(),
-          child: Text(l10n.done),
-        ),
-      ],
-      children: [
-        TextField(
-          controller: _input,
-          autofocus: true,
-          enabled: !_busy,
-          style: context.text.inputText,
-          decoration: settingsFieldDecoration(
-            context,
-            hint: l10n.nameUserIDEmail,
-          ),
-          onChanged: (_) => setState(() => _error = null),
-          onSubmitted: (_) => _invite(),
-        ),
-        if (_error case final message?)
-          Text(
-            message,
-            style: settingsNoteStyle(
-              context,
-            ).copyWith(color: context.colors.danger),
-          ),
-        if (_results.isNotEmpty || suggestions.isNotEmpty || stranger)
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final MapEntry(:key, value: outcome) in _results.entries)
-                _InviteRow(
-                  key: Key('invite_result_$key'),
-                  name: outcome.name,
-                  seed: outcome.id ?? outcome.name,
-                  avatarMxc: outcome.avatarMxc,
-                  subtitle: outcome.failure ?? outcome.id,
-                  failed: outcome.failure != null,
-                  trailing: outcome.failure == null
-                      ? const _InvitedMark()
-                      : TextButton(
-                          onPressed: _busy ? null : outcome.retry,
-                          child: Text(l10n.tryAgain),
-                        ),
-                ),
-              for (final person in suggestions)
-                _InviteRow(
-                  key: Key('invite_suggestion_${person.userId}'),
-                  name: person.name,
-                  seed: person.userId,
-                  avatarMxc: person.avatarMxc,
-                  subtitle: person.userId,
-                  trailing: TextButton(
-                    onPressed: _busy ? null : () => _invitePerson(person),
-                    child: Text(l10n.invite),
+      field: (maxHeight) => peopleField(
+        context,
+        name: 'invite',
+        hint: l10n.nameUserIDEmail,
+        inputWidth: 200,
+        onSubmitted: () =>
+            submitQuery(offered, matches: offered.length + here.length),
+        maxHeight: maxHeight,
+      ),
+      list: offered.isEmpty && here.isEmpty
+          ? Align(
+              alignment: Alignment.topLeft,
+              child: Text(
+                l10n.nobodyByThatNameInvite,
+                key: const Key('invite_nobody'),
+                style: settingsNoteStyle(context),
+              ),
+            )
+          : ListView.builder(
+              key: const Key('invite_people'),
+              padding: EdgeInsets.zero,
+              itemCount: offered.length + here.length,
+              itemBuilder: (context, index) {
+                if (index < offered.length) {
+                  final person = offered[index];
+                  return PersonPickRow(
+                    key: Key('invite_person_${person.userId}'),
+                    person: person,
+                    picked: picked.containsKey(person.userId),
+                    onTap: () => toggle(person),
+                  );
+                }
+                final member = here[index - offered.length];
+                return Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: _InviteRow(
+                    key: Key('invite_here_${member.userId}'),
+                    name: member.name,
+                    seed: member.userId,
+                    avatarMxc: member.avatarMxc,
+                    subtitle: member.userId,
+                    trailing: Text(switch (member.standing) {
+                      MemberStanding.invited => l10n.alreadyInvited,
+                      MemberStanding.banned => l10n.banned,
+                      _ => l10n.alreadyHere,
+                    }, style: settingsNoteStyle(context)),
                   ),
-                ),
-              if (stranger)
-                _InviteRow(
-                  key: const Key('invite_typed'),
-                  name: typed,
-                  seed: typed,
-                  trailing: TextButton(
-                    onPressed: _busy ? null : _invite,
-                    child: Text(l10n.invite),
-                  ),
-                ),
-            ],
+                );
+              },
+            ),
+      onCancel: _busy ? null : () => Navigator.of(context).pop(),
+      go: PickerGoButton(
+        key: const Key('invite_go'),
+        label: l10n.invitePeopleCount(picked.length),
+        busy: _busy,
+        onPressed: canGo ? _go : null,
+      ),
+    );
+  }
+
+  /// Whoever could not be invited, and why.
+  Widget _failures(BuildContext context) {
+    final title = l10n.inviteRoomName(widget.roomName);
+    final rows = [
+      for (final (:person, :error) in _failed.values)
+        _InviteRow(
+          key: Key('invite_failed_${person.userId}'),
+          name: person.name,
+          seed: person.userId,
+          avatarMxc: person.avatarMxc,
+          subtitle: _describe(error),
+          failed: true,
+          trailing: TextButton(
+            onPressed: _busy ? null : () => _invite([person]),
+            child: Text(l10n.tryAgain),
           ),
-      ],
+        ),
+      if (_sent > 0)
+        Text(l10n.invitedOthersCount(_sent), style: settingsNoteStyle(context)),
+    ];
+    final done = PickerGoButton(
+      key: const Key('invite_done'),
+      label: l10n.done,
+      busy: _busy,
+      onPressed: _busy ? null : () => Navigator.of(context).pop(),
+    );
+    if (isPhoneLayout(context)) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 14,
+          children: [
+            PhonePickerTitle(title),
+            Expanded(
+              child: ListView(padding: EdgeInsets.zero, children: rows),
+            ),
+            done,
+          ],
+        ),
+      );
+    }
+    return SettingsDialog(
+      width: 440,
+      title: title,
+      actions: [done],
+      children: rows,
     );
   }
 }
 
-/// How one invitation went.
-class _Outcome {
-  const _Outcome({
-    required this.name,
-    required this.id,
-    required this.failure,
-    required this.retry,
-    this.avatarMxc,
-  });
-
-  final String name;
-  final String? id;
-  final String? avatarMxc;
-
-  /// Null when it worked.
-  final String? failure;
-  final VoidCallback retry;
-}
-
-/// Somebody who can be invited, or has been.
+/// Somebody who cannot be picked, or whose invitation did not work.
 class _InviteRow extends StatelessWidget {
   const _InviteRow({
     super.key,
@@ -435,23 +485,4 @@ class _InviteRow extends StatelessWidget {
       ),
     );
   }
-}
-
-class _InvitedMark extends StatelessWidget {
-  const _InvitedMark();
-
-  @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    spacing: 6,
-    children: [
-      Icon(Icons.check, size: 15, color: context.colors.textHeader),
-      Text(
-        l10n.invited,
-        style: settingsNoteStyle(
-          context,
-        ).copyWith(color: context.colors.textPrimary),
-      ),
-    ],
-  );
 }

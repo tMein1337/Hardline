@@ -177,6 +177,18 @@ is created (`features/people/new_chat.dart`).
 
 Other clients show a normal private room.
 
+## Inviting people
+
+`InvitePeopleDialog` (`spaces/widgets/invite_people_dialog.dart`) is the one
+way to invite, for rooms, groups and spaces. It shares its field and list with
+"New message" (`people/people_picker.dart`).
+
+- **Who is listed** comes from local state (`peopleToMessage`) and the room's
+  member list, not from the user directory, which many servers turn off.
+- **Dismissing it does not stop the invitations.** The result is then a notice.
+- **An email address is looked up first.** A failed lookup must fail the
+  invitation: taking it for "no account" would send the address in the clear.
+
 ## Verification
 
 - **Requests in the chat** are drawn as a card with their answer

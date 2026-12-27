@@ -514,7 +514,8 @@ Hardline asks your homeserver for a short-lived OpenID token, registers it
 with the identity server, accepts its terms after asking you, and sends it a
 **hash** of the email address to look up whether it belongs to a Matrix
 account. If it does not, your homeserver hands the **address itself** to the
-identity server, with the room, so that it can email the invitation.
+identity server, with the room, so that it can email the invitation. If the
+lookup fails, nothing more is sent.
 
 ### Problem reports
 
