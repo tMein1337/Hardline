@@ -14,6 +14,9 @@ bool browserCanShareScreen() => true;
 /// Sets the playback volume of a remote track's audio element.
 void setBrowserAudioVolume(String trackCid, double volume) {}
 
+/// Starts one-to-one call audio that the browser held back until a tap.
+void resumeRendererAudio() {}
+
 /// Whether a voice's volume can be changed: always on the desktop.
 bool browserCanSetVolume() => true;
 

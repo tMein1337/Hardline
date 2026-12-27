@@ -13,6 +13,8 @@ library;
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 
+import 'package:flutter/foundation.dart' show debugPrint;
+
 import 'browser_media.dart' show BrowserKind, MicProblem;
 
 export 'browser_media.dart' show BrowserKind, MicProblem;
@@ -51,6 +53,31 @@ void setBrowserAudioVolume(String trackCid, double volume) {
   );
   if (element == null) return;
   element.setProperty('volume'.toJS, volume.clamp(0.0, 1.0).toJS);
+}
+
+/// Starts what flutter_webrtc's renderers should be playing but the browser
+/// held back for want of a tap: a one-to-one call answered listen only.
+/// Called from a tap.
+void resumeRendererAudio() {
+  final container = _document.callMethod<JSObject?>(
+    'getElementById'.toJS,
+    'html_webrtc_audio_manager_list'.toJS,
+  );
+  final elements = container?.getProperty<JSObject>('children'.toJS);
+  if (elements == null) return;
+  final count = elements.getProperty<JSNumber>('length'.toJS).toDartInt;
+  for (var i = 0; i < count; i++) {
+    final element = elements.callMethod<JSObject>('item'.toJS, i.toJS);
+    if (!element.getProperty<JSBoolean>('paused'.toJS).toDart ||
+        element.getProperty<JSAny?>('srcObject'.toJS) == null) {
+      continue;
+    }
+    final playing = element.callMethod<JSPromise<JSAny?>?>('play'.toJS);
+    playing?.toDart.catchError((Object error) {
+      debugPrint('[voice] direct call audio refused by the browser: $error');
+      return null;
+    });
+  }
 }
 
 /// Whether an audio element's volume can be set at all. iPhone and iPad

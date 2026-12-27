@@ -8,6 +8,8 @@ import 'package:flutter/gestures.dart' show GestureBinding;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/platform/browser_media.dart'
+    if (dart.library.js_interop) '../../core/platform/browser_media_web.dart';
 import '../../theme/app_layout.dart';
 import '../../theme/theme_context.dart';
 import '../common/context_card.dart';
@@ -98,6 +100,7 @@ class _ResumeAudioOnTapState extends ConsumerState<_ResumeAudioOnTap> {
   void _onPointer(PointerEvent event) {
     if (event is! PointerUpEvent || !mounted) return;
     unawaited(ref.read(callControllerProvider).resumeAudio());
+    resumeRendererAudio();
   }
 
   @override
