@@ -98,8 +98,11 @@ if (window.top !== window.self) {
     // The app is drawn in the right place, but every tap is reported that
     // much too high and misses its button. The page itself never scrolls, so
     // it goes back to the top. A field being typed in may move it up to stay
-    // above the keyboard, never down.
+    // above the keyboard, never down. Not under a finger: between its press
+    // and its lift the move would turn a tap into a drag.
+    let touching = false;
     const settle = () => {
+      if (touching) return;
       const typing = document.activeElement?.matches("input, textarea");
       if (window.scrollY < 0 || (window.scrollY > 0 && !typing)) {
         window.scrollTo(0, 0);
@@ -112,12 +115,18 @@ if (window.top !== window.self) {
     window.visualViewport?.addEventListener("scroll", settle);
     // Once the focus has moved on to another field, or to none.
     window.addEventListener("focusout", () => setTimeout(settle, 300));
-    // In case the page moved without any of these: at least the next tap
-    // lands.
-    window.addEventListener("touchstart", settle, {
-      capture: true,
-      passive: true,
-    });
+    // Once the finger is up and what it tapped has had time to take the
+    // focus, for what was put off meanwhile.
+    for (const type of ["touchstart", "touchend", "touchcancel"]) {
+      window.addEventListener(
+        type,
+        (event) => {
+          touching = event.touches.length > 0;
+          if (!touching) setTimeout(settle, 300);
+        },
+        { capture: true, passive: true },
+      );
+    }
   }
 
   _flutter.loader.load({
