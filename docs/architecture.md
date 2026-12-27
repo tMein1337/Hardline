@@ -264,6 +264,8 @@ the key backup on the homeserver.
   `voice/direct_calls/`.
 - **Microphone:** WebRTC echo cancellation, noise suppression and gain control,
   plus Hardline's own noise gate (`noise_gate.dart`) and push-to-talk.
+  Changes apply to the running call, except the bitrate: it is read on joining,
+  and the settings say so while the two differ (`callMicBitrateKbps`).
 - **Screen sharing:** through `flutter_webrtc`; on Windows with the shared
   app's audio, on Wayland through `linux/screencast/`, with the audio of every
   program but Hardline (`app_audio.cc`).
