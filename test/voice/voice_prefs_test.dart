@@ -101,6 +101,19 @@ void main() {
       );
     });
 
+    test('the first change to settings from before keeps the other volume', () {
+      final prefs = VoiceUserPrefs.fromJson({
+        'devices': {
+          'A': {'mic': 0.3, 'screen': 1},
+        },
+      }).withDevice('A', (audio) => audio.copyWith(screenVolume: 0.5));
+
+      expect(
+        prefs.forDevice('NEW'),
+        const VoiceDeviceAudio(micVolume: 0.3, screenVolume: 0.5),
+      );
+    });
+
     // Settings sync compares what is stored: an entry written differently
     // looks like a change made now and wins over a newer one elsewhere.
     test('settings from before are written back as they were', () {

@@ -134,6 +134,11 @@ class VoiceUserPrefs {
   /// in again, or opening the web version in a private window, makes a new
   /// device id for the same person at the same microphone, and somebody turned
   /// down yesterday must not be back at full volume today.
+  ///
+  /// That goes for every device nobody moved a slider for, also one heard
+  /// before: it follows the last choice for the person. Keeping it where it
+  /// was would take an entry for each device ever met in a call, and each new
+  /// one would be synced as if it were a choice.
   VoiceDeviceAudio forDevice(String deviceId) =>
       devices[deviceId] ?? latest ?? const VoiceDeviceAudio();
 
@@ -152,7 +157,7 @@ class VoiceUserPrefs {
     bool settled = true,
   }) {
     return copyWith(
-      latest: settled ? update(latest ?? const VoiceDeviceAudio()) : null,
+      latest: settled ? update(latest ?? forDevice(deviceId)) : null,
       devices: {
         ...devices,
         for (final other in connected) other: forDevice(other),
