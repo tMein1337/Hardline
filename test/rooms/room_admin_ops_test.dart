@@ -9,6 +9,7 @@ import 'package:hardline/core/matrix/room_permissions.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/rooms/room_admin.dart';
 import 'package:hardline/features/rooms/room_members.dart';
+import 'package:http/http.dart' as http;
 import 'package:matrix/matrix.dart';
 
 import '../support/fake_matrix.dart';
@@ -47,6 +48,24 @@ void main() {
         levels: {_me: 100},
         members: [_alice],
       );
+    });
+
+    // An admin deleted it there, which no sync tells the client.
+    test('leaving a room the server no longer knows', () async {
+      final admin = RoomAdmin(client);
+      client.refuse['leave'] = FakeMatrixClient.forbidden();
+      await expectLater(admin.leave(_room), throwsA(isA<MatrixException>()));
+      expect(client.calls, ['leave $_room']);
+
+      client.calls.clear();
+      client.refuse['leave'] = MatrixException(
+        http.Response(
+          '{"errcode": "M_NOT_FOUND", "error": "Not a known room"}',
+          404,
+        ),
+      );
+      await admin.leave(_room);
+      expect(client.calls, ['leave $_room', 'forget $_room']);
     });
 
     test('removing, banning and lifting a ban', () async {

@@ -292,7 +292,13 @@ class RoomAdmin {
   Future<void> leave(String roomId) async {
     final room = _require(roomId);
     await hangUp?.call(roomId);
-    await room.leave();
+    try {
+      await room.leave();
+    } on MatrixException catch (error) {
+      // A server that no longer knows the room has nothing to leave: an admin
+      // removed it there. The SDK has already dropped it here.
+      if (error.response?.statusCode != 404) rethrow;
+    }
     // Forgotten as well, so it does not sit in the account as a room this
     // client has left. Leaving without forgetting is how a space you walked
     // out of comes back on the next fresh sync.
@@ -425,6 +431,21 @@ class RoomAdmin {
     final text = error.toString();
     return text.length > 120 ? '${text.substring(0, 117)}…' : text;
   }
+}
+
+/// Why leaving a room failed, in words for the person leaving.
+///
+/// Leaving needs no permission, so a refusal is never put down to a missing
+/// one. Synapse refuses it when its own records of the membership disagree
+/// (element-hq/synapse#20222), which only the server's admin can repair.
+String describeLeaveFailure(Object error) {
+  if (error is MatrixException &&
+      error.errorMessage.contains('duplicate auth_events')) {
+    return l10n.couldNotLeaveServerRecords;
+  }
+  return l10n.couldNotLeaveError(
+    error is MatrixException ? error.errorMessage : error,
+  );
 }
 
 /// How long leaving a room waits for its call to end.

@@ -41,6 +41,9 @@ const _space = '!space:example.org';
 /// No call anywhere, which is all the chat header asks of the controller.
 class _NoCall extends ChangeNotifier implements LiveKitCallController {
   @override
+  String? get roomId => null;
+
+  @override
   bool isInCallFor(String roomId) => false;
 
   @override
@@ -1239,6 +1242,24 @@ void main() {
     await tester.tap(find.byKey(const Key('room_manage_discard')));
     await settle(tester);
     expect(find.byKey(const Key('room_manage_title')), findsNothing);
+  });
+
+  testWidgets('a refused leave is not put down to permission', (tester) async {
+    client.addRoom(_room, name: 'Lobby');
+    client.refuse['leave'] = MatrixException.fromJson({
+      'errcode': 'M_FORBIDDEN',
+      'error': 'Not today',
+    });
+    await open(tester);
+    final leave = find.byKey(const Key('room_manage_leave'));
+    await tester.ensureVisible(leave);
+    await tester.tap(leave);
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('confirm_action')));
+    await settle(tester);
+
+    expect(find.text('Could not leave: Not today'), findsOneWidget);
+    expect(find.textContaining('permission'), findsNothing);
   });
 
   for (final phone in [true, false]) {
