@@ -3,6 +3,8 @@
 
 #include "screencast_plugin.h"
 
+#include <algorithm>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -133,6 +135,17 @@ bool WantsAudio(FlMethodCall* call) {
          fl_value_get_bool(audio);
 }
 
+// How many frames a second the call to "start" asked for.
+uint32_t WantedFps(FlMethodCall* call) {
+  FlValue* args = fl_method_call_get_args(call);
+  FlValue* fps = args && fl_value_get_type(args) == FL_VALUE_TYPE_MAP
+                     ? fl_value_lookup_string(args, "fps")
+                     : nullptr;
+  if (fps == nullptr || fl_value_get_type(fps) != FL_VALUE_TYPE_INT) return 30;
+  return static_cast<uint32_t>(
+      std::clamp<int64_t>(fl_value_get_int(fps), 1, 60));
+}
+
 // Adds the sound of other programs to a started share. A share without
 // sound is still a share, so a failure here is only logged: the picture
 // goes out either way, as on Windows when nothing plays.
@@ -161,6 +174,7 @@ void HandleStart(FlMethodCall* call) {
     return;
   }
   const bool with_audio = WantsAudio(call);
+  const uint32_t fps = WantedFps(call);
   const std::string session_id = NewSessionId();
   auto share = std::make_unique<Share>();
   share->portal = std::make_unique<PortalSession>(
@@ -169,7 +183,8 @@ void HandleStart(FlMethodCall* call) {
   Shares()[session_id] = std::move(share);
 
   g_object_ref(call);
-  portal->Start([call, session_id, with_audio](PortalSession::Result result) {
+  portal->Start([call, session_id, with_audio, fps](
+                    PortalSession::Result result) {
     auto it = Shares().find(session_id);
     if (it == Shares().end()) {
       // Stopped, or closed by the portal, while the picker was open: the
@@ -204,7 +219,7 @@ void HandleStart(FlMethodCall* call) {
       return;
     }
     share->capture = std::make_unique<PipeWireCapture>(
-        share->track.source, [session_id]() { EndShareSoon(session_id); });
+        share->track.source, fps, [session_id]() { EndShareSoon(session_id); });
     if (!share->capture->Start(result.fd, result.node_id, &error)) {
       EndShareSoon(session_id, false);
       RespondError(call, "pipewire", error);

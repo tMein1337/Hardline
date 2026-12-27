@@ -274,6 +274,13 @@ the key backup on the homeserver.
 - **Screen sharing:** through `flutter_webrtc`; on Windows with the shared
   app's audio, on Wayland through `linux/screencast/`, with the audio of every
   program but Hardline (`app_audio.cc`).
+- **Stream quality:** a share goes out in up to three layers at 15, 30 (the
+  default) or 60 fps, and each viewer limits the resolution and frame rate they
+  receive, in the settings or per person in the tile's right-click menu. The
+  server applies the limits. `stream_bandwidth.dart` holds the bitrates and
+  works out the expected bandwidth, choosing a layer the way livekit-server
+  does. The server ignores a frame rate of 0, so lifting a limit asks for more
+  than any stream has (`fpsToRequest`).
 
 People are called from the header of their direct or group chat, a room from
 its row in the list. In the list of these chats and on a face pinned to the

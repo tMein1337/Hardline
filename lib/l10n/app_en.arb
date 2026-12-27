@@ -263,6 +263,8 @@
   },
   "bannedLiftFirst": "They are banned here. Lift the ban first.",
   "banPeople": "Ban people",
+  "bandwidth": "Bandwidth",
+  "bandwidthPerStream": "Bandwidth per stream",
   "banned": "Banned",
   "barsHiddenVideoVideo": "Bars, hidden video, video quality, double-click",
   "beginningConversation": "This is the beginning of this conversation.",
@@ -1430,6 +1432,8 @@
     }
   },
   "fourColorsRestFollow": "Four colors; the rest follow from them. Advanced and Full change single colors.",
+  "frameRateUpTo": "Frame rate up to",
+  "frameRateUpToDefault": "Frame rate up to · default",
   "from": "From…",
   "full": "Full",
   "fullLicenceTextBundled": "The full licence text, bundled with this build",
@@ -2042,7 +2046,7 @@
   "letEveryMemberChange": "Let every member change permissions?",
   "letOthersSeeWhen": "Let others see when I am typing",
   "letThem": "Let them",
-  "letsOthersPick720p": "Lets others pick 720p or 360p, at the cost of more upload. From the next share.",
+  "letsOthersPickLower": "Lets others pick a lower resolution or frame rate, at the cost of more upload. From the next share.",
   "letterDigitOwnWould": "Add Ctrl, Alt or Shift, or use a function key: a single key would be taken from every other program.",
   "licenceSaysWhatMay": "• The licence says what you may do with Hardline and its source.",
   "liftBan2": "Lift ban",
@@ -2351,6 +2355,26 @@
   "moderator": "Moderator",
   "monitor": "Monitor",
   "more": "More",
+  "mbpsNow": "{now} Mbit/s",
+  "@mbpsNow": {
+    "placeholders": {
+      "now": {}
+    }
+  },
+  "mbpsNowOfUpTo": "{now} of up to {most} Mbit/s",
+  "@mbpsNowOfUpTo": {
+    "placeholders": {
+      "now": {},
+      "most": {}
+    }
+  },
+  "mbpsUpTo": "up to {most} Mbit/s",
+  "@mbpsUpTo": {
+    "placeholders": {
+      "most": {}
+    }
+  },
+  "moreFramesCostMore": "More frames cost more upload and computing power. From the next share.",
   "moreThanOneScreen": "With more than one screen it asks.",
   "moveCallSideCard": "Move the call to the side card",
   "moveDown": "Move down",
@@ -3913,6 +3937,7 @@
   "sendMessage": "Send message",
   "sendMessages": "Send messages",
   "sendMyScreenLower": "Send my screen in lower qualities too",
+  "sendMyScreenWith": "Send my screen with",
   "sendNote": "{count, plural, =1{Sends {parts}.} other{Sends {count} messages: {parts}.}}",
   "@sendNote": {
     "placeholders": {
@@ -4154,7 +4179,7 @@
   "slides": "Slides",
   "smallAvatarsEndLast": "Small avatars at the end of the last message each person has read.",
   "smallAvatarsEndNewest": "Point at them for names and times. This only changes what you see; others can still see what you have read.",
-  "smallTilesAlwaysGet": "• Small tiles always get less\n• Per person in the tile's right-click menu",
+  "smallTilesAlwaysGet": "• Small tiles always get less\n• Per person in the tile's right-click menu\n• Not for shares sent in one quality only",
   "smileys": "Smileys",
   "social": "Social",
   "soft": "Soft",
@@ -4602,6 +4627,7 @@
   },
   "upload": "Upload",
   "uploadCancelled": "The upload was cancelled",
+  "uploadPerShare": "Upload per share",
   "uploadPicture": "Upload picture…",
   "uploadRoomName": "Upload to #{roomName}",
   "@uploadRoomName": {

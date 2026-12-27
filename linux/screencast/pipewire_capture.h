@@ -34,8 +34,9 @@ class PipeWireCapture {
   // compositor stopped it, or the PipeWire connection broke.
   using EndedCallback = std::function<void()>;
 
+  // Captures at most `fps` frames a second; must not be 0.
   PipeWireCapture(libwebrtc::scoped_refptr<libwebrtc::RTCVideoSource> source,
-                  EndedCallback on_ended);
+                  uint32_t fps, EndedCallback on_ended);
   ~PipeWireCapture();
 
   PipeWireCapture(const PipeWireCapture&) = delete;
@@ -66,6 +67,8 @@ class PipeWireCapture {
 
   libwebrtc::scoped_refptr<libwebrtc::RTCVideoSource> source_;
   EndedCallback on_ended_;
+  const uint32_t fps_;
+  const std::chrono::milliseconds min_frame_interval_;
   bool ended_ = false;
 
   pw_thread_loop* loop_ = nullptr;
@@ -92,6 +95,8 @@ class PipeWireCapture {
   I420Picture picture_;
   libwebrtc::scoped_refptr<libwebrtc::RTCVideoFrame> last_frame_;
   std::chrono::steady_clock::time_point last_push_{};
+  // When the last frame from the compositor was taken on.
+  std::chrono::steady_clock::time_point last_capture_{};
 };
 
 }  // namespace hardline_screencast

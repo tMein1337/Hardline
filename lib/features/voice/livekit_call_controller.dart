@@ -17,6 +17,7 @@ import 'call_encryption_manager.dart';
 import 'call_sounds.dart';
 import 'call_logging.dart';
 import 'live_participant.dart';
+import 'stream_bandwidth.dart';
 import 'delayed_leave.dart';
 import 'livekit_token_service.dart';
 import 'focus_policy.dart';
@@ -528,16 +529,6 @@ class LiveKitCallController extends ChangeNotifier {
           // stamps.
           adaptiveStream: true,
           dynacast: true,
-          // LiveKit's default for a screen share is two layers, full and
-          // half size. "Receive video up to 720p" then had nothing between
-          // 1080p and 540p to switch to, and looked as if it did nothing.
-          // 360p and 720p layers give every step of that setting its own.
-          defaultVideoPublishOptions: const lk.VideoPublishOptions(
-            screenShareSimulcastLayers: [
-              kScreenShareLayer360,
-              kScreenShareLayer720,
-            ],
-          ),
           // Without this livekit_client sends the microphone at 48 kbit/s
           // (`AudioEncoding.presetMusic`). A screen share's audio has options
           // of its own, [kScreenAudioPublishOptions].
@@ -1397,7 +1388,8 @@ class LiveKitCallController extends ChangeNotifier {
     if (_shares.any((share) => share.sourceId == sourceId)) return;
 
     try {
-      final options = lk.ScreenShareCaptureOptions(sourceId: sourceId);
+      final options = _screenCaptureOptions(sourceId: sourceId);
+      final publishOptions = _screenPublishOptions;
       final tracks = withSystemAudio
           ? await lk.LocalVideoTrack.createScreenShareTracksWithAudio(options)
           : <lk.LocalTrack>[
@@ -1411,7 +1403,7 @@ class LiveKitCallController extends ChangeNotifier {
         if (track is lk.LocalVideoTrack) {
           video = await participant.publishVideoTrack(
             track,
-            publishOptions: _screenPublishOptions,
+            publishOptions: publishOptions,
           );
         } else if (track is lk.LocalAudioTrack) {
           audio = await participant.publishAudioTrack(
@@ -1482,7 +1474,8 @@ class LiveKitCallController extends ChangeNotifier {
     var ended = false;
     var listed = false;
     try {
-      const options = lk.ScreenShareCaptureOptions();
+      final options = _screenCaptureOptions();
+      final publishOptions = _screenPublishOptions;
       tracks = withAudio
           ? await lk.LocalVideoTrack.createScreenShareTracksWithAudio(options)
           : <lk.LocalTrack>[
@@ -1499,7 +1492,7 @@ class LiveKitCallController extends ChangeNotifier {
           };
           video = await participant.publishVideoTrack(
             track,
-            publishOptions: _screenPublishOptions,
+            publishOptions: publishOptions,
           );
           if (stale()) throw const _StaleShare();
         } else if (track is lk.LocalAudioTrack) {
@@ -1586,7 +1579,14 @@ class LiveKitCallController extends ChangeNotifier {
           !_waylandAudioTaken &&
           !_shares.any((s) => s.audioSid != null);
       if (withAudio) _waylandAudioTaken = true;
-      share = await WaylandScreencast.start(withAudio: withAudio);
+      // Read before the picker opens, so capture and encoder agree even if
+      // the setting changes while it is open.
+      final captureOptions = _screenCaptureOptions();
+      final publishOptions = _screenPublishOptions;
+      share = await WaylandScreencast.start(
+        withAudio: withAudio,
+        fps: screenShareFps.value,
+      );
       if (share == null) return;
       // The picker can stay open for as long as the user likes; the call may
       // have ended, or become a different one, in the meantime.
@@ -1607,11 +1607,11 @@ class LiveKitCallController extends ChangeNotifier {
         lk.TrackSource.screenShareVideo,
         share.stream,
         share.stream.getVideoTracks().first,
-        lk.ScreenShareCaptureOptions(sourceId: share.sessionId),
+        captureOptions.copyWith(sourceId: share.sessionId),
       );
       final video = await participant.publishVideoTrack(
         track,
-        publishOptions: _screenPublishOptions,
+        publishOptions: publishOptions,
       );
 
       lk.LocalTrackPublication<lk.LocalAudioTrack>? audio;
@@ -1762,7 +1762,9 @@ class LiveKitCallController extends ChangeNotifier {
   /// in here follows [setVideoPolicy].
   final Map<String, bool> _streamShown = {};
   final Map<String, ReceiveLimit> _personLimit = {};
+  final Map<String, ReceiveFps> _personFps = {};
   ReceiveLimit _defaultLimit = ReceiveLimit.none;
+  ReceiveFps _defaultFps = ReceiveFps.none;
   bool _showCameras = true;
   bool _showScreens = true;
 
@@ -1770,9 +1772,20 @@ class LiveKitCallController extends ChangeNotifier {
   /// starts; a running share keeps what it started with.
   bool sendScreenLayers = true;
 
-  /// Null keeps the room's defaults, which carry the 360p and 720p layers.
-  lk.VideoPublishOptions? get _screenPublishOptions =>
-      sendScreenLayers ? null : const lk.VideoPublishOptions(simulcast: false);
+  /// How many frames a second a screen share is captured and sent with. Read
+  /// when a share starts, like [sendScreenLayers].
+  ScreenShareFps screenShareFps = ScreenShareFps.fps30;
+
+  lk.ScreenShareCaptureOptions _screenCaptureOptions({String? sourceId}) =>
+      screenCaptureOptions(screenShareFps, sourceId: sourceId);
+
+  lk.VideoPublishOptions get _screenPublishOptions =>
+      screenPublishOptions(screenShareFps, layers: sendScreenLayers).copyWith(
+        // LiveKit turns it off in an encrypted call, but only in the room's
+        // own options, which these take the place of.
+        backupVideoCodec:
+            _room?.roomOptions.defaultVideoPublishOptions.backupVideoCodec,
+      );
 
   /// Whether [userId] shares a screen in one quality only, so a receive
   /// limit cannot pick a smaller one. LiveKit reports this for every client,
@@ -1830,18 +1843,74 @@ class LiveKitCallController extends ChangeNotifier {
     _safeNotify();
   }
 
+  /// The most frames a second this computer asks for from [userId]'s video.
+  ReceiveFps receiveFpsFor(String userId) => _personFps[userId] ?? _defaultFps;
+
+  /// A frame rate set for [userId] alone, if any.
+  ReceiveFps? personalReceiveFps(String userId) => _personFps[userId];
+
+  void setReceiveFps(String userId, ReceiveFps fps) {
+    _personFps[userId] = fps;
+    _applyVideoPolicy();
+    _safeNotify();
+  }
+
+  /// The most [feed] takes under the limits for [userId], in kbit/s. Null when
+  /// its sender does not say.
+  int? expectedKbpsOf(CallVideoFeed feed, String userId) {
+    // LiveKit keeps what the sender announced to itself, and nothing else has
+    // it.
+    // ignore: invalid_use_of_internal_member
+    final info = _publicationOf(feed)?.latestInfo;
+    if (info == null) return null;
+    var layers = info.codecs.isEmpty ? null : info.codecs.first.layers;
+    // Older servers fill only the list for the whole track.
+    // ignore: deprecated_member_use
+    if (layers == null || layers.isEmpty) layers = info.layers;
+    return expectedKbps(
+      [
+        for (final layer in layers)
+          (height: layer.height, kbps: layer.bitrate ~/ 1000),
+      ],
+      receiveLimitFor(userId),
+      receiveFpsFor(userId),
+    );
+  }
+
+  /// What [feed] takes right now, in kbit/s. LiveKit measures it every two
+  /// seconds; null until it has.
+  num? receivedKbpsOf(CallVideoFeed feed) {
+    final track = feed.track;
+    if (track is! lk.RemoteVideoTrack) return null;
+    // Not in bit/s, as its name suggests: the stats' timestamps make it kbit/s.
+    return track.currentBitrate;
+  }
+
+  lk.RemoteTrackPublication? _publicationOf(CallVideoFeed feed) {
+    for (final participant
+        in _room?.remoteParticipants.values ?? const <lk.RemoteParticipant>[]) {
+      for (final publication in participant.trackPublications.values) {
+        if (identical(publication.track, feed.track)) return publication;
+      }
+    }
+    return null;
+  }
+
   /// The defaults from the settings.
   void setVideoPolicy({
     required ReceiveLimit limit,
+    required ReceiveFps fps,
     required bool showCameras,
     required bool showScreens,
   }) {
     if (limit == _defaultLimit &&
+        fps == _defaultFps &&
         showCameras == _showCameras &&
         showScreens == _showScreens) {
       return;
     }
     _defaultLimit = limit;
+    _defaultFps = fps;
     _showCameras = showCameras;
     _showScreens = showScreens;
     _applyVideoPolicy();
@@ -1898,6 +1967,11 @@ class LiveKitCallController extends ChangeNotifier {
               ? publication.setVideoQuality(lk.VideoQuality.HIGH)
               : publication.setVideoDimensions(dimensions),
         );
+        final fps = fpsToRequest(
+          receiveFpsFor(userId),
+          requested: publication.fps,
+        );
+        if (fps != null) unawaited(publication.setVideoFPS(fps));
       }
     }
   }
@@ -3001,16 +3075,51 @@ class HiddenStream {
   String get key => '$identity|hidden|${screen ? 'screen' : 'camera'}';
 }
 
-/// The lower layers a screen share is sent in, besides its own size.
-const kScreenShareLayer360 = lk.VideoParameters(
-  dimensions: lk.VideoDimensions(640, 360),
-  encoding: lk.VideoEncoding(maxBitrate: 400 * 1000, maxFramerate: 15),
+lk.VideoEncoding _screenEncoding(ScreenShareFps fps, int kbps) =>
+    lk.VideoEncoding(maxBitrate: kbps * 1000, maxFramerate: fps.value);
+
+/// How a screen is captured. LiveKit's own default is 15 frames a second.
+@visibleForTesting
+lk.ScreenShareCaptureOptions screenCaptureOptions(
+  ScreenShareFps fps, {
+  String? sourceId,
+}) => lk.ScreenShareCaptureOptions(
+  sourceId: sourceId,
+  // The desktop capturers read this one, a browser the one in [params].
+  maxFrameRate: fps.value.toDouble(),
+  params: lk.VideoParameters(
+    dimensions: lk.VideoDimensionsPresets.h1080_169,
+    encoding: _screenEncoding(fps, screenShareKbps(fps).full),
+  ),
 );
 
-const kScreenShareLayer720 = lk.VideoParameters(
-  dimensions: lk.VideoDimensions(1280, 720),
-  encoding: lk.VideoEncoding(maxBitrate: 1500 * 1000, maxFramerate: 15),
-);
+/// How a screen share is sent; with [layers] in lower qualities too.
+///
+/// LiveKit's default is two layers, full and half size. "Receive video up to
+/// 720p" then had nothing between 1080p and 540p to switch to, and looked as
+/// if it did nothing. 360p and 720p layers give every step of that setting
+/// its own. All run at the same frame rate, which is limited separately.
+@visibleForTesting
+lk.VideoPublishOptions screenPublishOptions(
+  ScreenShareFps fps, {
+  required bool layers,
+}) {
+  final kbps = screenShareKbps(fps);
+  return lk.VideoPublishOptions(
+    simulcast: layers,
+    screenShareEncoding: _screenEncoding(fps, kbps.full),
+    screenShareSimulcastLayers: [
+      lk.VideoParameters(
+        dimensions: const lk.VideoDimensions(640, 360),
+        encoding: _screenEncoding(fps, kbps.p360),
+      ),
+      lk.VideoParameters(
+        dimensions: const lk.VideoDimensions(1280, 720),
+        encoding: _screenEncoding(fps, kbps.p720),
+      ),
+    ],
+  );
+}
 
 /// How a screen share's audio is sent: stereo Opus at 128 kbit/s, without
 /// DTX.
