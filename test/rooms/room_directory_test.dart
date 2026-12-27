@@ -296,6 +296,22 @@ void main() {
       expect(find.byKey(const Key('explore_card')), findsNothing);
     });
 
+    testWidgets('an address joined among spaces opens as a space', (
+      tester,
+    ) async {
+      await pump(tester, kind: DirectoryKind.spaces);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byKey(const Key('explore_card'))),
+      );
+      await type(tester, '!far:other.org');
+      await tester.tap(find.byKey(const Key('explore_join_address')));
+      // Sync never brings it: the wait for it runs out.
+      await tester.pump(const Duration(seconds: 11));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('explore_card')), findsNothing);
+      expect(container.read(selectedSpaceIdProvider), '!far:other.org');
+    });
+
     testWidgets('a refused join is explained on the row', (tester) async {
       client.refuse['join'] = FakeMatrixClient.forbidden();
       await pump(tester);

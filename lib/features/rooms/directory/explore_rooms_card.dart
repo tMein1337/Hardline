@@ -266,6 +266,7 @@ class _ExploreRoomsCardState extends ConsumerState<ExploreRoomsCard> {
   Future<void> _joinAddress(String address) async {
     if (_joins[address] is _Joining) return;
     setState(() => _joins[address] = const _Joining());
+    final spaces = _kind == DirectoryKind.spaces;
     final client = ref.read(clientProvider);
     try {
       final roomId = await client.joinRoom(
@@ -274,7 +275,9 @@ class _ExploreRoomsCardState extends ConsumerState<ExploreRoomsCard> {
       );
       await _waitUntilJoined(client, roomId);
       if (!mounted) return;
-      _open(roomId, space: client.getRoomById(roomId)?.isSpace ?? false);
+      // Not here yet, nothing says what it is but what was looked for.
+      final room = client.getRoomById(roomId);
+      _open(roomId, space: room?.isSpace ?? spaces);
     } catch (error) {
       if (mounted) {
         setState(() => _joins[address] = _JoinFailed(describeJoinError(error)));
