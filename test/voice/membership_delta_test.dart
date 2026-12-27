@@ -19,6 +19,8 @@ MatrixRtcMembership _membership({
   intent: 'audio',
 );
 
+final _joined = DateTime.fromMillisecondsSinceEpoch(1000000);
+
 void main() {
   const bob = '@bob:example.org:BOBDEVICE';
   const carol = '@carol:example.org:CAROLDEVICE';
@@ -34,6 +36,31 @@ void main() {
       isNot(before),
     );
     expect(memberSession(_membership(createdTs: 2000)), isNot(before));
+  });
+
+  test('muting or a heartbeat keeps the session of a device', () {
+    MatrixRtcMembership at(Duration into, {bool muted = false}) =>
+        MatrixRtcMembership.fromContent(
+          userId: '@bob:example.org',
+          content: {
+            'application': kCallApplication,
+            'device_id': 'BOBDEVICE',
+            'membershipID': bob,
+            ...membershipTimes(since: _joined, now: _joined.add(into)),
+            kMutedKey: muted,
+          },
+        )!;
+
+    final first = at(Duration.zero);
+    final later = at(const Duration(hours: 3), muted: true);
+    expect(memberSessions([later]), memberSessions([first]));
+    expect(memberSessions([first]).keys, [bob]);
+    expect(later, isNot(first));
+    expect(first.expiresAt, _joined.add(kDefaultMembershipLifetime));
+    expect(
+      later.expiresAt,
+      _joined.add(const Duration(hours: 3) + kDefaultMembershipLifetime),
+    );
   });
 
   test('a member already sent this session gets nothing new', () {

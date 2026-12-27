@@ -336,10 +336,10 @@ traffic. Also, when you use the matching feature:
   themselves stay on this computer. After the next sign-in the account data is
   emptied.
 
-Your call membership (see below) also carries two Hardline-only fields that
+Your call membership (see below) also carries three Hardline-only fields that
 other Hardline users read: whether you have deafened yourself
-(`io.hardline.deafened`) and whether you are sending camera or screen
-(`io.hardline.streams`). Like the rest of the membership they are room state,
+(`io.hardline.deafened`), whether your microphone is off (`io.hardline.muted`)
+and whether you are sending camera or screen (`io.hardline.streams`). Like the rest of the membership they are room state,
 visible to the room's members and the homeserver.
 
 A group chat made in Hardline carries a state event, `io.hardline.group`, that

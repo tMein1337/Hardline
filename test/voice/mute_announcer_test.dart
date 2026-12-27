@@ -64,11 +64,13 @@ void main() {
     }
     expect(sent, [true, true, true, true]);
 
-    works = true;
+    // The next change starts over, retries included.
     toggle();
     await tester.pump(const Duration(seconds: 1));
-    expect(sent.last, isFalse);
     expect(sent, hasLength(5));
+    works = true;
+    await tester.pump(const Duration(seconds: 10));
+    expect(sent.sublist(4), [false, false]);
   });
 
   testWidgets('sends nothing once the call is over', (tester) async {

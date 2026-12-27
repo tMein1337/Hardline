@@ -37,6 +37,8 @@ class MuteAnnouncer {
   /// Call whenever the mute may have changed.
   void check() {
     if (_timer != null || current() == _sent) return;
+    // A new change gets its own retries.
+    _failures = 0;
     _schedule(delay);
   }
 

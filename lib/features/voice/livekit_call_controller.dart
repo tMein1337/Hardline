@@ -686,6 +686,7 @@ class LiveKitCallController extends ChangeNotifier {
       membershipSent = true;
       final sentDeafened = _deafened;
       final publishedAt = DateTime.now();
+      _memberSince = publishedAt;
       final membershipEventId = await _publishMembership(room, focus);
       ensureCurrent();
       timer.step('publishing the membership');
@@ -2357,6 +2358,10 @@ class LiveKitCallController extends ChangeNotifier {
 
   final _membershipWrites = OrderedWrites();
 
+  /// When our membership of this call was first published. Set by every join,
+  /// before anything is sent.
+  DateTime _memberSince = DateTime.now();
+
   Future<String> _sendMembership(Room room, LiveKitFocus focus) async {
     final userId = client.userID!;
     final deviceId = client.deviceID!;
@@ -2367,8 +2372,7 @@ class LiveKitCallController extends ChangeNotifier {
       'scope': 'm.room',
       'device_id': deviceId,
       'membershipID': '$userId:$deviceId',
-      'created_ts': DateTime.now().millisecondsSinceEpoch,
-      'expires': kDefaultMembershipLifetime.inMilliseconds,
+      ...membershipTimes(since: _memberSince, now: DateTime.now()),
       'm.call.intent': 'audio',
       // Not in the MSC; see `kDeafenedKey`. Always written, so clearing it
       // is a republish rather than a delete.
