@@ -67,12 +67,14 @@ class DirectCalls extends ChangeNotifier implements WebRTCDelegate {
       notifyListeners();
       return;
     }
-    final stream = _call?.remoteUserMediaStream?.stream;
-    for (final track in stream?.getAudioTracks() ?? const []) {
-      try {
-        await rtc.Helper.setVolume(volume, track);
-      } catch (error) {
-        debugPrint('[voice] direct call volume failed: $error');
+    // All of them: a shared screen's sound is a stream of its own.
+    for (final remote in [...?_call?.getRemoteStreams]) {
+      for (final track in [...?remote.stream?.getAudioTracks()]) {
+        try {
+          await rtc.Helper.setVolume(volume, track);
+        } catch (error) {
+          debugPrint('[voice] direct call volume failed: $error');
+        }
       }
     }
   }

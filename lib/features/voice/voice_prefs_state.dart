@@ -458,8 +458,12 @@ class VoicePrefsState {
   ///
   /// Clamped again: two boosts in a row would otherwise reach four times the
   /// level, which is distortion rather than loudness.
-  double playbackVolume(double volume) =>
-      (volume * appVolume).clamp(0.0, kMaxVolume);
+  ///
+  /// [max] is the most this platform plays, 1 in a browser. [volume] is held
+  /// to it first: a person at 200%, synced from a desktop, already plays at
+  /// 100% there, and has to get quieter with everybody else.
+  double playbackVolume(double volume, {double max = kMaxVolume}) =>
+      (volume.clamp(0.0, max) * appVolume).clamp(0.0, max);
 
   VoicePrefsState copyWith({
     bool? selfMuted,

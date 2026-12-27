@@ -243,6 +243,9 @@ void main() {
       const boosted = VoicePrefsState(appVolume: 1.5);
       expect(boosted.playbackVolume(2), kMaxVolume);
       expect(const VoicePrefsState(appVolume: 0).playbackVolume(2), 0);
+      // A browser stops at 100%, for a person before the app's volume too.
+      expect(half.playbackVolume(2, max: 1), 0.5);
+      expect(boosted.playbackVolume(1, max: 1), 1);
     });
   });
 

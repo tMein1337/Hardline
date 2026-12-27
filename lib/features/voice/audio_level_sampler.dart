@@ -97,11 +97,19 @@ class AudioLevelSampler {
     required this.readGateSettings,
     required this.onMicLevel,
     required this.onAudible,
+    this.playoutGain,
   });
 
   /// Read on every tick, so moving the slider takes effect immediately rather
   /// than at the start of the next call.
   final GateSettings Function() readGateSettings;
+
+  /// The gain a remote track is played with, by identity and source.
+  ///
+  /// WebRTC counts `totalAudioEnergy` after applying it, so it is divided out
+  /// again: turning the app down must not put out everybody's rings. At zero
+  /// there is nothing left to measure, and no ring, as while deafened.
+  final double Function(String identity, lk.TrackSource source)? playoutGain;
 
   final ValueChanged<MicLevel> onMicLevel;
 
@@ -521,7 +529,11 @@ class AudioLevelSampler {
         // average level of everything that arrived since the last look —
         // nothing can slip between two polls.
         final rms = math.sqrt((energy - previous.energy) / samples);
-        if (rms > _audibleFloor) audible.add(participant.identity);
+        final gain =
+            playoutGain?.call(participant.identity, publication.source) ?? 1;
+        if (gain > 0 && rms / gain > _audibleFloor) {
+          audible.add(participant.identity);
+        }
       }
     }
 
