@@ -441,11 +441,7 @@ class _SpacesGridState extends ConsumerState<_SpacesGrid> {
   /// The gap's place among [_staying], once a drag has gone somewhere.
   int? _slot;
 
-  /// Where the pointer was last, over the grid.
-  Offset? _at;
-
   void _move(Offset at, DmDragData data) {
-    _at = at;
     if (!ref.read(dmDragProvider.notifier).pointer.moved) return;
     final box = _gridKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return;
@@ -469,7 +465,6 @@ class _SpacesGridState extends ConsumerState<_SpacesGrid> {
 
   void _accept(DmDragData data) {
     final slot = _slot;
-    _at = null;
     setState(() => _slot = null);
     if (slot == null) return;
     // The pinned ones come first, and nothing on screen says where they end:
@@ -552,16 +547,9 @@ class _SpacesGridState extends ConsumerState<_SpacesGrid> {
               return SingleChildScrollView(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: DragAutoScroll(
-                  onScrolled: () {
-                    final data = ref.read(dmDragProvider)?.data;
-                    if ((_at, data) case (final at?, final data?)) {
-                      _move(at, data);
-                    }
-                  },
                   child: DragTarget<DmDragData>(
                     onMove: (details) => _move(details.offset, details.data),
                     onLeave: (_) {
-                      _at = null;
                       if (_slot != null) setState(() => _slot = null);
                     },
                     onAcceptWithDetails: (details) => _accept(details.data),
@@ -640,7 +628,7 @@ class _SpacesGridState extends ConsumerState<_SpacesGrid> {
 }
 
 /// Makes a cell of the grid something to drag after holding it; held and let
-/// go in place, it opens its menu.
+/// go in place, it opens its menu, as does a right-click.
 class _GridDraggable extends StatelessWidget {
   const _GridDraggable({
     required this.item,
@@ -659,6 +647,9 @@ class _GridDraggable extends StatelessWidget {
     final from = pinned ? PinZone.dock : null;
     final room = item.chat;
     final space = item.block?[0];
+    void openMenu() => room != null
+        ? _openPinnedMenu(context, room)
+        : openSpaceMenu(context, space!);
     return DmDraggable(
       key: Key('phone_drag_${item.id}'),
       data: room != null
@@ -666,13 +657,7 @@ class _GridDraggable extends StatelessWidget {
           : DmDragData.ofSpace(space!, from: from),
       // A finger slips off the sheet too easily; the menu unpins.
       unpinsOutside: false,
-      onHeld: () {
-        if (room != null) {
-          _openPinnedMenu(context, room);
-        } else {
-          openSpaceMenu(context, space!);
-        }
-      },
+      onHeld: openMenu,
       ghost: Transform.translate(
         offset: const Offset(-_size / 2, -_size / 2),
         child: space != null
@@ -692,7 +677,12 @@ class _GridDraggable extends StatelessWidget {
           child: DockSlot(hot: true, space: space != null),
         ),
       ),
-      child: child,
+      child: MergeSemantics(
+        child: Semantics(
+          onLongPress: openMenu,
+          child: GestureDetector(onSecondaryTap: openMenu, child: child),
+        ),
+      ),
     );
   }
 }

@@ -28,6 +28,7 @@ import 'package:hardline/features/shell/floating/room_card.dart';
 import 'package:hardline/features/shell/floating/shell_prefs.dart';
 import 'package:hardline/features/shell/floating/side_card.dart';
 import 'package:hardline/features/shell/floating/space_dock.dart';
+import 'package:hardline/features/shell/floating/space_order.dart';
 import 'package:hardline/features/shell/room_navigation.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
 import 'package:hardline/features/spaces/space_summary.dart';
@@ -1658,6 +1659,61 @@ void main() {
         await drop(tester, gesture);
         expect(drawn(tester).last, kOtherRoomsId);
       });
+
+      testWidgets('a long pin zone keeps up while it scrolls', (tester) async {
+        final ids = [for (var i = 0; i < 25; i++) '!s$i:example.org'];
+        for (final id in ids) {
+          client.addRoom(id, name: id, space: true);
+        }
+        await pump(tester, values: {...open, pinsKey: ids});
+        final list = find.descendant(
+          of: find.byType(SpaceDock),
+          matching: find.byType(CustomScrollView),
+        );
+        final gesture = await lift(tester, ids[0]);
+        final at = tester.getRect(list).bottomCenter - const Offset(0, 4);
+        await gesture.moveTo(at);
+        // Not all the way: it is still the pin zone under the pointer.
+        for (var i = 0; i < 30; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        final slot = tester.getRect(find.byKey(const Key('dock_pin_slot')));
+        expect((slot.center.dy - at.dy).abs(), lessThan(60));
+        await drop(tester, gesture);
+        expect(read(tester).read(pinnedDmsProvider).first, ids[1]);
+      });
+
+      testWidgets('Other rooms stays first until it is moved', (tester) async {
+        await pump(tester, values: open);
+        await read(tester)
+            .read(spaceOrderProvider.notifier)
+            .placeBefore(second, _space, shown: [_space, second]);
+        await tester.pumpAndSettle();
+        expect(drawn(tester), [kHomeSpaceId, kOtherRoomsId, second, _space]);
+      });
+
+      testWidgets(
+        'a pinned space over the top zone of Home is let go outside',
+        (tester) async {
+          await pump(
+            tester,
+            values: {
+              ...open,
+              pinsKey: [second],
+              'pinned_top_dms_v1:@me:example.org': [_dm],
+            },
+          );
+          await showHome(tester);
+          final gesture = await lift(tester, second);
+          await gesture.moveTo(
+            tester.getCenter(find.byKey(const Key('top_dm_$_dm'))),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('Release to unpin'), findsOneWidget);
+          await drop(tester, gesture);
+          expect(read(tester).read(pinnedDmsProvider), isEmpty);
+        },
+      );
     });
 
     testWidgets('a drag whose row is rebuilt away still ends', (tester) async {

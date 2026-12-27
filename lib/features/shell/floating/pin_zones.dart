@@ -106,7 +106,8 @@ abstract class _PinZoneState<T extends ConsumerStatefulWidget>
       ref.read(dmDragProvider.notifier).pointer.away;
 
   void _move(DragTargetDetails<DmDragData> details, int count) {
-    if (!_meant(details.data)) return;
+    // A target hears of drags it does not take as well.
+    if (!accepts(details.data) || !_meant(details.data)) return;
     ref.read(dmDragProvider.notifier).hover(zone);
     final box = itemsKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return;

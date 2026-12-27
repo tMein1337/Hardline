@@ -36,16 +36,13 @@ class _DockSpacesZoneState extends ConsumerState<DockSpacesZone> {
   /// The gap's place among them, while a drag is over.
   int? _slot;
 
-  /// Where the pointer was last, over this.
-  Offset? _at;
-
   /// See [DragPointer.away].
   bool _meant(DmDragData data) =>
       data.from != null || ref.read(dmDragProvider.notifier).pointer.away;
 
   void _move(Offset at, DmDragData data) {
-    _at = at;
-    if (!_meant(data)) return;
+    // A target hears of drags it does not take as well.
+    if (data.space == null || !_meant(data)) return;
     ref.read(dmDragProvider.notifier).hoverSpaces();
     final box = _itemsKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return;
@@ -67,7 +64,6 @@ class _DockSpacesZoneState extends ConsumerState<DockSpacesZone> {
   }
 
   void _leave() {
-    _at = null;
     ref.read(dmDragProvider.notifier).leaveSpaces();
     if (_slot != null) setState(() => _slot = null);
   }
@@ -78,7 +74,6 @@ class _DockSpacesZoneState extends ConsumerState<DockSpacesZone> {
       return;
     }
     final slot = _slot ?? _staying.length;
-    _at = null;
     setState(() => _slot = null);
     placeSpace(
       ref,
@@ -99,10 +94,6 @@ class _DockSpacesZoneState extends ConsumerState<DockSpacesZone> {
     ];
 
     return DragAutoScroll(
-      onScrolled: () {
-        final data = ref.read(dmDragProvider)?.data;
-        if ((_at, data) case (final at?, final data?)) _move(at, data);
-      },
       child: DragTarget<DmDragData>(
         onWillAcceptWithDetails: (details) => details.data.space != null,
         onMove: (details) => _move(details.offset, details.data),

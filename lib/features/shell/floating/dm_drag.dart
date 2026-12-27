@@ -139,6 +139,16 @@ class DragPointer {
     position.value = at;
   }
 
+  /// Tells the drag that what is under its resting pointer has changed.
+  void moveInPlace() {
+    final at = position.value;
+    final pointer = _pointer;
+    if (at == null || pointer == null) return;
+    GestureBinding.instance.pointerRouter.route(
+      PointerMoveEvent(pointer: pointer, position: at, synthesized: true),
+    );
+  }
+
   void noteCancel(int pointer) {
     if (pointer == _pointer) cancelled = true;
   }
@@ -488,14 +498,8 @@ class _DragGhost extends ConsumerWidget {
 
 /// Scrolls the list around [child] while a drag is held near its edge.
 class DragAutoScroll extends ConsumerStatefulWidget {
-  const DragAutoScroll({
-    super.key,
-    required this.onScrolled,
-    required this.child,
-  });
+  const DragAutoScroll({super.key, required this.child});
 
-  /// What is under the pointer has changed without the pointer moving.
-  final VoidCallback onScrolled;
   final Widget child;
 
   @override
@@ -510,7 +514,7 @@ class _DragAutoScrollState extends ConsumerState<DragAutoScroll>
   /// Logical pixels per second, right at the edge or past it.
   static const _speed = 600.0;
 
-  late final _position = ref.read(dmDragProvider.notifier).pointer.position;
+  late final _pointer = ref.read(dmDragProvider.notifier).pointer;
 
   // Not `EdgeDraggingAutoScroller`: it animates, and a list that animates
   // takes no pointers, so nothing in it could be dropped on.
@@ -521,19 +525,19 @@ class _DragAutoScrollState extends ConsumerState<DragAutoScroll>
   void initState() {
     super.initState();
     _ticker = createTicker(_tick);
-    _position.addListener(_follow);
+    _pointer.position.addListener(_follow);
   }
 
   @override
   void dispose() {
-    _position.removeListener(_follow);
+    _pointer.position.removeListener(_follow);
     _ticker.dispose();
     super.dispose();
   }
 
   /// How fast to scroll for where the pointer is, up being negative.
   double get _pull {
-    final at = _position.value;
+    final at = _pointer.position.value;
     final box = Scrollable.of(context).context.findRenderObject() as RenderBox?;
     if (at == null || box == null || !box.hasSize) return 0;
     final local = box.globalToLocal(at);
@@ -575,9 +579,9 @@ class _DragAutoScrollState extends ConsumerState<DragAutoScroll>
       return;
     }
     position.jumpTo(to);
-    // Once it is laid out where it is now.
+    // Something else is under the pointer once that is laid out.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) widget.onScrolled();
+      if (mounted) _pointer.moveInPlace();
     });
   }
 

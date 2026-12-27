@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
@@ -225,6 +227,26 @@ void main() {
       expect(c.read(pinnedDmsProvider), [kOtherRoomsId]);
 
       await tester.longPress(find.byKey(const Key('phone_space_$_space')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('room_menu_leave')), findsOneWidget);
+    });
+
+    testWidgets('a right-click on a space opens its menu', (tester) async {
+      await pumpApp(tester, const PhoneShell());
+      await tester.tap(find.byKey(const Key('phone_space_name')));
+      await tester.pumpAndSettle();
+      final semantics = tester.ensureSemantics();
+      await tester.pump();
+      final cell = find.byKey(const Key('phone_space_$_space'));
+      expect(
+        tester
+            .getSemantics(cell)
+            .getSemanticsData()
+            .hasAction(SemanticsAction.longPress),
+        isTrue,
+      );
+      semantics.dispose();
+      await tester.tap(cell, buttons: kSecondaryMouseButton);
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('room_menu_leave')), findsOneWidget);
     });

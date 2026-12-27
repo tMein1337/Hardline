@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers/injected_providers.dart';
 import '../../../core/providers/login_state_provider.dart';
+import '../../spaces/space_summary.dart';
 import 'pinned_dms.dart';
 
 /// The order somebody dragged their spaces into, "Other rooms" among them.
@@ -34,16 +35,18 @@ class SpaceOrderController extends Notifier<List<String>> {
   }) async {
     final userId = ref.read(clientProvider).userID;
     if (userId == null) return;
-    // A space that was left keeps its place: it may be joined again.
-    final next = movedBefore(
-      [
-        ...{...state, ...shown},
-      ],
-      id,
-      before,
-    );
+    // A space that was left keeps its place: it may be joined again. "Other
+    // rooms" is first until it is moved, also while there are none.
+    final now = [
+      ...{
+        if (!state.contains(kOtherRoomsId)) kOtherRoomsId,
+        ...state,
+        ...shown,
+      },
+    ];
+    final next = movedBefore(now, id, before);
     // Put back where it was picked up: nobody has chosen an order yet.
-    if (state.isEmpty && listEquals(next, shown)) return;
+    if (state.isEmpty && listEquals(next, now)) return;
     state = next;
     await ref.read(prefsProvider).setStringList(keyFor(userId), next);
   }
