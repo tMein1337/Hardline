@@ -97,6 +97,30 @@ void main() {
       expect(prefs.forDevice('BRAND_NEW').micVolume, 0.4);
     });
 
+    // Settings sync compares what is stored: an entry written differently
+    // looks like a change made now and wins over a newer one elsewhere.
+    test('settings from before are written back as they were', () {
+      final stored = {
+        'devices': {
+          'A': {'mic': 0.5, 'screen': 1.0},
+        },
+      };
+      expect(VoiceUserPrefs.fromJson(stored).toJson(), stored);
+    });
+
+    test('a slider passing 100% keeps a 100% chosen for another device', () {
+      var prefs = const VoiceUserPrefs()
+          .withDevice('DESKTOP', _mic(0.5))
+          .withDevice('LAPTOP', _mic(0.6))
+          .withDevice('LAPTOP', _mic(1));
+      for (final step in [0.8, 1.0, 1.5]) {
+        prefs = prefs.withDevice('DESKTOP', _mic(step), connected: ['DESKTOP']);
+      }
+
+      expect(prefs.forDevice('LAPTOP').micVolume, 1.0);
+      expect(prefs.forDevice('DESKTOP').micVolume, 1.5);
+    });
+
     // Muting is a statement about the person, so it must not be lost when they
     // appear from a device we have never seen.
     test('a local mute applies on every device of that person', () {

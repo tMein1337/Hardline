@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/voice/call_controller_provider.dart';
+import 'package:hardline/features/voice/live_participant.dart';
 import 'package:hardline/features/voice/livekit_call_controller.dart';
 import 'package:hardline/features/voice/speaking_participants.dart';
 import 'package:hardline/features/voice/voice_participant.dart';
@@ -21,6 +22,17 @@ import '../support/fake_matrix.dart';
 
 const _room = '!call:example.org';
 
+LiveParticipant _live(String device) => LiveParticipant(
+  userId: '@lena:example.org',
+  identity: '@lena:example.org:$device',
+  deviceId: device,
+  displayName: 'lena',
+  avatarMxc: null,
+  isLocal: false,
+  micMuted: false,
+  feeds: const [],
+);
+
 class _Call extends ChangeNotifier implements LiveKitCallController {
   _Call({required this.joined});
 
@@ -31,6 +43,9 @@ class _Call extends ChangeNotifier implements LiveKitCallController {
 
   @override
   bool deafened = false;
+
+  @override
+  List<LiveParticipant> participants = const [];
 
   @override
   bool get micBlocked => false;
@@ -233,6 +248,19 @@ void main() {
     expect(mic('A'), 0.4);
     expect(mic('B'), 1);
     expect(mic('NEW'), 0.4);
+  });
+
+  testWidgets('a device that joined since the card opened keeps its volume', (
+    tester,
+  ) async {
+    await openMenu(tester, self: false, devices: ['A']);
+    call.participants = [_live('A'), _live('B')];
+    tester.widget<Slider>(find.byType(Slider)).onChangeEnd!(0.2);
+    await tester.pump();
+
+    final prefs = container.read(voicePrefsProvider);
+    expect(prefs.audioFor('@lena:example.org', 'A').micVolume, 0.2);
+    expect(prefs.audioFor('@lena:example.org', 'B').micVolume, 1);
   });
 
   testWidgets('a mute stored for yourself shows and can be undone', (

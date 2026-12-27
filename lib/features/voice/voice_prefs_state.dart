@@ -48,7 +48,7 @@ class AudioDeviceRef {
 /// Keyed per device because the same colleague is quiet from their laptop's
 /// built-in microphone and loud from their desk mic. A device nobody has set
 /// yet starts at what was last chosen for the person, see
-/// [VoiceUserPrefs.latest].
+/// [VoiceUserPrefs.forNewDevice].
 @immutable
 class VoiceDeviceAudio {
   const VoiceDeviceAudio({this.micVolume = 1.0, this.screenVolume = 1.0});
@@ -107,28 +107,38 @@ class VoiceDeviceAudio {
 class VoiceUserPrefs {
   const VoiceUserPrefs({
     this.locallyMuted = false,
-    this.latest = const VoiceDeviceAudio(),
+    this.latest,
     this.devices = const {},
   });
 
   final bool locallyMuted;
 
   /// The volumes last chosen for this person, on whichever device.
-  final VoiceDeviceAudio latest;
+  ///
+  /// Null when none were chosen since this exists. Settings from before are
+  /// written back without it, exactly as they were: settings sync would take
+  /// anything else for a change made just now, and undo newer ones.
+  final VoiceDeviceAudio? latest;
 
-  /// Matrix device id to the volumes chosen for it. One at 100% is kept too
-  /// while anything else is not: it is a choice against [latest].
+  /// Matrix device id to the volumes chosen for it. One at 100% is kept too:
+  /// it is a choice against [latest].
   final Map<String, VoiceDeviceAudio> devices;
 
-  bool get isDefault => !locallyMuted && latest.isDefault && devices.isEmpty;
+  bool get isDefault => !locallyMuted && latest == null && devices.isEmpty;
+
+  /// Where a device without volumes of its own starts. In settings from
+  /// before [latest], the device added last comes closest.
+  VoiceDeviceAudio get forNewDevice =>
+      latest ?? devices.values.lastOrNull ?? const VoiceDeviceAudio();
 
   /// Volumes for one device.
   ///
-  /// A device without its own starts at [latest] rather than at 100%. Signing
+  /// A device without its own starts at [forNewDevice] rather than at 100%. Signing
   /// in again, or opening the web version in a private window, makes a new
   /// device id for the same person at the same microphone, and somebody turned
   /// down yesterday must not be back at full volume today.
-  VoiceDeviceAudio forDevice(String deviceId) => devices[deviceId] ?? latest;
+  VoiceDeviceAudio forDevice(String deviceId) =>
+      devices[deviceId] ?? forNewDevice;
 
   /// These settings with [update] applied to the volumes of [deviceId].
   ///
@@ -140,15 +150,21 @@ class VoiceUserPrefs {
     VoiceDeviceAudio Function(VoiceDeviceAudio) update, {
     Iterable<String> connected = const [],
   }) {
-    final nextLatest = update(latest);
+    final nextLatest = update(forNewDevice);
     final next = {
       ...devices,
       for (final other in connected) other: forDevice(other),
       deviceId: update(forDevice(deviceId)),
     };
-    final allDefault =
-        nextLatest.isDefault && next.values.every((audio) => audio.isDefault);
-    return copyWith(latest: nextLatest, devices: allDefault ? const {} : next);
+    // Back at 100% there is nothing to remember, unless a device that is not
+    // here was set to 100% itself: that has to outlast the next change. A
+    // slider passes through 100% on its way, too.
+    final here = {deviceId, ...connected};
+    if (nextLatest.isDefault &&
+        next.entries.every((e) => e.value.isDefault && here.contains(e.key))) {
+      return VoiceUserPrefs(locallyMuted: locallyMuted);
+    }
+    return copyWith(latest: nextLatest, devices: next);
   }
 
   VoiceUserPrefs copyWith({
@@ -163,9 +179,7 @@ class VoiceUserPrefs {
 
   Map<String, Object?> toJson() => {
     if (locallyMuted) 'muted': true,
-    // Left out only when nothing was ever chosen: next to devices, a missing
-    // one means the settings are from before it existed.
-    if (!latest.isDefault || devices.isNotEmpty) 'latest': latest.toJson(),
+    if (latest case final latest?) 'latest': latest.toJson(),
     'devices': {
       for (final entry in devices.entries) entry.key: entry.value.toJson(),
     },
@@ -184,10 +198,9 @@ class VoiceUserPrefs {
     };
     return VoiceUserPrefs(
       locallyMuted: json['muted'] == true,
-      // Settings from before `latest`: the device added last comes closest.
-      latest: json.containsKey('latest')
+      latest: json['latest'] is Map
           ? VoiceDeviceAudio.fromJson(json['latest'])
-          : devices.values.lastOrNull ?? const VoiceDeviceAudio(),
+          : null,
       devices: devices,
     );
   }
