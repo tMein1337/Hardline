@@ -45,6 +45,38 @@ void main() {
     expect(changes, [const Hotkey.none()]);
   });
 
+  testWidgets('the field grows with a long chord, up to half the row', (
+    tester,
+  ) async {
+    Future<double> widthOf(Hotkey hotkey, {double row = 800}) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+          home: Scaffold(
+            body: Align(
+              child: SizedBox(
+                width: row,
+                child: HotkeyRow(
+                  label: 'Hide or show the overlay',
+                  inline: 'only while on',
+                  hotkey: hotkey,
+                  onChanged: (_) {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      return tester.getSize(find.byType(OutlinedButton)).width;
+    }
+
+    const long = Hotkey(modifiers: 7, key: PushToTalkMouse.back);
+    expect(await widthOf(const Hotkey(modifiers: 0, key: 0x76)), 120);
+    expect(await widthOf(long), 280);
+    expect(await widthOf(long, row: 400), 200);
+  });
+
   group('a mouse button in a chord', () {
     Future<List<Hotkey>> press(WidgetTester tester, int buttons) async {
       final changes = await pump(tester);

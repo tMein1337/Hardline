@@ -227,76 +227,87 @@ class HotkeyRowState extends State<HotkeyRow> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  widget.label,
-                  style: text.messageBody.copyWith(color: colors.textHeader),
-                ),
-              ),
-              if (widget.inline case final words?) ...[
-                Text(
-                  words,
-                  style: text.timestamp.copyWith(
-                    fontSize: text.sized(12),
-                    color: colors.textMuted,
+          LayoutBuilder(
+            builder: (context, row) => Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    widget.label,
+                    style: text.messageBody.copyWith(color: colors.textHeader),
                   ),
                 ),
-                const SizedBox(width: 12),
-              ],
-              Listener(
-                onPointerDown: _onPointerDown,
-                child: Focus(
-                  focusNode: _focus,
-                  onKeyEvent: _onKey,
-                  onFocusChange: (focused) {
-                    if (!focused && _capturing) {
-                      setState(() => _capturing = false);
-                    }
-                  },
-                  child: SizedBox(
-                    width: 120,
-                    height: 30,
-                    child: OutlinedButton(
-                      style: OutlinedButton.styleFrom(
-                        backgroundColor: Colors.transparent,
-                        minimumSize: const Size(120, 30),
-                        side: BorderSide(
-                          color: _capturing
-                              ? colors.accent
-                              : warning != null
-                              ? colors.warning
-                              : colors.textHeader.withValues(alpha: 0.14),
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(7),
-                        ),
+                if (widget.inline case final words?) ...[
+                  Text(
+                    words,
+                    style: text.timestamp.copyWith(
+                      fontSize: text.sized(12),
+                      color: colors.textMuted,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                ],
+                Listener(
+                  onPointerDown: _onPointerDown,
+                  child: Focus(
+                    focusNode: _focus,
+                    onKeyEvent: _onKey,
+                    onFocusChange: (focused) {
+                      if (!focused && _capturing) {
+                        setState(() => _capturing = false);
+                      }
+                    },
+                    child: ConstrainedBox(
+                      // Wide enough for the whole chord: cut short, mouse
+                      // buttons 4 and 5 read the same.
+                      constraints: BoxConstraints(
+                        minWidth: 120,
+                        maxWidth: (row.maxWidth / 2).clamp(120, 280),
+                        minHeight: 30,
+                        maxHeight: 30,
                       ),
-                      onPressed: _startCapture,
-                      child: Text(
-                        _capturing
-                            ? widget.prompt ?? l10n.pressChord
-                            : widget
-                                  .labelOf(widget.hotkey)
-                                  .replaceAll(' + ', '+'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: text.timestamp.copyWith(
-                          fontSize: text.sized(12.5),
-                          fontWeight: bound ? FontWeight.w600 : FontWeight.w400,
-                          color: _capturing
-                              ? colors.accent
-                              : bound
-                              ? colors.textHeader
-                              : colors.textMuted,
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: Colors.transparent,
+                          minimumSize: const Size(120, 30),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          side: BorderSide(
+                            color: _capturing
+                                ? colors.accent
+                                : warning != null
+                                ? colors.warning
+                                : colors.textHeader.withValues(alpha: 0.14),
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(7),
+                          ),
+                        ),
+                        onPressed: _startCapture,
+                        child: Text(
+                          _capturing
+                              ? widget.prompt ?? l10n.pressChord
+                              : widget
+                                    .labelOf(widget.hotkey)
+                                    .replaceAll(' + ', '+'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.timestamp.copyWith(
+                            fontSize: text.sized(12.5),
+                            fontWeight: bound
+                                ? FontWeight.w600
+                                : FontWeight.w400,
+                            color: _capturing
+                                ? colors.accent
+                                : bound
+                                ? colors.textHeader
+                                : colors.textMuted,
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           if (warning != null)
             Padding(
