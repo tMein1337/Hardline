@@ -113,6 +113,9 @@ individual rule below.
   for one row. Other menus are a `ContextMenuCard` in `showContextCard`.
   A card about somebody in a call starts with `CallPersonHeader` and uses
   `CallVolumeRow` for volumes.
+- **A choice whose names do not say what they do shows a picture of each**, as
+  the theme tiles and `CallLayoutTiles` do. Draw it from the theme's colours,
+  not from an image file.
 - **Settings dialogs share their parts.** A small dialog is a `SettingsDialog`;
   its rows, fields and radio lists come from
   `features/settings/widgets/settings_dialog.dart`.
