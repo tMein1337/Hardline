@@ -43,12 +43,9 @@ if(XRES_FOUND)
 endif()
 
 # XInput 2 reports mouse buttons pressed in other programs, for the hotkeys
-# bound to one. Optional: without it those are refused, and keys still work.
-pkg_check_modules(XINPUT IMPORTED_TARGET xi)
-if(XINPUT_FOUND)
-  target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::XINPUT)
-  target_compile_definitions(${BINARY_NAME} PRIVATE HARDLINE_XINPUT)
-endif()
+# bound to one. GTK needs it too, so it is always there.
+pkg_check_modules(XINPUT REQUIRED IMPORTED_TARGET xi)
+target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::XINPUT)
 
 # Layer shell puts the overlay above everything on Wayland. Optional: without
 # it the app still builds, and says on Wayland that the overlay is

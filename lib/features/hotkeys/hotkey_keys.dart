@@ -136,6 +136,9 @@ bool firesSystemMouseHotkey(Hotkey bound, Hotkey pressed) =>
 /// The press being recorded is seen by the system-wide watch as well, sooner
 /// or later than by the field, and must not also run whatever that button
 /// does or has just been bound to.
+///
+/// Per process: another account's window counts as another program here, for
+/// this as for every hotkey.
 abstract final class HotkeyCapture {
   static const _settle = Duration(milliseconds: 300);
   static Object? _field;

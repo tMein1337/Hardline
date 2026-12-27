@@ -70,6 +70,10 @@ class HotkeyBinder {
   /// The chords on mouse buttons the runner is watching for, after gating.
   Map<HotkeyAction, Hotkey> _watched = const {};
 
+  /// Whether the runner was last told to watch any. Lags behind [_watched]
+  /// while a pass is still busy with the keys, and [dispose] has to know.
+  bool _watching = false;
+
   /// The tail of the queue [apply] runs on.
   Future<void> _applying = Future<void>.value();
 
@@ -101,7 +105,7 @@ class HotkeyBinder {
 
     final releases = [
       for (final action in _bound.keys) channel.unregisterHotkey(action.id),
-      if (_watched.isNotEmpty) channel.watchMouseButtons(const {}),
+      if (_watching) channel.watchMouseButtons(const {}),
     ];
     _bound = const {};
     _watched = const {};
@@ -199,6 +203,7 @@ class HotkeyBinder {
       rejected.removeAll(
         previouslyWatched.keys.where((action) => !desired.containsKey(action)),
       );
+      _watching = watched.isNotEmpty;
       final ok = await channel.watchMouseButtons({
         for (final hotkey in watched.values) hotkey.key,
       });

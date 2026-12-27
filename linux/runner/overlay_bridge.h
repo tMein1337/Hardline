@@ -77,11 +77,9 @@ class OverlayBridge {
 #ifdef GDK_WINDOWING_X11
   static GdkFilterReturn FilterRootEvent(GdkXEvent* xevent, GdkEvent* event,
                                          gpointer self);
-#ifdef HARDLINE_XINPUT
   static gboolean OnMouseEvents(gint fd, GIOCondition condition,
                                 gpointer self);
   void ReportMouseButton(int key);
-#endif
 #endif
 
   FlMethodChannel* control_ = nullptr;
@@ -111,7 +109,7 @@ class OverlayBridge {
   // The mouse buttons hotkeys are bound to, and the connection they are
   // watched on while there are any.
   std::set<int> watched_buttons_;
-#if defined(GDK_WINDOWING_X11) && defined(HARDLINE_XINPUT)
+#ifdef GDK_WINDOWING_X11
   _XDisplay* mouse_display_ = nullptr;
   guint mouse_source_ = 0;
   int xinput_opcode_ = 0;

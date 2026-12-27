@@ -13,12 +13,10 @@
 #ifdef GDK_WINDOWING_X11
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
+#include <X11/extensions/XInput2.h>
 #include <X11/keysym.h>
 #include <gdk/gdkx.h>
-#ifdef HARDLINE_XINPUT
-#include <X11/extensions/XInput2.h>
 #include <glib-unix.h>
-#endif
 #ifdef HARDLINE_XRES
 #include <X11/extensions/XRes.h>
 #endif
@@ -105,7 +103,6 @@ unsigned int X11Modifiers(int modifiers) {
 constexpr unsigned int kIgnoredModifiers[] = {0, LockMask, Mod2Mask,
                                               LockMask | Mod2Mask};
 
-#ifdef HARDLINE_XINPUT
 // The Win32 virtual-key code Dart uses for an X11 button, or zero. 4 to 7 are
 // the wheel.
 int VirtualKeyForButton(int button) {
@@ -120,7 +117,6 @@ int VirtualKeyForButton(int button) {
       return 0;
   }
 }
-#endif
 
 // The modifiers a chord is matched on, with the lock keys left out.
 constexpr unsigned int kChordModifiers =
@@ -593,7 +589,7 @@ void OverlayBridge::UnregisterHotkey(int id) {
 
 bool OverlayBridge::WatchMouseButtons(std::set<int> buttons) {
   watched_buttons_ = std::move(buttons);
-#if defined(GDK_WINDOWING_X11) && defined(HARDLINE_XINPUT)
+#ifdef GDK_WINDOWING_X11
   if (watched_buttons_.empty()) {
     if (mouse_source_ != 0) g_source_remove(mouse_source_);
     mouse_source_ = 0;
@@ -636,7 +632,7 @@ bool OverlayBridge::WatchMouseButtons(std::set<int> buttons) {
 #endif
 }
 
-#if defined(GDK_WINDOWING_X11) && defined(HARDLINE_XINPUT)
+#ifdef GDK_WINDOWING_X11
 gboolean OverlayBridge::OnMouseEvents(gint, GIOCondition, gpointer self) {
   auto* bridge = static_cast<OverlayBridge*>(self);
   Display* display = bridge->mouse_display_;

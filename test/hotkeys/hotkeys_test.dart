@@ -658,6 +658,17 @@ void main() {
         expect(binder.rejected.value, isEmpty);
       });
 
+      test('are let go of by a dispose in the middle of a pass', () async {
+        call.isInCall = true;
+        await binder.apply(onMouse, overlayEnabled: false);
+        channel.latency = const Duration(milliseconds: 5);
+        final pass = binder.apply(bindings, overlayEnabled: false);
+        await Future<void>.delayed(Duration.zero);
+        await binder.dispose();
+        await pass;
+        expect(channel.watched, isEmpty);
+      });
+
       test('are let go of on dispose', () async {
         call.isInCall = true;
         await binder.apply(onMouse, overlayEnabled: false);
