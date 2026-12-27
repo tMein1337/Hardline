@@ -159,16 +159,16 @@ final followedMessagesProvider = Provider<ListSnapshot<MessageActivity>>((ref) {
 bool _isRead(Room room, MessageRecord record, Map<String, DateTime> sentAt) {
   if (room.notificationCount > 0 || room.highlightCount > 0) return false;
   if (!room.hasNewMessages) return true;
-  final last = room.lastEvent;
   return ownReceipts(room, record.thread).any(
-    (receipt) => receiptCovers(
-      receipt,
-      eventId: record.eventId,
-      time: record.timestamp,
-      namedAt:
-          sentAt[receipt.eventId] ??
-          (last?.eventId == receipt.eventId ? last?.originServerTs : null),
-    ),
+    (receipt) =>
+        // On the newest event nothing is left, whatever the servers' clocks say.
+        receipt.eventId == room.lastEvent?.eventId ||
+        receiptCovers(
+          receipt,
+          eventId: record.eventId,
+          time: record.timestamp,
+          namedAt: sentAt[receipt.eventId],
+        ),
   );
 }
 

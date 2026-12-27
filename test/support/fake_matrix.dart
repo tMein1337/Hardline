@@ -165,6 +165,9 @@ class FakeMatrixClient extends Client {
   void holdEvents(Future<void> until) =>
       (database as _NoDatabase).eventsHeld = until;
 
+  /// The ids of the stored timeline, newest first.
+  void storedOrder(List<String> ids) => (database as _NoDatabase).order = ids;
+
   void storedEvent(Event event) =>
       (database as _NoDatabase).events[event.eventId] = event;
 
@@ -812,6 +815,17 @@ class _NoDatabase extends Fake implements DatabaseApi {
     await eventsHeld;
     return events[eventId];
   }
+
+  /// The stored timeline, newest first.
+  List<String> order = const [];
+
+  @override
+  Future<List<String>> getEventIdList(
+    Room room, {
+    int start = 0,
+    bool includeSending = false,
+    int? limit,
+  }) async => order;
 
   /// Looking up an event waits for this.
   Future<void>? eventsHeld;

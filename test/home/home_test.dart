@@ -420,6 +420,22 @@ void main() {
         expect(unread(c), ['late']);
       });
 
+      test('in the order of the timeline, not of the clocks', () async {
+        final c = await container();
+        final log = c.read(forYouProvider.notifier);
+        await log.ready;
+        log
+          ..record(main('fastClock', 5))
+          ..record(main('late', 1));
+        client
+          ..storedEvent(message(r'$read', 2))
+          ..storedOrder(['late', r'$read', 'fastClock']);
+        client.getRoomById(_room)!.receiptState = receipts(main: readAt(3));
+        client.synced();
+        await pumpEventQueue();
+        expect(unread(c), ['late']);
+      });
+
       test('with entries that do not know their thread', () async {
         final c = await container();
         final log = c.read(forYouProvider.notifier);

@@ -237,6 +237,7 @@ class ForYouLog extends Notifier<ForYouState> {
     final client = ref.watch(clientProvider);
     _values = ref.watch(accountValuesProvider);
     _loaded = false;
+    _checked.clear();
     _ready = Completer();
     _subscription = client.onTimelineEvent.stream.listen(
       (event) => unawaited(_consider(client, event)),
@@ -261,6 +262,9 @@ class ForYouLog extends Notifier<ForYouState> {
   final _sentAt = <String, DateTime>{};
   final _threads = <String, String>{};
 
+  /// The receipts each unread entry was last checked against, to no avail.
+  final _checked = <String, String>{};
+
   /// Whether [client] is still the account this list belongs to. The notifier
   /// is reused when the account changes, so ask after every wait.
   bool _isCurrent(Client client) =>
@@ -268,12 +272,13 @@ class ForYouLog extends Notifier<ForYouState> {
 
   Future<void> _catchUpWithReceipts(Client client) async {
     final seen = <String>{};
+    final orders = <String, List<String>>{};
     try {
       for (final entry in state.entries) {
         if (state.isRead(entry)) continue;
         final room = client.getRoomById(entry.roomId);
         if (room == null) continue;
-        final read = await _readElsewhere(room, entry);
+        final read = await _readElsewhere(room, entry, orders);
         if (!_isCurrent(client)) return;
         if (read) seen.add(entry.eventId);
       }
@@ -290,28 +295,52 @@ class ForYouLog extends Notifier<ForYouState> {
     _save(ForYouState(entries: state.entries, read: {...state.read, ...ids}));
   }
 
-  Future<bool> _readElsewhere(Room room, ForYouEntry entry) async {
+  /// [orders] holds the rooms' stored timelines for the length of one pass.
+  Future<bool> _readElsewhere(
+    Room room,
+    ForYouEntry entry,
+    Map<String, List<String>> orders,
+  ) async {
     final thread = entry.thread ?? await _findThread(room, entry);
-    for (final receipt in ownReceipts(room, thread)) {
-      // Older than the entry: no need to look up what it names.
-      if (receipt.eventId != entry.eventId &&
-          receipt.timestamp.isBefore(entry.time)) {
+    final receipts = ownReceipts(room, thread);
+    // Every sync asks, and hardly any brings a receipt.
+    final now = [for (final r in receipts) '${r.eventId} ${r.ts}'].join(' ');
+    if (receipts.isEmpty || _checked[entry.eventId] == now) return false;
+
+    for (final receipt in receipts) {
+      if (entry.kind == ForYouKind.reaction) {
+        // Other clients put no receipt on a reaction, so for one it has to do
+        // that its room was read after it came.
+        if (receiptCovers(
+          receipt,
+          eventId: entry.eventId,
+          time: entry.time,
+          namedAt: null,
+        )) {
+          return true;
+        }
         continue;
       }
-      // Other clients put no receipt on a reaction, so for one it has to do
-      // that its room was read after it came.
-      final namedAt = entry.kind == ForYouKind.reaction
-          ? null
-          : await _findSentAt(room, receipt.eventId);
+      // The timeline's own order, newest first, as far as it is stored: the
+      // times come from different servers, whose clocks may disagree.
+      final order = orders[room.id] ??= await room.client.database
+          .getEventIdList(room);
+      final named = order.indexOf(receipt.eventId);
+      final own = order.indexOf(entry.eventId);
+      if (named >= 0 && own >= 0) {
+        if (named <= own) return true;
+        continue;
+      }
       if (receiptCovers(
         receipt,
         eventId: entry.eventId,
         time: entry.time,
-        namedAt: namedAt,
+        namedAt: await _findSentAt(room, receipt.eventId),
       )) {
         return true;
       }
     }
+    _checked[entry.eventId] = now;
     return false;
   }
 
