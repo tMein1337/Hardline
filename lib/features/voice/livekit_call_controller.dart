@@ -630,27 +630,33 @@ class LiveKitCallController extends ChangeNotifier {
             });
       }
 
-      // Before publishing, not after: the track captures from whichever device
-      // is selected at the moment it is created, so selecting afterwards would
-      // require restarting it and the first seconds would come from the wrong
-      // microphone.
-      await applyAudioDevices();
-      ensureCurrent();
-      timer.step('selecting audio devices');
-      final captureOptions = await _micCaptureOptions();
-      ensureCurrent();
-      timer.step('resolving the microphone');
+      // The audio devices stay awake from choosing them until the microphone
+      // is published. Let go of in between, as they were in a call nobody else
+      // was in yet, they came back up on the system default, and the output
+      // chosen in the settings was silently not the one used.
+      final publication = await withAudioDevicesAwake(hold: true, () async {
+        // Before publishing, not after: the track captures from whichever
+        // device is selected at the moment it is created, so selecting
+        // afterwards would require restarting it and the first seconds would
+        // come from the wrong microphone.
+        await applyAudioDevices();
+        ensureCurrent();
+        timer.step('selecting audio devices');
+        final captureOptions = await _micCaptureOptions();
+        ensureCurrent();
+        timer.step('resolving the microphone');
 
-      // The first key, sent and adopted. See where `keyReady` is assigned:
-      // everything above this line ran while it was being sent.
-      await keyReady;
-      ensureCurrent();
-      timer.step('waiting for the media key');
+        // The first key, sent and adopted. See where `keyReady` is assigned:
+        // everything above this line ran while it was being sent.
+        await keyReady;
+        ensureCurrent();
+        timer.step('waiting for the media key');
 
-      // Microphone only. Camera and screenshare are opt-in later; grabbing the
-      // camera to join a voice channel would light the hardware indicator for
-      // no reason.
-      final publication = await _publishMicrophone(lkRoom, captureOptions);
+        // Microphone only. Camera and screenshare are opt-in later; grabbing
+        // the camera to join a voice channel would light the hardware
+        // indicator for no reason.
+        return _publishMicrophone(lkRoom, captureOptions);
+      });
       ensureCurrent();
       if (publication == null) {
         // Not fatal — we may still want to listen — but it means nobody can
