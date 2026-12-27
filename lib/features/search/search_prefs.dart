@@ -3,9 +3,7 @@
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -154,8 +152,6 @@ final appHotkeysProvider = NotifierProvider<AppHotkeys, Map<AppHotkey, Hotkey>>(
 );
 
 /// Which in-app chord [event] presses, if any.
-///
-/// On macOS Command counts as Ctrl, so Cmd+K does what Ctrl+K does elsewhere.
 AppHotkey? appHotkeyFor(
   KeyEvent event,
   Map<AppHotkey, Hotkey> bindings,
@@ -164,7 +160,7 @@ AppHotkey? appHotkeyFor(
   if (event is! KeyDownEvent) return null;
   final key = appVirtualKeyFor(event.logicalKey);
   if (key == null) return null;
-  final modifiers = _appModifiersFrom(pressed);
+  final modifiers = appModifiersFrom(pressed);
   AppHotkey? boundTo(int key, int modifiers) =>
       _boundTo(bindings, Hotkey(modifiers: modifiers, key: key));
 
@@ -183,20 +179,10 @@ AppHotkey? appMouseHotkeyFor(
   int buttons,
   Map<AppHotkey, Hotkey> bindings,
   Set<LogicalKeyboardKey> pressed,
-) => switch (mouseHotkeyFor(buttons, _appModifiersFrom(pressed))) {
+) => switch (mouseHotkeyFor(buttons, appModifiersFrom(pressed))) {
   final Hotkey chord => _boundTo(bindings, chord),
   null => null,
 };
 
 AppHotkey? _boundTo(Map<AppHotkey, Hotkey> bindings, Hotkey chord) =>
     bindings.entries.where((entry) => entry.value == chord).firstOrNull?.key;
-
-int _appModifiersFrom(Set<LogicalKeyboardKey> pressed) {
-  final modifiers = modifiersFrom(pressed);
-  final command =
-      !kIsWeb &&
-      Platform.isMacOS &&
-      (pressed.contains(LogicalKeyboardKey.metaLeft) ||
-          pressed.contains(LogicalKeyboardKey.metaRight));
-  return command ? modifiers | HotkeyModifier.control : modifiers;
-}

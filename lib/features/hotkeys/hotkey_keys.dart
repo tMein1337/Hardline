@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../voice/push_to_talk.dart';
@@ -103,6 +106,54 @@ int modifiersFrom(Set<LogicalKeyboardKey> pressed) {
     modifiers |= HotkeyModifier.shift;
   }
   return modifiers;
+}
+
+/// [modifiersFrom] for the chords Hardline reads itself. On macOS Command
+/// counts as Ctrl there, so Cmd+K does what Ctrl+K does elsewhere.
+int appModifiersFrom(Set<LogicalKeyboardKey> pressed) {
+  final modifiers = modifiersFrom(pressed);
+  final command =
+      !kIsWeb &&
+      Platform.isMacOS &&
+      (pressed.contains(LogicalKeyboardKey.metaLeft) ||
+          pressed.contains(LogicalKeyboardKey.metaRight));
+  return command ? modifiers | HotkeyModifier.control : modifiers;
+}
+
+/// Whether the system-wide [bound] is what the mouse press [pressed] sets
+/// off, as long as no other one is bound to exactly [pressed].
+///
+/// A button bound on its own counts with modifiers held as well: in a game
+/// Shift or Ctrl is often held to run or crouch, and muting must not depend on
+/// standing still.
+bool firesSystemMouseHotkey(Hotkey bound, Hotkey pressed) =>
+    isMouseHotkey(bound) &&
+    bound.key == pressed.key &&
+    (bound.modifiers == 0 || bound.modifiers == pressed.modifiers);
+
+/// Whether a hotkey field is recording, or was a moment ago.
+///
+/// The press being recorded is seen by the system-wide watch as well, sooner
+/// or later than by the field, and must not also run whatever that button
+/// does or has just been bound to.
+abstract final class HotkeyCapture {
+  static const _settle = Duration(milliseconds: 300);
+  static Object? _field;
+  static DateTime? _ended;
+
+  static void begin(Object field) => _field = field;
+
+  static void end(Object field) {
+    if (_field != field) return;
+    _field = null;
+    _ended = DateTime.now();
+  }
+
+  static bool get active {
+    if (_field != null) return true;
+    final ended = _ended;
+    return ended != null && DateTime.now().difference(ended).abs() < _settle;
+  }
 }
 
 /// Whether a chord is worth offering to Windows.

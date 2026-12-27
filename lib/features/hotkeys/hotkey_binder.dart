@@ -216,16 +216,15 @@ class HotkeyBinder {
 
   /// A watched button went down, with whatever modifiers were held.
   ///
-  /// The chord as pressed comes first. Failing that, a button bound on its own
-  /// still counts: in a game Shift or Ctrl is often held to run or crouch, and
-  /// muting must not depend on standing still.
+  /// The chord as pressed comes first, then a button bound on its own; see
+  /// [firesSystemMouseHotkey].
   void _onMouseButton(Hotkey pressed) {
-    HotkeyAction? boundTo(Hotkey hotkey) => _watched.entries
-        .where((entry) => entry.value == hotkey)
-        .firstOrNull
-        ?.key;
+    if (HotkeyCapture.active) return;
+    HotkeyAction? firstWhere(bool Function(Hotkey bound) test) =>
+        _watched.entries.where((entry) => test(entry.value)).firstOrNull?.key;
     final action =
-        boundTo(pressed) ?? boundTo(Hotkey(modifiers: 0, key: pressed.key));
+        firstWhere((bound) => bound == pressed) ??
+        firstWhere((bound) => firesSystemMouseHotkey(bound, pressed));
     if (action != null) _run(action);
   }
 

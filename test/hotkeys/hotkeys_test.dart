@@ -10,6 +10,7 @@ import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/hotkeys/hotkey.dart';
 import 'package:hardline/features/hotkeys/hotkey_action.dart';
 import 'package:hardline/features/hotkeys/hotkey_binder.dart';
+import 'package:hardline/features/hotkeys/hotkey_keys.dart';
 import 'package:hardline/features/hotkeys/hotkeys_controller.dart';
 import 'package:hardline/features/hotkeys/hotkeys_state.dart';
 import 'package:hardline/features/overlay/overlay_channel.dart';
@@ -609,6 +610,24 @@ void main() {
         );
         channel.press(back.key);
         expect(call.micMuted, isFalse);
+      });
+
+      test('do nothing while a field is recording one', () async {
+        call.isInCall = true;
+        await binder.apply(onMouse, overlayEnabled: false);
+        final field = Object();
+        HotkeyCapture.begin(field);
+        channel.press(back.key);
+        expect(call.micMuted, isFalse);
+
+        // The watch may report the recorded press only after the field did.
+        HotkeyCapture.end(field);
+        channel.press(back.key);
+        expect(call.micMuted, isFalse);
+
+        await Future<void>.delayed(const Duration(milliseconds: 350));
+        channel.press(back.key);
+        expect(call.micMuted, isTrue);
       });
 
       test('change places with keys', () async {

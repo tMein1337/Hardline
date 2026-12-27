@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -96,7 +97,10 @@ class _AppShortcutsState extends ConsumerState<AppShortcuts> {
   /// A chord may end in a mouse button as well, wherever in the window it is
   /// pressed. The press also goes on to what is under the pointer.
   void _onPointer(PointerEvent event) {
-    if (!mounted || event.kind != PointerDeviceKind.mouse) return;
+    // In a browser the side buttons are Back and Forward, and stay that.
+    if (kIsWeb || !mounted || event.kind != PointerDeviceKind.mouse) return;
+    // The wheel says nothing about the buttons: its events claim none is down.
+    if (event is PointerSignalEvent) return;
     if (event.viewId != View.of(context).viewId) return;
     // A button pressed while another is held is a move, not a down.
     final before = _buttons;

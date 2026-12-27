@@ -96,6 +96,27 @@ void main() {
     expect(overview, findsOneWidget);
   });
 
+  testWidgets('turning the wheel meanwhile is not another press', (
+    tester,
+  ) async {
+    await pump(tester);
+    final mouse = TestPointer(1, PointerDeviceKind.mouse);
+    const at = Offset(50, 50);
+    await tester.sendEventToBinding(mouse.down(at, buttons: kBackMouseButton));
+    await tester.pumpAndSettle();
+    Navigator.of(tester.element(overview)).pop();
+    await tester.pumpAndSettle();
+    expect(overview, findsNothing);
+
+    await tester.sendEventToBinding(mouse.scroll(const Offset(0, 20)));
+    await tester.sendEventToBinding(
+      mouse.move(at + const Offset(5, 5), buttons: kBackMouseButton),
+    );
+    await tester.pumpAndSettle();
+    expect(overview, findsNothing);
+    await tester.sendEventToBinding(mouse.up());
+  });
+
   testWidgets('a modifier in the chord has to be held', (tester) async {
     await pump(tester, modifiers: HotkeyModifier.control);
     await press(tester, kBackMouseButton);

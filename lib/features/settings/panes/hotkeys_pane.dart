@@ -12,6 +12,7 @@ import '../../hotkeys/hotkeys_controller.dart';
 import '../../hotkeys/share_hotkey.dart';
 import '../../search/search_prefs.dart';
 import '../widgets/hotkey_row.dart';
+import '../widgets/mouse_hotkey_clash.dart';
 import '../widgets/settings_layout.dart';
 import '../../../l10n/l10n.dart';
 
@@ -121,6 +122,8 @@ class _ChordRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final bindings = ref.watch(hotkeysProvider);
     final binder = ref.watch(hotkeyBinderProvider);
+    final hotkey = bindings[action] ?? const Hotkey.none();
+    final clash = mouseHotkeyClash(ref, MouseHotkeyKind.system, hotkey);
 
     // Listened to, not read once: Windows answers after the rebuild that
     // binding the chord causes.
@@ -130,8 +133,8 @@ class _ChordRow extends ConsumerWidget {
         key: Key('hotkey_${action.name}'),
         label: action.label,
         inline: inline,
-        problem: hotkeyProblem(bindings, rejected, action),
-        hotkey: bindings[action] ?? const Hotkey.none(),
+        problem: hotkeyProblem(bindings, rejected, action) ?? clash,
+        hotkey: hotkey,
         onChanged: (hotkey) => ref
             .read(hotkeysProvider.notifier)
             .setBinding(action, hotkey.isBound ? hotkey : null),
@@ -160,6 +163,7 @@ class _AppChords extends ConsumerWidget {
                     bindings[other]!.isBound &&
                     bindings[other] == bindings[action])
                   l10n.sameLabel(other.label),
+              ?mouseHotkeyClash(ref, MouseHotkeyKind.app, bindings[action]!),
             ].firstOrNull,
             hotkey: bindings[action]!,
             inApp: true,

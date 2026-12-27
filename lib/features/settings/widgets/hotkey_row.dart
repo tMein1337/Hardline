@@ -134,6 +134,7 @@ class HotkeyRowState extends State<HotkeyRow> {
 
   @override
   void dispose() {
+    HotkeyCapture.end(this);
     _focus.dispose();
     super.dispose();
   }
@@ -143,7 +144,7 @@ class HotkeyRowState extends State<HotkeyRow> {
 
     if (event.logicalKey == LogicalKeyboardKey.escape) {
       setState(() {
-        _capturing = false;
+        _setCapturing(false);
         _refused = null;
       });
       _focus.unfocus();
@@ -173,10 +174,7 @@ class HotkeyRowState extends State<HotkeyRow> {
     // for the letter.
     if (key == null) return KeyEventResult.handled;
 
-    final hotkey = Hotkey(
-      modifiers: modifiersFrom(HardwareKeyboard.instance.logicalKeysPressed),
-      key: key,
-    );
+    final hotkey = Hotkey(modifiers: _heldModifiers, key: key);
 
     if (!isBindable(hotkey)) {
       setState(() => _refused = l10n.letterDigitOwnWould);
@@ -187,9 +185,19 @@ class HotkeyRowState extends State<HotkeyRow> {
     return KeyEventResult.handled;
   }
 
+  int get _heldModifiers {
+    final pressed = HardwareKeyboard.instance.logicalKeysPressed;
+    return widget.inApp ? appModifiersFrom(pressed) : modifiersFrom(pressed);
+  }
+
+  void _setCapturing(bool capturing) {
+    _capturing = capturing;
+    capturing ? HotkeyCapture.begin(this) : HotkeyCapture.end(this);
+  }
+
   void _bind(Hotkey hotkey) {
     setState(() {
-      _capturing = false;
+      _setCapturing(false);
       _refused = null;
     });
     _focus.unfocus();
@@ -202,16 +210,13 @@ class HotkeyRowState extends State<HotkeyRow> {
     final read = widget.buttonOf;
     final hotkey = read != null
         ? read(event.buttons)
-        : mouseHotkeyFor(
-            event.buttons,
-            modifiersFrom(HardwareKeyboard.instance.logicalKeysPressed),
-          );
+        : mouseHotkeyFor(event.buttons, _heldModifiers);
     if (hotkey != null) _bind(hotkey);
   }
 
   void _startCapture() {
     setState(() {
-      _capturing = true;
+      _setCapturing(true);
       _refused = null;
     });
     _focus.requestFocus();
@@ -253,7 +258,7 @@ class HotkeyRowState extends State<HotkeyRow> {
                     onKeyEvent: _onKey,
                     onFocusChange: (focused) {
                       if (!focused && _capturing) {
-                        setState(() => _capturing = false);
+                        setState(() => _setCapturing(false));
                       }
                     },
                     child: ConstrainedBox(
