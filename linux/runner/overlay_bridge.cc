@@ -13,6 +13,7 @@
 #ifdef GDK_WINDOWING_X11
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
+#include <X11/extensions/XInput.h>
 #include <X11/extensions/XInput2.h>
 #include <X11/keysym.h>
 #include <gdk/gdkx.h>
@@ -116,6 +117,23 @@ int VirtualKeyForButton(int button) {
     default:
       return 0;
   }
+}
+
+// The button a raw press means once the user's own mapping (`xinput
+// set-button-map`, left-handed mice) is applied, as every ordinary event has
+// it. A raw one names the button on the device.
+int MappedButton(Display* display, const XIRawEvent& press) {
+  int button = press.detail;
+  // The wheel. Not worth asking the server about at every notch.
+  if (button >= 4 && button <= 7) return button;
+  XDevice* device = XOpenDevice(display, press.sourceid);
+  if (device == nullptr) return button;
+  unsigned char map[256] = {};
+  const int count =
+      XGetDeviceButtonMapping(display, device, map, sizeof(map));
+  if (button >= 1 && button <= count) button = map[button - 1];
+  XCloseDevice(display, device);
+  return button;
 }
 
 // The modifiers a chord is matched on, with the lock keys left out.
@@ -608,8 +626,8 @@ bool OverlayBridge::WatchMouseButtons(std::set<int> buttons) {
   int error = 0;
   int major = 2;
   // From 2.1 on, raw events also arrive while another program has a grab, as
-  // games and open menus do.
-  int minor = 1;
+  // games and open menus do; from 2.2 on, they name the device.
+  int minor = 2;
   if (!XQueryExtension(display, "XInputExtension", &xinput_opcode_, &event,
                        &error) ||
       XIQueryVersion(display, &major, &minor) != Success) {
@@ -646,8 +664,8 @@ gboolean OverlayBridge::OnMouseEvents(gint, GIOCondition, gpointer self) {
     }
     int key = 0;
     if (event.xcookie.evtype == XI_RawButtonPress) {
-      key = VirtualKeyForButton(
-          static_cast<XIRawEvent*>(event.xcookie.data)->detail);
+      key = VirtualKeyForButton(MappedButton(
+          display, *static_cast<XIRawEvent*>(event.xcookie.data)));
     }
     XFreeEventData(display, &event.xcookie);
     if (key != 0 && bridge->watched_buttons_.count(key) != 0) {
