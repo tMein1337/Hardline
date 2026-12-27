@@ -28,13 +28,18 @@ import '../../../l10n/l10n.dart';
 /// One call at a time. A second invite while one is going is turned down
 /// by the SDK as busy ([canHandleNewCall]).
 class DirectCalls extends ChangeNotifier implements WebRTCDelegate {
-  DirectCalls(this.client, {String? Function()? microphone})
-    : _microphone = microphone ?? (() => null) {
+  DirectCalls(
+    this.client, {
+    String? Function()? microphone,
+    double Function()? volume,
+  }) : _microphone = microphone ?? (() => null),
+       _volume = volume ?? (() => 1) {
     _voip = VoIP(client, this);
   }
 
   final Client client;
   final String? Function() _microphone;
+  final double Function() _volume;
   late final VoIP _voip;
 
   CallSession? _call;
@@ -46,6 +51,33 @@ class DirectCalls extends ChangeNotifier implements WebRTCDelegate {
 
   /// When it was answered, for the timer on the card.
   DateTime? connectedAt;
+
+  /// How loud the other side plays: the app's volume, there is none per person
+  /// here.
+  double get volume => _volume();
+
+  /// Applies [volume] to what the other side sends.
+  ///
+  /// Run whenever the call changes as well, because the tracks only arrive
+  /// with the answer and may be replaced later.
+  Future<void> applyVolume() async {
+    if (kIsWeb) {
+      // The sound plays through the card's renderer there, which reads
+      // [volume] when it is told of a change.
+      notifyListeners();
+      return;
+    }
+    // All of them: a shared screen's sound is a stream of its own.
+    for (final remote in [...?_call?.getRemoteStreams]) {
+      for (final track in [...?remote.stream?.getAudioTracks()]) {
+        try {
+          await rtc.Helper.setVolume(volume, track);
+        } catch (error) {
+          debugPrint('[voice] direct call volume failed: $error');
+        }
+      }
+    }
+  }
 
   /// In a browser: the microphone was refused, missing or held elsewhere,
   /// so this call goes on listen only rather than ending.
@@ -176,13 +208,16 @@ class DirectCalls extends ChangeNotifier implements WebRTCDelegate {
             _stopRingtone();
           }
           if (state == CallState.kEnded) _end(session);
-          notifyListeners();
+          _changed();
         }),
       )
-      ..add(
-        session.onCallStreamsChanged.stream.listen((_) => notifyListeners()),
-      )
-      ..add(session.onCallEventChanged.stream.listen((_) => notifyListeners()));
+      ..add(session.onCallStreamsChanged.stream.listen((_) => _changed()))
+      ..add(session.onCallEventChanged.stream.listen((_) => _changed()));
+    notifyListeners();
+  }
+
+  void _changed() {
+    if (!kIsWeb) unawaited(applyVolume());
     notifyListeners();
   }
 
@@ -231,10 +266,10 @@ class DirectCalls extends ChangeNotifier implements WebRTCDelegate {
   @override
   Future<void> playRingtone() async {
     _stopRingtone();
-    playCallSound(CallSound.otherJoin);
+    playCallSound(CallSound.otherJoin, volume);
     _ringtone = Timer.periodic(
       const Duration(milliseconds: 1600),
-      (_) => playCallSound(CallSound.otherJoin),
+      (_) => playCallSound(CallSound.otherJoin, volume),
     );
   }
 
@@ -396,6 +431,11 @@ final directCallsProvider = Provider<DirectCalls>((ref) {
   final calls = DirectCalls(
     client,
     microphone: () => ref.read(voicePrefsProvider).inputDevice?.deviceId,
+    volume: () => ref.read(voicePrefsProvider).appVolume,
+  );
+  ref.listen(
+    voicePrefsProvider.select((prefs) => prefs.appVolume),
+    (_, _) => calls.applyVolume(),
   );
   ref.onDispose(calls.dispose);
   return calls;

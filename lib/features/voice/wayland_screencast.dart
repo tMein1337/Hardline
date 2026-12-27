@@ -78,11 +78,17 @@ class WaylandScreencast {
   /// sound, the call itself, is left out. A share whose sound could not be
   /// started still starts, silent, as one on Windows with nothing playing.
   ///
+  /// At most [fps] frames a second are captured.
+  ///
   /// Null when the user cancelled the picker. Throws [PlatformException] when
   /// the portal or PipeWire failed.
-  static Future<WaylandShare?> start({bool withAudio = false}) async {
+  static Future<WaylandShare?> start({
+    bool withAudio = false,
+    int fps = 30,
+  }) async {
     final answer = await _methods.invokeMapMethod<String, dynamic>('start', {
       'audio': withAudio,
+      'fps': fps,
     });
     if (answer == null) return null;
     final sessionId = answer['sessionId'] as String;

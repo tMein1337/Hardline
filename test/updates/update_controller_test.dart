@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/app_info.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/updates/patch_notes.dart';
 import 'package:hardline/features/updates/release_feed.dart';
 import 'package:hardline/features/updates/release_version.dart';
 import 'package:hardline/features/updates/update_controller.dart';
@@ -28,6 +29,7 @@ void main() {
     'html_url': 'https://github.com/tMein1337/Hardline/releases/tag/v$version',
     'prerelease': pre,
     'assets': <Object>[],
+    'body': '### Quick patch notes\n\n- New in $version',
   };
 
   late int requests;
@@ -64,6 +66,20 @@ void main() {
     expect(status.phase, UpdatePhase.available);
     expect(status.release?.version, newer);
     expect(c.read(updateBannerReleaseProvider)?.version, newer);
+  });
+
+  test('a check keeps the patch notes for the version it leads to', () async {
+    final c = await container();
+    await c.read(updateControllerProvider.notifier).check();
+    final prefs = c.read(prefsProvider);
+    expect(savedPatchNotes(prefs)['$newer'], ['New in $newer']);
+
+    // Neither an empty answer nor one without that release takes it away.
+    await savePatchNotes(prefs, const []);
+    expect(savedPatchNotes(prefs)['$newer'], ['New in $newer']);
+
+    await prefs.setString('patch_notes_v1', '{"$newer":7}');
+    expect(savedPatchNotes(prefs), isEmpty);
   });
 
   test('the pre-release channel offers the beta', () async {

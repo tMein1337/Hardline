@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../theme/theme_context.dart';
 import '../../voice/call_view_prefs.dart';
+import '../../voice/stream_bandwidth.dart';
 import '../widgets/call_layout_tiles.dart';
 import '../widgets/settings_layout.dart';
 import '../../../l10n/l10n.dart';
@@ -83,6 +84,17 @@ class InCallMoreSettings extends ConsumerWidget {
       ),
     );
 
+    Widget figure(Key key, String label, int kbps) => Row(
+      key: key,
+      children: [
+        Expanded(child: Text(label, style: note)),
+        Text(
+          l10n.mbpsUpTo(formatMbps(kbps)),
+          style: note.copyWith(color: colors.textPrimary),
+        ),
+      ],
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -148,13 +160,48 @@ class InCallMoreSettings extends ConsumerWidget {
                 notifier.update((p) => p.copyWith(receiveLimit: l)),
           ),
         ),
+        row(
+          l10n.frameRateUpTo,
+          SettingsChoice<ReceiveFps>(
+            key: const Key('call_receive_fps'),
+            values: ReceiveFps.values,
+            selected: prefs.receiveFps,
+            accent: true,
+            labelOf: (f) => f.label,
+            onChanged: (f) => notifier.update((p) => p.copyWith(receiveFps: f)),
+          ),
+        ),
+        figure(
+          const Key('call_expected_bandwidth'),
+          l10n.bandwidthPerStream,
+          expectedKbpsOfAny(prefs.receiveLimit, prefs.receiveFps),
+        ),
         Text(l10n.smallTilesAlwaysGet, style: note),
+        const SizedBox(height: 6),
+        row(
+          l10n.sendMyScreenWith,
+          SettingsChoice<ScreenShareFps>(
+            key: const Key('call_screen_share_fps'),
+            values: ScreenShareFps.values,
+            selected: prefs.screenShareFps,
+            accent: true,
+            labelOf: (f) => f.label,
+            onChanged: (f) =>
+                notifier.update((p) => p.copyWith(screenShareFps: f)),
+          ),
+        ),
+        figure(
+          const Key('call_expected_upload'),
+          l10n.uploadPerShare,
+          uploadKbps(prefs.screenShareFps, layers: prefs.sendScreenLayers),
+        ),
+        Text(l10n.moreFramesCostMore, style: note),
         const SizedBox(height: 6),
         SettingsToggleRow(
           key: const Key('call_send_screen_layers'),
           value: prefs.sendScreenLayers,
           title: l10n.sendMyScreenLower,
-          subtitle: l10n.letsOthersPick720p,
+          subtitle: l10n.letsOthersPickLower,
           onChanged: (v) =>
               notifier.update((p) => p.copyWith(sendScreenLayers: v)),
         ),

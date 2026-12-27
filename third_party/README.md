@@ -81,6 +81,13 @@ itself, because the plugin keeps one process-wide instance.
   room afterwards, and their tile stayed until the call ended. The patch
   drops such an update (`lib/src/core/room.dart`).
 
+## Why: the voice when a screen share starts
+
+- **livekit_client** starts sending a screen share at 90% of all its layers'
+  bitrates, up to 11.7 Mbit/s at 60 fps. On a slower line the voice on the
+  same connection drops out until the estimate has come down. The patch caps
+  the start at 2.5 Mbit/s (`lib/src/core/transport.dart`).
+
 ## Updating
 
 To move to a newer upstream version: replace the directory with the new

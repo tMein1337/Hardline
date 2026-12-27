@@ -84,4 +84,22 @@ void main() {
     expect(down.newer, isFalse);
     expect(down.steps.map((s) => s.$1.version.toString()), ['0.4.0']);
   });
+
+  test('the installed version has its own list, or the bundled one', () {
+    final beta = ReleaseVersion.tryParse('1.0.0-beta.7')!;
+    final own = release('1.0.0-beta.7', notes: '## Quick patch notes\n- Seven');
+    final found = installedPatchNotes([
+      release('1.0.0', notes: '## Quick patch notes\n- Final'),
+      own,
+    ], beta);
+    expect(found.release, own);
+    expect(found.notes, ['Seven']);
+
+    // Before the first check, only the bundled lists are known.
+    expect(installedPatchNotes(const [], beta).notes, isEmpty);
+    expect(
+      installedPatchNotes(const [], ReleaseVersion.tryParse('0.5.0')!).notes,
+      kBundledPatchNotes['0.5.0'],
+    );
+  });
 }

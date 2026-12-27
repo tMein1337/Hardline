@@ -66,10 +66,10 @@ class CallPersonHeader extends StatelessWidget {
 
 /// How far a voice can be turned up: past 100%, because a quiet speaker is a
 /// real problem. A browser's audio element stops at 100%.
-const double _max = kIsWeb ? 1.0 : kMaxVolume;
+const double kVolumeSliderMax = kIsWeb ? 1.0 : kMaxVolume;
 
 /// Close to 100% is 100%, so the normal volume is easy to get back to.
-double _snap(double value) => (value - 1).abs() <= 0.03 ? 1 : value;
+double snapVolume(double value) => (value - 1).abs() <= 0.03 ? 1 : value;
 
 /// One volume on a call card: its name, the slider and the percentage.
 class CallVolumeRow extends StatelessWidget {
@@ -111,19 +111,19 @@ class CallVolumeRow extends StatelessWidget {
                 overlayShape: SliderComponentShape.noOverlay,
               ),
               child: Slider(
-                value: value.clamp(0, _max),
-                max: _max,
+                value: value.clamp(0, kVolumeSliderMax),
+                max: kVolumeSliderMax,
                 activeColor: colors.volumeSliderActive,
                 inactiveColor: colors.volumeSliderTrack,
-                onChanged: enabled ? (v) => onChanged(_snap(v)) : null,
-                onChangeEnd: enabled ? (v) => onChangeEnd(_snap(v)) : null,
+                onChanged: enabled ? (v) => onChanged(snapVolume(v)) : null,
+                onChangeEnd: enabled ? (v) => onChangeEnd(snapVolume(v)) : null,
               ),
             ),
           ),
           SizedBox(
             width: 40,
             child: Text(
-              '${(value.clamp(0.0, _max) * 100).round()}%',
+              '${(value.clamp(0.0, kVolumeSliderMax) * 100).round()}%',
               style: context.text.timestamp,
               textAlign: TextAlign.right,
             ),

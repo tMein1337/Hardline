@@ -16,6 +16,8 @@ import '../activity/activity_navigation.dart';
 import '../common/context_card.dart';
 import '../common/notice.dart';
 import '../notifications/push_routes.dart';
+import '../rooms/directory/explore_rooms_card.dart';
+import '../rooms/directory/room_directory.dart';
 import '../rooms/room_members.dart';
 import '../settings/widgets/settings_dialog.dart';
 import '../spaces/space_summary.dart';
@@ -24,8 +26,22 @@ import '../spaces/widgets/invite_people_dialog.dart';
 import 'people_picker.dart';
 import 'person_actions.dart';
 
-/// What the plus in Home offers, under the button that [context] belongs to.
-Future<void> showNewChatMenu(BuildContext context) {
+/// What the plus above the rooms of [spaceId] is called.
+String newChatMenuLabel(String spaceId) =>
+    spaceId == kHomeSpaceId ? l10n.newMessageOrRoom : l10n.createOrJoinRoom;
+
+/// What the plus above the rooms of [spaceId] offers, under the button that
+/// [context] belongs to: rooms only, spaces have the plus in the dock.
+///
+/// In a space, [spaceName], the new room goes into it.
+Future<void> showNewChatMenu(
+  BuildContext context, {
+  required String spaceId,
+  String? spaceName,
+}) {
+  // The button goes when a sync takes the right to add rooms while the menu is
+  // open: what is picked opens from the navigator instead.
+  final host = Navigator.of(context, rootNavigator: true).context;
   final box = context.findRenderObject() as RenderBox?;
   return showContextCard<void>(
     context,
@@ -35,19 +51,34 @@ Future<void> showNewChatMenu(BuildContext context) {
         : box.localToGlobal(box.size.bottomLeft(const Offset(0, 6))),
     builder: (_) => ContextMenuCard(
       actions: [
-        CardAction(
-          key: const Key('new_chat_message'),
-          label: l10n.newMessage,
-          detail: l10n.onePersonOrGroup,
-          icon: Icons.chat_bubble_outline,
-          onTap: () => showNewMessage(context),
-        ),
+        if (spaceId == kHomeSpaceId)
+          CardAction(
+            key: const Key('new_chat_message'),
+            label: l10n.newMessage,
+            detail: l10n.onePersonOrGroup,
+            icon: Icons.chat_bubble_outline,
+            onTap: () => showNewMessage(host),
+          ),
         CardAction(
           key: const Key('new_chat_room'),
           label: l10n.createRoom,
-          detail: l10n.createRoomDetail,
+          detail: spaceName == null
+              ? l10n.createRoomDetail
+              : l10n.createRoomInSpace(spaceName),
           icon: Icons.tag,
-          onTap: () => CreateRoomDialog.show(context, kind: CreateKind.room),
+          onTap: () => CreateRoomDialog.show(
+            host,
+            kind: CreateKind.room,
+            parentSpaceId: spaceId.startsWith('@') ? null : spaceId,
+          ),
+        ),
+        kContextDivider,
+        CardAction(
+          key: const Key('new_chat_join'),
+          label: l10n.joinRoom,
+          detail: l10n.joinRoomDetail,
+          icon: Icons.travel_explore,
+          onTap: () => showExploreRoomsCard(host, kind: DirectoryKind.rooms),
         ),
       ],
     ),

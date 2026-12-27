@@ -271,6 +271,7 @@ class VoicePrefsState {
     this.callSounds = true,
     this.participantSounds = true,
     this.controlSounds = true,
+    this.appVolume = 1.0,
     this.inputDevice,
     this.outputDevice,
     this.users = const {},
@@ -424,6 +425,13 @@ class VoicePrefsState {
   /// a window you cannot see, and the cue is the only confirmation you get.
   final bool controlSounds;
 
+  /// How loud Hardline plays everything: voices, shared screens, call cues
+  /// and the ringing of a direct call. Linear gain, 1.0 = unchanged.
+  ///
+  /// Multiplies the per-person volumes rather than replacing them, so turning
+  /// the whole app down keeps the balance somebody set between people.
+  final double appVolume;
+
   /// Null means "whatever the platform picks".
   ///
   /// Worth setting explicitly: livekit_client does not follow the OS default,
@@ -445,6 +453,17 @@ class VoicePrefsState {
   /// Convenience for the common lookup: this person, on this device.
   VoiceDeviceAudio audioFor(String userId, String deviceId) =>
       forUser(userId).forDevice(deviceId);
+
+  /// What a sound with a volume of its own plays at, with [appVolume] on top.
+  ///
+  /// Clamped again: two boosts in a row would otherwise reach four times the
+  /// level, which is distortion rather than loudness.
+  ///
+  /// [max] is the most this platform plays, 1 in a browser. [volume] is held
+  /// to it first: a person at 200%, synced from a desktop, already plays at
+  /// 100% there, and has to get quieter with everybody else.
+  double playbackVolume(double volume, {double max = kMaxVolume}) =>
+      (volume.clamp(0.0, max) * appVolume).clamp(0.0, max);
 
   VoicePrefsState copyWith({
     bool? selfMuted,
@@ -468,6 +487,7 @@ class VoicePrefsState {
     bool? callSounds,
     bool? participantSounds,
     bool? controlSounds,
+    double? appVolume,
     AudioDeviceRef? inputDevice,
     AudioDeviceRef? outputDevice,
     Map<String, VoiceUserPrefs>? users,
@@ -493,6 +513,7 @@ class VoicePrefsState {
     callSounds: callSounds ?? this.callSounds,
     participantSounds: participantSounds ?? this.participantSounds,
     controlSounds: controlSounds ?? this.controlSounds,
+    appVolume: appVolume ?? this.appVolume,
     inputDevice: inputDevice ?? this.inputDevice,
     outputDevice: outputDevice ?? this.outputDevice,
     users: users ?? this.users,
@@ -522,6 +543,7 @@ class VoicePrefsState {
     'callSounds': callSounds,
     'participantSounds': participantSounds,
     'controlSounds': controlSounds,
+    'appVolume': appVolume,
     if (inputDevice != null) 'inputDevice': inputDevice!.toJson(),
     if (outputDevice != null) 'outputDevice': outputDevice!.toJson(),
     'users': {
@@ -587,6 +609,11 @@ class VoicePrefsState {
       callSounds: json['callSounds'] != false,
       participantSounds: json['participantSounds'] != false,
       controlSounds: json['controlSounds'] != false,
+      // Clamped here for the reason given at [VoiceDeviceAudio.fromJson].
+      appVolume: switch (json['appVolume']) {
+        final num value => value.toDouble().clamp(0.0, kMaxVolume),
+        _ => 1.0,
+      },
       inputDevice: AudioDeviceRef.fromJson(json['inputDevice']),
       outputDevice: AudioDeviceRef.fromJson(json['outputDevice']),
       users: rawUsers is Map
@@ -624,6 +651,7 @@ class VoicePrefsState {
           callSounds == other.callSounds &&
           participantSounds == other.participantSounds &&
           controlSounds == other.controlSounds &&
+          appVolume == other.appVolume &&
           inputDevice == other.inputDevice &&
           outputDevice == other.outputDevice &&
           mapEquals(users, other.users);
@@ -651,6 +679,7 @@ class VoicePrefsState {
     callSounds,
     participantSounds,
     controlSounds,
+    appVolume,
     inputDevice,
     outputDevice,
     Object.hashAllUnordered(

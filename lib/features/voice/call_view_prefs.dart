@@ -40,6 +40,35 @@ enum ReceiveLimit {
   };
 }
 
+/// The most frames a second this computer asks the SFU for, per stream.
+enum ReceiveFps {
+  none,
+  fps30,
+  fps15;
+
+  /// Null asks for every frame there is.
+  int? get value => switch (this) {
+    ReceiveFps.none => null,
+    ReceiveFps.fps30 => 30,
+    ReceiveFps.fps15 => 15,
+  };
+
+  String get label => value == null ? l10n.noLimit : '$value fps';
+}
+
+/// How many frames a second my screen shares are sent with.
+enum ScreenShareFps {
+  fps15(15),
+  fps30(30),
+  fps60(60);
+
+  const ScreenShareFps(this.value);
+
+  final int value;
+
+  String get label => '$value fps';
+}
+
 /// What is left of a stream hidden only for you.
 enum HiddenStreamDisplay {
   placeholder,
@@ -65,10 +94,12 @@ class CallViewPrefs {
     this.pip = false,
     this.doubleClickMs = 250,
     this.receiveLimit = ReceiveLimit.none,
+    this.receiveFps = ReceiveFps.none,
     this.showCameras = true,
     this.showScreens = true,
     this.hiddenDisplay = HiddenStreamDisplay.placeholder,
     this.sendScreenLayers = true,
+    this.screenShareFps = ScreenShareFps.fps30,
   });
 
   final CallLayout layout;
@@ -93,6 +124,8 @@ class CallViewPrefs {
 
   final ReceiveLimit receiveLimit;
 
+  final ReceiveFps receiveFps;
+
   /// Other people's cameras are received.
   final bool showCameras;
 
@@ -104,6 +137,9 @@ class CallViewPrefs {
   /// My screen shares also go out at 720p and 360p, so others can pick a
   /// lower quality. Costs upload, but only while someone receives them.
   final bool sendScreenLayers;
+
+  /// Used from the next share on.
+  final ScreenShareFps screenShareFps;
 
   static const minDoubleClickMs = 150;
   static const maxDoubleClickMs = 500;
@@ -117,10 +153,12 @@ class CallViewPrefs {
     bool? pip,
     int? doubleClickMs,
     ReceiveLimit? receiveLimit,
+    ReceiveFps? receiveFps,
     bool? showCameras,
     bool? showScreens,
     HiddenStreamDisplay? hiddenDisplay,
     bool? sendScreenLayers,
+    ScreenShareFps? screenShareFps,
   }) => CallViewPrefs(
     layout: layout ?? this.layout,
     hideBars: hideBars ?? this.hideBars,
@@ -130,10 +168,12 @@ class CallViewPrefs {
     pip: pip ?? this.pip,
     doubleClickMs: doubleClickMs ?? this.doubleClickMs,
     receiveLimit: receiveLimit ?? this.receiveLimit,
+    receiveFps: receiveFps ?? this.receiveFps,
     showCameras: showCameras ?? this.showCameras,
     showScreens: showScreens ?? this.showScreens,
     hiddenDisplay: hiddenDisplay ?? this.hiddenDisplay,
     sendScreenLayers: sendScreenLayers ?? this.sendScreenLayers,
+    screenShareFps: screenShareFps ?? this.screenShareFps,
   );
 
   Map<String, Object?> toJson() => {
@@ -145,10 +185,12 @@ class CallViewPrefs {
     'pip': pip,
     'doubleClickMs': doubleClickMs,
     'receiveLimit': receiveLimit.name,
+    'receiveFps': receiveFps.name,
     'showCameras': showCameras,
     'showScreens': showScreens,
     'hiddenDisplay': hiddenDisplay.name,
     'sendScreenLayers': sendScreenLayers,
+    'screenShareFps': screenShareFps.name,
   };
 
   factory CallViewPrefs.fromJson(Map<String, Object?> json) {
@@ -169,6 +211,7 @@ class CallViewPrefs {
           ? ms.clamp(minDoubleClickMs, maxDoubleClickMs)
           : d.doubleClickMs,
       receiveLimit: pick(ReceiveLimit.values, 'receiveLimit', d.receiveLimit),
+      receiveFps: pick(ReceiveFps.values, 'receiveFps', d.receiveFps),
       showCameras: flag('showCameras', d.showCameras),
       showScreens: flag('showScreens', d.showScreens),
       hiddenDisplay: pick(
@@ -177,6 +220,11 @@ class CallViewPrefs {
         d.hiddenDisplay,
       ),
       sendScreenLayers: flag('sendScreenLayers', d.sendScreenLayers),
+      screenShareFps: pick(
+        ScreenShareFps.values,
+        'screenShareFps',
+        d.screenShareFps,
+      ),
     );
   }
 

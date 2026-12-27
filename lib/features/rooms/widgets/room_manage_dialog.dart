@@ -168,16 +168,17 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
 
   /// Says why a change did not go through, in the chat that was opened
   /// meanwhile if there is one.
-  void _failed(Object error) {
+  void _failed(Object error, [String Function(Object)? describe]) {
     if (!mounted) return;
+    final message = (describe ?? _describe)(error);
     if (_makeWay && !_edited) {
-      Notices.maybeOf(context)?.failed(_describe(error));
+      Notices.maybeOf(context)?.failed(message);
       return _closeSelf();
     }
     setState(() {
       _busy = false;
       _saved = null;
-      _error = _describe(error);
+      _error = message;
     });
     _giveWay();
   }
@@ -279,7 +280,7 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
       if (!mounted) return;
       _closeAndGoHome();
     } catch (error) {
-      _failed(error);
+      _failed(error, describeLeaveFailure);
     }
   }
 

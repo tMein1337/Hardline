@@ -292,11 +292,40 @@ class RoomAdmin {
   Future<void> leave(String roomId) async {
     final room = _require(roomId);
     await hangUp?.call(roomId);
-    await room.leave();
+    try {
+      await room.leave();
+    } on MatrixException catch (error) {
+      // Nothing to leave if an admin removed the room from the server. The SDK
+      // has already dropped it here.
+      if (!await _isGone(roomId, error)) rethrow;
+    }
     // Forgotten as well, so it does not sit in the account as a room this
     // client has left. Leaving without forgetting is how a space you walked
     // out of comes back on the next fresh sync.
-    await room.forget();
+    try {
+      await room.forget();
+    } catch (error, trace) {
+      // The room is left either way, so this is no failure to leave. The SDK
+      // stops before its own list of left rooms, where it could still be found.
+      Logs().w('[Hardline] Forgetting a left room failed', error, trace);
+      _client.archivedRooms.removeWhere((left) => left.room.id == roomId);
+    }
+  }
+
+  /// Whether [error] came from leaving a room this account is not in anyway.
+  ///
+  /// These are the codes the SDK drops a room for, but servers also use them
+  /// for failures that leave the account in it, so the server is asked.
+  Future<bool> _isGone(String roomId, MatrixException error) async {
+    if (error.error != MatrixError.M_NOT_FOUND &&
+        error.error != MatrixError.M_UNKNOWN) {
+      return false;
+    }
+    try {
+      return !(await _client.getJoinedRooms()).contains(roomId);
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Takes a room or a space apart, as far as Matrix allows.
@@ -425,6 +454,21 @@ class RoomAdmin {
     final text = error.toString();
     return text.length > 120 ? '${text.substring(0, 117)}…' : text;
   }
+}
+
+/// Why leaving a room failed, in words for the person leaving.
+///
+/// Leaving needs no permission, so a refusal is never put down to a missing
+/// one. Synapse refuses it when its own records of the membership disagree
+/// (element-hq/synapse#20222), which only the server's admin can repair.
+String describeLeaveFailure(Object error) {
+  if (error is MatrixException &&
+      error.errorMessage.contains('duplicate auth_events')) {
+    return l10n.couldNotLeaveServerRecords;
+  }
+  return l10n.couldNotLeaveError(
+    error is MatrixException ? error.errorMessage : error,
+  );
 }
 
 /// How long leaving a room waits for its call to end.

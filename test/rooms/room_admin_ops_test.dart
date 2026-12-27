@@ -19,6 +19,11 @@ const _bob = '@bob:example.org';
 const _room = '!room:example.org';
 const _space = '!space:example.org';
 
+class _NoTimeline implements Timeline {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   late FakeMatrixClient client;
   late ProviderContainer container;
@@ -47,6 +52,51 @@ void main() {
         levels: {_me: 100},
         members: [_alice],
       );
+    });
+
+    // An admin deleted it there, which no sync tells the client.
+    test('a room that cannot be forgotten is left all the same', () async {
+      final room = client.getRoomById(_room)!;
+      client.archivedRooms.add(
+        ArchivedRoom(room: room, timeline: _NoTimeline()),
+      );
+      client.refuse['forget'] = FakeMatrixClient.forbidden();
+      await RoomAdmin(client).leave(_room);
+      expect(client.calls, ['leave $_room', 'forget $_room']);
+      expect(client.archivedRooms, isEmpty);
+    });
+
+    test('leaving a room the server no longer knows', () async {
+      final admin = RoomAdmin(client);
+      client.refuse['leave'] = FakeMatrixClient.forbidden();
+      await expectLater(admin.leave(_room), throwsA(isA<MatrixException>()));
+      expect(client.calls, ['leave $_room']);
+
+      for (final code in ['M_UNKNOWN', 'M_NOT_FOUND']) {
+        final refusal = MatrixException.fromJson({
+          'errcode': code,
+          'error': 'Not a known room',
+        });
+        client.refuse['leave'] = client.refuse['forget'] = refusal;
+
+        client.addRoom(_room, name: 'Room');
+        client.joinedOnServer = [];
+        client.calls.clear();
+        await admin.leave(_room);
+        expect(client.calls, ['leave $_room', 'joined', 'forget $_room']);
+
+        // The same code for a failure that leaves the account in the room.
+        client.addRoom(_room, name: 'Room');
+        client.joinedOnServer = [_room];
+        await expectLater(admin.leave(_room), throwsA(refusal));
+
+        // Nor is it taken for gone when that cannot be found out.
+        client.addRoom(_room, name: 'Room');
+        client.joinedOnServer = [];
+        client.refuse['joined'] = refusal;
+        await expectLater(admin.leave(_room), throwsA(refusal));
+        client.refuse.remove('joined');
+      }
     });
 
     test('removing, banning and lifting a ban', () async {

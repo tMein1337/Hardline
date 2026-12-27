@@ -48,6 +48,9 @@ const startBitrateMultiplier = 0.9;
 /// Maximum x-google-start-bitrate in kbps. 1 Mbps prevents BWE from starting too aggressively.
 const maxStartBitrateKbps = 1000;
 
+/// Hardline patch: the same for a screen share, enough for a sharp picture from the start.
+const maxScreenShareStartBitrateKbps = 2500;
+
 /// Minimum x-google-start-bitrate in kbps: libwebrtc's own default starting estimate. A target
 /// below this gets no hint, since seeding above the real capacity costs more than the ramp it
 /// saves, and a slow connection is seeded no higher than this.
@@ -120,15 +123,20 @@ int computeStartBitrateCap(Duration? connectionSetupTime) {
 /// 90% of the target leaves ~10% headroom for the estimator to settle. The same multiplier
 /// is used for every codec because the target already reflects the codec's efficiency.
 /// Camera is capped at 1 Mbps, lowered for a slow [connectionSetupTime] (see
-/// [computeStartBitrateCap]), so the estimator does not open too aggressively. Screen share is
-/// exempt from both caps, because its content needs the bitrate immediately to stay legible.
+/// [computeStartBitrateCap]), so the estimator does not open too aggressively. Screen share has
+/// a higher cap of its own, because its content needs the bitrate immediately to stay legible.
 @internal
 int? computeTrackStartBitrate(TrackBitrateInfo trackbr, [Duration? connectionSetupTime]) {
   if (trackbr.maxbr < minTargetBitrateKbps) {
     return null;
   }
   final calculated = (trackbr.maxbr * startBitrateMultiplier).round();
-  return trackbr.isScreenShare ? calculated : math.min(calculated, computeStartBitrateCap(connectionSetupTime));
+  // Hardline patch: a screen share is capped too, only higher. The estimate is
+  // the whole connection's, so one above the line's capacity costs the voice packets.
+  return math.min(
+    calculated,
+    trackbr.isScreenShare ? maxScreenShareStartBitrateKbps : computeStartBitrateCap(connectionSetupTime),
+  );
 }
 
 /// The single start bitrate for this peer connection: the largest hint among the video

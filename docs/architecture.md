@@ -215,6 +215,11 @@ down under a resting pointer. So a drop counts only once `DragPointer` says the
 pointer went somewhere (`away`, `awayInList`). Whatever moves the list during a
 drag has to end in `moveInPlace()`, or the gap stays where the pointer was.
 
+**Two plus buttons, one job each:** the one in the dock is for spaces
+(`AddSpaceDialog`), the one above the room list for rooms (`showNewChatMenu` in
+`people/new_chat.dart`, shared with the phone). The second is not shown in a
+space where you may not add rooms.
+
 ## Verification
 
 - **Requests in the chat** are drawn as a card with their answer
@@ -270,9 +275,20 @@ the key backup on the homeserver.
   devices wake, so joining keeps them awake from selecting the chosen ones until
   the microphone is published (`audio_device_wake.dart`). On Windows, "System
   default" is the default communications device.
+- **Volume:** the app volume (`VoicePrefsState.appVolume`) multiplies each
+  person's own, up to 200% together (`playbackVolume`), and scales call sounds,
+  ringing and direct calls. WebRTC measures remote levels after this gain, so
+  `AudioLevelSampler` divides it out again for the speaking rings.
 - **Screen sharing:** through `flutter_webrtc`; on Windows with the shared
   app's audio, on Wayland through `linux/screencast/`, with the audio of every
   program but Hardline (`app_audio.cc`).
+- **Stream quality:** a share goes out in up to three layers at 15, 30 (the
+  default) or 60 fps, and each viewer limits the resolution and frame rate they
+  receive, in the settings or per person in the tile's right-click menu. The
+  server applies the limits. `stream_bandwidth.dart` holds the bitrates and
+  works out the expected bandwidth, choosing a layer the way livekit-server
+  does. The server ignores a frame rate of 0, so lifting a limit asks for more
+  than any stream has (`fpsToRequest`).
 
 People are called from the header of their direct or group chat, a room from
 its row in the list. In the list of these chats and on a face pinned to the
@@ -360,7 +376,8 @@ that reopens them at the next start.
 
 - **Targets:** a widget a step explains is wrapped in `TourTarget`. The
   `TourLayer` over the shell finds it, puts the card beside it and leaves it
-  lit in a mask over everything else.
+  lit in a mask over everything else. The shell brings out what a step needs:
+  the dock for joining a space, the room card in portrait.
 - **Nothing under the mask reacts** while the tour runs: clicks and hover stop
   at the mask, `ExcludeFocus` keeps the cards and the chat from taking the
   keyboard, and `AppShortcuts` swallows the app's hotkeys. Skip or Esc ends it.
@@ -382,6 +399,10 @@ On Windows and macOS the app checks this repository's GitHub Releases
 its hash is in `SHA256SUMS.txt` and that file carries a valid SSH signature
 from the maintainer (`release_signature.dart`). How releases are made:
 [`releasing.md`](releasing.md).
+
+Settings › Updates shows the "Quick patch notes" of each release
+(`patch_notes.dart`). Every check stores these lists, so a new version can show
+its own right after the update and offline.
 
 ## CI
 

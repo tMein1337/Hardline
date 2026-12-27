@@ -144,6 +144,7 @@ class _Call extends ChangeNotifier implements LiveKitCallController {
   @override
   void setVideoPolicy({
     required ReceiveLimit limit,
+    required ReceiveFps fps,
     required bool showCameras,
     required bool showScreens,
   }) {}
