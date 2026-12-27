@@ -34,8 +34,9 @@ class PipeWireCapture {
   // compositor stopped it, or the PipeWire connection broke.
   using EndedCallback = std::function<void()>;
 
+  // Captures at most `fps` frames a second; must not be 0.
   PipeWireCapture(libwebrtc::scoped_refptr<libwebrtc::RTCVideoSource> source,
-                  EndedCallback on_ended);
+                  uint32_t fps, EndedCallback on_ended);
   ~PipeWireCapture();
 
   PipeWireCapture(const PipeWireCapture&) = delete;
@@ -66,6 +67,8 @@ class PipeWireCapture {
 
   libwebrtc::scoped_refptr<libwebrtc::RTCVideoSource> source_;
   EndedCallback on_ended_;
+  const uint32_t fps_;
+  const std::chrono::milliseconds min_frame_interval_;
   bool ended_ = false;
 
   pw_thread_loop* loop_ = nullptr;

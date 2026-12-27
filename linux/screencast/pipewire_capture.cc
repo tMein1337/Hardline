@@ -18,7 +18,6 @@ namespace hardline_screencast {
 namespace {
 
 // Thirty frames a second at most; see OnProcess.
-constexpr auto kMinFrameInterval = std::chrono::milliseconds(33);
 
 constexpr uint32_t Fourcc(char a, char b, char c, char d) {
   return static_cast<uint32_t>(a) | (static_cast<uint32_t>(b) << 8) |
@@ -49,16 +48,16 @@ const FormatInfo* FindFormat(uint32_t spa) {
 }
 
 const spa_pod* BuildFormat(spa_pod_builder* builder, uint32_t format,
-                           const std::vector<uint64_t>* modifiers) {
+                           const std::vector<uint64_t>* modifiers,
+                           uint32_t fps) {
   spa_rectangle size_default{1920, 1080};
   spa_rectangle size_min{1, 1};
   spa_rectangle size_max{16384, 16384};
-  // Thirty frames a second at most: a screen share is text and windows, and
-  // every frame is converted on the CPU. 0/1 lets the compositor send frames
-  // only when something changed.
-  spa_fraction rate_default{30, 1};
+  // No more than asked for: every frame is converted on the CPU. 0/1 lets the
+  // compositor send frames only when something changed.
+  spa_fraction rate_default{fps, 1};
   spa_fraction rate_min{0, 1};
-  spa_fraction rate_max{30, 1};
+  spa_fraction rate_max{fps, 1};
 
   spa_pod_frame frames[2];
   spa_pod_builder_push_object(builder, &frames[0], SPA_TYPE_OBJECT_Format,
@@ -99,8 +98,11 @@ void EnsurePipeWireInit() {
 
 PipeWireCapture::PipeWireCapture(
     libwebrtc::scoped_refptr<libwebrtc::RTCVideoSource> source,
-    EndedCallback on_ended)
-    : source_(source), on_ended_(std::move(on_ended)) {}
+    uint32_t fps, EndedCallback on_ended)
+    : source_(source),
+      on_ended_(std::move(on_ended)),
+      fps_(fps),
+      min_frame_interval_(1000 / fps) {}
 
 PipeWireCapture::~PipeWireCapture() {
   if (loop_ != nullptr) {
@@ -223,10 +225,10 @@ std::vector<const spa_pod*> PipeWireCapture::BuildFormats(
   std::vector<const spa_pod*> params;
   for (const auto& entry : modifiers_) {
     if (entry.second.empty()) continue;
-    params.push_back(BuildFormat(builder, entry.first, &entry.second));
+    params.push_back(BuildFormat(builder, entry.first, &entry.second, fps_));
   }
   for (const auto& format : kFormats) {
-    params.push_back(BuildFormat(builder, format.spa, nullptr));
+    params.push_back(BuildFormat(builder, format.spa, nullptr, fps_));
   }
   return params;
 }
@@ -304,7 +306,7 @@ void PipeWireCapture::OnProcess(void* data) {
   // back rather than dropped: it may be the last one before the screen goes
   // still, and dropping it would leave the others looking at a stale picture.
   const auto now = std::chrono::steady_clock::now();
-  const auto due = self->last_push_ + kMinFrameInterval;
+  const auto due = self->last_push_ + self->min_frame_interval_;
   if (now < due) {
     if (self->held_ != nullptr) {
       pw_stream_queue_buffer(self->stream_, self->held_);

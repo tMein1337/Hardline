@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -12,6 +14,7 @@ import '../../phone/phone_layout.dart';
 import '../call_controller_provider.dart';
 import '../call_view_prefs.dart';
 import '../live_participant.dart';
+import '../stream_bandwidth.dart';
 import '../voice_prefs_controller.dart';
 import '../widgets/call_person_card.dart';
 import '../../../l10n/l10n.dart';
@@ -129,36 +132,45 @@ class TileMenu extends ConsumerWidget {
                     ),
                   )
                 else ...[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
-                    child: Text(
-                      personal == null
-                          ? l10n.receiveVideoUpToDefault
-                          : l10n.receiveVideoUp,
-                      style: text.timestamp,
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: Wrap(
-                      spacing: 4,
-                      runSpacing: 4,
-                      children: [
-                        for (final limit in ReceiveLimit.values)
-                          _Chip(
-                            key: Key('tile_limit_${limit.name}'),
-                            label: limit.label,
-                            selected:
-                                controller.receiveLimitFor(person.userId) ==
-                                limit,
-                            onTap: () => controller.setReceiveLimit(
-                              person.userId,
+                  _Limits(
+                    label: personal == null
+                        ? l10n.receiveVideoUpToDefault
+                        : l10n.receiveVideoUp,
+                    chips: [
+                      for (final limit in ReceiveLimit.values)
+                        _Chip(
+                          key: Key('tile_limit_${limit.name}'),
+                          label: limit.label,
+                          selected:
+                              controller.receiveLimitFor(person.userId) ==
                               limit,
-                            ),
-                          ),
-                      ],
-                    ),
+                          onTap: () =>
+                              controller.setReceiveLimit(person.userId, limit),
+                        ),
+                    ],
                   ),
+                  _Limits(
+                    label: controller.personalReceiveFps(person.userId) == null
+                        ? l10n.frameRateUpToDefault
+                        : l10n.frameRateUpTo,
+                    chips: [
+                      for (final fps in ReceiveFps.values)
+                        _Chip(
+                          key: Key('tile_fps_${fps.name}'),
+                          label: fps.label,
+                          selected:
+                              controller.receiveFpsFor(person.userId) == fps,
+                          onTap: () =>
+                              controller.setReceiveFps(person.userId, fps),
+                        ),
+                    ],
+                  ),
+                  if (tile.feed case final feed?)
+                    _Bandwidth(
+                      key: const Key('tile_bandwidth'),
+                      feed: feed,
+                      expected: controller.expectedKbpsOf(feed, person.userId),
+                    ),
                 ],
                 const SizedBox(height: 4),
               ],
@@ -250,6 +262,86 @@ class TileMenu extends ConsumerWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// One thing to limit: what it is, and the steps to pick from.
+class _Limits extends StatelessWidget {
+  const _Limits({required this.label, required this.chips});
+
+  final String label;
+  final List<Widget> chips;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
+        child: Text(label, style: context.text.timestamp),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: Wrap(spacing: 4, runSpacing: 4, children: chips),
+      ),
+    ],
+  );
+}
+
+/// What a stream takes now, and the most it takes under the limits above.
+class _Bandwidth extends ConsumerStatefulWidget {
+  const _Bandwidth({super.key, required this.feed, required this.expected});
+
+  final CallVideoFeed feed;
+
+  /// In kbit/s; null when the sender does not say.
+  final int? expected;
+
+  @override
+  ConsumerState<_Bandwidth> createState() => _BandwidthState();
+}
+
+class _BandwidthState extends ConsumerState<_Bandwidth> {
+  late final Timer _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final now = ref.read(callControllerProvider).receivedKbpsOf(widget.feed);
+    final most = widget.expected;
+    if (now == null && most == null) return const SizedBox.shrink();
+    final style = context.text.timestamp;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 2),
+      child: Row(
+        children: [
+          Text(l10n.bandwidth, style: style),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              most == null
+                  ? l10n.mbpsNow(formatMbps(now!))
+                  : now == null
+                  ? l10n.mbpsUpTo(formatMbps(most))
+                  : l10n.mbpsNowOfUpTo(formatMbps(now), formatMbps(most)),
+              style: style.copyWith(color: context.colors.textPrimary),
+              textAlign: TextAlign.right,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
