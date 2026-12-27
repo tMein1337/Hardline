@@ -212,6 +212,29 @@ void main() {
     expect(find.text('100%'), findsOneWidget);
   });
 
+  testWidgets('a volume is still there after a restart, also when the person '
+      'has signed in again', (tester) async {
+    await openMenu(tester, self: false, devices: ['A', 'B']);
+    final slider = tester.widget<Slider>(
+      find.descendant(
+        of: find.byKey(const Key('user_volume_A')),
+        matching: find.byType(Slider),
+      ),
+    );
+    slider.onChanged!(0.6);
+    slider.onChangeEnd!(0.4);
+    await tester.pump();
+
+    // Read from the stored preferences, as the next start does.
+    container.invalidate(voicePrefsProvider);
+    final prefs = container.read(voicePrefsProvider);
+    double mic(String device) =>
+        prefs.audioFor('@lena:example.org', device).micVolume;
+    expect(mic('A'), 0.4);
+    expect(mic('B'), 1);
+    expect(mic('NEW'), 0.4);
+  });
+
   testWidgets('a mute stored for yourself shows and can be undone', (
     tester,
   ) async {

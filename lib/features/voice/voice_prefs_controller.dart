@@ -136,17 +136,23 @@ class VoicePrefsController extends Notifier<VoicePrefsState> {
   /// This is the one deliberate departure from `ThemeController._persist`,
   /// which always writes because every change it makes is a discrete click.
   ///
-  /// Volumes take a [deviceId] because they are a calibration of one particular
-  /// microphone, not an opinion about the person — see [VoiceUserPrefs].
+  /// Volumes take a [deviceId] because they calibrate one particular
+  /// microphone; new devices of the person start at the latest one.
+  /// [connected] are all devices the person is in the call with — see
+  /// [VoiceUserPrefs.withDevice].
   Future<void> setUserMicVolume(
     String userId,
     String deviceId,
     double volume, {
+    Iterable<String> connected = const [],
     bool commit = true,
-  }) => _updateDevice(
+  }) => _updateUser(
     userId,
-    deviceId,
-    (audio) => audio.copyWith(micVolume: volume.clamp(0.0, kMaxVolume)),
+    (prefs) => prefs.withDevice(
+      deviceId,
+      (audio) => audio.copyWith(micVolume: volume.clamp(0.0, kMaxVolume)),
+      connected: connected,
+    ),
     commit: commit,
   );
 
@@ -154,11 +160,15 @@ class VoicePrefsController extends Notifier<VoicePrefsState> {
     String userId,
     String deviceId,
     double volume, {
+    Iterable<String> connected = const [],
     bool commit = true,
-  }) => _updateDevice(
+  }) => _updateUser(
     userId,
-    deviceId,
-    (audio) => audio.copyWith(screenVolume: volume.clamp(0.0, kMaxVolume)),
+    (prefs) => prefs.withDevice(
+      deviceId,
+      (audio) => audio.copyWith(screenVolume: volume.clamp(0.0, kMaxVolume)),
+      connected: connected,
+    ),
     commit: commit,
   );
 
@@ -166,22 +176,6 @@ class VoicePrefsController extends Notifier<VoicePrefsState> {
   /// human", which does not stop being true when they switch machines.
   Future<void> setUserLocallyMuted(String userId, bool muted) =>
       _updateUser(userId, (prefs) => prefs.copyWith(locallyMuted: muted));
-
-  Future<void> _updateDevice(
-    String userId,
-    String deviceId,
-    VoiceDeviceAudio Function(VoiceDeviceAudio) update, {
-    bool commit = true,
-  }) => _updateUser(userId, (prefs) {
-    final devices = {...prefs.devices};
-    final next = update(prefs.forDevice(deviceId));
-    if (next.isDefault) {
-      devices.remove(deviceId);
-    } else {
-      devices[deviceId] = next;
-    }
-    return prefs.copyWith(devices: devices);
-  }, commit: commit);
 
   Future<void> _updateUser(
     String userId,

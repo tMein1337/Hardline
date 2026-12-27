@@ -103,7 +103,7 @@ String matrixUserIdOf(String identity) {
 ///
 /// The counterpart to [matrixUserIdOf] — everything after the last colon.
 /// Returns an empty string when the identity is not one of ours, which the
-/// preferences treat as "unknown device" and therefore leave at default gain.
+/// preferences treat as a device of its own.
 String matrixDeviceIdOf(String identity) {
   final lastColon = identity.lastIndexOf(':');
   if (lastColon <= 0) return '';
@@ -2179,9 +2179,9 @@ class LiveKitCallController extends ChangeNotifier {
 
       // Muting follows the person — it says "I do not want to hear this human",
       // which stays true when they switch machines. Volume follows the device,
-      // because it calibrates one particular microphone: the same person is
-      // quiet from a laptop and loud from a desk mic, and a per-person gain
-      // would have to be re-adjusted on every device switch.
+      // because the same person is quiet from a laptop and loud from a desk
+      // mic. A device not seen before starts at the volume last chosen for
+      // the person.
       final silenced = _deafened || prefs.forUser(userId).locallyMuted;
       final audio = prefs.audioFor(userId, deviceId);
 

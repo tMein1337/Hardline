@@ -120,9 +120,19 @@ class UserAudioMenu extends ConsumerWidget {
             enabled: !audio.locallyMuted,
             // Live while dragging, written once on release: the audio has to
             // follow the thumb, but the preferences must not be hit at 60Hz.
-            onChanged: (v) =>
-                notifier.setUserMicVolume(userId, deviceId, v, commit: false),
-            onChangeEnd: (v) => notifier.setUserMicVolume(userId, deviceId, v),
+            onChanged: (v) => notifier.setUserMicVolume(
+              userId,
+              deviceId,
+              v,
+              connected: devices,
+              commit: false,
+            ),
+            onChangeEnd: (v) => notifier.setUserMicVolume(
+              userId,
+              deviceId,
+              v,
+              connected: devices,
+            ),
           ),
           if (screenAudio)
             CallVolumeRow(
@@ -133,10 +143,15 @@ class UserAudioMenu extends ConsumerWidget {
                 userId,
                 deviceId,
                 v,
+                connected: devices,
                 commit: false,
               ),
-              onChangeEnd: (v) =>
-                  notifier.setUserScreenVolume(userId, deviceId, v),
+              onChangeEnd: (v) => notifier.setUserScreenVolume(
+                userId,
+                deviceId,
+                v,
+                connected: devices,
+              ),
             ),
         ],
         const SizedBox(height: 4),

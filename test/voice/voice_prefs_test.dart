@@ -7,6 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/features/voice/audio_devices_provider.dart';
 import 'package:hardline/features/voice/voice_prefs_state.dart';
 
+VoiceDeviceAudio Function(VoiceDeviceAudio) _mic(double volume) =>
+    (audio) => audio.copyWith(micVolume: volume);
+
 void main() {
   group('VoicePrefsState', () {
     test('round-trips through JSON', () {
@@ -45,18 +48,53 @@ void main() {
       expect(state.audioFor('@bob:example.org', 'DESKTOP').micVolume, 0.5);
     });
 
-    // Inheriting a boost calibrated for a different microphone is exactly the
-    // mis-calibration the per-device design exists to avoid.
-    test('an unknown device starts neutral rather than inheriting', () {
-      const state = VoicePrefsState(
-        users: {
-          '@bob:example.org': VoiceUserPrefs(
-            devices: {'LAPTOP': VoiceDeviceAudio(micVolume: 1.9)},
-          ),
-        },
+    // Signing in again makes a new device id for the same person at the same
+    // microphone; at 100% they would sound as if nothing had been remembered.
+    test('an unknown device starts at the volume last chosen', () {
+      const start = VoiceUserPrefs();
+      final laptop = start.withDevice('LAPTOP', _mic(1.8));
+      final desktop = laptop.withDevice('DESKTOP', _mic(0.5));
+
+      expect(desktop.forDevice('BRAND_NEW').micVolume, 0.5);
+      expect(desktop.forDevice('LAPTOP').micVolume, 1.8);
+    });
+
+    test('a new device back at 100% stays there', () {
+      final prefs = const VoiceUserPrefs()
+          .withDevice('OLD', _mic(0.5))
+          .withDevice('NEW', _mic(1));
+
+      final read = VoiceUserPrefs.fromJson(
+        jsonDecode(jsonEncode(prefs.toJson())),
+      );
+      expect(read, prefs);
+      expect(read.forDevice('OLD').micVolume, 0.5);
+      expect(read.forDevice('NEW').micVolume, 1.0);
+      expect(read.forDevice('NEXT').micVolume, 1.0);
+      expect(read.withDevice('OLD', _mic(0.3)).forDevice('NEW').micVolume, 1.0);
+    });
+
+    test('one slider leaves the other connected device alone', () {
+      final prefs = const VoiceUserPrefs().withDevice(
+        'A',
+        _mic(0.5),
+        connected: ['A', 'B'],
       );
 
-      expect(state.audioFor('@bob:example.org', 'BRAND_NEW').micVolume, 1.0);
+      expect(prefs.forDevice('A').micVolume, 0.5);
+      expect(prefs.forDevice('B').micVolume, 1.0);
+      expect(prefs.forDevice('C').micVolume, 0.5);
+    });
+
+    test('settings from before the latest volume take the last device', () {
+      final prefs = VoiceUserPrefs.fromJson({
+        'devices': {
+          'FIRST': {'mic': 1.5, 'screen': 1},
+          'LAST': {'mic': 0.4, 'screen': 1},
+        },
+      });
+
+      expect(prefs.forDevice('BRAND_NEW').micVolume, 0.4);
     });
 
     // Muting is a statement about the person, so it must not be lost when they
@@ -71,23 +109,14 @@ void main() {
     });
 
     // Otherwise the blob grows one entry per person ever met in a call.
-    test('users and devices back at their defaults are not written', () {
-      const state = VoicePrefsState(
-        users: {
-          '@bob:example.org': VoiceUserPrefs(),
-          '@carol:example.org': VoiceUserPrefs(
-            devices: {
-              'IDLE': VoiceDeviceAudio(),
-              'TUNED': VoiceDeviceAudio(micVolume: 0.5),
-            },
-          ),
-        },
-      );
+    test('a person back at 100% is not written', () {
+      final reset = const VoiceUserPrefs()
+          .withDevice('A', _mic(0.5), connected: ['A', 'B'])
+          .withDevice('A', _mic(1), connected: ['A', 'B']);
+      expect(reset.isDefault, isTrue);
 
-      final users = state.toJson()['users']! as Map;
-      expect(users.keys, ['@carol:example.org']);
-      final devices = (users['@carol:example.org'] as Map)['devices'] as Map;
-      expect(devices.keys, ['TUNED']);
+      final state = VoicePrefsState(users: {'@bob:example.org': reset});
+      expect(state.toJson()['users'], isEmpty);
     });
 
     // A hand-edited or corrupted value must not be applied as a 50x gain the

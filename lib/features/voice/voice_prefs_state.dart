@@ -45,11 +45,10 @@ class AudioDeviceRef {
 
 /// Volumes for one *device* of one person.
 ///
-/// Keyed per device rather than per person because volume is a calibration, not
-/// an opinion: the same colleague is quiet from their laptop's built-in
-/// microphone and loud from their desk mic, so a single per-person value would
-/// have to be re-adjusted on every device switch. Storing it per device means
-/// setting it once per device and never again.
+/// Keyed per device because the same colleague is quiet from their laptop's
+/// built-in microphone and loud from their desk mic. A device nobody has set
+/// yet starts at what was last chosen for the person, see
+/// [VoiceUserPrefs.latest].
 @immutable
 class VoiceDeviceAudio {
   const VoiceDeviceAudio({this.micVolume = 1.0, this.screenVolume = 1.0});
@@ -102,61 +101,94 @@ class VoiceDeviceAudio {
 ///
 /// Note the split: [locallyMuted] belongs to the *person* while [devices] holds
 /// per-device volumes. Muting someone is a statement about them — it should
-/// hold whichever machine they happen to be on — whereas a gain is a property
-/// of the microphone at the other end.
+/// hold whichever machine they happen to be on — whereas a gain is mostly a
+/// property of the microphone at the other end.
 @immutable
 class VoiceUserPrefs {
-  const VoiceUserPrefs({this.locallyMuted = false, this.devices = const {}});
+  const VoiceUserPrefs({
+    this.locallyMuted = false,
+    this.latest = const VoiceDeviceAudio(),
+    this.devices = const {},
+  });
 
   final bool locallyMuted;
 
-  /// Matrix device id to its volumes. Sparse: devices left at their defaults
-  /// are not stored.
+  /// The volumes last chosen for this person, on whichever device.
+  final VoiceDeviceAudio latest;
+
+  /// Matrix device id to the volumes chosen for it. One at 100% is kept too
+  /// while anything else is not: it is a choice against [latest].
   final Map<String, VoiceDeviceAudio> devices;
 
-  bool get isDefault => !locallyMuted && devices.isEmpty;
+  bool get isDefault => !locallyMuted && latest.isDefault && devices.isEmpty;
 
   /// Volumes for one device.
   ///
-  /// Unknown devices deliberately start at 1.0 rather than inheriting from
-  /// another device of the same person: inheriting a boost calibrated for a
-  /// different microphone is precisely the mis-calibration this per-device
-  /// design exists to avoid, and arriving loud is worse than arriving neutral.
-  VoiceDeviceAudio forDevice(String deviceId) =>
-      devices[deviceId] ?? const VoiceDeviceAudio();
+  /// A device without its own starts at [latest] rather than at 100%. Signing
+  /// in again, or opening the web version in a private window, makes a new
+  /// device id for the same person at the same microphone, and somebody turned
+  /// down yesterday must not be back at full volume today.
+  VoiceDeviceAudio forDevice(String deviceId) => devices[deviceId] ?? latest;
+
+  /// These settings with [update] applied to the volumes of [deviceId].
+  ///
+  /// [connected] are the devices the person is in the call with. The others
+  /// among them keep the volume they have: only the slider that was moved may
+  /// change anything that can be heard now.
+  VoiceUserPrefs withDevice(
+    String deviceId,
+    VoiceDeviceAudio Function(VoiceDeviceAudio) update, {
+    Iterable<String> connected = const [],
+  }) {
+    final nextLatest = update(latest);
+    final next = {
+      ...devices,
+      for (final other in connected) other: forDevice(other),
+      deviceId: update(forDevice(deviceId)),
+    };
+    final allDefault =
+        nextLatest.isDefault && next.values.every((audio) => audio.isDefault);
+    return copyWith(latest: nextLatest, devices: allDefault ? const {} : next);
+  }
 
   VoiceUserPrefs copyWith({
     bool? locallyMuted,
+    VoiceDeviceAudio? latest,
     Map<String, VoiceDeviceAudio>? devices,
   }) => VoiceUserPrefs(
     locallyMuted: locallyMuted ?? this.locallyMuted,
+    latest: latest ?? this.latest,
     devices: devices ?? this.devices,
   );
 
   Map<String, Object?> toJson() => {
     if (locallyMuted) 'muted': true,
+    // Left out only when nothing was ever chosen: next to devices, a missing
+    // one means the settings are from before it existed.
+    if (!latest.isDefault || devices.isNotEmpty) 'latest': latest.toJson(),
     'devices': {
-      for (final entry in devices.entries)
-        if (!entry.value.isDefault) entry.key: entry.value.toJson(),
+      for (final entry in devices.entries) entry.key: entry.value.toJson(),
     },
   };
 
   static VoiceUserPrefs fromJson(Object? json) {
     if (json is! Map) return const VoiceUserPrefs();
     final rawDevices = json['devices'];
+    // A v1 blob stored `mic`/`screen` directly on the user. The mute flag
+    // still means what it did; the volumes are dropped, as they always were.
+    final devices = {
+      if (rawDevices is Map)
+        for (final entry in rawDevices.entries)
+          if (entry.key is String)
+            entry.key as String: VoiceDeviceAudio.fromJson(entry.value),
+    };
     return VoiceUserPrefs(
       locallyMuted: json['muted'] == true,
-      devices: rawDevices is Map
-          ? {
-              for (final entry in rawDevices.entries)
-                if (entry.key is String)
-                  entry.key as String: VoiceDeviceAudio.fromJson(entry.value),
-            }
-          // A v1 blob stored `mic`/`screen` directly on the user. The mute flag
-          // still means what it did, but those volumes were calibrated against
-          // "whatever device that person happened to be on" and cannot be
-          // attributed to one, so they are dropped rather than misapplied.
-          : const {},
+      // Settings from before `latest`: the device added last comes closest.
+      latest: json.containsKey('latest')
+          ? VoiceDeviceAudio.fromJson(json['latest'])
+          : devices.values.lastOrNull ?? const VoiceDeviceAudio(),
+      devices: devices,
     );
   }
 
@@ -165,11 +197,13 @@ class VoiceUserPrefs {
       identical(this, other) ||
       other is VoiceUserPrefs &&
           locallyMuted == other.locallyMuted &&
+          latest == other.latest &&
           mapEquals(devices, other.devices);
 
   @override
   int get hashCode => Object.hash(
     locallyMuted,
+    latest,
     Object.hashAllUnordered(
       devices.entries.map((e) => Object.hash(e.key, e.value)),
     ),
