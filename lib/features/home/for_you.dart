@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../core/matrix/own_receipts.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/storage/account_values.dart';
 import '../../l10n/l10n.dart';
@@ -30,6 +31,7 @@ class ForYouEntry {
     required this.time,
     this.reaction,
     this.target,
+    this.thread,
   });
 
   factory ForYouEntry.fromJson(Map<String, Object?> json) => ForYouEntry(
@@ -41,6 +43,7 @@ class ForYouEntry {
     time: DateTime.fromMillisecondsSinceEpoch(json['ts'] as int),
     reaction: json['key'] as String?,
     target: json['target'] as String?,
+    thread: json['thread'] as String?,
   );
 
   /// The reply, the mention or the reaction itself.
@@ -60,6 +63,10 @@ class ForYouEntry {
   /// deleting that message has to take the text out of here as well.
   final String? target;
 
+  /// The thread it is in, as its root's id: reading the main timeline on
+  /// another device does not read it. Null outside threads.
+  final String? thread;
+
   /// Where to jump: a reaction has no place of its own in the timeline.
   String get what => switch (kind) {
     ForYouKind.reply => l10n.replied,
@@ -77,6 +84,7 @@ class ForYouEntry {
     'ts': time.millisecondsSinceEpoch,
     'key': ?reaction,
     'target': ?target,
+    'thread': ?thread,
   };
 
   @override
@@ -143,6 +151,7 @@ Future<ForYouEntry?> classifyForYou(
     String text, {
     String? reaction,
     String? target,
+    String? thread,
   }) => ForYouEntry(
     eventId: event.eventId,
     roomId: event.roomId ?? '',
@@ -152,6 +161,7 @@ Future<ForYouEntry?> classifyForYou(
     time: event.originServerTs,
     reaction: reaction,
     target: target,
+    thread: thread,
   );
 
   if (event.type == EventTypes.Reaction) {
@@ -167,22 +177,27 @@ Future<ForYouEntry?> classifyForYou(
       _plain(original.body),
       reaction: key,
       target: target,
+      // A reaction is in the thread of the message it is on.
+      thread: threadOf(original),
     );
   }
 
   if (event.type != EventTypes.Message) return null;
   final body = _plain(_withoutFallback(event.body));
 
+  final thread = threadOf(event);
   final replyTo = event.inReplyToEventId();
   if (replyTo != null) {
     final original = await lookup(replyTo);
-    if (original?.senderId == me) return entry(ForYouKind.reply, body);
+    if (original?.senderId == me) {
+      return entry(ForYouKind.reply, body, thread: thread);
+    }
   }
 
   final mentions = event.content.tryGetMap<String, Object?>('m.mentions');
   final ids = mentions?.tryGetList<String>('user_ids') ?? const [];
   if (ids.contains(me) || (mentions == null && event.body.contains(me))) {
-    return entry(ForYouKind.mention, body);
+    return entry(ForYouKind.mention, body, thread: thread);
   }
   return null;
 }
@@ -244,19 +259,19 @@ class ForYouLog extends Notifier<ForYouState> {
   void _catchUpWithReceipts(Client client) {
     final seen = <String>{};
     for (final entry in state.entries) {
-      if (state.isRead(entry)) continue;
-      final readAt = client
-          .getRoomById(entry.roomId)
-          ?.receiptState
-          .global
-          .latestOwnReceipt
-          ?.ts;
-      if (readAt != null && readAt >= entry.time.millisecondsSinceEpoch) {
+      if (!state.isRead(entry) && _readElsewhere(client, entry)) {
         seen.add(entry.eventId);
       }
     }
     if (seen.isEmpty) return;
     _save(ForYouState(entries: state.entries, read: {...state.read, ...seen}));
+  }
+
+  static bool _readElsewhere(Client client, ForYouEntry entry) {
+    final room = client.getRoomById(entry.roomId);
+    return room != null &&
+        ownReadAt(room, thread: entry.thread) >=
+            entry.time.millisecondsSinceEpoch;
   }
 
   /// Everything in [roomId] counts as seen: the room is open, scrolled to
@@ -307,6 +322,7 @@ class ForYouLog extends Notifier<ForYouState> {
     } else {
       state = merged;
     }
+    _catchUpWithReceipts(client);
     if (!_ready.isCompleted) _ready.complete();
   }
 
@@ -376,7 +392,8 @@ class ForYouLog extends Notifier<ForYouState> {
   }
 
   /// Adds [entry] unless it is already there. Read at once if its room is
-  /// on screen.
+  /// on screen, or if a receipt from another device already covers it: the
+  /// sync that brought both is over by the time the entry is classified.
   @visibleForTesting
   void record(ForYouEntry entry) {
     if (state.entries.contains(entry)) return;
@@ -384,7 +401,9 @@ class ForYouLog extends Notifier<ForYouState> {
       ..sort((a, b) => b.time.compareTo(a.time));
     final kept = entries.take(kForYouKept).toList();
     final ids = {for (final e in kept) e.eventId};
-    final seen = ref.read(roomsInViewProvider).contains(entry.roomId);
+    final seen =
+        ref.read(roomsInViewProvider).contains(entry.roomId) ||
+        _readElsewhere(ref.read(clientProvider), entry);
     _save(
       ForYouState(
         entries: kept,
@@ -453,9 +472,7 @@ Future<bool> replyFromHome(
   try {
     final event = await room.getEventById(entry.eventId);
     if (event == null) return false;
-    final thread = event.relationshipType == RelationshipTypes.thread
-        ? event.relationshipEventId
-        : null;
+    final thread = threadOf(event);
     // The SDK answers null rather than throwing for most server refusals and
     // for a send that ran out of retries: that is a failure too.
     final sentId = await room.sendEvent(

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
 import '../../core/matrix/group_chats.dart';
+import '../../core/matrix/own_receipts.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/providers/matrix_tick_provider.dart';
 import '../../core/util/snapshot_list.dart';
@@ -150,12 +151,12 @@ final followedMessagesProvider = Provider<ListSnapshot<MessageActivity>>((ref) {
 /// Whether [room] has nothing left to catch up on.
 ///
 /// All three are needed: `notificationCount` misses a room whose notifications
-/// are muted, `highlightCount` only counts mentions, and `hasNewMessages`
+/// are muted, `highlightCount` only counts mentions, and `hasUnseenMessages`
 /// covers the case where the marker has not moved but the timeline has.
 bool _isRead(Room room) =>
     room.notificationCount == 0 &&
     room.highlightCount == 0 &&
-    !room.hasNewMessages;
+    !hasUnseenMessages(room);
 
 /// Everyone in a joined room who could be followed but is not yet.
 ///
