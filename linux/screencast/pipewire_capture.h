@@ -95,6 +95,8 @@ class PipeWireCapture {
   I420Picture picture_;
   libwebrtc::scoped_refptr<libwebrtc::RTCVideoFrame> last_frame_;
   std::chrono::steady_clock::time_point last_push_{};
+  // When the last frame from the compositor was taken on.
+  std::chrono::steady_clock::time_point last_capture_{};
 };
 
 }  // namespace hardline_screencast

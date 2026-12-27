@@ -9,7 +9,7 @@ import 'dart:math';
 import 'call_view_prefs.dart';
 
 /// One quality a stream is sent in, with the most it takes in kbit/s.
-typedef StreamLayer = ({int width, int height, int kbps});
+typedef StreamLayer = ({int height, int kbps});
 
 /// The most a screen share is sent with at 360p, 720p and its own size, in
 /// kbit/s. More frames need more bits for the same sharpness, but not in
@@ -29,15 +29,15 @@ int? expectedKbps(
   ReceiveFps fps,
 ) {
   if (layers.isEmpty) return null;
-  final sorted = [...layers]
-    ..sort((a, b) => _shortSide(a).compareTo(_shortSide(b)));
-  // The server sends the smallest layer that is large enough, and the largest
-  // when none is.
+  final sorted = [...layers]..sort((a, b) => a.height.compareTo(b.height));
+  // As the server chooses: the smallest layer that is high enough, give or
+  // take a tenth, and the largest when none is. It compares heights only, in
+  // portrait too.
   final wanted = _lines(limit);
   final layer = wanted == null
       ? sorted.last
       : sorted.firstWhere(
-          (l) => _shortSide(l) >= wanted,
+          (l) => l.height >= (wanted * 0.9).floor(),
           orElse: () => sorted.last,
         );
   if (layer.kbps <= 0) return null;
@@ -45,10 +45,21 @@ int? expectedKbps(
 }
 
 /// The most any stream sent by Hardline takes under these limits, in kbit/s.
+/// A share sent in one quality only is not counted: no limit applies to it.
 int expectedKbpsOfAny(ReceiveLimit limit, ReceiveFps fps) => ScreenShareFps
     .values
     .map((sent) => expectedKbps(_layersOf(sent), limit, fps)!)
     .reduce(max);
+
+/// The frame rate to ask the server for, or null when there is nothing to
+/// change; [requested] is what was asked for last, 0 for never.
+///
+/// The server ignores 0, so a limit it once got is only lifted by one that no
+/// stream reaches.
+int? fpsToRequest(ReceiveFps fps, {required int requested}) {
+  final wanted = fps.value ?? (requested == 0 ? 0 : 1000);
+  return wanted == requested ? null : wanted;
+}
 
 /// The most my own screen share takes, in kbit/s: every quality it is sent
 /// in, as when somebody receives each.
@@ -66,13 +77,11 @@ String formatMbps(num kbps) {
 List<StreamLayer> _layersOf(ScreenShareFps fps) {
   final kbps = screenShareKbps(fps);
   return [
-    (width: 640, height: 360, kbps: kbps.p360),
-    (width: 1280, height: 720, kbps: kbps.p720),
-    (width: 1920, height: 1080, kbps: kbps.full),
+    (height: 360, kbps: kbps.p360),
+    (height: 720, kbps: kbps.p720),
+    (height: 1080, kbps: kbps.full),
   ];
 }
-
-int _shortSide(StreamLayer layer) => min(layer.width, layer.height);
 
 int? _lines(ReceiveLimit limit) => switch (limit) {
   ReceiveLimit.none => null,

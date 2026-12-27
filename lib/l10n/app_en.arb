@@ -4168,7 +4168,7 @@
   "slides": "Slides",
   "smallAvatarsEndLast": "Small avatars at the end of the last message each person has read.",
   "smallAvatarsEndNewest": "Point at them for names and times. This only changes what you see; others can still see what you have read.",
-  "smallTilesAlwaysGet": "• Small tiles always get less\n• Per person in the tile's right-click menu",
+  "smallTilesAlwaysGet": "• Small tiles always get less\n• Per person in the tile's right-click menu\n• Not for shares sent in one quality only",
   "smileys": "Smileys",
   "social": "Social",
   "soft": "Soft",

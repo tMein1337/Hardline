@@ -306,7 +306,7 @@ void PipeWireCapture::OnProcess(void* data) {
   // back rather than dropped: it may be the last one before the screen goes
   // still, and dropping it would leave the others looking at a stale picture.
   const auto now = std::chrono::steady_clock::now();
-  const auto due = self->last_push_ + self->min_frame_interval_;
+  const auto due = self->last_capture_ + self->min_frame_interval_;
   if (now < due) {
     if (self->held_ != nullptr) {
       pw_stream_queue_buffer(self->stream_, self->held_);
@@ -320,6 +320,8 @@ void PipeWireCapture::OnProcess(void* data) {
     return;
   }
   self->ReleaseHeld();
+  // Taken before the conversion, so its time does not lengthen the interval.
+  self->last_capture_ = now;
   self->HandleFrame(newest->buffer);
   pw_stream_queue_buffer(self->stream_, newest);
 }
@@ -335,6 +337,7 @@ void PipeWireCapture::OnThrottleTimer(void* data, uint64_t expirations) {
   pw_buffer* held = self->held_;
   if (held == nullptr || self->stream_ == nullptr) return;
   self->held_ = nullptr;
+  self->last_capture_ = std::chrono::steady_clock::now();
   self->HandleFrame(held->buffer);
   pw_stream_queue_buffer(self->stream_, held);
 }

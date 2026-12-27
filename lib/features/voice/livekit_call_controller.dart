@@ -1780,7 +1780,12 @@ class LiveKitCallController extends ChangeNotifier {
       screenCaptureOptions(screenShareFps, sourceId: sourceId);
 
   lk.VideoPublishOptions get _screenPublishOptions =>
-      screenPublishOptions(screenShareFps, layers: sendScreenLayers);
+      screenPublishOptions(screenShareFps, layers: sendScreenLayers).copyWith(
+        // LiveKit turns it off in an encrypted call, but only in the room's
+        // own options, which these take the place of.
+        backupVideoCodec:
+            _room?.roomOptions.defaultVideoPublishOptions.backupVideoCodec,
+      );
 
   /// Whether [userId] shares a screen in one quality only, so a receive
   /// limit cannot pick a smaller one. LiveKit reports this for every client,
@@ -1865,11 +1870,7 @@ class LiveKitCallController extends ChangeNotifier {
     return expectedKbps(
       [
         for (final layer in layers)
-          (
-            width: layer.width,
-            height: layer.height,
-            kbps: layer.bitrate ~/ 1000,
-          ),
+          (height: layer.height, kbps: layer.bitrate ~/ 1000),
       ],
       receiveLimitFor(userId),
       receiveFpsFor(userId),
@@ -1966,9 +1967,11 @@ class LiveKitCallController extends ChangeNotifier {
               ? publication.setVideoQuality(lk.VideoQuality.HIGH)
               : publication.setVideoDimensions(dimensions),
         );
-        // 0 is LiveKit's "no limit".
-        final fps = receiveFpsFor(userId).value ?? 0;
-        if (publication.fps != fps) unawaited(publication.setVideoFPS(fps));
+        final fps = fpsToRequest(
+          receiveFpsFor(userId),
+          requested: publication.fps,
+        );
+        if (fps != null) unawaited(publication.setVideoFPS(fps));
       }
     }
   }

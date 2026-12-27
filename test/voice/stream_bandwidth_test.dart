@@ -8,9 +8,9 @@ import 'package:hardline/features/voice/stream_bandwidth.dart';
 
 void main() {
   const share60 = [
-    (width: 1920, height: 1080, kbps: 8000),
-    (width: 640, height: 360, kbps: 1000),
-    (width: 1280, height: 720, kbps: 4000),
+    (height: 1080, kbps: 8000),
+    (height: 360, kbps: 1000),
+    (height: 720, kbps: 4000),
   ];
 
   test('the limits pick a layer and drop frames in halves', () {
@@ -23,8 +23,31 @@ void main() {
     expect(kbps(ReceiveLimit.none, ReceiveFps.fps15), 3200);
   });
 
+  test('a layer a little under the limit still counts, by its height', () {
+    // A maximised window of 1920x1040.
+    const window = [
+      (height: 346, kbps: 700),
+      (height: 693, kbps: 2500),
+      (height: 1040, kbps: 5000),
+    ];
+    int? kbps(ReceiveLimit limit) =>
+        expectedKbps(window, limit, ReceiveFps.none);
+    expect(kbps(ReceiveLimit.p1080), 5000);
+    expect(kbps(ReceiveLimit.p720), 2500);
+    expect(kbps(ReceiveLimit.p360), 700);
+  });
+
+  test('a frame rate limit can be lifted again', () {
+    expect(fpsToRequest(ReceiveFps.none, requested: 0), isNull);
+    expect(fpsToRequest(ReceiveFps.fps15, requested: 0), 15);
+    expect(fpsToRequest(ReceiveFps.fps15, requested: 15), isNull);
+    // The server ignores 0.
+    expect(fpsToRequest(ReceiveFps.none, requested: 15), 1000);
+    expect(fpsToRequest(ReceiveFps.none, requested: 1000), isNull);
+  });
+
   test('a limit above what is sent changes nothing', () {
-    const small = [(width: 640, height: 360, kbps: 700)];
+    const small = [(height: 360, kbps: 700)];
     expect(expectedKbps(small, ReceiveLimit.p1080, ReceiveFps.fps30), 700);
   });
 
@@ -32,7 +55,7 @@ void main() {
     expect(expectedKbps(const [], ReceiveLimit.none, ReceiveFps.none), isNull);
     expect(
       expectedKbps(
-        const [(width: 640, height: 360, kbps: 0)],
+        const [(height: 360, kbps: 0)],
         ReceiveLimit.none,
         ReceiveFps.none,
       ),
