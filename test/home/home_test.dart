@@ -357,6 +357,7 @@ void main() {
         originServerTs: DateTime(2026, 12, 12, 14, minute),
         room: client.getRoomById(_room)!,
       );
+      setUp(() => client.storedEvent(message(r'$read', 2)));
       List<String> unread(ProviderContainer c) {
         final state = c.read(forYouProvider);
         return [

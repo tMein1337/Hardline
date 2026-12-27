@@ -35,17 +35,82 @@ void main() {
     expect(reach(null), [1, 2]);
   });
 
-  test('the event a receipt names decides, its own time only without it', () {
-    bool covers(int sent, {DateTime? namedAt}) => receiptCovers(
-      at(20),
-      eventId: '\$$sent',
-      time: time(sent),
-      namedAt: namedAt,
+  group('ReadElsewhere', () {
+    late FakeMatrixClient client;
+    late Room room;
+    late ReadElsewhere elsewhere;
+
+    setUp(() {
+      client = FakeMatrixClient()
+        ..addRoom(_room, name: 'General', members: ['@friend:example.org']);
+      room = client.getRoomById(_room)!;
+      elsewhere = ReadElsewhere(client);
+    });
+
+    void receipt(String id, int ts) => room.receiptState = LatestReceiptState(
+      global: LatestReceiptStateForTimeline.empty(),
+      mainThread: LatestReceiptStateForTimeline.empty()
+        ..ownPublic = LatestReceiptStateData(id, ts),
     );
-    expect(covers(10), isTrue);
-    expect(covers(30), isFalse);
-    expect(covers(10, namedAt: time(5)), isFalse);
-    expect(covers(10, namedAt: time(10)), isTrue);
-    expect(covers(20, namedAt: time(5)), isTrue, reason: 'named itself');
+    void stored(String id, int ts) => client.storedEvent(
+      Event(
+        content: {'msgtype': 'm.text', 'body': id},
+        type: EventTypes.Message,
+        eventId: id,
+        senderId: '@friend:example.org',
+        originServerTs: time(ts),
+        room: room,
+      ),
+    );
+    Future<bool> read(String id, int ts, {bool isReaction = false}) async {
+      var read = false;
+      await elsewhere.check([
+        (
+          eventId: id,
+          roomId: _room,
+          time: time(ts),
+          thread: kMainThread,
+          threadFrom: id,
+          isReaction: isReaction,
+        ),
+      ], (_) => read = true);
+      return read;
+    }
+
+    test('the stored order decides, whatever the clocks say', () async {
+      client.storedOrder([r'$new', r'$named', r'$old']);
+      receipt(r'$named', 50);
+      expect(await read(r'$old', 99), isTrue);
+      expect(await read(r'$named', 99), isTrue);
+      expect(await read(r'$new', 1), isFalse);
+    });
+
+    test('what is no longer stored is older than what is', () async {
+      client.storedOrder([r'$named']);
+      receipt(r'$named', 50);
+      expect(await read(r'$gone', 99), isTrue);
+    });
+
+    test('an event that arrives after its receipt still counts', () async {
+      client.storedOrder([r'$mention']);
+      receipt(r'$named', 50);
+      expect(await read(r'$mention', 10), isFalse);
+      client.storedOrder([r'$named', r'$mention']);
+      expect(await read(r'$mention', 10), isTrue);
+    });
+
+    test('before a gap the time of the named event decides', () async {
+      stored(r'$named', 20);
+      receipt(r'$named', 90);
+      expect(await read(r'$earlier', 10), isTrue);
+      expect(await read(r'$later', 30), isFalse);
+    });
+
+    test('a reaction is read once its room is', () async {
+      client.storedOrder([r'$reaction', r'$named']);
+      receipt(r'$named', 50);
+      expect(await read(r'$reaction', 40, isReaction: true), isTrue);
+      expect(await read(r'$reaction', 60, isReaction: true), isFalse);
+    });
   });
 }
