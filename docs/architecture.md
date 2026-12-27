@@ -308,6 +308,21 @@ texture ids.
 Because the engine finds `overlayMain` by name in the library with `main`, the
 integration tests must be run with `flutter drive`, not `flutter test`.
 
+## Hotkeys on mouse buttons
+
+A key is registered with the system as a global hotkey, which takes it from
+every other program. No system registers a mouse button, so the runner only
+watches the bound ones and reports each press (`watchMouseButtons` in
+`overlay_channel.dart`): raw input on Windows, event monitors on macOS,
+XInput 2 on X11. Wayland allows neither. `HotkeyBinder` decides what a press
+means:
+
+- The exact chord wins. Otherwise a button bound on its own fires whatever
+  modifiers are held, because a game often has Shift or Ctrl down.
+- The call's hotkeys are watched only during a call.
+- One press reaches system-wide hotkeys, the app's own and push to talk alike.
+  The settings name such a clash (`mouse_hotkey_clash.dart`).
+
 ## Two chats side by side
 
 `features/shell/split_view.dart` holds the state, `split_chat_area.dart` draws
