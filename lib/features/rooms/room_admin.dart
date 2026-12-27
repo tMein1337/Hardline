@@ -298,7 +298,7 @@ class RoomAdmin {
     } on MatrixException catch (error) {
       // A server that no longer knows the room has nothing to leave: an admin
       // removed it there. The SDK has already dropped it here.
-      gone = _roomIsGone(error);
+      gone = await _isGone(roomId, error);
       if (!gone) rethrow;
     }
     // Forgotten as well, so it does not sit in the account as a room this
@@ -309,6 +309,22 @@ class RoomAdmin {
     } on MatrixException {
       // Nor does it have to be able to forget what it does not know.
       if (!gone) rethrow;
+    }
+  }
+
+  /// Whether [error] came from leaving a room this account is not in anyway.
+  ///
+  /// These are the codes the SDK drops a room for, but servers also use them
+  /// for failures that leave the account in it, so the server is asked.
+  Future<bool> _isGone(String roomId, MatrixException error) async {
+    if (error.error != MatrixError.M_NOT_FOUND &&
+        error.error != MatrixError.M_UNKNOWN) {
+      return false;
+    }
+    try {
+      return !(await _client.getJoinedRooms()).contains(roomId);
+    } catch (_) {
+      return false;
     }
   }
 
@@ -439,13 +455,6 @@ class RoomAdmin {
     return text.length > 120 ? '${text.substring(0, 117)}…' : text;
   }
 }
-
-/// Whether the server says that it does not know the room at all.
-///
-/// Read from the body, since the SDK drops the status. Synapse words it like
-/// this with M_UNKNOWN, which on its own could be any failure.
-bool _roomIsGone(MatrixException error) =>
-    error.errcode == 'M_NOT_FOUND' || error.errorMessage == 'Not a known room';
 
 /// Why leaving a room failed, in words for the person leaving.
 ///

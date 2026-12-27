@@ -56,25 +56,31 @@ void main() {
       await expectLater(admin.leave(_room), throwsA(isA<MatrixException>()));
       expect(client.calls, ['leave $_room']);
 
-      // As Synapse says it, and as the specification would have it.
       for (final code in ['M_UNKNOWN', 'M_NOT_FOUND']) {
-        client.addRoom(_room, name: 'Room');
-        client.calls.clear();
-        client.refuse['leave'] = MatrixException.fromJson({
+        final refusal = MatrixException.fromJson({
           'errcode': code,
-          'error': code == 'M_UNKNOWN' ? 'Not a known room' : 'No such room',
+          'error': 'Not a known room',
         });
-        client.refuse['forget'] = client.refuse['leave']!;
-        await admin.leave(_room);
-        expect(client.calls, ['leave $_room', 'forget $_room']);
-      }
+        client.refuse['leave'] = client.refuse['forget'] = refusal;
 
-      client.addRoom(_room, name: 'Room');
-      client.refuse['leave'] = MatrixException.fromJson({
-        'errcode': 'M_UNKNOWN',
-        'error': 'Internal server error',
-      });
-      await expectLater(admin.leave(_room), throwsA(isA<MatrixException>()));
+        client.addRoom(_room, name: 'Room');
+        client.joinedOnServer = [];
+        client.calls.clear();
+        await admin.leave(_room);
+        expect(client.calls, ['leave $_room', 'joined', 'forget $_room']);
+
+        // The same code for a failure that leaves the account in the room.
+        client.addRoom(_room, name: 'Room');
+        client.joinedOnServer = [_room];
+        await expectLater(admin.leave(_room), throwsA(refusal));
+
+        // Nor is it taken for gone when that cannot be found out.
+        client.addRoom(_room, name: 'Room');
+        client.joinedOnServer = [];
+        client.refuse['joined'] = refusal;
+        await expectLater(admin.leave(_room), throwsA(refusal));
+        client.refuse.remove('joined');
+      }
     });
 
     test('removing, banning and lifting a ban', () async {
