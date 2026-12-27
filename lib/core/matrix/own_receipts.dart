@@ -60,6 +60,8 @@ typedef MaybeRead = ({
   bool synced,
 });
 
+typedef _Found = ({DateTime sentAt, String thread, bool isMine});
+
 /// An event could not be looked up for now.
 class _TryLater implements Exception {}
 
@@ -77,7 +79,7 @@ class ReadElsewhere {
   final DateTime Function() now;
 
   /// What was asked of the server or the store before, by event id.
-  final _found = <String, Future<({DateTime sentAt, String thread})?>>{};
+  final _found = <String, Future<_Found?>>{};
 
   /// Lookups that failed, how often, and when to try again.
   final _failed = <String, ({int times, DateTime retry})>{};
@@ -130,6 +132,7 @@ class ReadElsewhere {
       final order = await (orders[room.id] ??= _order(room));
       final own = order.indexOf(item.eventId);
       final byTime = <String>{};
+      final mineByTime = <String>{};
       for (final receipt in receipts) {
         if (receipt.eventId == item.eventId) return true;
         // Other clients put no receipt on a reaction, so for one it has to do
@@ -143,6 +146,9 @@ class ReadElsewhere {
           if (named >= 0 && named <= own) return true;
           // Older than what is stored, or not here yet: ask again.
           if (named < 0) settled = false;
+          // The SDK stores what you send here as the newest, even if the next
+          // sync brings something that was sent before it.
+          if (named > own) mineByTime.add(receipt.eventId);
           continue;
         }
         // What a sync brought and is not there any more is from before a gap.
@@ -153,10 +159,15 @@ class ReadElsewhere {
       }
       // Only the times are left to compare. Last, as it may take the server,
       // and each for itself, as one that fails says nothing about the others.
-      for (final named in byTime) {
+      //
+      // One that is gone from the server, as after a purge, reads nothing: what
+      // was newer would be lost, and what was older is gone as well.
+      for (final named in {...byTime, ...mineByTime}) {
         try {
-          final sentAt = (await _find(room, named))?.sentAt;
-          if (sentAt != null && !sentAt.isBefore(item.time)) return true;
+          final event = await _find(room, named);
+          if (event == null) continue;
+          if (!event.isMine && !byTime.contains(named)) continue;
+          if (!event.sentAt.isBefore(item.time)) return true;
         } on _TryLater {
           settled = false;
         }
@@ -180,7 +191,7 @@ class ReadElsewhere {
 
   /// Null if the event is gone for good. Throws [_TryLater] if the server
   /// could not be asked, and then does not ask again for a while.
-  Future<({DateTime sentAt, String thread})?> _find(Room room, String eventId) {
+  Future<_Found?> _find(Room room, String eventId) {
     final failed = _failed[eventId];
     if (failed != null && now().isBefore(failed.retry)) {
       return Future.error(_TryLater());
@@ -190,7 +201,11 @@ class ReadElsewhere {
         final event = await room.getEventById(eventId);
         _failed.remove(eventId);
         if (event == null) return null;
-        return (sentAt: event.originServerTs, thread: threadIdOf(event));
+        return (
+          sentAt: event.originServerTs,
+          thread: threadIdOf(event),
+          isMine: event.senderId == _client.userID,
+        );
       } catch (error) {
         debugPrint('Could not look up $eventId: $error');
         unawaited(_found.remove(eventId));

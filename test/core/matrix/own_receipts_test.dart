@@ -52,16 +52,17 @@ void main() {
       mainThread: LatestReceiptStateForTimeline.empty()
         ..ownPublic = LatestReceiptStateData(id, ts),
     );
-    void stored(String id, int ts) => client.storedEvent(
-      Event(
-        content: {'msgtype': 'm.text', 'body': id},
-        type: EventTypes.Message,
-        eventId: id,
-        senderId: '@friend:example.org',
-        originServerTs: time(ts),
-        room: room,
-      ),
-    );
+    void stored(String id, int ts, {String sender = '@friend:example.org'}) =>
+        client.storedEvent(
+          Event(
+            content: {'msgtype': 'm.text', 'body': id},
+            type: EventTypes.Message,
+            eventId: id,
+            senderId: sender,
+            originServerTs: time(ts),
+            room: room,
+          ),
+        );
     Future<bool> read(
       String id,
       int ts, {
@@ -130,6 +131,20 @@ void main() {
       receipt(r'$new', 90);
       room.receiptState.global.ownPrivate = at(5);
       expect(await read(r'$gone', 10), isTrue);
+    });
+
+    test('your own message may be stored too early', () async {
+      stored(r'$mine', 20, sender: '@me:example.org');
+      client.storedOrder([r'$mention', r'$mine']);
+      receipt(r'$mine', 90);
+      expect(await read(r'$mention', 10), isTrue);
+      client.storedOrder([r'$later', r'$mine']);
+      expect(await read(r'$later', 30), isFalse);
+    });
+
+    test('an event gone from the server reads nothing', () async {
+      receipt(r'$purged', 90);
+      expect(await read(r'$mention', 10), isFalse);
     });
 
     test('an event that arrives after its receipt still counts', () async {
