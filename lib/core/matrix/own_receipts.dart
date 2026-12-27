@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
@@ -54,7 +55,13 @@ typedef MaybeRead = ({
   /// The event whose thread this is in: itself, or what a reaction is on.
   String threadFrom,
   bool isReaction,
+
+  /// Whether a sync brought it, so that it was stored in the timeline once.
+  bool synced,
 });
+
+/// An event could not be looked up for now.
+class _TryLater implements Exception {}
 
 /// Finds out what your own receipts from other devices cover.
 ///
@@ -62,12 +69,17 @@ typedef MaybeRead = ({
 /// timeline decides, not when the receipt was sent: one sent just now while
 /// scrolled up in the backlog reads nothing newer.
 class ReadElsewhere {
-  ReadElsewhere(this._client);
+  ReadElsewhere(this._client, {DateTime Function() now = DateTime.now})
+    : _now = now;
 
   final Client _client;
+  final DateTime Function() _now;
 
   /// What was asked of the server or the store before, by event id.
   final _found = <String, Future<({DateTime sentAt, String thread})?>>{};
+
+  /// Lookups that failed, how often, and when to try again.
+  final _failed = <String, ({int times, DateTime retry})>{};
 
   /// The receipts each event was last checked against, to no avail.
   final _checked = <String, String>{};
@@ -84,6 +96,8 @@ class ReadElsewhere {
         () async {
           try {
             if (await _isRead(item, orders)) onRead(item.eventId);
+          } on _TryLater {
+            // With one of the next syncs.
           } catch (error) {
             debugPrint('Could not check receipts for ${item.eventId}: $error');
           }
@@ -102,9 +116,17 @@ class ReadElsewhere {
     final now = _fingerprint(room);
     if (now.isEmpty || _checked[item.eventId] == now) return false;
 
-    final thread = item.thread ?? (await _find(room, item.threadFrom))?.thread;
-    final receipts = ownReceipts(room, thread);
     var settled = true;
+    var thread = item.thread;
+    if (thread == null) {
+      try {
+        thread = (await _find(room, item.threadFrom))?.thread;
+      } on _TryLater {
+        // Unthreaded receipts count all the same.
+        settled = false;
+      }
+    }
+    final receipts = ownReceipts(room, thread);
     if (receipts.isNotEmpty) {
       final order = await (orders[room.id] ??= _order(room));
       final own = order.indexOf(item.eventId);
@@ -117,8 +139,13 @@ class ReadElsewhere {
         }
         final named = order.indexOf(receipt.eventId);
         if (named >= 0) {
-          // Newest first. What is not there is from before a gap.
-          if (own < 0 || named <= own) return true;
+          // Newest first. What a sync brought and is not there any more is from
+          // before a gap. The rest may be newer than anything stored.
+          if (own >= 0 ? named <= own : item.synced) return true;
+          if (own >= 0) continue;
+          final sentAt = (await _find(room, receipt.eventId))?.sentAt;
+          if (sentAt != null && !sentAt.isBefore(item.time)) return true;
+          settled = false;
         } else if (own >= 0) {
           // Older than what is stored, or not here yet: ask again.
           settled = false;
@@ -145,22 +172,32 @@ class ReadElsewhere {
     return ids;
   }
 
-  Future<({DateTime sentAt, String thread})?> _find(
-    Room room,
-    String eventId,
-  ) => _found[eventId] ??= () async {
-    try {
-      final event = await room.getEventById(eventId);
-      if (event != null) {
-        return (sentAt: event.originServerTs, thread: threadIdOf(event));
-      }
-    } catch (error) {
-      debugPrint('Could not look up $eventId: $error');
+  /// Null if the event is gone for good. Throws [_TryLater] if the server
+  /// could not be asked, and then does not ask again for a while.
+  Future<({DateTime sentAt, String thread})?> _find(Room room, String eventId) {
+    final failed = _failed[eventId];
+    if (failed != null && _now().isBefore(failed.retry)) {
+      return Future.error(_TryLater());
     }
-    // Asked again with the next receipt.
-    unawaited(_found.remove(eventId));
-    return null;
-  }();
+    return _found[eventId] ??= () async {
+      try {
+        final event = await room.getEventById(eventId);
+        _failed.remove(eventId);
+        if (event == null) return null;
+        return (sentAt: event.originServerTs, thread: threadIdOf(event));
+      } catch (error) {
+        debugPrint('Could not look up $eventId: $error');
+        unawaited(_found.remove(eventId));
+        final times = failed?.times ?? 0;
+        _failed[eventId] = (
+          times: times + 1,
+          // One minute, doubling to about an hour.
+          retry: _now().add(Duration(minutes: 1 << min(times, 6))),
+        );
+        throw _TryLater();
+      }
+    }();
+  }
 
   static String _fingerprint(Room room) {
     final state = room.receiptState;

@@ -490,7 +490,7 @@ void main() {
       final room = client.getRoomById(_room)!;
       final lookup = Completer<void>();
       client
-        ..holdEvents(lookup.future)
+        ..holdEvents(() => lookup.future)
         ..storedEvent(
           Event(
             content: {'msgtype': 'm.text', 'body': 'mine'},

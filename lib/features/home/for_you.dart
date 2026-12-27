@@ -275,6 +275,7 @@ class ForYouLog extends Notifier<ForYouState> {
             thread: e.thread,
             threadFrom: e.target ?? e.eventId,
             isReaction: e.kind == ForYouKind.reaction,
+            synced: true,
           ),
     ],
     (eventId) {

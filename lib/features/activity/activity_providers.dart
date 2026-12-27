@@ -190,6 +190,8 @@ class _ReadElsewhereLog extends Notifier<Set<String>> {
                 thread: r.thread,
                 threadFrom: r.eventId,
                 isReaction: false,
+                // Or the backfill did, which is ahead of the first sync.
+                synced: false,
               ),
         ],
         (eventId) {

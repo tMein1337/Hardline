@@ -62,7 +62,12 @@ void main() {
         room: room,
       ),
     );
-    Future<bool> read(String id, int ts, {bool isReaction = false}) async {
+    Future<bool> read(
+      String id,
+      int ts, {
+      bool isReaction = false,
+      bool synced = true,
+    }) async {
       var read = false;
       await elsewhere.check([
         (
@@ -72,6 +77,7 @@ void main() {
           thread: kMainThread,
           threadFrom: id,
           isReaction: isReaction,
+          synced: synced,
         ),
       ], (_) => read = true);
       return read;
@@ -89,6 +95,33 @@ void main() {
       client.storedOrder([r'$named']);
       receipt(r'$named', 50);
       expect(await read(r'$gone', 99), isTrue);
+    });
+
+    test('what the backfill found may be newer than the store', () async {
+      stored(r'$named', 20);
+      client.storedOrder([r'$named']);
+      receipt(r'$named', 90);
+      expect(await read(r'$older', 10, synced: false), isTrue);
+      expect(await read(r'$newer', 30, synced: false), isFalse);
+    });
+
+    test('a failed lookup is tried again, but not with every sync', () async {
+      var asked = 0;
+      client.holdEvents(() {
+        asked++;
+        return Future.error(StateError('offline'));
+      });
+      receipt(r'$named', 90);
+      var now = DateTime(2026);
+      elsewhere = ReadElsewhere(client, now: () => now);
+      expect(await read(r'$earlier', 10), isFalse);
+      expect(await read(r'$earlier', 10), isFalse);
+      expect(asked, 1);
+
+      client.holdEvents(null);
+      stored(r'$named', 20);
+      now = now.add(const Duration(minutes: 2));
+      expect(await read(r'$earlier', 10), isTrue);
     });
 
     test('an event that arrives after its receipt still counts', () async {
