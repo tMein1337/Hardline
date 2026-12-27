@@ -23,6 +23,7 @@ import 'package:hardline/features/shell/floating/side_card.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
 import 'package:hardline/features/shell/split_view.dart';
 import 'package:hardline/features/spaces/space_summary.dart';
+import 'package:hardline/features/spaces/widgets/space_picture.dart';
 import 'package:hardline/theme/app_layout.dart';
 import 'package:hardline/theme/color_slots.dart';
 import 'package:hardline/theme/metrics.dart';
@@ -270,6 +271,16 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       await finger.moveTo(at(ids[1]));
       await tester.pumpAndSettle();
+      // The one under the finger is written as in the grid.
+      final initials = tester.widget<RichText>(
+        find
+            .descendant(
+              of: find.byType(SpacePicture).last,
+              matching: find.byType(RichText),
+            )
+            .first,
+      );
+      expect(initials.text.style?.decoration, isNot(TextDecoration.underline));
       final second = await tester.startGesture(at(ids[2]));
       await tester.pump(const Duration(seconds: 1));
       await finger.up();

@@ -1433,7 +1433,7 @@ void main() {
           tester.getCenter(tile(id)),
           kind: PointerDeviceKind.mouse,
         );
-        await gesture.moveBy(const Offset(8, 0));
+        await gesture.moveBy(const Offset(20, 0));
         await tester.pumpAndSettle();
         return gesture;
       }
@@ -1660,6 +1660,17 @@ void main() {
         expect(drawn(tester).last, kOtherRoomsId);
       });
 
+      testWidgets('a click that slips still opens a space', (tester) async {
+        await pump(tester, values: open);
+        final gesture = await tester.startGesture(
+          tester.getCenter(tile(second)),
+          kind: PointerDeviceKind.mouse,
+        );
+        await gesture.moveBy(const Offset(10, 0));
+        await drop(tester, gesture);
+        expect(read(tester).read(selectedSpaceIdProvider), second);
+      });
+
       testWidgets('picking up a space at the edge does not scroll', (
         tester,
       ) async {
@@ -1676,7 +1687,7 @@ void main() {
           tester.getRect(list.first).bottomCenter - const Offset(0, 12),
           kind: PointerDeviceKind.mouse,
         );
-        await gesture.moveBy(const Offset(0, 8));
+        await gesture.moveBy(const Offset(20, 0));
         await gesture.moveBy(const Offset(0, 2));
         for (var i = 0; i < 20; i++) {
           await tester.pump(const Duration(milliseconds: 16));

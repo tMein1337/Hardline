@@ -307,6 +307,8 @@ class DmDraggable extends ConsumerWidget {
     return DeviceDraggable<DmDragData>(
       touch: touch,
       onPick: ref.read(dmDragProvider.notifier).pointer.claimAt,
+      // As far as a click may slip: it is what spaces are mostly for.
+      mouseSlop: data.space != null ? kTouchSlop : _kMouseDragSlop,
       data: data,
       maxSimultaneousDrags: 1,
       dragAnchorStrategy: pointerDragAnchorStrategy,

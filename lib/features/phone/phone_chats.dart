@@ -664,15 +664,18 @@ class _GridDraggable extends StatelessWidget {
       onHeld: openMenu,
       ghost: Transform.translate(
         offset: const Offset(-_size / 2, -_size / 2),
-        child: space != null
-            ? SpacePicture(space: space, size: _size, radius: _size * 0.3)
-            : RoomAvatar(
-                name: room!.name,
-                seed: room.id,
-                mxcUri: room.avatarMxc,
-                faces: room.faces,
-                size: _size,
-              ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: space != null
+              ? SpacePicture(space: space, size: _size, radius: _size * 0.3)
+              : RoomAvatar(
+                  name: room!.name,
+                  seed: room.id,
+                  mxcUri: room.avatarMxc,
+                  faces: room.faces,
+                  size: _size,
+                ),
+        ),
       ),
       whenDragging: Center(
         child: Padding(
