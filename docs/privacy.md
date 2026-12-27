@@ -122,9 +122,11 @@ already indexed stays until `Delete index…`, in the row under it, is used.
 ### "For you" on Home
 
 Home's "For you" keeps the last 30 replies, mentions and reactions addressed to
-you: room, thread, sender, time and **the text of the message** (for a reaction, your
-own message), and which you have read. An entry goes when its message (or, for
-a reaction, your message) is deleted. It lives in a `hardline_values` table
+you: room, thread, sender, time and **the text of the message** (for a
+reaction, your own message), and which you have read. Your own read receipts
+from other devices count too; to compare one, Hardline may ask your homeserver
+for the event it names. An entry goes when its message (or, for a reaction,
+your message) is deleted. It lives in a `hardline_values` table
 **inside the account database**, one list per account, so on-device encryption
 covers it and signing the account out deletes it. Versions before this one kept
 it in the preference store as `home_for_you_v1`, shared by all accounts; it is
