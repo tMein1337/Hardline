@@ -203,6 +203,32 @@ void main() {
     expect(find.textContaining('Could not leave'), findsNothing);
   });
 
+  testWidgets('a room menu says when the server cannot process a leave', (
+    tester,
+  ) async {
+    client.refuse['leave'] = MatrixException.fromJson({
+      'errcode': 'M_FORBIDDEN',
+      'error':
+          r"Event $a has duplicate auth_events for ('m.room.member', "
+          r"'@me:example.org'): $b and $c",
+    });
+    await pump(
+      tester,
+      (_) => opener((context) => openRoomMenu(context, _room)),
+    );
+    await tester.tap(find.byKey(const Key('open')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('room_menu_leave')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Leave'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.textContaining('contradict each other'), findsOneWidget);
+    expect(find.textContaining('auth_events'), findsNothing);
+    await tester.pumpAndSettle(const Duration(seconds: 10));
+  });
+
   testWidgets('a room menu files the room and marks it unread', (tester) async {
     Future<void> open() async {
       await tester.tap(find.byKey(const Key('open')));

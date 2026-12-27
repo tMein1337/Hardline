@@ -231,7 +231,7 @@ class _RoomMenu extends ConsumerWidget {
                     .select(kHomeSpaceId);
               }
             } catch (error) {
-              notices?.failed(l10n.couldNotLeaveError(error));
+              notices?.failed(describeLeaveFailure(error));
             }
           },
         ),

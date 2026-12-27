@@ -441,6 +441,7 @@
   "couldNotJoinCall": "Konnte dem Anruf nicht beitreten",
   "couldNotJoinNew": "Konnte dem neuen Raum nicht beitreten: {error}",
   "couldNotLeaveError": "Konnte nicht verlassen: {error}",
+  "couldNotLeaveServerRecords": "Konnte nicht verlassen: Dein Homeserver hat widersprüchliche Daten zu diesem Raum. Das muss sein Admin reparieren.",
   "couldNotLoadError": "Konnte nicht laden: {error}",
   "couldNotLoadPicture": "Konnte dieses Bild nicht in voller Größe laden. Herunterladen geht trotzdem.",
   "couldNotLoadThem": "Konnte sie nicht laden.",

@@ -419,6 +419,15 @@ class FakeMatrixClient extends Client {
     return roomId;
   }
 
+  /// The rooms the server says this account is in.
+  List<String> joinedOnServer = [];
+
+  @override
+  Future<List<String>> getJoinedRooms() async {
+    _request('joined');
+    return joinedOnServer;
+  }
+
   @override
   Future<void> leaveRoom(String roomId, {String? reason}) async =>
       _request('leave $roomId');
