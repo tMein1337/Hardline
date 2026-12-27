@@ -271,14 +271,21 @@ List<RoomMember> _describe(Room room, List<User> users) {
           // Roles mean something for people who are in the room. Somebody
           // invited or banned can be given a level, and nothing reads it.
           grantable: standing == MemberStanding.joined
-              ? [
-                  for (final role in RoomRole.values)
-                    if (role.level != user.powerLevel.level &&
-                        capabilities.canSetLevel(room, user.id, role.level))
-                      role,
-                ]
+              ? grantableRoles(room, user.id)
               : const [],
         ),
+  ];
+}
+
+/// The roles this account may give [userId] in [room], their current one
+/// aside.
+List<RoomRole> grantableRoles(Room room, String userId) {
+  final current = room.getPowerLevelByUserId(userId).level;
+  return [
+    for (final role in RoomRole.values)
+      if (role.level != current &&
+          capabilities.canSetLevel(room, userId, role.level))
+        role,
   ];
 }
 

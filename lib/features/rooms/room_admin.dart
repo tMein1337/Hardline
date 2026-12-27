@@ -228,12 +228,12 @@ class RoomAdmin {
   ).setGuestAccess(allowed ? GuestAccess.canJoin : GuestAccess.forbidden);
 
   /// Removes somebody. They can come back if the room lets them.
-  Future<void> kick(String roomId, String userId) =>
-      _require(roomId).kick(userId);
+  Future<void> kick(String roomId, String userId, {String? reason}) =>
+      _client.kick(_require(roomId).id, userId, reason: reason);
 
   /// Removes somebody and keeps them out.
-  Future<void> ban(String roomId, String userId) =>
-      _require(roomId).ban(userId);
+  Future<void> ban(String roomId, String userId, {String? reason}) =>
+      _client.ban(_require(roomId).id, userId, reason: reason);
 
   /// Lifts a ban. It does not bring them back; they have to rejoin, or be
   /// invited.

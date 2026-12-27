@@ -397,9 +397,12 @@ class FakeMatrixClient extends Client {
     _request('read $roomId $mFullyRead');
   }
 
+  static String _because(String? reason) =>
+      reason == null ? '' : ' because $reason';
+
   @override
   Future<void> kick(String roomId, String userId, {String? reason}) async {
-    _request('kick $roomId $userId');
+    _request('kick $roomId $userId${_because(reason)}');
     _membership(roomId, userId, Membership.leave);
   }
 
@@ -443,7 +446,7 @@ class FakeMatrixClient extends Client {
 
   @override
   Future<void> ban(String roomId, String userId, {String? reason}) async {
-    _request('ban $roomId $userId');
+    _request('ban $roomId $userId${_because(reason)}');
     _membership(roomId, userId, Membership.ban);
   }
 

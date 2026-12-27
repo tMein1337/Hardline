@@ -50,6 +50,7 @@ class VoiceActivityRow extends ConsumerWidget {
         userId: activity.userId,
         displayName: activity.displayName,
         avatarMxc: activity.avatarMxc,
+        seenIn: activity.roomId,
       ),
       // `isInCallFor` lives on a ChangeNotifier, not in provider state, so it
       // has to be read through a listenable — exactly as `_JoinCallIcon` in the

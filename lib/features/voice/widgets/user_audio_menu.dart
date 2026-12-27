@@ -9,6 +9,7 @@ import '../../../core/platform/browser_media.dart'
 import '../../activity/activity_prefs_controller.dart';
 import '../../common/context_card.dart';
 import '../../people/person_cards.dart';
+import '../../rooms/widgets/moderation_rows.dart';
 import '../call_controller_provider.dart';
 import '../voice_participant.dart';
 import '../voice_prefs_controller.dart';
@@ -84,9 +85,15 @@ class UserAudioMenu extends ConsumerWidget {
                     userId: participant.userId,
                     displayName: participant.displayName,
                     avatarMxc: participant.avatarMxc,
+                    roomId: roomId,
                   ),
                 ),
               ),
+            ),
+            ModerationRows(
+              roomId: roomId,
+              userId: participant.userId,
+              name: participant.displayName,
             ),
           ],
         ),

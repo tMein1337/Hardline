@@ -2787,6 +2787,59 @@
   "myServer": "My server",
   "mySites": "My sites",
   "name": "Name",
+  "moderateInRoom": "In #{room}",
+  "@moderateInRoom": {
+    "placeholders": {
+      "room": {}
+    }
+  },
+  "moderateInGroup": "In {room}",
+  "@moderateInGroup": {
+    "placeholders": {
+      "room": {}
+    }
+  },
+  "role": "Role",
+  "onlyRoom": "Only #{room}",
+  "@onlyRoom": {
+    "placeholders": {
+      "room": {}
+    }
+  },
+  "allOfSpace": "All of {space}",
+  "@allOfSpace": {
+    "placeholders": {
+      "space": {}
+    }
+  },
+  "nameRemovedFromSpace": "{name} was removed from {space}.",
+  "@nameRemovedFromSpace": {
+    "placeholders": {
+      "name": {},
+      "space": {}
+    }
+  },
+  "nameBannedFromSpace": "{name} was banned from {space}.",
+  "@nameBannedFromSpace": {
+    "placeholders": {
+      "name": {},
+      "space": {}
+    }
+  },
+  "leftOutRooms": "Left out: {rooms}.",
+  "@leftOutRooms": {
+    "placeholders": {
+      "rooms": {}
+    }
+  },
+  "roomsYouAreNotIn": "{count, plural, =1{1 room you are not in} other{{count} rooms you are not in}}",
+  "@roomsYouAreNotIn": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "nameBanned": "{name} was banned.",
   "@nameBanned": {
     "placeholders": {
