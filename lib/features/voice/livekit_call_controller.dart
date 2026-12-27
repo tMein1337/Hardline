@@ -1280,6 +1280,7 @@ class LiveKitCallController extends ChangeNotifier {
   /// withdrawal and list us again. While joining, it waits for the join, which
   /// publishes on its own and may have done so already with older flags.
   Future<void> _republishMembership() async {
+    if (_disposed) return;
     if (_status == CallStatus.joining) _republishOnceConnected = true;
     if (!isInCall) return;
     final roomId = _roomId;
@@ -2394,9 +2395,16 @@ class LiveKitCallController extends ChangeNotifier {
       );
       _muteAnnouncer.succeeded();
       return eventId;
-    } catch (_) {
-      // Only for the call still going: a retry after it would be for nothing.
-      if (isInCall) _muteAnnouncer.failed();
+    } catch (error) {
+      // Only for the call still going. Once disposed nobody would withdraw
+      // what a retry publishes, and we would stay listed for hours.
+      if (!_disposed && isInCall) {
+        _muteAnnouncer.failed(
+          forGood:
+              error is MatrixException &&
+              error.error == MatrixError.M_FORBIDDEN,
+        );
+      }
       rethrow;
     }
   }

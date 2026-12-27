@@ -54,23 +54,41 @@ void main() {
     expect(sent, isEmpty);
   });
 
-  testWidgets('tries again after a failure, but not for ever', (tester) async {
+  testWidgets('repeats a failed write until it arrives', (tester) async {
     works = false;
     toggle();
     await tester.pump(const Duration(seconds: 1));
-    for (var i = 0; i < 10; i++) {
-      await tester.pump(const Duration(seconds: 10));
+    // After 10, 20 and 40 seconds.
+    for (final (wait, count) in [(9, 1), (1, 2), (19, 2), (1, 3), (40, 4)]) {
+      await tester.pump(Duration(seconds: wait));
       announcer.check();
+      expect(sent, hasLength(count));
     }
-    expect(sent, [true, true, true, true]);
 
-    // The next change starts over, retries included.
+    works = true;
+    await tester.pump(const Duration(minutes: 5));
+    await tester.pump(const Duration(minutes: 30));
+    expect(sent, [true, true, true, true, true]);
+  });
+
+  testWidgets('a change does not wait for a retry', (tester) async {
+    works = false;
     toggle();
     await tester.pump(const Duration(seconds: 1));
-    expect(sent, hasLength(5));
     works = true;
-    await tester.pump(const Duration(seconds: 10));
-    expect(sent.sublist(4), [false, false]);
+    toggle();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(minutes: 30));
+    expect(sent, [true, false]);
+  });
+
+  testWidgets('a refused write is not repeated', (tester) async {
+    toggle();
+    announcer
+      ..sending()
+      ..failed(forGood: true);
+    await tester.pump(const Duration(minutes: 30));
+    expect(sent, isEmpty);
   });
 
   testWidgets('sends nothing once the call is over', (tester) async {
