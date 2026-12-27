@@ -266,6 +266,10 @@ the key backup on the homeserver.
   plus Hardline's own noise gate (`noise_gate.dart`) and push-to-talk.
   Changes apply to the running call, except the bitrate: it is read on joining,
   and the settings say so while the two differ (`callMicBitrateKbps`).
+- **Audio devices:** WebRTC goes back to the system defaults each time its audio
+  devices wake, so joining keeps them awake from selecting the chosen ones until
+  the microphone is published (`audio_device_wake.dart`). On Windows, "System
+  default" is the default communications device.
 - **Screen sharing:** through `flutter_webrtc`; on Windows with the shared
   app's audio, on Wayland through `linux/screencast/`, with the audio of every
   program but Hardline (`app_audio.cc`).
