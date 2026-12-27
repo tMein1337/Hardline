@@ -28,6 +28,7 @@ import 'package:hardline/features/shell/floating/room_card.dart';
 import 'package:hardline/features/shell/floating/shell_prefs.dart';
 import 'package:hardline/features/shell/floating/side_card.dart';
 import 'package:hardline/features/shell/floating/space_dock.dart';
+import 'package:hardline/features/shell/floating/space_order.dart';
 import 'package:hardline/features/shell/room_navigation.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
 import 'package:hardline/features/spaces/space_summary.dart';
@@ -1408,6 +1409,597 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
       expect(find.textContaining('Unpinned '), findsNothing);
+    });
+
+    group('spaces in the dock', () {
+      const second = '!second:example.org';
+      const sub = '!sub:example.org';
+      const pinsKey = 'pinned_dms_v1:@me:example.org';
+      const orderKey = 'space_order_v1:@me:example.org';
+      const open = {'shell_prefs_v1': '{"dockAutoHide":false}'};
+
+      setUp(() => client.addRoom(second, name: 'Uni', space: true));
+
+      ProviderContainer read(WidgetTester tester) =>
+          ProviderScope.containerOf(tester.element(find.byType(FloatingShell)));
+      List<String> drawn(WidgetTester tester) => [
+        for (final entry in read(tester).read(dockEntriesProvider).items)
+          entry.id,
+      ];
+      Finder tile(String id) => find.byKey(Key('dock_$id'));
+
+      Future<TestGesture> lift(WidgetTester tester, String id) async {
+        final gesture = await tester.startGesture(
+          tester.getCenter(tile(id)),
+          kind: PointerDeviceKind.mouse,
+        );
+        await gesture.moveBy(const Offset(20, 0));
+        await tester.pumpAndSettle();
+        return gesture;
+      }
+
+      Future<void> drop(WidgetTester tester, TestGesture gesture) async {
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(read(tester).read(dmDragProvider), isNull);
+      }
+
+      testWidgets('Other rooms is dragged like any space', (tester) async {
+        await pump(tester, values: open);
+        expect(drawn(tester), [kHomeSpaceId, kOtherRoomsId, _space, second]);
+        final gesture = await lift(tester, kOtherRoomsId);
+        await gesture.moveTo(
+          tester.getCenter(tile(second)) + const Offset(0, 40),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Move here'), findsOneWidget);
+        expect(find.byKey(const Key('dock_space_slot')), findsOneWidget);
+        await drop(tester, gesture);
+
+        expect(drawn(tester), [kHomeSpaceId, _space, second, kOtherRoomsId]);
+        expect(read(tester).read(prefsProvider).getStringList(orderKey), [
+          _space,
+          second,
+          kOtherRoomsId,
+        ]);
+        expect(
+          tester.getTopLeft(tile(kOtherRoomsId)).dy,
+          greaterThan(tester.getTopLeft(tile(second)).dy),
+        );
+      });
+
+      testWidgets('a space let go outside goes back to its place', (
+        tester,
+      ) async {
+        await pump(tester, values: open);
+        final gesture = await lift(tester, second);
+        await gesture.moveTo(const Offset(900, 500));
+        await tester.pumpAndSettle();
+        expect(find.text('Drop in the dock'), findsOneWidget);
+        await drop(tester, gesture);
+        expect(drawn(tester), [kHomeSpaceId, kOtherRoomsId, _space, second]);
+        expect(read(tester).read(prefsProvider).containsKey(orderKey), isFalse);
+      });
+
+      testWidgets('pinned between people, and not listed twice', (
+        tester,
+      ) async {
+        await pump(
+          tester,
+          values: {
+            ...open,
+            pinsKey: [_dm],
+          },
+        );
+        final gesture = await lift(tester, second);
+        expect(find.byKey(const Key('top_pin_zone')), findsNothing);
+        await gesture.moveTo(
+          tester.getCenter(find.byKey(const Key('dock_dm_$_dm'))) -
+              const Offset(0, 15),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Pin to the dock'), findsOneWidget);
+        await drop(tester, gesture);
+        expect(read(tester).read(pinnedDmsProvider), [second, _dm]);
+        expect(tile(second), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('dock_pin_zone')),
+            matching: tile(second),
+          ),
+          findsOneWidget,
+        );
+        expect(drawn(tester), [kHomeSpaceId, second, kOtherRoomsId, _space]);
+      });
+
+      testWidgets('dragged out of the zone it is where it was', (tester) async {
+        await pump(
+          tester,
+          values: {
+            ...open,
+            pinsKey: [_space],
+            orderKey: [second, _space, kOtherRoomsId],
+          },
+        );
+        expect(drawn(tester), [kHomeSpaceId, _space, second, kOtherRoomsId]);
+        final gesture = await lift(tester, _space);
+        await gesture.moveTo(const Offset(900, 500));
+        await tester.pumpAndSettle();
+        expect(find.text('Release to unpin'), findsOneWidget);
+        await drop(tester, gesture);
+        expect(read(tester).read(pinnedDmsProvider), isEmpty);
+        expect(drawn(tester), [kHomeSpaceId, second, _space, kOtherRoomsId]);
+      });
+
+      testWidgets('dragged from the zone to a place in the list', (
+        tester,
+      ) async {
+        await pump(
+          tester,
+          values: {
+            ...open,
+            pinsKey: [_space],
+          },
+        );
+        final below = tester.getCenter(tile(second)) + const Offset(0, 60);
+        final gesture = await lift(tester, _space);
+        await gesture.moveTo(below);
+        await tester.pumpAndSettle();
+        expect(find.text('Unpin and move here'), findsOneWidget);
+        await drop(tester, gesture);
+        expect(read(tester).read(pinnedDmsProvider), isEmpty);
+        expect(drawn(tester), [kHomeSpaceId, kOtherRoomsId, second, _space]);
+      });
+
+      testWidgets('a slip of the mouse on the first space does not pin it', (
+        tester,
+      ) async {
+        await pump(tester, values: open);
+        final gesture = await lift(tester, kOtherRoomsId);
+        expect(find.byKey(const Key('dock_pin_zone')), findsOneWidget);
+        await drop(tester, gesture);
+        expect(read(tester).read(pinnedDmsProvider), isEmpty);
+
+        // Nor does it move one further down.
+        await drop(tester, await lift(tester, second));
+        expect(drawn(tester), [kHomeSpaceId, kOtherRoomsId, _space, second]);
+      });
+
+      testWidgets('subspaces go with their space, pinned or not', (
+        tester,
+      ) async {
+        client.addRoom(sub, name: 'Below', space: true);
+        client.child(_space, sub);
+        await pump(tester, values: open);
+        read(tester).read(selectedSpaceIdProvider.notifier).select(_space);
+        await tester.pumpAndSettle();
+        expect(drawn(tester), [
+          kHomeSpaceId,
+          kOtherRoomsId,
+          _space,
+          sub,
+          second,
+        ]);
+        expect(find.byKey(const Key('dock_space_drag_$sub')), findsNothing);
+
+        final gesture = await lift(tester, _space);
+        expect(tile(sub), findsNothing);
+        await gesture.moveTo(
+          tester.getCenter(find.byKey(const Key('dock_pin_zone'))),
+        );
+        await tester.pumpAndSettle();
+        await drop(tester, gesture);
+        expect(drawn(tester), [
+          kHomeSpaceId,
+          _space,
+          sub,
+          kOtherRoomsId,
+          second,
+        ]);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('dock_pin_zone')),
+            matching: tile(sub),
+          ),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets('a space joined after the first drag goes last', (
+        tester,
+      ) async {
+        await pump(
+          tester,
+          values: {
+            ...open,
+            orderKey: [_space, kOtherRoomsId],
+          },
+        );
+        expect(drawn(tester), [kHomeSpaceId, _space, kOtherRoomsId, second]);
+      });
+
+      testWidgets('the right-click menu pins Other rooms and unpins it', (
+        tester,
+      ) async {
+        await pump(tester, values: open);
+        await tester.tap(tile(kOtherRoomsId), buttons: kSecondaryMouseButton);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Pin to the dock'));
+        await tester.pumpAndSettle();
+        expect(read(tester).read(pinnedDmsProvider), [kOtherRoomsId]);
+
+        await tester.tap(tile(kOtherRoomsId), buttons: kSecondaryMouseButton);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Unpin from the dock'));
+        await tester.pumpAndSettle();
+        expect(read(tester).read(pinnedDmsProvider), isEmpty);
+      });
+
+      testWidgets('a drag at the end of a long dock scrolls it', (
+        tester,
+      ) async {
+        for (var i = 0; i < 25; i++) {
+          client.addRoom('!s$i:example.org', name: 'Space $i', space: true);
+        }
+        await pump(tester, values: open);
+        final dock = tester.getRect(find.byType(SpaceDock));
+        final gesture = await lift(tester, kOtherRoomsId);
+        final edge = tester
+            .getRect(
+              find.descendant(
+                of: find.byType(SpaceDock),
+                matching: find.byType(CustomScrollView),
+              ),
+            )
+            .bottom;
+        await gesture.moveTo(Offset(dock.center.dx, edge - 4));
+        for (var i = 0; i < 200; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await drop(tester, gesture);
+        expect(drawn(tester).last, kOtherRoomsId);
+      });
+
+      testWidgets('a flick in a single move counts', (tester) async {
+        await pump(
+          tester,
+          values: {
+            ...open,
+            pinsKey: [_space],
+          },
+        );
+        Future<void> flick(String id, Offset to) async {
+          final gesture = await tester.startGesture(
+            tester.getCenter(tile(id)),
+            kind: PointerDeviceKind.mouse,
+          );
+          await gesture.moveTo(to);
+          await drop(tester, gesture);
+        }
+
+        await flick(
+          kOtherRoomsId,
+          tester.getCenter(tile(second)) + const Offset(0, 40),
+        );
+        expect(drawn(tester), [kHomeSpaceId, _space, second, kOtherRoomsId]);
+        await flick(_space, const Offset(900, 500));
+        expect(read(tester).read(pinnedDmsProvider), isEmpty);
+      });
+
+      testWidgets(
+        'a flick of a space with subspaces lands where it was let go',
+        (tester) async {
+          for (var i = 0; i < 4; i++) {
+            client.addRoom('!in$i:example.org', name: 'In $i', space: true);
+            client.child(second, '!in$i:example.org');
+          }
+          client.addRoom('!b:example.org', name: 'B', space: true);
+          client.addRoom('!c:example.org', name: 'C', space: true);
+          for (final pinned in [false, true]) {
+            await pump(
+              tester,
+              values: {
+                ...open,
+                if (pinned)
+                  pinsKey: [second, '!b:example.org', '!c:example.org'],
+              },
+            );
+            read(tester).read(selectedSpaceIdProvider.notifier).select(second);
+            await tester.pumpAndSettle();
+            final gesture = await tester.startGesture(
+              tester.getCenter(tile(second)),
+              kind: PointerDeviceKind.mouse,
+            );
+            await gesture.moveTo(
+              tester.getCenter(tile('!b:example.org')) + const Offset(0, 10),
+            );
+            await drop(tester, gesture);
+            final order = drawn(tester);
+            expect(
+              order.indexOf(second),
+              order.indexOf('!b:example.org') + 1,
+              reason: 'pinned: $pinned',
+            );
+            await tester.pumpWidget(const SizedBox());
+          }
+        },
+      );
+
+      testWidgets('the wheel brings a space to the pin zone', (tester) async {
+        for (var i = 0; i < 30; i++) {
+          client.addRoom('!s$i:example.org', name: 'Space $i', space: true);
+        }
+        await pump(
+          tester,
+          values: {
+            ...open,
+            pinsKey: [_space, second],
+          },
+        );
+        final list = find.descendant(
+          of: find.byType(SpaceDock),
+          matching: find.byType(Scrollable),
+        );
+        tester.state<ScrollableState>(list.first).position.jumpTo(500);
+        await tester.pumpAndSettle();
+        final at = tester.getRect(list.first).topCenter + const Offset(0, 130);
+        final gesture = await tester.startGesture(
+          at,
+          kind: PointerDeviceKind.mouse,
+        );
+        await gesture.moveBy(const Offset(20, 0));
+        await tester.pumpAndSettle();
+        await tester.sendEventToBinding(
+          PointerScrollEvent(position: at, scrollDelta: const Offset(0, -900)),
+        );
+        await tester.pumpAndSettle();
+        await drop(tester, gesture);
+        expect(read(tester).read(pinnedDmsProvider), hasLength(3));
+      });
+
+      testWidgets('a space moved only sideways stays', (tester) async {
+        await pump(tester, values: open);
+        // The pin zone opens and pushes the dock down under the pointer.
+        final gesture = await lift(tester, second);
+        await gesture.moveBy(const Offset(8, 0));
+        await tester.pumpAndSettle();
+        await drop(tester, gesture);
+        expect(read(tester).read(pinnedDmsProvider), isEmpty);
+        expect(read(tester).read(spaceOrderProvider), isEmpty);
+      });
+
+      testWidgets('the first space can go in the slot that opens for it', (
+        tester,
+      ) async {
+        await pump(tester, values: open);
+        var gesture = await lift(tester, kOtherRoomsId);
+        await drop(tester, gesture);
+        expect(read(tester).read(pinnedDmsProvider), isEmpty);
+
+        gesture = await lift(tester, kOtherRoomsId);
+        await gesture.moveBy(const Offset(300, 0));
+        await gesture.moveTo(
+          tester.getCenter(find.byKey(const Key('dock_pin_slot'))),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Pin to the dock'), findsOneWidget);
+        await drop(tester, gesture);
+        expect(read(tester).read(pinnedDmsProvider), [kOtherRoomsId]);
+      });
+
+      testWidgets('a finger holds a space to drag it', (tester) async {
+        await pump(tester, values: open);
+        final finger = await tester.startGesture(
+          tester.getCenter(tile(kOtherRoomsId)),
+        );
+        await tester.pump(const Duration(seconds: 1));
+        await finger.moveTo(
+          tester.getCenter(tile(second)) + const Offset(0, 40),
+        );
+        await tester.pumpAndSettle();
+        await drop(tester, finger);
+        expect(drawn(tester), [kHomeSpaceId, _space, second, kOtherRoomsId]);
+      });
+
+      testWidgets('a click that slips still opens a space', (tester) async {
+        await pump(tester, values: open);
+        final gesture = await tester.startGesture(
+          tester.getCenter(tile(second)),
+          kind: PointerDeviceKind.mouse,
+        );
+        await gesture.moveBy(const Offset(10, 0));
+        await drop(tester, gesture);
+        expect(read(tester).read(selectedSpaceIdProvider), second);
+      });
+
+      testWidgets('picking up a space at the edge does not scroll', (
+        tester,
+      ) async {
+        for (var i = 0; i < 25; i++) {
+          client.addRoom('!s$i:example.org', name: 'Space $i', space: true);
+        }
+        await pump(tester, values: open);
+        final list = find.descendant(
+          of: find.byType(SpaceDock),
+          matching: find.byType(Scrollable),
+        );
+        final position = tester.state<ScrollableState>(list.first).position;
+        final gesture = await tester.startGesture(
+          tester.getRect(list.first).bottomCenter - const Offset(0, 12),
+          kind: PointerDeviceKind.mouse,
+        );
+        await gesture.moveBy(const Offset(20, 0));
+        await gesture.moveBy(const Offset(8, 2));
+        for (var i = 0; i < 20; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        expect(read(tester).read(dmDragProvider), isNotNull);
+        expect(position.pixels, 0);
+        await drop(tester, gesture);
+        expect(read(tester).read(spaceOrderProvider), isEmpty);
+      });
+
+      testWidgets('a space let go right after the wheel stays', (tester) async {
+        for (var i = 0; i < 30; i++) {
+          client.addRoom('!s$i:example.org', name: 'Space $i', space: true);
+        }
+        await pump(tester, values: open);
+        final gesture = await lift(tester, '!s3:example.org');
+        await tester.sendEventToBinding(
+          PointerScrollEvent(
+            position: tester.getCenter(tile('!s4:example.org')),
+            scrollDelta: const Offset(0, 100),
+          ),
+        );
+        await drop(tester, gesture);
+        expect(read(tester).read(spaceOrderProvider), isEmpty);
+      });
+
+      testWidgets('the wheel moves the gap as well', (tester) async {
+        for (var i = 0; i < 30; i++) {
+          client.addRoom('!s$i:example.org', name: 'Space $i', space: true);
+        }
+        await pump(tester, values: open);
+        final gesture = await lift(tester, kOtherRoomsId);
+        final at = tester.getCenter(tile('!s3:example.org'));
+        await gesture.moveTo(at);
+        await tester.pumpAndSettle();
+        await tester.sendEventToBinding(
+          PointerScrollEvent(position: at, scrollDelta: const Offset(0, 500)),
+        );
+        await tester.pumpAndSettle();
+        final slot = tester.getCenter(find.byKey(const Key('dock_space_slot')));
+        expect((slot.dy - at.dy).abs(), lessThan(60));
+        await drop(tester, gesture);
+        expect(drawn(tester).indexOf(kOtherRoomsId), greaterThan(10));
+      });
+
+      testWidgets('a long pin zone keeps up while it scrolls', (tester) async {
+        final ids = [for (var i = 0; i < 25; i++) '!s$i:example.org'];
+        for (final id in ids) {
+          client.addRoom(id, name: id, space: true);
+        }
+        await pump(tester, values: {...open, pinsKey: ids});
+        final list = find.descendant(
+          of: find.byType(SpaceDock),
+          matching: find.byType(CustomScrollView),
+        );
+        final gesture = await lift(tester, ids[0]);
+        final at = tester.getRect(list).bottomCenter - const Offset(0, 4);
+        await gesture.moveTo(at);
+        // Not all the way: it is still the pin zone under the pointer.
+        for (var i = 0; i < 30; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        final slot = tester.getRect(find.byKey(const Key('dock_pin_slot')));
+        expect((slot.center.dy - at.dy).abs(), lessThan(60));
+        await drop(tester, gesture);
+        expect(read(tester).read(pinnedDmsProvider).first, ids[1]);
+      });
+
+      testWidgets('a space put back in its place changes nothing', (
+        tester,
+      ) async {
+        await pump(
+          tester,
+          values: {
+            ...open,
+            pinsKey: [_space],
+          },
+        );
+        final from = tester.getCenter(tile(kOtherRoomsId));
+        final gesture = await lift(tester, kOtherRoomsId);
+        await gesture.moveTo(from + const Offset(0, 40));
+        await tester.pumpAndSettle();
+        await gesture.moveTo(from);
+        await tester.pumpAndSettle();
+        await drop(tester, gesture);
+        expect(read(tester).read(spaceOrderProvider), isEmpty);
+      });
+
+      testWidgets('a slip on a pinned space with subspaces leaves it', (
+        tester,
+      ) async {
+        final ids = [for (var i = 0; i < 12; i++) '!s$i:example.org'];
+        for (final id in ids) {
+          client.addRoom(id, name: id, space: true);
+        }
+        for (var i = 0; i < 6; i++) {
+          client.addRoom('!in$i:example.org', name: 'In $i', space: true);
+          client.child(ids.last, '!in$i:example.org');
+        }
+        await pump(tester, values: {...open, pinsKey: ids});
+        read(tester).read(selectedSpaceIdProvider.notifier).select(ids.last);
+        await tester.pumpAndSettle();
+        final list = find.descendant(
+          of: find.byType(SpaceDock),
+          matching: find.byType(Scrollable),
+        );
+        final position = tester.state<ScrollableState>(list.first).position;
+        position.jumpTo(position.maxScrollExtent);
+        await tester.pumpAndSettle();
+        final gesture = await lift(tester, ids.last);
+        await gesture.moveBy(const Offset(2, 0));
+        await tester.pumpAndSettle();
+        await drop(tester, gesture);
+        expect(read(tester).read(pinnedDmsProvider), ids);
+      });
+
+      testWidgets('Other rooms stays first until it is moved', (tester) async {
+        await pump(tester, values: open);
+        await read(tester)
+            .read(spaceOrderProvider.notifier)
+            .placeBefore(second, _space, shown: [_space, second]);
+        await tester.pumpAndSettle();
+        expect(drawn(tester), [kHomeSpaceId, kOtherRoomsId, second, _space]);
+      });
+
+      testWidgets(
+        'a pinned space over the top zone of Home is let go outside',
+        (tester) async {
+          await pump(
+            tester,
+            values: {
+              ...open,
+              pinsKey: [second],
+              'pinned_dms_top_v1:@me:example.org': [_dm],
+            },
+          );
+          await showHome(tester);
+          final gesture = await lift(tester, second);
+          await gesture.moveTo(
+            tester.getCenter(find.byKey(const Key('top_dm_$_dm'))),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('Release to unpin'), findsOneWidget);
+          await drop(tester, gesture);
+          expect(read(tester).read(pinnedDmsProvider), isEmpty);
+        },
+      );
+    });
+
+    testWidgets('a slip on the first chat of Home does not pin it', (
+      tester,
+    ) async {
+      await pump(tester);
+      await showHome(tester);
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(const Key('room_tile_$_dm'))),
+        kind: PointerDeviceKind.mouse,
+      );
+      await gesture.moveBy(const Offset(7, 0));
+      await tester.pumpAndSettle();
+      // Something changes in the dock meanwhile.
+      await ProviderScope.containerOf(
+        tester.element(find.byType(FloatingShell)),
+      ).read(pinnedDmsProvider.notifier).toggle(_space);
+      await tester.pumpAndSettle();
+      await gesture.up();
+      await tester.pumpAndSettle();
+      final c = ProviderScope.containerOf(
+        tester.element(find.byType(FloatingShell)),
+      );
+      expect(c.read(pinnedTopDmsProvider), isEmpty);
     });
 
     testWidgets('a drag whose row is rebuilt away still ends', (tester) async {

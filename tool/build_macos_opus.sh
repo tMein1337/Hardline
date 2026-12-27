@@ -37,22 +37,35 @@ PY
 frameworks="$plugin/darwin/ogg_opus_player/Frameworks"
 test -d "$frameworks" || { echo "ogg_opus_player not found (run flutter pub get first)" >&2; exit 1; }
 
-# name|version|url|sha256
+# name|version|url|sha256|mirror
+#
+# The mirror is Ubuntu's archive, which keeps the same files. It has no https;
+# the checksum is what vouches for a download.
 sources=(
   "libogg|1.3.5|https://github.com/xiph/ogg/releases/download/v1.3.5/libogg-1.3.5.tar.gz|0eb4b4b9420a0f51db142ba3f9c64b333f826532dc0f48c6410ae51f4799b664"
-  "opus|1.3.1|https://downloads.xiph.org/releases/opus/opus-1.3.1.tar.gz|65b58e1e25b2a114157014736a3d9dfeaad8d41be1c8179866f144a2fb44ff9d"
+  "opus|1.3.1|https://downloads.xiph.org/releases/opus/opus-1.3.1.tar.gz|65b58e1e25b2a114157014736a3d9dfeaad8d41be1c8179866f144a2fb44ff9d|http://archive.ubuntu.com/ubuntu/pool/main/o/opus/opus_1.3.1.orig.tar.gz"
   "opusfile|0.12|https://github.com/xiph/opusfile/releases/download/v0.12/opusfile-0.12.tar.gz|118d8601c12dd6a44f52423e68ca9083cc9f2bfe72da7a8c1acb22a80ae3550b"
-  "libopusenc|0.2.1|https://downloads.xiph.org/releases/opus/libopusenc-0.2.1.tar.gz|8298db61a8d3d63e41c1a80705baa8ce9ff3f50452ea7ec1c19a564fe106cbb9"
+  "libopusenc|0.2.1|https://downloads.xiph.org/releases/opus/libopusenc-0.2.1.tar.gz|8298db61a8d3d63e41c1a80705baa8ce9ff3f50452ea7ec1c19a564fe106cbb9|http://archive.ubuntu.com/ubuntu/pool/universe/libo/libopusenc/libopusenc_0.2.1.orig.tar.gz"
 )
 
 rm -rf "$work"
 mkdir -p "$work/src"
 
 for entry in "${sources[@]}"; do
-  IFS='|' read -r name version url sha <<<"$entry"
+  IFS='|' read -r name version url sha mirror <<<"$entry"
   tarball="$work/src/$name-$version.tar.gz"
-  curl -fsSL --retry 3 -o "$tarball" "$url"
-  echo "$sha  $tarball" | shasum -a 256 -c -
+  fetched=
+  for from in "$url" ${mirror:+"$mirror"}; do
+    # Without --retry-all-errors, a reset connection is not tried again.
+    if curl -fsSL --connect-timeout 20 --retry 3 --retry-all-errors \
+      -o "$tarball" "$from" &&
+      echo "$sha  $tarball" | shasum -a 256 -c -; then
+      fetched=1
+      break
+    fi
+    echo "$name: could not fetch $from" >&2
+  done
+  test -n "$fetched" || exit 1
 done
 
 build() {

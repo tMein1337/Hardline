@@ -22,12 +22,13 @@ import '../../voice/join_voice_action.dart';
 import '../selection_providers.dart';
 import '../split_view.dart';
 import 'dm_drag.dart';
+import 'dock_button.dart';
 import 'dock_entries_provider.dart';
 import 'floating_card.dart';
 import 'pinned_dms.dart';
 
-/// Height of one entry in the dock zone, gap included.
-const _kDockStep = 50.0;
+/// Height of one chat in the dock zone, gap included.
+const _kDockStep = kDockGapHeight;
 
 /// Height of one tile in the top zone.
 const _kTileHeight = 72.0;
@@ -91,17 +92,56 @@ abstract class _PinZoneState<T extends ConsumerStatefulWidget>
   /// The gap's place among the entries that stay, while a drag is over.
   int? slot;
 
-  /// Index among the [count] entries that stay for a pointer at [local].
-  int indexAt(Offset local, int count);
+  /// Index among the entries that stay for a pointer at [local],
+  /// while [data] is dragged.
+  int indexAt(Offset local, DmDragData data);
 
-  void _move(DragTargetDetails<DmDragData> details, int count) {
+  /// What is pinned here but [data]. Not kept from the last build: a quick
+  /// drag can be over before the next.
+  List<String> _staying(DmDragData data) => [
+    for (final id in pinned)
+      if (id != data.roomId) id,
+  ];
+
+  /// Whether [data] can be pinned here.
+  bool accepts(DmDragData data) => true;
+
+  /// What is pinned here, in the order shown.
+  Iterable<String> get pinned;
+
+  /// Where among the others the one lifted out of here was.
+  int? ownPlace(DmDragData? data) {
+    if (data?.from != zone) return null;
+    final at = pinned.toList().indexOf(data!.roomId);
+    return at < 0 ? null : at;
+  }
+
+  /// Picking up a space opens the zone right under the pointer, or folds its
+  /// subspaces away and moves the dock. That alone must not pin or move it.
+  bool _meant(DmDragData data) {
+    if (data.space == null) return true;
+    final pointer = ref.read(dmDragProvider.notifier).pointer;
+    // The zone shows that it would take one from below, so any way counts.
+    return pointer.awayInList || data.from == null && pointer.away;
+  }
+
+  void _move(DragTargetDetails<DmDragData> details) {
+    // A target hears of drags it does not take as well.
+    if (!accepts(details.data)) return;
+    final own = ownPlace(details.data);
+    if (!_meant(details.data)) {
+      if (own == null) return;
+      ref.read(dmDragProvider.notifier).hover(zone);
+      if (slot != own) setState(() => slot = own);
+      return;
+    }
     ref.read(dmDragProvider.notifier).hover(zone);
     final box = itemsKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return;
     final next = indexAt(
       box.globalToLocal(details.offset),
-      count,
-    ).clamp(0, count);
+      details.data,
+    ).clamp(0, _staying(details.data).length);
     if (next != slot) setState(() => slot = next);
   }
 
@@ -110,40 +150,37 @@ abstract class _PinZoneState<T extends ConsumerStatefulWidget>
     if (slot != null) setState(() => slot = null);
   }
 
-  /// Puts the dragged chat before [staying]'s entry at the gap.
-  void _accept(DmDragData data, List<String> staying) {
-    final index = slot ?? staying.length;
+  /// Puts what is dragged before the entry at the gap.
+  void _accept(DmDragData data) {
+    final staying = _staying(data);
+    final index = slot;
+    if (index == null) return;
     setState(() => slot = null);
-    final pins = ref.read(pinsOf(zone).notifier);
-    final all = ref.read(pinsOf(zone));
-    // The stored list may hold chats that are gone and not shown; place
-    // before the entry the gap is in front of, wherever that is stored.
-    final rest = [
-      for (final id in all)
-        if (id != data.roomId) id,
-    ];
-    final at = index < staying.length
-        ? rest.indexOf(staying[index])
-        : rest.length;
-    pins.place(data.roomId, at < 0 ? rest.length : at);
+    if (!_meant(data) || index == ownPlace(data)) return;
+    ref
+        .read(pinsOf(zone).notifier)
+        .placeBefore(
+          data.roomId,
+          index < staying.length ? staying[index] : null,
+        );
   }
 
   Widget target({
-    required List<String> staying,
     required Widget Function(BuildContext context, bool over) builder,
   }) {
     return DragTarget<DmDragData>(
-      onWillAcceptWithDetails: (_) => true,
-      onMove: (details) => _move(details, staying.length),
+      onWillAcceptWithDetails: (details) => accepts(details.data),
+      onMove: (details) => _move(details),
       onLeave: (_) => _leave(),
-      onAcceptWithDetails: (details) => _accept(details.data, staying),
+      onAcceptWithDetails: (details) => _accept(details.data),
       builder: (context, candidates, _) =>
-          builder(context, candidates.isNotEmpty),
+          builder(context, candidates.isNotEmpty && slot != null),
     );
   }
 }
 
-/// Pin zone in the spaces dock: below Home and Other rooms, above the spaces.
+/// Pin zone in the spaces dock: below Home, above the spaces. Takes chats and
+/// spaces, in any order.
 ///
 /// Takes no room while nothing is pinned and nothing is dragged.
 class DockPinZone extends ConsumerStatefulWidget {
@@ -158,23 +195,42 @@ class _DockPinZoneState extends _PinZoneState<DockPinZone> {
   PinZone get zone => PinZone.dock;
 
   @override
-  int indexAt(Offset local, int count) =>
-      ((local.dy - 6) / _kDockStep + 0.5).floor();
+  Iterable<String> get pinned =>
+      ref.read(dockPinsProvider).items.map((pin) => pin.id);
+
+  @override
+  int indexAt(Offset local, DmDragData data) {
+    double height(DockPin pin) =>
+        pin.block == null ? _kDockStep : dockBlockHeight(pin.block!);
+    final pins = ref.read(dockPinsProvider).items;
+    final own = ownPlace(data);
+    return dockSlotAt(
+      local.dy,
+      [
+        for (final pin in pins)
+          if (pin.id != data.roomId) height(pin),
+      ],
+      gap: slot ?? own,
+      gapHeight: own == null || _lifted == data.roomId
+          ? kDockGapHeight
+          : height(pins[own]),
+    );
+  }
+
+  /// The entry drawn as lifted. Until it is, all of it is still there.
+  String? _lifted;
 
   @override
   Widget build(BuildContext context) {
     final drag = ref.watch(dmDragProvider);
-    final dms = ref.watch(pinnedDockDmsProvider).items;
-    if (drag == null && dms.isEmpty) return const SizedBox.shrink();
+    _lifted = drag?.data.roomId;
+    final pins = ref.watch(dockPinsProvider).items;
+    if (drag == null && pins.isEmpty) return const SizedBox.shrink();
 
     final here = _dragHere(drag, zone);
     final shown = [
-      for (final dm in dms)
-        if (dm.id != here.hidden) dm,
-    ];
-    final staying = [
-      for (final dm in shown)
-        if (dm.id != here.lifted) dm.id,
+      for (final pin in pins)
+        if (pin.id != here.hidden) pin,
     ];
     final selectedId = ref.watch(selectedSpaceIdProvider);
     final openRoomId = ref.watch(selectedRoomIdProvider);
@@ -186,16 +242,30 @@ class _DockPinZoneState extends _PinZoneState<DockPinZone> {
       container: true,
       label: l10n.pinnedToDockZone,
       child: target(
-        staying: staying,
         builder: (context, over) {
           final gapAt = over ? slot : null;
           final children = <Widget>[];
           var visible = 0;
-          for (final dm in shown) {
-            if (dm.id != here.lifted) {
-              if (gapAt == visible) children.add(_DockSlot(hot: true));
+          final ofSpace = drag?.data.space != null;
+          for (final pin in shown) {
+            if (pin.id != here.lifted) {
+              if (gapAt == visible) {
+                children.add(DockSlot(hot: true, space: ofSpace, pin: true));
+              }
               visible++;
             }
+            if (pin.block case final block?) {
+              children.add(
+                DockBlockEntry(
+                  key: ValueKey(pin.id),
+                  block: block,
+                  lifted: pin.id == here.lifted,
+                  from: zone,
+                ),
+              );
+              continue;
+            }
+            final dm = pin.chat!;
             children.add(
               DmDraggable(
                 key: Key('dock_dm_drag_${dm.id}'),
@@ -209,9 +279,9 @@ class _DockPinZoneState extends _PinZoneState<DockPinZone> {
             );
           }
           if (gapAt != null && gapAt >= visible) {
-            children.add(_DockSlot(hot: true));
+            children.add(DockSlot(hot: true, space: ofSpace, pin: true));
           } else if (drag != null && visible == 0 && gapAt == null) {
-            children.add(const _DockSlot(hot: false));
+            children.add(DockSlot(hot: false, space: ofSpace, pin: true));
           }
 
           final dragging = drag != null;
@@ -256,35 +326,54 @@ class _DockPinZoneState extends _PinZoneState<DockPinZone> {
   }
 }
 
-/// Where a drop in the dock zone would land.
-class _DockSlot extends StatelessWidget {
-  const _DockSlot({required this.hot});
+/// Where a drop in the dock would land.
+class DockSlot extends StatelessWidget {
+  const DockSlot({
+    super.key,
+    required this.hot,
+    required this.space,
+    this.pin = false,
+  });
 
   final bool hot;
+
+  /// Has the shape of a space rather than a person's.
+  final bool space;
+
+  /// Whether letting go here pins.
+  final bool pin;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     const size = 42.0;
+    final shapes = context.shapes;
+    final shape = space
+        ? shapes.rounded(
+            (shapes.cardRadius * 0.7).clamp(6.0, size / 2).toDouble(),
+          )
+        : shapes.avatar(size);
     return SizedBox(
-      key: const Key('dock_pin_slot'),
+      key: Key(pin ? 'dock_pin_slot' : 'dock_space_slot'),
       height: _kDockStep,
       child: Center(
         child: DashedOutline(
-          shape: context.shapes.avatar(size),
+          shape: shape,
           color: hot ? colors.textHeader : colors.textMuted,
           child: Container(
             width: size,
             height: size,
             decoration: ShapeDecoration(
               color: hot ? colors.listItemHover : null,
-              shape: context.shapes.avatar(size),
+              shape: shape,
             ),
-            child: Icon(
-              Icons.push_pin_outlined,
-              size: 16,
-              color: hot ? colors.textHeader : colors.textMuted,
-            ),
+            child: pin
+                ? Icon(
+                    Icons.push_pin_outlined,
+                    size: 16,
+                    color: hot ? colors.textHeader : colors.textMuted,
+                  )
+                : null,
           ),
         ),
       ),
@@ -306,6 +395,8 @@ class PinnedDmButton extends ConsumerWidget {
     return AppTooltip(
       side: TooltipSide.right,
       message: room.name,
+      // Holding it picks it up, and that names it.
+      triggerMode: TooltipTriggerMode.manual,
       child: Hoverable(
         onTap: () {
           if (openAside(ref, room.id)) return;
@@ -380,10 +471,17 @@ class _TopPinZoneState extends _PinZoneState<TopPinZone> {
   @override
   PinZone get zone => PinZone.top;
 
+  @override
+  Iterable<String> get pinned =>
+      ref.read(pinnedZoneDmsProvider(zone)).items.map((dm) => dm.id);
+
   double _tileWidth = 64;
 
   @override
-  int indexAt(Offset local, int count) {
+  bool accepts(DmDragData data) => data.space == null;
+
+  @override
+  int indexAt(Offset local, DmDragData data) {
     final col = (local.dx / _tileWidth).floor().clamp(0, _kTilesPerRow - 1);
     final row = (local.dy / _kTileHeight).floor().clamp(0, 1 << 20);
     return row * _kTilesPerRow + col;
@@ -391,7 +489,11 @@ class _TopPinZoneState extends _PinZoneState<TopPinZone> {
 
   @override
   Widget build(BuildContext context) {
-    final drag = ref.watch(dmDragProvider);
+    // Not for a space: it cannot be pinned here.
+    final drag = switch (ref.watch(dmDragProvider)) {
+      final drag? when accepts(drag.data) => drag,
+      _ => null,
+    };
     final dms = ref.watch(pinnedZoneDmsProvider(zone)).items;
     if (drag == null && dms.isEmpty) return const SizedBox.shrink();
 
@@ -412,7 +514,6 @@ class _TopPinZoneState extends _PinZoneState<TopPinZone> {
       container: true,
       label: l10n.pinnedToTopZone,
       child: target(
-        staying: staying,
         builder: (context, over) {
           final dragging = drag != null;
           final gapAt = over ? slot : null;
@@ -591,6 +692,7 @@ class _PinnedTile extends ConsumerWidget {
     final unread = room.hasUnread;
     return AppTooltip(
       message: room.name,
+      triggerMode: TooltipTriggerMode.manual,
       child: Hoverable(
         onTap: () =>
             pickRoomFromList(ref, spaceId: kHomeSpaceId, roomId: room.id),

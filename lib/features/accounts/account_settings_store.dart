@@ -19,6 +19,7 @@ import '../people/own_status.dart';
 import '../settings/sync/sync_items.dart';
 import '../settings/sync/sync_store.dart';
 import '../shell/floating/pinned_dms.dart';
+import '../shell/floating/space_order.dart';
 import '../voice/voice_prefs_controller.dart';
 import 'account_registry.dart';
 
@@ -29,6 +30,7 @@ const kPerAccountPrefixes = [
   'pinned_dms_v1',
   'pinned_dms_top_v1',
   'quiet_hours_claim_v1',
+  'space_order_v1',
   'voice_prefs_v1',
 ];
 
@@ -255,6 +257,7 @@ final keptSettingsRestorerProvider = Provider<void>((ref) {
         ..invalidate(ownStatusProvider)
         ..invalidate(pinnedDmsProvider)
         ..invalidate(pinnedTopDmsProvider)
+        ..invalidate(spaceOrderProvider)
         ..invalidate(voicePrefsProvider);
     } catch (error) {
       debugPrint('Could not restore the kept settings of $userId: $error');

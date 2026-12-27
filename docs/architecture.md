@@ -202,6 +202,19 @@ way to invite, for rooms, groups and spaces. It shares its field and list with
 - **An email address is looked up first.** A failed lookup must fail the
   invitation: taking it for "no account" would send the address in the clear.
 
+## The spaces dock
+
+"Other rooms" (`kOtherRoomsId`, `@other`) is an entry like any space.
+`dock_entries_provider.dart` puts the dock together: `dockPinsProvider` is the
+pin zone, chats and spaces mixed, and `dockSpacesProvider` everything below. The
+phone's Spaces sheet draws the same lists. A pinned space keeps its place in
+`spaceOrderProvider`, which is empty until somebody moves one.
+
+A drag (`shell/floating/dm_drag.dart`) opens the pin zone, which pushes the dock
+down under a resting pointer. So a drop counts only once `DragPointer` says the
+pointer went somewhere (`away`, `awayInList`). Whatever moves the list during a
+drag has to end in `moveInPlace()`, or the gap stays where the pointer was.
+
 ## Verification
 
 - **Requests in the chat** are drawn as a card with their answer

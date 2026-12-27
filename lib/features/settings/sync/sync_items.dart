@@ -73,6 +73,7 @@ const _whole = <SyncGroup, List<String>>{
     'app_hotkeys_v1',
     'share_hotkey_target_v1',
   ],
+  SyncGroup.people: ['space_order_v1'],
 };
 
 /// The fields of preferences compared one by one.
