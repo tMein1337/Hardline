@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/l10n/l10n.dart';
+import 'package:hardline/theme/app_layout.dart';
 
 /// The ICU arguments a message uses: `{name}` and `{count, plural, …}`, but
 /// not the case labels of a plural or select (`=1{…}`, `other{…}`).
@@ -115,6 +116,12 @@ void main() {
     expect(l10n.roomsInCommon(1), '1 gemeinsamer Raum');
     expect(l10n.roomsInCommon(3), '3 gemeinsame Räume');
     expect(l10n.reportThis('room'), 'Diesen Raum melden');
+  });
+
+  test('the layout names come out in German', () {
+    setL10nLocale(const Locale('de'));
+    expect(AppLayout.simple.label, 'Einfach');
+    expect(AppLayout.informationRich.label, 'Informationsreich');
   });
 
   testWidgets('switching the language updates text below L10nScope', (

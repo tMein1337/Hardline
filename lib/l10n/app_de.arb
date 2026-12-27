@@ -906,6 +906,7 @@
   "importSettingsReplaces": "Die Einstellungen aus der Datei ersetzen deine. Konten, Schlüssel und Nachrichten bleiben, wie sie sind.",
   "includeAccountSettings": "Einstellungen dieses Kontos mitnehmen",
   "includeAccountSettingsHint": "Lautstärken, angeheftete Chats, wem du folgst und dein Status, für {userId}. Wird nur in dasselbe Konto importiert.",
+  "informationRich": "Informationsreich",
   "invitedShort": "Eingeladene",
   "inviteEllipsis": "Einladen…",
   "inviteEverybodyElse": "Alle anderen einladen",
