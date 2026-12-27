@@ -787,3 +787,28 @@ _Element? _safeAreaProbe;
     return none;
   }
 }
+
+/// Colours what the browser draws around the app: [background] behind the
+/// page, [statusBar] behind a phone's status bar, both as CSS colours, and
+/// the browser's own parts to match a [dark] or a light app. The elements are
+/// in web/index.html.
+void setBrowserPageColors({
+  required String background,
+  required String statusBar,
+  required bool dark,
+}) {
+  try {
+    _querySelector('html')?.setAttribute(
+      'style',
+      'background-color:$background;color-scheme:${dark ? 'dark' : 'light'};',
+    );
+    _querySelector(
+      '#status-edge',
+    )?.setAttribute('style', 'background-color:$statusBar;');
+    _querySelector(
+      'meta[name="theme-color"]',
+    )?.setAttribute('content', statusBar);
+  } catch (_) {
+    // Only the surroundings keep their colour.
+  }
+}

@@ -29,17 +29,58 @@
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <!--
+    Not black-translucent: from iOS 26 on that blurs the top of the page and
+    leaves the page short of the bottom edge (WebKit bug 301108). iOS reads
+    this only when the app is added to the home screen, so icons added earlier
+    keep the old style; the rules below cover those too.
+  -->
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="theme-color" content="#0A0A0B">
   <meta name="apple-mobile-web-app-title" content="Hardline">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
+  <!--
+    What the phone shows around the app. The colours are those of the default
+    theme until the app sets its own (setBrowserPageColors).
+  -->
+  <style>
+    html { background-color: #0A0A0B; color-scheme: dark; }
+    #status-edge { display: none; }
+    @media (display-mode: standalone), (display-mode: fullscreen) {
+      /* An icon with the old status bar style gets the whole screen only if
+         the document is as tall as the screen. The body, which holds the app,
+         then also takes taps down to the edge. Elsewhere this is 100%. */
+      html, body {
+        min-height: min(100lvh, calc(100% + env(safe-area-inset-top)));
+      }
+      /* iOS colours the status bar like the fixed element at the top edge.
+         This one paints nothing itself (there is no text to clip to). It has
+         to be over 10px tall to count. */
+      #status-edge {
+        display: block;
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 12px;
+        z-index: 2147483647;
+        pointer-events: none;
+        background-color: #0A0A0B;
+        -webkit-background-clip: text;
+        background-clip: text;
+      }
+    }
+  </style>
+
   <title>Hardline</title>
   <link rel="manifest" href="manifest.json">
 </head>
 <body>
+  <div id="status-edge" aria-hidden="true"></div>
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader

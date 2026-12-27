@@ -106,8 +106,13 @@ cards and context menus comes up as sheets from the bottom. Hold a message
 for its reactions and actions, swipe it to the right to answer it; hold a
 room for its menu. Swipe a chat from the left edge or tap Back to leave it.
 Every gesture has a button that does the same. As a home-screen web app the
-app's background reaches under the status bar and the home indicator, and
-the app itself keeps clear of both.
+app's background reaches under the home indicator, the status bar takes its
+colour, and the app itself keeps clear of both.
+
+iOS reads the style of the status bar only when the app is added to the Home
+Screen. An icon added up to 1.0.0-beta.7 can keep a blur over the top of the
+app until it is removed and added again. That may delete the app's data on
+the phone, so have the recovery key at hand to sign in again.
 
 ## Building
 

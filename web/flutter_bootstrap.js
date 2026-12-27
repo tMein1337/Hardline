@@ -66,6 +66,33 @@ if (window.top !== window.self) {
     } catch (_) {}
   })();
 
+  // On iOS, Flutter takes its height from the root element's clientHeight. In
+  // a home-screen app that can stay short by the status bar after iOS has
+  // given the page the whole screen, while innerHeight and the visual
+  // viewport's height are right (measured:
+  // https://livingsparks10.github.io/ios-pwa-status-bar-gap/). So innerHeight
+  // counts there while it is ahead by no more than a status bar. A larger
+  // lead would be a height from before a rotation.
+  if (window.navigator.standalone === true) {
+    const root = document.documentElement;
+    const { get } = Object.getOwnPropertyDescriptor(
+      Element.prototype,
+      "clientHeight",
+    );
+    Object.defineProperty(root, "clientHeight", {
+      configurable: true,
+      get: () => {
+        const height = get.call(root);
+        const lead = window.innerHeight - height;
+        return lead > 0 && lead <= 70 ? window.innerHeight : height;
+      },
+    });
+    // Flutter listens to the visual viewport only.
+    window.addEventListener("resize", () =>
+      window.visualViewport?.dispatchEvent(new Event("resize")),
+    );
+  }
+
   _flutter.loader.load({
     config: {
       canvasKitBaseUrl: "canvaskit/",
