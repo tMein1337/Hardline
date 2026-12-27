@@ -1686,6 +1686,77 @@ void main() {
         expect(read(tester).read(pinnedDmsProvider), isEmpty);
       });
 
+      testWidgets(
+        'a flick of a space with subspaces lands where it was let go',
+        (tester) async {
+          for (var i = 0; i < 4; i++) {
+            client.addRoom('!in$i:example.org', name: 'In $i', space: true);
+            client.child(second, '!in$i:example.org');
+          }
+          client.addRoom('!b:example.org', name: 'B', space: true);
+          client.addRoom('!c:example.org', name: 'C', space: true);
+          for (final pinned in [false, true]) {
+            await pump(
+              tester,
+              values: {
+                ...open,
+                if (pinned)
+                  pinsKey: [second, '!b:example.org', '!c:example.org'],
+              },
+            );
+            read(tester).read(selectedSpaceIdProvider.notifier).select(second);
+            await tester.pumpAndSettle();
+            final gesture = await tester.startGesture(
+              tester.getCenter(tile(second)),
+              kind: PointerDeviceKind.mouse,
+            );
+            await gesture.moveTo(
+              tester.getCenter(tile('!b:example.org')) + const Offset(0, 10),
+            );
+            await drop(tester, gesture);
+            final order = drawn(tester);
+            expect(
+              order.indexOf(second),
+              order.indexOf('!b:example.org') + 1,
+              reason: 'pinned: $pinned',
+            );
+            await tester.pumpWidget(const SizedBox());
+          }
+        },
+      );
+
+      testWidgets('the wheel brings a space to the pin zone', (tester) async {
+        for (var i = 0; i < 30; i++) {
+          client.addRoom('!s$i:example.org', name: 'Space $i', space: true);
+        }
+        await pump(
+          tester,
+          values: {
+            ...open,
+            pinsKey: [_space, second],
+          },
+        );
+        final list = find.descendant(
+          of: find.byType(SpaceDock),
+          matching: find.byType(Scrollable),
+        );
+        tester.state<ScrollableState>(list.first).position.jumpTo(500);
+        await tester.pumpAndSettle();
+        final at = tester.getRect(list.first).topCenter + const Offset(0, 130);
+        final gesture = await tester.startGesture(
+          at,
+          kind: PointerDeviceKind.mouse,
+        );
+        await gesture.moveBy(const Offset(20, 0));
+        await tester.pumpAndSettle();
+        await tester.sendEventToBinding(
+          PointerScrollEvent(position: at, scrollDelta: const Offset(0, -900)),
+        );
+        await tester.pumpAndSettle();
+        await drop(tester, gesture);
+        expect(read(tester).read(pinnedDmsProvider), hasLength(3));
+      });
+
       testWidgets('a space moved only sideways stays', (tester) async {
         await pump(tester, values: open);
         // The pin zone opens and pushes the dock down under the pointer.

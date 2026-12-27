@@ -122,7 +122,7 @@ abstract class _PinZoneState<T extends ConsumerStatefulWidget>
     if (data.space == null) return true;
     final pointer = ref.read(dmDragProvider.notifier).pointer;
     // The zone shows that it would take one from below, so any way counts.
-    return data.from == null ? pointer.away : pointer.awayInList;
+    return pointer.awayInList || data.from == null && pointer.away;
   }
 
   void _move(DragTargetDetails<DmDragData> details) {
@@ -198,15 +198,31 @@ class _DockPinZoneState extends _PinZoneState<DockPinZone> {
       ref.read(dockPinsProvider).items.map((pin) => pin.id);
 
   @override
-  int indexAt(Offset local, DmDragData data) => dockSlotAt(local.dy, [
-    for (final pin in ref.read(dockPinsProvider).items)
-      if (pin.id != data.roomId)
-        pin.block == null ? _kDockStep : dockBlockHeight(pin.block!),
-  ], gap: slot ?? ownPlace(data));
+  int indexAt(Offset local, DmDragData data) {
+    double height(DockPin pin) =>
+        pin.block == null ? _kDockStep : dockBlockHeight(pin.block!);
+    final pins = ref.read(dockPinsProvider).items;
+    final own = ownPlace(data);
+    return dockSlotAt(
+      local.dy,
+      [
+        for (final pin in pins)
+          if (pin.id != data.roomId) height(pin),
+      ],
+      gap: slot ?? own,
+      gapHeight: own == null || _lifted == data.roomId
+          ? kDockGapHeight
+          : height(pins[own]),
+    );
+  }
+
+  /// The entry drawn as lifted. Until it is, all of it is still there.
+  String? _lifted;
 
   @override
   Widget build(BuildContext context) {
     final drag = ref.watch(dmDragProvider);
+    _lifted = drag?.data.roomId;
     final pins = ref.watch(dockPinsProvider).items;
     if (drag == null && pins.isEmpty) return const SizedBox.shrink();
 

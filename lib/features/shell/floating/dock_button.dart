@@ -30,11 +30,16 @@ const kDockGapHeight = 50.0;
 
 /// Where among entries of these [heights], stacked, something let go at [y]
 /// belongs: past every entry whose middle is above. The entries from [gap] on
-/// are drawn that much lower, so that a pointer in the gap leaves it there.
-int dockSlotAt(double y, List<double> heights, {int? gap}) {
+/// are drawn [gapHeight] lower, so that a pointer in the gap leaves it there.
+int dockSlotAt(
+  double y,
+  List<double> heights, {
+  int? gap,
+  double gapHeight = kDockGapHeight,
+}) {
   var top = 0.0;
   for (final (index, height) in heights.indexed) {
-    if (index == gap) top += kDockGapHeight;
+    if (index == gap) top += gapHeight;
     if (y < top + height / 2) return index;
     top += height;
   }

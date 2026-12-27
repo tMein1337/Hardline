@@ -27,6 +27,9 @@ class _DockSpacesZoneState extends ConsumerState<DockSpacesZone> {
   /// Where the spaces are laid out, to turn the pointer into a place.
   final _itemsKey = GlobalKey();
 
+  /// The space drawn as lifted. Until it is, all of it is still there.
+  String? _lifted;
+
   /// Where the gap is drawn among them, if anywhere.
   int? _gap;
 
@@ -49,9 +52,15 @@ class _DockSpacesZoneState extends ConsumerState<DockSpacesZone> {
     ref.read(dmDragProvider.notifier).hoverSpaces();
     final box = _itemsKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return;
-    final next = dockSlotAt(box.globalToLocal(at).dy, [
-      for (final block in _staying(data)) dockBlockHeight(block),
-    ], gap: _gap ?? _ownPlace(data));
+    final own = _ownPlace(data);
+    final next = dockSlotAt(
+      box.globalToLocal(at).dy,
+      [for (final block in _staying(data)) dockBlockHeight(block)],
+      gap: _gap ?? own,
+      gapHeight: own == null || _lifted == data.roomId
+          ? kDockGapHeight
+          : dockBlockHeight(ref.read(dockSpacesProvider).items[own]),
+    );
     if (next != _slot) setState(() => _slot = next);
   }
 
@@ -93,7 +102,7 @@ class _DockSpacesZoneState extends ConsumerState<DockSpacesZone> {
     final blocks = ref.watch(dockSpacesProvider).items;
     final invites = ref.watch(spaceInvitesProvider).items;
     final drag = ref.watch(dmDragProvider);
-    final dragged = drag?.data.space?.id;
+    final dragged = _lifted = drag?.data.space?.id;
 
     return DragAutoScroll(
       child: DragTarget<DmDragData>(
