@@ -18,9 +18,10 @@ import 'call_sounds.dart';
 
 /// Plays [sound] through winmm's `PlaySound`, straight from memory.
 /// The web build's player; never reached on the desktop.
-void playBrowserCallSound(CallSound sound) {}
+void playBrowserCallSound(CallSound sound, double volume) {}
 
-void playWindowsCallSound(CallSound sound) => _WindowsPlayer.play(sound);
+void playWindowsCallSound(CallSound sound, double volume) =>
+    _WindowsPlayer.play(sound, volume);
 
 typedef _PlaySoundNative = Int32 Function(Pointer<Void>, IntPtr, Uint32);
 typedef _PlaySoundDart = int Function(Pointer<Void>, int, int);
@@ -40,19 +41,25 @@ abstract final class _WindowsPlayer {
   /// stay valid until it has — PlaySound reads from it as it goes. Ten cues of
   /// a few kilobytes each, so keeping them for the life of the process is far
   /// simpler than finding out when it is safe to let go.
-  static final _buffers = <CallSound, Pointer<Uint8>>{};
+  ///
+  /// A cue asked for at another volume is written over its old samples: the
+  /// length is the same at every volume, so the memory stays valid even while
+  /// the cue is still playing from it.
+  static final _buffers =
+      <CallSound, ({Pointer<Uint8> memory, double volume})>{};
 
-  static void play(CallSound sound) {
-    final buffer = _buffers.putIfAbsent(sound, () {
-      final wav = callSoundWav(sound);
-      final memory = malloc<Uint8>(wav.length);
+  static void play(CallSound sound, double volume) {
+    var buffer = _buffers[sound];
+    if (buffer == null || buffer.volume != volume) {
+      final wav = callSoundWav(sound, volume: volume);
+      final memory = buffer?.memory ?? malloc<Uint8>(wav.length);
       memory.asTypedList(wav.length).setAll(0, wav);
-      return memory;
-    });
+      buffer = _buffers[sound] = (memory: memory, volume: volume);
+    }
     // PlaySound plays one sound at a time; a new one stops the last. For two
     // cues in a row (leaving one call to join another) that is the right
     // outcome anyway: the second is the one that matters.
-    _playSound(buffer.cast(), 0, _sndMemory | _sndAsync | _sndNoDefault);
+    _playSound(buffer.memory.cast(), 0, _sndMemory | _sndAsync | _sndNoDefault);
   }
 }
 

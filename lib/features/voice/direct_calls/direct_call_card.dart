@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
@@ -183,6 +184,8 @@ class _DirectCallCardState extends State<DirectCallCard> {
       final local = call.localUserMediaStream?.stream;
       if (_remote.srcObject != remote) _remote.srcObject = remote;
       if (_local.srcObject != local) _local.srcObject = local;
+      // On the desktop the volume is the track's; see DirectCalls.applyVolume.
+      if (kIsWeb) unawaited(_remote.setVolume(widget.calls.volume));
     }
 
     final phaseText = switch (phase) {

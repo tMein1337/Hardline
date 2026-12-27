@@ -208,7 +208,7 @@ class LiveKitCallController extends ChangeNotifier {
   ///
   /// Whether a cue is wanted at all is decided here, in [_cue], against the
   /// settings — this only makes the noise.
-  final void Function(CallSound sound) playSound;
+  final void Function(CallSound sound, double volume) playSound;
 
   /// Persist hooks, wired by the provider.
   ///
@@ -271,6 +271,14 @@ class LiveKitCallController extends ChangeNotifier {
         talking: pushToTalk.value,
       );
     },
+    // A browser's volume is the audio element's, after the statistics.
+    playoutGain: (identity, source) => kIsWeb
+        ? 1
+        : _playbackVolume(
+            readPrefs(),
+            identity,
+            screen: source == lk.TrackSource.screenShareAudio,
+          ),
     onMicLevel: (level) {
       if (_disposed) return;
       micLevel.value = level;
@@ -2168,6 +2176,23 @@ class LiveKitCallController extends ChangeNotifier {
     }
   }
 
+  /// How loud a remote track plays: what was set for that person's device,
+  /// with the app's volume on top.
+  double _playbackVolume(
+    VoicePrefsState prefs,
+    String identity, {
+    required bool screen,
+  }) {
+    final audio = prefs.audioFor(
+      matrixUserIdOf(identity),
+      matrixDeviceIdOf(identity),
+    );
+    return prefs.playbackVolume(
+      screen ? audio.screenVolume : audio.micVolume,
+      max: kIsWeb ? 1 : kMaxVolume,
+    );
+  }
+
   Future<void> _applyAudioOnce() async {
     final room = _room;
     if (room == null) return;
@@ -2183,7 +2208,6 @@ class LiveKitCallController extends ChangeNotifier {
       // quiet from a laptop and loud from a desk mic, and a per-person gain
       // would have to be re-adjusted on every device switch.
       final silenced = _deafened || prefs.forUser(userId).locallyMuted;
-      final audio = prefs.audioFor(userId, deviceId);
 
       for (final publication in participant.trackPublications.values) {
         if (publication.kind != lk.TrackType.AUDIO) continue;
@@ -2192,7 +2216,11 @@ class LiveKitCallController extends ChangeNotifier {
 
         final isScreenAudio =
             publication.source == lk.TrackSource.screenShareAudio;
-        final volume = isScreenAudio ? audio.screenVolume : audio.micVolume;
+        final volume = _playbackVolume(
+          prefs,
+          participant.identity,
+          screen: isScreenAudio,
+        );
         final mediaTrack = track.mediaStreamTrack;
 
         try {
@@ -2433,7 +2461,7 @@ class LiveKitCallController extends ChangeNotifier {
             _status == CallStatus.connected,
       CallSoundKind.controls => prefs.controlSounds,
     };
-    if (wanted) playSound(sound);
+    if (wanted) playSound(sound, prefs.appVolume);
   }
 
   // ---------------------------------------------------------------------------

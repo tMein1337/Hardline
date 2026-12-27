@@ -82,6 +82,12 @@ class VoicePrefsController extends Notifier<VoicePrefsState> {
   Future<void> setControlSounds(bool enabled) =>
       _persist(state.copyWith(controlSounds: enabled));
 
+  /// How loud the whole app plays. [commit] as for [setUserMicVolume].
+  Future<void> setAppVolume(double volume, {bool commit = true}) => _persist(
+    state.copyWith(appVolume: volume.clamp(0.0, kMaxVolume)),
+    write: commit,
+  );
+
   /// Where the microphone stops being background noise.
   ///
   /// Written on every change rather than deferred to `onChangeEnd` like the
