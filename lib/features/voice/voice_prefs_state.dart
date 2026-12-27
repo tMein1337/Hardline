@@ -48,7 +48,7 @@ class AudioDeviceRef {
 /// Keyed per device because the same colleague is quiet from their laptop's
 /// built-in microphone and loud from their desk mic. A device nobody has set
 /// yet starts at what was last chosen for the person, see
-/// [VoiceUserPrefs.forNewDevice].
+/// [VoiceUserPrefs.latest].
 @immutable
 class VoiceDeviceAudio {
   const VoiceDeviceAudio({this.micVolume = 1.0, this.screenVolume = 1.0});
@@ -117,54 +117,48 @@ class VoiceUserPrefs {
   ///
   /// Null when none were chosen since this exists. Settings from before are
   /// written back without it, exactly as they were: settings sync would take
-  /// anything else for a change made just now, and undo newer ones.
+  /// anything else for a change made just now, and undo newer ones. It is not
+  /// guessed from [devices] either: those left out a device at 100%, which
+  /// would now start at the volume of another.
   final VoiceDeviceAudio? latest;
 
-  /// Matrix device id to the volumes chosen for it. One at 100% is kept too:
-  /// it is a choice against [latest].
+  /// Matrix device id to the volumes chosen for it. One set back to 100% stays
+  /// too: it is a choice against [latest], now or after the next change.
   final Map<String, VoiceDeviceAudio> devices;
 
   bool get isDefault => !locallyMuted && latest == null && devices.isEmpty;
 
-  /// Where a device without volumes of its own starts. In settings from
-  /// before [latest], the device added last comes closest.
-  VoiceDeviceAudio get forNewDevice =>
-      latest ?? devices.values.lastOrNull ?? const VoiceDeviceAudio();
-
   /// Volumes for one device.
   ///
-  /// A device without its own starts at [forNewDevice] rather than at 100%. Signing
+  /// A device without its own starts at [latest] rather than at 100%. Signing
   /// in again, or opening the web version in a private window, makes a new
   /// device id for the same person at the same microphone, and somebody turned
   /// down yesterday must not be back at full volume today.
   VoiceDeviceAudio forDevice(String deviceId) =>
-      devices[deviceId] ?? forNewDevice;
+      devices[deviceId] ?? latest ?? const VoiceDeviceAudio();
 
   /// These settings with [update] applied to the volumes of [deviceId].
   ///
   /// [connected] are the devices the person is in the call with. The others
   /// among them keep the volume they have: only the slider that was moved may
   /// change anything that can be heard now.
+  ///
+  /// [settled] is false while the slider is still moving. Volumes it only
+  /// passes through are not where a device that joins meanwhile should start.
   VoiceUserPrefs withDevice(
     String deviceId,
     VoiceDeviceAudio Function(VoiceDeviceAudio) update, {
     Iterable<String> connected = const [],
+    bool settled = true,
   }) {
-    final nextLatest = update(forNewDevice);
-    final next = {
-      ...devices,
-      for (final other in connected) other: forDevice(other),
-      deviceId: update(forDevice(deviceId)),
-    };
-    // Back at 100% there is nothing to remember, unless a device that is not
-    // here was set to 100% itself: that has to outlast the next change. A
-    // slider passes through 100% on its way, too.
-    final here = {deviceId, ...connected};
-    if (nextLatest.isDefault &&
-        next.entries.every((e) => e.value.isDefault && here.contains(e.key))) {
-      return VoiceUserPrefs(locallyMuted: locallyMuted);
-    }
-    return copyWith(latest: nextLatest, devices: next);
+    return copyWith(
+      latest: settled ? update(latest ?? const VoiceDeviceAudio()) : null,
+      devices: {
+        ...devices,
+        for (final other in connected) other: forDevice(other),
+        deviceId: update(forDevice(deviceId)),
+      },
+    );
   }
 
   VoiceUserPrefs copyWith({

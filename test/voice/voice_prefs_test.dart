@@ -86,15 +86,19 @@ void main() {
       expect(prefs.forDevice('C').micVolume, 0.5);
     });
 
-    test('settings from before the latest volume take the last device', () {
+    // They never stored a device left at 100%, so it looks like a new one.
+    test('settings from before leave an unknown device at 100%', () {
       final prefs = VoiceUserPrefs.fromJson({
         'devices': {
-          'FIRST': {'mic': 1.5, 'screen': 1},
-          'LAST': {'mic': 0.4, 'screen': 1},
+          'LAPTOP': {'mic': 1.9, 'screen': 1},
         },
       });
 
-      expect(prefs.forDevice('BRAND_NEW').micVolume, 0.4);
+      expect(prefs.forDevice('DESKTOP').micVolume, 1.0);
+      expect(
+        prefs.withDevice('LAPTOP', _mic(0.4)).forDevice('NEW').micVolume,
+        0.4,
+      );
     });
 
     // Settings sync compares what is stored: an entry written differently
@@ -108,17 +112,30 @@ void main() {
       expect(VoiceUserPrefs.fromJson(stored).toJson(), stored);
     });
 
-    test('a slider passing 100% keeps a 100% chosen for another device', () {
-      var prefs = const VoiceUserPrefs()
-          .withDevice('DESKTOP', _mic(0.5))
-          .withDevice('LAPTOP', _mic(0.6))
-          .withDevice('LAPTOP', _mic(1));
-      for (final step in [0.8, 1.0, 1.5]) {
-        prefs = prefs.withDevice('DESKTOP', _mic(step), connected: ['DESKTOP']);
-      }
+    test('a device set back to 100% stays there', () {
+      final prefs = const VoiceUserPrefs()
+          .withDevice('A', _mic(0.5))
+          .withDevice('A', _mic(1))
+          .withDevice('B', _mic(0.4));
 
-      expect(prefs.forDevice('LAPTOP').micVolume, 1.0);
-      expect(prefs.forDevice('DESKTOP').micVolume, 1.5);
+      expect(prefs.forDevice('A').micVolume, 1.0);
+      expect(prefs.forDevice('B').micVolume, 0.4);
+    });
+
+    test('a device joining during a drag does not start under the thumb', () {
+      final dragging = const VoiceUserPrefs()
+          .withDevice('A', _mic(0.7))
+          .withDevice('A', _mic(0.05), settled: false);
+      expect(dragging.forDevice('B').micVolume, 0.7);
+
+      final released = dragging.withDevice(
+        'A',
+        _mic(0.8),
+        connected: ['A', 'B'],
+      );
+      expect(released.forDevice('A').micVolume, 0.8);
+      expect(released.forDevice('B').micVolume, 0.7);
+      expect(released.forDevice('NEW').micVolume, 0.8);
     });
 
     // Muting is a statement about the person, so it must not be lost when they
@@ -133,13 +150,10 @@ void main() {
     });
 
     // Otherwise the blob grows one entry per person ever met in a call.
-    test('a person back at 100% is not written', () {
-      final reset = const VoiceUserPrefs()
-          .withDevice('A', _mic(0.5), connected: ['A', 'B'])
-          .withDevice('A', _mic(1), connected: ['A', 'B']);
-      expect(reset.isDefault, isTrue);
-
-      final state = VoicePrefsState(users: {'@bob:example.org': reset});
+    test('a person nothing was chosen for is not written', () {
+      const state = VoicePrefsState(
+        users: {'@bob:example.org': VoiceUserPrefs()},
+      );
       expect(state.toJson()['users'], isEmpty);
     });
 

@@ -152,6 +152,7 @@ class VoicePrefsController extends Notifier<VoicePrefsState> {
       deviceId,
       (audio) => audio.copyWith(micVolume: volume.clamp(0.0, kMaxVolume)),
       connected: connected,
+      settled: commit,
     ),
     commit: commit,
   );
@@ -168,6 +169,7 @@ class VoicePrefsController extends Notifier<VoicePrefsState> {
       deviceId,
       (audio) => audio.copyWith(screenVolume: volume.clamp(0.0, kMaxVolume)),
       connected: connected,
+      settled: commit,
     ),
     commit: commit,
   );
