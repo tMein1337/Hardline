@@ -267,8 +267,8 @@ the key backup on the homeserver.
   closes (`lib/core/platform/windows_exit.dart`).
 - **Muted and deafened** show in the room list without joining because Hardline
   adds both to its membership. In the call you are in, LiveKit says who is
-  muted. A mute is sent after a second and repeated until it arrives
-  (`mute_announcer.dart`). Every rewrite keeps `created_ts` from the join: a
+  muted. A mute is sent after a second, at most three times in half a minute, and
+  repeated until it arrives (`mute_announcer.dart`). Every rewrite keeps `created_ts` from the join: a
   new one reads as a new session, and everybody would send their media key
   again (`membershipTimes`).
 - **One-to-one calls** the classic way (`m.call.invite`, peer to peer) live in

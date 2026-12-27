@@ -2403,6 +2403,12 @@ class LiveKitCallController extends ChangeNotifier {
           forGood:
               error is MatrixException &&
               error.error == MatrixError.M_FORBIDDEN,
+          pause: switch (error) {
+            MatrixException(error: MatrixError.M_LIMIT_EXCEEDED) => Duration(
+              milliseconds: error.retryAfterMs ?? 10000,
+            ),
+            _ => null,
+          },
         );
       }
       rethrow;

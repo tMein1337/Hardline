@@ -23,6 +23,8 @@ void main() {
     )..sending();
   });
 
+  tearDown(() => announcer.stop());
+
   void toggle() {
     muted = !muted;
     announcer.check();
@@ -36,6 +38,7 @@ void main() {
     announcer.check();
     await tester.pump(const Duration(seconds: 5));
     expect(sent, [true]);
+    announcer.stop();
   });
 
   testWidgets('switching back in time sends nothing', (tester) async {
@@ -52,6 +55,7 @@ void main() {
     expect(announcer.sending(), isTrue);
     await tester.pump(const Duration(seconds: 5));
     expect(sent, isEmpty);
+    announcer.stop();
   });
 
   testWidgets('repeats a failed write until it arrives', (tester) async {
@@ -89,6 +93,38 @@ void main() {
       ..failed(forGood: true);
     await tester.pump(const Duration(minutes: 30));
     expect(sent, isEmpty);
+  });
+
+  testWidgets('switching without pause leaves room for other events', (
+    tester,
+  ) async {
+    for (var i = 0; i < 30; i++) {
+      toggle();
+      await tester.pump(const Duration(seconds: 2));
+    }
+    expect(sent.length, lessThanOrEqualTo(6));
+
+    // The last state still arrives.
+    toggle();
+    await tester.pump(const Duration(minutes: 1));
+    expect(sent.last, muted);
+    announcer.stop();
+  });
+
+  testWidgets('a change waits out a pause the server asked for', (
+    tester,
+  ) async {
+    toggle();
+    announcer
+      ..sending()
+      ..failed(pause: const Duration(seconds: 25));
+    toggle();
+    await tester.pump(const Duration(seconds: 24));
+    expect(sent, isEmpty);
+    await tester.pump(const Duration(seconds: 1));
+    expect(sent, [false]);
+    await tester.pump(const Duration(minutes: 5));
+    expect(sent, [false]);
   });
 
   testWidgets('sends nothing once the call is over', (tester) async {
