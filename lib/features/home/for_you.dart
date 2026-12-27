@@ -63,8 +63,8 @@ class ForYouEntry {
   /// deleting that message has to take the text out of here as well.
   final String? target;
 
-  /// The thread it is in, as its root's id: reading the main timeline on
-  /// another device does not read it. Null outside threads.
+  /// The timeline it is in, see [threadIdOf]: reading the main one on another
+  /// device does not read a thread. Null when an earlier version stored it.
   final String? thread;
 
   /// Where to jump: a reaction has no place of its own in the timeline.
@@ -178,14 +178,14 @@ Future<ForYouEntry?> classifyForYou(
       reaction: key,
       target: target,
       // A reaction is in the thread of the message it is on.
-      thread: threadOf(original),
+      thread: threadIdOf(original),
     );
   }
 
   if (event.type != EventTypes.Message) return null;
   final body = _plain(_withoutFallback(event.body));
 
-  final thread = threadOf(event);
+  final thread = threadIdOf(event);
   final replyTo = event.inReplyToEventId();
   if (replyTo != null) {
     final original = await lookup(replyTo);
@@ -244,7 +244,7 @@ class ForYouLog extends Notifier<ForYouState> {
     // Read somewhere else (another device, another client) counts too: once
     // your own read receipt in a room is newer than an entry, it was seen.
     _syncSubscription = client.onSync.stream.listen(
-      (_) => _catchUpWithReceipts(client),
+      (_) => unawaited(_catchUpWithReceipts(client)),
     );
     ref.onDispose(() {
       _subscription?.cancel();
@@ -256,22 +256,79 @@ class ForYouLog extends Notifier<ForYouState> {
 
   StreamSubscription<SyncUpdate>? _syncSubscription;
 
-  void _catchUpWithReceipts(Client client) {
+  /// When events that receipts name were sent, and which thread older entries
+  /// are in, as far as the local database could tell.
+  final _sentAt = <String, DateTime>{};
+  final _threads = <String, String>{};
+
+  /// Whether [client] is still the account this list belongs to. The notifier
+  /// is reused when the account changes, so ask after every wait.
+  bool _isCurrent(Client client) =>
+      ref.mounted && identical(client, ref.read(clientProvider));
+
+  Future<void> _catchUpWithReceipts(Client client) async {
     final seen = <String>{};
-    for (final entry in state.entries) {
-      if (!state.isRead(entry) && _readElsewhere(client, entry)) {
-        seen.add(entry.eventId);
+    try {
+      for (final entry in state.entries) {
+        if (state.isRead(entry)) continue;
+        final room = client.getRoomById(entry.roomId);
+        if (room == null) continue;
+        final read = await _readElsewhere(room, entry);
+        if (!_isCurrent(client)) return;
+        if (read) seen.add(entry.eventId);
       }
+    } catch (error) {
+      debugPrint('for you: could not check the receipts: $error');
     }
-    if (seen.isEmpty) return;
-    _save(ForYouState(entries: state.entries, read: {...state.read, ...seen}));
+    if (!_isCurrent(client)) return;
+    // The list may have moved on while the database answered.
+    final ids = {
+      for (final e in state.entries)
+        if (seen.contains(e.eventId) && !state.isRead(e)) e.eventId,
+    };
+    if (ids.isEmpty) return;
+    _save(ForYouState(entries: state.entries, read: {...state.read, ...ids}));
   }
 
-  static bool _readElsewhere(Client client, ForYouEntry entry) {
-    final room = client.getRoomById(entry.roomId);
-    return room != null &&
-        ownReadAt(room, thread: entry.thread) >=
-            entry.time.millisecondsSinceEpoch;
+  Future<bool> _readElsewhere(Room room, ForYouEntry entry) async {
+    final thread = entry.thread ?? await _findThread(room, entry);
+    for (final receipt in ownReceipts(room, thread)) {
+      // Older than the entry: no need to look up what it names.
+      if (receipt.eventId != entry.eventId &&
+          receipt.timestamp.isBefore(entry.time)) {
+        continue;
+      }
+      // Other clients put no receipt on a reaction, so for one it has to do
+      // that its room was read after it came.
+      final namedAt = entry.kind == ForYouKind.reaction
+          ? null
+          : await _findSentAt(room, receipt.eventId);
+      if (receiptCovers(
+        receipt,
+        eventId: entry.eventId,
+        time: entry.time,
+        namedAt: namedAt,
+      )) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  Future<DateTime?> _findSentAt(Room room, String eventId) async {
+    if (_sentAt[eventId] case final known?) return known;
+    final event = await room.client.database.getEventById(eventId, room);
+    if (event == null) return null;
+    return _sentAt[eventId] = event.originServerTs;
+  }
+
+  /// For an entry from a version that did not store its thread.
+  Future<String?> _findThread(Room room, ForYouEntry entry) async {
+    final id = entry.target ?? entry.eventId;
+    if (_threads[id] case final known?) return known;
+    final event = await room.client.database.getEventById(id, room);
+    if (event == null) return null;
+    return _threads[id] = threadIdOf(event);
   }
 
   /// Everything in [roomId] counts as seen: the room is open, scrolled to
@@ -322,7 +379,7 @@ class ForYouLog extends Notifier<ForYouState> {
     } else {
       state = merged;
     }
-    _catchUpWithReceipts(client);
+    await _catchUpWithReceipts(client);
     if (!_ready.isCompleted) _ready.complete();
   }
 
@@ -385,15 +442,19 @@ class ForYouLog extends Notifier<ForYouState> {
     }
     try {
       final found = await classifyForYou(event, me, room.getEventById);
-      if (found != null) record(found);
+      // The lookup can outlast a switch to another account, whose list this
+      // must not end up in.
+      if (found == null || !_isCurrent(client)) return;
+      record(found);
+      // A receipt for it may have come with the same sync, which is over.
+      await _catchUpWithReceipts(client);
     } catch (error) {
       debugPrint('for you: ${event.eventId}: $error');
     }
   }
 
   /// Adds [entry] unless it is already there. Read at once if its room is
-  /// on screen, or if a receipt from another device already covers it: the
-  /// sync that brought both is over by the time the entry is classified.
+  /// on screen.
   @visibleForTesting
   void record(ForYouEntry entry) {
     if (state.entries.contains(entry)) return;
@@ -401,9 +462,7 @@ class ForYouLog extends Notifier<ForYouState> {
       ..sort((a, b) => b.time.compareTo(a.time));
     final kept = entries.take(kForYouKept).toList();
     final ids = {for (final e in kept) e.eventId};
-    final seen =
-        ref.read(roomsInViewProvider).contains(entry.roomId) ||
-        _readElsewhere(ref.read(clientProvider), entry);
+    final seen = ref.read(roomsInViewProvider).contains(entry.roomId);
     _save(
       ForYouState(
         entries: kept,
@@ -472,7 +531,9 @@ Future<bool> replyFromHome(
   try {
     final event = await room.getEventById(entry.eventId);
     if (event == null) return false;
-    final thread = threadOf(event);
+    final thread = event.relationshipType == RelationshipTypes.thread
+        ? event.relationshipEventId
+        : null;
     // The SDK answers null rather than throwing for most server refusals and
     // for a send that ran out of retries: that is a failure too.
     final sentId = await room.sendEvent(

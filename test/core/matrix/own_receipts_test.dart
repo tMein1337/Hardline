@@ -8,58 +8,44 @@ import 'package:matrix/matrix.dart';
 import '../../support/fake_matrix.dart';
 
 const _room = '!room:example.org';
-const _friend = '@friend:example.org';
 
 void main() {
-  late Room room;
-
   LatestReceiptStateData at(int ts) => LatestReceiptStateData('\$$ts', ts);
+  DateTime time(int ts) => DateTime.fromMillisecondsSinceEpoch(ts);
 
-  setUp(() {
+  test('receipts reach their own timeline, unthreaded ones reach all', () {
     final client = FakeMatrixClient()
-      ..addRoom(_room, name: 'General', members: [_friend]);
-    room = client.getRoomById(_room)!;
+      ..addRoom(_room, name: 'General', members: ['@friend:example.org']);
+    final room = client.getRoomById(_room)!
+      ..receiptState = LatestReceiptState(
+        global: LatestReceiptStateForTimeline.empty()
+          ..ownPublic = at(1)
+          ..ownPrivate = at(2),
+        mainThread: LatestReceiptStateForTimeline.empty()..ownPublic = at(3),
+        byThread: {
+          r'$root': LatestReceiptStateForTimeline.empty()..ownPrivate = at(4),
+        },
+      );
+    List<int> reach(String? thread) => [
+      for (final r in ownReceipts(room, thread)) r.ts,
+    ];
+    expect(reach(kMainThread), [1, 2, 3]);
+    expect(reach(r'$root'), [1, 2, 4]);
+    expect(reach(r'$other'), [1, 2]);
+    expect(reach(null), [1, 2]);
   });
 
-  void lastMessage(int ts, {String? thread}) => room.lastEvent = Event(
-    content: {
-      'msgtype': 'm.text',
-      'body': 'hi',
-      if (thread != null)
-        'm.relates_to': {'rel_type': 'm.thread', 'event_id': thread},
-    },
-    type: EventTypes.Message,
-    eventId: r'$last',
-    senderId: _friend,
-    originServerTs: DateTime.fromMillisecondsSinceEpoch(ts),
-    room: room,
-  );
-
-  test('never read', () {
-    expect(ownReadAt(room), 0);
-    lastMessage(10);
-    expect(hasUnseenMessages(room), isTrue);
-  });
-
-  test('a newer public receipt beats an older private one', () {
-    room.receiptState.global
-      ..ownPrivate = at(5)
-      ..ownPublic = at(20)
-      ..latestOwnReceipt = at(5);
-    expect(ownReadAt(room), 20);
-    expect(ownReadAt(room, thread: r'$root'), 20);
-  });
-
-  test('a receipt for the main thread reads the main timeline only', () {
-    room.receiptState.mainThread = LatestReceiptStateForTimeline.empty()
-      ..ownPublic = at(20);
-    lastMessage(10);
-    expect(room.hasNewMessages, isTrue, reason: 'the SDK overlooks it');
-    expect(hasUnseenMessages(room), isFalse);
-
-    lastMessage(10, thread: r'$root');
-    expect(hasUnseenMessages(room), isTrue);
-    lastMessage(30);
-    expect(hasUnseenMessages(room), isTrue);
+  test('the event a receipt names decides, its own time only without it', () {
+    bool covers(int sent, {DateTime? namedAt}) => receiptCovers(
+      at(20),
+      eventId: '\$$sent',
+      time: time(sent),
+      namedAt: namedAt,
+    );
+    expect(covers(10), isTrue);
+    expect(covers(30), isFalse);
+    expect(covers(10, namedAt: time(5)), isFalse);
+    expect(covers(10, namedAt: time(10)), isTrue);
+    expect(covers(20, namedAt: time(5)), isTrue, reason: 'named itself');
   });
 }

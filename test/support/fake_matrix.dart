@@ -161,6 +161,13 @@ class FakeMatrixClient extends Client {
 
   /// Puts one state event in the store only: the room does not have it until
   /// [Room.postLoad], as after a start.
+  /// Makes looking up an event take until [until].
+  void holdEvents(Future<void> until) =>
+      (database as _NoDatabase).eventsHeld = until;
+
+  void storedEvent(Event event) =>
+      (database as _NoDatabase).events[event.eventId] = event;
+
   void storedState(String roomId, String type, Map<String, Object?> content) =>
       (database as _NoDatabase).storedState
           .putIfAbsent(roomId, () => [])
@@ -797,9 +804,17 @@ class _NoDatabase extends Fake implements DatabaseApi {
   @override
   Future<User?> getUser(String userId, Room room) async => null;
 
-  /// Nothing stored: an event is asked of the server.
+  /// Timeline events in the store. What is not here is asked of the server.
+  final Map<String, Event> events = {};
+
   @override
-  Future<Event?> getEventById(String eventId, Room room) async => null;
+  Future<Event?> getEventById(String eventId, Room room) async {
+    await eventsHeld;
+    return events[eventId];
+  }
+
+  /// Looking up an event waits for this.
+  Future<void>? eventsHeld;
 
   @override
   Future<void> storeEventUpdate(

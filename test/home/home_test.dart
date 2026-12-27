@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -137,6 +139,7 @@ void main() {
         (_) async => null,
       );
       expect(found?.kind, ForYouKind.mention);
+      expect(found?.thread, 'main');
     });
 
     test('a reaction to my message', () async {
@@ -329,6 +332,31 @@ void main() {
         time: DateTime(2026, 12, 12, 14, minute),
         thread: r'$root',
       );
+      ForYouEntry main(String id, int minute) => ForYouEntry(
+        eventId: id,
+        roomId: _room,
+        senderId: _friend,
+        kind: ForYouKind.mention,
+        text: id,
+        time: DateTime(2026, 12, 12, 14, minute),
+        thread: 'main',
+      );
+      Event message(String id, int minute, {String? thread}) => Event(
+        content: {
+          'msgtype': 'm.text',
+          'body': 'hey me',
+          'm.mentions': {
+            'user_ids': [_me],
+          },
+          if (thread != null)
+            'm.relates_to': {'rel_type': 'm.thread', 'event_id': thread},
+        },
+        type: EventTypes.Message,
+        eventId: id,
+        senderId: _friend,
+        originServerTs: DateTime(2026, 12, 12, 14, minute),
+        room: client.getRoomById(_room)!,
+      );
       List<String> unread(ProviderContainer c) {
         final state = c.read(forYouProvider);
         return [
@@ -342,9 +370,9 @@ void main() {
         final log = c.read(forYouProvider.notifier);
         await log.ready;
         log
-          ..record(entry('before', 1))
+          ..record(main('before', 1))
           ..record(threaded('thread', 1))
-          ..record(entry('after', 3));
+          ..record(main('after', 3));
         client.getRoomById(_room)!.receiptState = receipts(main: readAt(2));
         client.synced();
         await pumpEventQueue();
@@ -356,7 +384,7 @@ void main() {
         final log = c.read(forYouProvider.notifier);
         await log.ready;
         log
-          ..record(entry('main', 1))
+          ..record(main('main', 1))
           ..record(threaded('thread', 1));
         client.getRoomById(_room)!.receiptState = receipts(
           threads: {r'$root': readAt(2)},
@@ -368,17 +396,51 @@ void main() {
 
       test('before the entry was recorded', () async {
         final c = await container();
+        await c.read(forYouProvider.notifier).ready;
         client.getRoomById(_room)!.receiptState = receipts(main: readAt(2));
-        c.read(forYouProvider.notifier)
-          ..record(entry('before', 1))
-          ..record(entry('after', 3));
+        client.onTimelineEvent
+          ..add(message('before', 1))
+          ..add(message('after', 3));
+        await pumpEventQueue();
+        expect(c.read(forYouProvider).entries, hasLength(2));
         expect(unread(c), ['after']);
+      });
+
+      test('scrolled up, before the entry', () async {
+        final c = await container();
+        final log = c.read(forYouProvider.notifier);
+        await log.ready;
+        log
+          ..record(main('early', 1))
+          ..record(main('late', 5));
+        client.storedEvent(message(r'$read', 3));
+        client.getRoomById(_room)!.receiptState = receipts(main: readAt(9));
+        client.synced();
+        await pumpEventQueue();
+        expect(unread(c), ['late']);
+      });
+
+      test('with entries that do not know their thread', () async {
+        final c = await container();
+        final log = c.read(forYouProvider.notifier);
+        await log.ready;
+        log
+          ..record(entry('gone', 1))
+          ..record(entry('inMain', 1))
+          ..record(entry('inThread', 1));
+        client
+          ..storedEvent(message('inMain', 1))
+          ..storedEvent(message('inThread', 1, thread: r'$root'));
+        client.getRoomById(_room)!.receiptState = receipts(main: readAt(2));
+        client.synced();
+        await pumpEventQueue();
+        expect(unread(c), unorderedEquals(['gone', 'inThread']));
       });
 
       test('while Hardline was closed', () async {
         final first = await container();
         await first.read(forYouProvider.notifier).ready;
-        first.read(forYouProvider.notifier).record(entry('a', 1));
+        first.read(forYouProvider.notifier).record(main('a', 1));
         await pumpEventQueue();
         expect(unread(first), ['a']);
 
@@ -388,6 +450,62 @@ void main() {
         expect(second.read(forYouProvider).entries, hasLength(1));
         expect(unread(second), isEmpty);
       });
+    });
+
+    test('a reply found after switching accounts goes nowhere', () async {
+      final other = FakeMatrixClient(me: '@other:example.org')
+        ..addRoom(_room, name: 'General', members: [_friend]);
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final current = NotifierProvider<_Current, Client>(
+        () => _Current(client),
+      );
+      final c = ProviderContainer(
+        overrides: [
+          prefsProvider.overrideWithValue(prefs),
+          clientProvider.overrideWith((ref) => ref.watch(current)),
+          accountValuesProvider.overrideWithValue(stored),
+        ],
+      );
+      addTearDown(c.dispose);
+      await c.read(forYouProvider.notifier).ready;
+
+      final room = client.getRoomById(_room)!;
+      final lookup = Completer<void>();
+      client
+        ..holdEvents(lookup.future)
+        ..storedEvent(
+          Event(
+            content: {'msgtype': 'm.text', 'body': 'mine'},
+            type: EventTypes.Message,
+            eventId: r'$mine',
+            senderId: _me,
+            originServerTs: DateTime(2026, 12, 12, 14),
+            room: room,
+          ),
+        )
+        ..onTimelineEvent.add(
+          Event(
+            content: {
+              'msgtype': 'm.text',
+              'body': 'secret',
+              'm.relates_to': {
+                'm.in_reply_to': {'event_id': r'$mine'},
+              },
+            },
+            type: EventTypes.Message,
+            eventId: r'$reply',
+            senderId: _friend,
+            originServerTs: DateTime(2026, 12, 12, 14, 1),
+            room: room,
+          ),
+        );
+      await pumpEventQueue();
+      c.read(current.notifier).change(other);
+      c.read(forYouProvider);
+      lookup.complete();
+      await pumpEventQueue();
+      expect(c.read(forYouProvider).entries, isEmpty);
     });
 
     test('keeps nothing in the preference store', () async {
@@ -790,4 +908,16 @@ void main() {
       expect(c.read(homeLayoutProvider).hidden, isEmpty);
     });
   });
+}
+
+/// The account in use, which a test can change.
+class _Current extends Notifier<Client> {
+  _Current(this._first);
+
+  final Client _first;
+
+  @override
+  Client build() => _first;
+
+  void change(Client client) => state = client;
 }

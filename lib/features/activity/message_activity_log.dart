@@ -10,6 +10,7 @@ import 'package:matrix/matrix.dart';
 
 import '../../l10n/matrix_localizations.dart';
 
+import '../../core/matrix/own_receipts.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/util/snapshot_list.dart';
 import 'activity_prefs_controller.dart';
@@ -355,6 +356,7 @@ class MessageActivityLog extends Notifier<ActivityLogState> {
         userId: event.senderId,
         preview: preview,
         timestamp: timestamp,
+        thread: threadIdOf(event),
       ),
     );
     return true;

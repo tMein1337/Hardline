@@ -115,6 +115,9 @@ final followedMessagesProvider = Provider<ListSnapshot<MessageActivity>>((ref) {
     cap: _maxMessageRows,
   );
 
+  // What receipts name, as far as it is known without asking the database.
+  final sentAt = {for (final r in records.items) r.eventId: r.timestamp};
+
   return ListSnapshot([
     for (final record in selected)
       if (client.getRoomById(record.roomId) case final room?)
@@ -124,10 +127,9 @@ final followedMessagesProvider = Provider<ListSnapshot<MessageActivity>>((ref) {
         // homeserver's own answer to "has this been seen", the same one the
         // unread badges use, so the two can never disagree.
         //
-        // Whole-room rather than per-message: the read marker names an event,
-        // not a time, so deciding this record-by-record would mean walking the
-        // timeline for a position the server already summarises.
-        if (!_isRead(room))
+        // A client that knows threads says it for one timeline at a time,
+        // which the SDK does not count: those receipts are asked per message.
+        if (!_isRead(room, record, sentAt))
           MessageActivity(
             eventId: record.eventId,
             roomId: record.roomId,
@@ -148,15 +150,27 @@ final followedMessagesProvider = Provider<ListSnapshot<MessageActivity>>((ref) {
   ]);
 });
 
-/// Whether [room] has nothing left to catch up on.
+/// Whether [record] in [room] has been read.
 ///
-/// All three are needed: `notificationCount` misses a room whose notifications
-/// are muted, `highlightCount` only counts mentions, and `hasUnseenMessages`
-/// covers the case where the marker has not moved but the timeline has.
-bool _isRead(Room room) =>
-    room.notificationCount == 0 &&
-    room.highlightCount == 0 &&
-    !hasUnseenMessages(room);
+/// The counts and the marker are both needed: `notificationCount` misses a room
+/// whose notifications are muted, `highlightCount` only counts mentions, and
+/// the receipts cover the case where the marker has not moved but the timeline
+/// has.
+bool _isRead(Room room, MessageRecord record, Map<String, DateTime> sentAt) {
+  if (room.notificationCount > 0 || room.highlightCount > 0) return false;
+  if (!room.hasNewMessages) return true;
+  final last = room.lastEvent;
+  return ownReceipts(room, record.thread).any(
+    (receipt) => receiptCovers(
+      receipt,
+      eventId: record.eventId,
+      time: record.timestamp,
+      namedAt:
+          sentAt[receipt.eventId] ??
+          (last?.eventId == receipt.eventId ? last?.originServerTs : null),
+    ),
+  );
+}
 
 /// Everyone in a joined room who could be followed but is not yet.
 ///

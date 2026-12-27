@@ -11,6 +11,8 @@ library;
 
 import 'package:flutter/foundation.dart';
 
+import '../../core/matrix/own_receipts.dart';
+
 /// How many characters of a message survive into a list row.
 const int kPreviewLength = 140;
 
@@ -29,11 +31,15 @@ class MessageRecord {
     required this.userId,
     required this.preview,
     required this.timestamp,
+    this.thread = kMainThread,
   });
 
   final String eventId;
   final String roomId;
   final String userId;
+
+  /// The timeline it is in, see [threadIdOf].
+  final String thread;
 
   /// One line of plain text, already collapsed and truncated — see [previewOf].
   final String preview;
@@ -48,10 +54,12 @@ class MessageRecord {
           roomId == other.roomId &&
           userId == other.userId &&
           preview == other.preview &&
-          timestamp == other.timestamp;
+          timestamp == other.timestamp &&
+          thread == other.thread;
 
   @override
-  int get hashCode => Object.hash(eventId, roomId, userId, preview, timestamp);
+  int get hashCode =>
+      Object.hash(eventId, roomId, userId, preview, timestamp, thread);
 }
 
 /// Collapses a message body to one line of at most [kPreviewLength] characters.
