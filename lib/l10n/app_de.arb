@@ -109,6 +109,8 @@
   "appLanguageHint": "Menüs, Schaltflächen und Meldungen von Hardline. Was Leute schreiben, wird nicht übersetzt.",
   "appLog": "App-Protokoll",
   "appSettings": "App-Einstellungen",
+  "appVolume": "App-Lautstärke",
+  "appVolumeHint": "Anrufe, geteilte Bildschirme und Anruftöne. Die eigene Lautstärke jeder Person bleibt, wie sie ist.",
   "appearOffline": "Offline erscheinen",
   "appearance": "Darstellung",
   "appliesEveryAccountComputer": "Für alle Konten hier. Fragt bei jedem Start nach der Passphrase.",

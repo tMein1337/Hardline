@@ -223,6 +223,29 @@ void main() {
     });
   });
 
+  group('app volume', () {
+    test('is unchanged by default and survives being stored', () {
+      expect(VoicePrefsState.fromJson({'version': 2}).appVolume, 1.0);
+      const state = VoicePrefsState(appVolume: 0.35);
+      expect(VoicePrefsState.fromJson(state.toJson()), state);
+      expect(state == const VoicePrefsState(), isFalse);
+    });
+
+    test('a corrupted value cannot get loud', () {
+      expect(VoicePrefsState.fromJson({'appVolume': 50}).appVolume, kMaxVolume);
+      expect(VoicePrefsState.fromJson({'appVolume': -1}).appVolume, 0.0);
+      expect(VoicePrefsState.fromJson({'appVolume': 'x'}).appVolume, 1.0);
+    });
+
+    test('multiplies the volume of a person, up to the limit', () {
+      const half = VoicePrefsState(appVolume: 0.5);
+      expect(half.playbackVolume(1.4), closeTo(0.7, 0.001));
+      const boosted = VoicePrefsState(appVolume: 1.5);
+      expect(boosted.playbackVolume(2), kMaxVolume);
+      expect(const VoicePrefsState(appVolume: 0).playbackVolume(2), 0);
+    });
+  });
+
   group('microphone processing', () {
     test('is all on by default, also for settings saved before it', () {
       for (final state in [

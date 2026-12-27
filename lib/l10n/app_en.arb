@@ -172,6 +172,8 @@
   "appLanguageHint": "Menus, buttons and messages from Hardline. What people write is not translated.",
   "appLog": "App log",
   "appSettings": "App Settings",
+  "appVolume": "App volume",
+  "appVolumeHint": "Calls, shared screens and call sounds. Each person's own volume stays as it is.",
   "appearOffline": "Appear offline",
   "appearance": "Appearance",
   "appliesEveryAccountComputer": "For every account here. Asks for the passphrase at every start.",

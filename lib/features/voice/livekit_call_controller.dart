@@ -207,7 +207,7 @@ class LiveKitCallController extends ChangeNotifier {
   ///
   /// Whether a cue is wanted at all is decided here, in [_cue], against the
   /// settings — this only makes the noise.
-  final void Function(CallSound sound) playSound;
+  final void Function(CallSound sound, double volume) playSound;
 
   /// Persist hooks, wired by the provider.
   ///
@@ -2118,7 +2118,9 @@ class LiveKitCallController extends ChangeNotifier {
 
         final isScreenAudio =
             publication.source == lk.TrackSource.screenShareAudio;
-        final volume = isScreenAudio ? audio.screenVolume : audio.micVolume;
+        final volume = prefs.playbackVolume(
+          isScreenAudio ? audio.screenVolume : audio.micVolume,
+        );
         final mediaTrack = track.mediaStreamTrack;
 
         try {
@@ -2359,7 +2361,7 @@ class LiveKitCallController extends ChangeNotifier {
             _status == CallStatus.connected,
       CallSoundKind.controls => prefs.controlSounds,
     };
-    if (wanted) playSound(sound);
+    if (wanted) playSound(sound, prefs.appVolume);
   }
 
   // ---------------------------------------------------------------------------

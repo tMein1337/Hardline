@@ -18,6 +18,7 @@ import '../../voice/push_to_talk_provider.dart';
 import '../../voice/voice_prefs_controller.dart';
 import '../../voice/voice_prefs_state.dart';
 import '../../voice/wayland_screencast.dart';
+import '../../voice/widgets/call_person_card.dart';
 import '../../voice/widgets/mic_level_meter.dart';
 import '../widgets/hotkey_row.dart';
 import '../widgets/settings_layout.dart';
@@ -117,6 +118,10 @@ class VoicePane extends ConsumerWidget {
                           .applyAudioDevices();
                     },
                   ),
+                ],
+                if (browserCanSetVolume()) ...[
+                  const SizedBox(height: 16),
+                  const _AppVolume(),
                 ],
               ],
             ),
@@ -421,6 +426,64 @@ class VoicePane extends ConsumerWidget {
             ),
           ),
         ]),
+      ],
+    );
+  }
+}
+
+/// How loud Hardline plays everything. Hidden where the browser keeps every
+/// sound at full volume (iPhone and iPad).
+class _AppVolume extends ConsumerWidget {
+  const _AppVolume();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final volume = ref
+        .watch(voicePrefsProvider.select((prefs) => prefs.appVolume))
+        .clamp(0.0, kVolumeSliderMax);
+    final notifier = ref.read(voicePrefsProvider.notifier);
+    String percent(double value) => '${(value * 100).round()}%';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.volume_up, size: 16, color: context.colors.textMuted),
+            const SizedBox(width: 6),
+            Text(l10n.appVolume.toUpperCase(), style: context.text.fieldLabel),
+          ],
+        ),
+        Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                label: l10n.appVolume,
+                child: Slider(
+                  key: const Key('voice_app_volume'),
+                  value: volume,
+                  max: kVolumeSliderMax,
+                  semanticFormatterCallback: percent,
+                  // Heard while dragging, stored when let go.
+                  onChanged: (value) =>
+                      notifier.setAppVolume(snapVolume(value), commit: false),
+                  onChangeEnd: (value) =>
+                      notifier.setAppVolume(snapVolume(value)),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            SizedBox(
+              width: 56,
+              child: Text(
+                percent(volume),
+                style: context.text.messageBody,
+                textAlign: TextAlign.end,
+              ),
+            ),
+          ],
+        ),
+        Text(l10n.appVolumeHint, style: context.text.timestamp),
       ],
     );
   }
