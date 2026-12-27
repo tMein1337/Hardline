@@ -36,6 +36,7 @@ import '../../people/own_status.dart';
 import '../../rooms/directory/room_directory.dart';
 import '../../search/search_prefs.dart';
 import '../../shell/floating/pinned_dms.dart';
+import '../../shell/floating/space_order.dart';
 import '../../shell/floating/shell_prefs.dart';
 import '../../updates/update_prefs.dart';
 import '../../voice/call_view_prefs.dart';
@@ -82,6 +83,7 @@ final Map<String, List<ProviderOrFamily>> _readersOf = {
   'pinned_dms_v1': [pinnedDmsProvider],
   'pinned_dms_top_v1': [pinnedTopDmsProvider],
   'quiet_hours_claim_v1': [quietHoursSwitchProvider],
+  'space_order_v1': [spaceOrderProvider],
   'voice_prefs_v1': [voicePrefsProvider],
 };
 

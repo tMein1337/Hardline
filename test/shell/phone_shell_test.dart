@@ -12,6 +12,7 @@ import 'package:hardline/features/phone/phone_chat.dart';
 import 'package:hardline/features/phone/phone_layout.dart';
 import 'package:hardline/features/phone/phone_message.dart';
 import 'package:hardline/features/phone/phone_shell.dart';
+import 'package:hardline/features/shell/floating/dock_entries_provider.dart';
 import 'package:hardline/features/shell/floating/floating_card.dart';
 import 'package:hardline/features/shell/floating/pinned_dms.dart';
 import 'package:hardline/features/shell/floating/shell_prefs.dart';
@@ -168,6 +169,64 @@ void main() {
       await tester.tap(cell);
       await tester.pumpAndSettle();
       expect(c.read(selectedRoomIdProvider), dm);
+    });
+
+    testWidgets('spaces are held and dragged to another place', (tester) async {
+      const second = '!second:example.org';
+      client.addRoom(second, name: 'Uni', space: true);
+      await pumpApp(tester, const PhoneShell());
+      final c = containerOf(tester);
+      List<String> drawn() => [
+        for (final entry in c.read(dockEntriesProvider).items) entry.id,
+      ];
+      await tester.tap(find.byKey(const Key('phone_space_name')));
+      await tester.pumpAndSettle();
+      expect(drawn(), [kHomeSpaceId, kOtherRoomsId, _space, second]);
+      Finder cell(String id) => find.byKey(Key('phone_space_$id'));
+
+      Future<void> drag(String id, Offset to) async {
+        final finger = await tester.startGesture(tester.getCenter(cell(id)));
+        await tester.pump(const Duration(seconds: 1));
+        await finger.moveTo(to);
+        await tester.pumpAndSettle();
+        await finger.up();
+        await tester.pumpAndSettle();
+      }
+
+      await drag(kOtherRoomsId, tester.getCenter(cell(second)));
+      expect(drawn(), [kHomeSpaceId, _space, second, kOtherRoomsId]);
+      expect(find.byKey(const Key('phone_spaces')), findsOneWidget);
+
+      // Among what is pinned it is pinned too, behind it no longer.
+      await c.read(pinnedDmsProvider.notifier).toggle(_space);
+      await tester.pumpAndSettle();
+      await drag(kOtherRoomsId, tester.getCenter(cell(_space)));
+      expect(c.read(pinnedDmsProvider), [kOtherRoomsId, _space]);
+      await drag(kOtherRoomsId, tester.getCenter(cell(second)));
+      expect(c.read(pinnedDmsProvider), [_space]);
+      expect(drawn(), [kHomeSpaceId, _space, second, kOtherRoomsId]);
+
+      // Off the sheet nothing happens.
+      await drag(_space, const Offset(200, 20));
+      expect(c.read(pinnedDmsProvider), [_space]);
+    });
+
+    testWidgets('a space held in place opens its menu', (tester) async {
+      await pumpApp(tester, const PhoneShell());
+      final c = containerOf(tester);
+      await tester.tap(find.byKey(const Key('phone_space_name')));
+      await tester.pumpAndSettle();
+      await tester.longPress(
+        find.byKey(const Key('phone_space_$kOtherRoomsId')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pin to the dock'));
+      await tester.pumpAndSettle();
+      expect(c.read(pinnedDmsProvider), [kOtherRoomsId]);
+
+      await tester.longPress(find.byKey(const Key('phone_space_$_space')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('room_menu_leave')), findsOneWidget);
     });
 
     testWidgets('the space name opens the spaces as a sheet', (tester) async {

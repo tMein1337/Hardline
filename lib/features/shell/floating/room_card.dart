@@ -10,7 +10,6 @@ import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/app_tooltip.dart';
 import '../../common/hoverable.dart';
-import '../../common/mx_avatar.dart';
 import '../../common/unread_badge.dart';
 import '../../rooms/invites_provider.dart';
 import '../../rooms/room_list_item.dart';
@@ -18,6 +17,7 @@ import '../../rooms/room_tags.dart';
 import '../../rooms/widgets/invite_card.dart';
 import '../../rooms/widgets/room_list_tile.dart';
 import '../../spaces/space_summary.dart';
+import '../../spaces/widgets/space_picture.dart';
 import '../../spaces/widgets/create_room_dialog.dart';
 import '../../voice/join_voice_action.dart';
 import '../../rooms/directory/explore_rooms_card.dart';
@@ -360,20 +360,10 @@ class _SpaceGlyph extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    if (space.isHome || space.isOther) {
-      return Icon(
-        space.isHome ? Icons.home_rounded : Icons.tag,
-        size: 18,
-        color: colors.textMuted,
-      );
+    if (space.isHome) {
+      return Icon(Icons.home_rounded, size: 18, color: colors.textMuted);
     }
-    return MxAvatar(
-      name: space.name,
-      seed: space.id,
-      mxcUri: space.avatarMxc,
-      size: 22,
-      borderRadius: BorderRadius.circular(6),
-    );
+    return SpacePicture(space: space, size: 22, radius: 6);
   }
 }
 

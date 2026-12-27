@@ -4,19 +4,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../split_view.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/app_tooltip.dart';
 import '../../common/hoverable.dart';
-import '../../common/mx_avatar.dart';
-import '../../common/unread_badge.dart';
-import '../../rooms/invites_provider.dart';
-import '../../chat/backgrounds/background_picker.dart';
-import '../../rooms/widgets/room_menu.dart';
 import '../../spaces/space_rail.dart';
-import '../../spaces/space_summary.dart';
-import '../selection_providers.dart';
+import 'dock_button.dart';
 import 'dock_entries_provider.dart';
+import 'dock_spaces_zone.dart';
 import 'pin_zones.dart';
 import 'floating_card.dart';
 import 'shell_prefs.dart';
@@ -25,47 +19,39 @@ import '../../../l10n/l10n.dart';
 /// Width of the dock card.
 const kDockWidth = 64.0;
 
-/// The floating layouts' spaces dock: Home, Other rooms, the direct chats
-/// pinned to it ([DockPinZone]), the spaces, any
-/// invitations, then pinning and adding a space at the bottom.
+/// The floating layouts' spaces dock: Home, what is pinned to it
+/// ([DockPinZone]), the spaces and any invitations ([DockSpacesZone]), then
+/// pinning and adding a space at the bottom.
 class SpaceDock extends ConsumerWidget {
   const SpaceDock({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final entries = ref.watch(dockEntriesProvider).items;
-    final selectedId = ref.watch(selectedSpaceIdProvider);
-    final invites = ref.watch(spaceInvitesProvider).items;
+    final home = ref.watch(dockEntriesProvider)[0];
     final autoHide = ref.watch(dockAutoHideShownProvider);
-
-    final pinned = entries.where((e) => e.isHome || e.isOther);
-    final dms = ref.watch(pinnedDockDmsProvider).items;
-    final openRoomId = ref.watch(selectedRoomIdProvider);
-    final spaces = entries.where((e) => !e.isHome && !e.isOther);
-
-    Widget entry(SpaceSummary space) => DockButton(
-      key: Key('dock_${space.id}'),
-      space: space,
-      // Home lights up unless one of its pinned chats is the one open.
-      selected:
-          space.id == selectedId &&
-          !(space.isHome && dms.any((dm) => dm.id == openRoomId)),
-      onTap: () => _onTap(ref, space.id, selectedId),
-      onSecondaryTap: space.isHome || space.isOther
-          ? null
-          : (button) => openRoomMenu(button, space.id),
-    );
 
     final list = ScrollConfiguration(
       behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-      child: ListView(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        children: [
-          for (final space in pinned) entry(space),
-          const DockPinZone(),
-          if (spaces.isNotEmpty) const _DockRule(),
-          for (final space in spaces) entry(space),
-          for (final invite in invites) SpaceInviteButton(invite: invite),
+      // Everything in it stays mounted while it scrolls, as a drag needs.
+      child: CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Column(
+                children: [
+                  DockEntry(space: home),
+                  const DockPinZone(),
+                ],
+              ),
+            ),
+          ),
+          // Down to the end of the dock: a space let go below the last one
+          // goes last.
+          const SliverFillRemaining(
+            hasScrollBody: false,
+            child: DockSpacesZone(),
+          ),
         ],
       ),
     );
@@ -76,7 +62,7 @@ class SpaceDock extends ConsumerWidget {
         child: Column(
           children: [
             Expanded(child: list),
-            const _DockRule(),
+            const DockRule(),
             _DockTool(
               key: const Key('dock_pin'),
               icon: autoHide ? Icons.push_pin_outlined : Icons.push_pin,
@@ -92,125 +78,6 @@ class SpaceDock extends ConsumerWidget {
             ),
             const SizedBox(height: 10),
           ],
-        ),
-      ),
-    );
-  }
-
-  /// Tapping Home while on Home goes back to its overview; tapping a space
-  /// goes to it where you left it.
-  void _onTap(WidgetRef ref, String spaceId, String selectedId) {
-    if (spaceId == selectedId &&
-        (spaceId == kHomeSpaceId || spaceId == kOtherRoomsId)) {
-      ref.read(splitViewProvider.notifier).showOverview();
-      return;
-    }
-    ref.read(splitViewProvider.notifier).showPlace(spaceId);
-  }
-}
-
-/// One entry of the dock.
-///
-/// Grows a little under the pointer and names itself beside the dock. The
-/// selected entry sits on a light neutral fill with a ring, never the accent:
-/// the accent is for actions.
-class DockButton extends ConsumerWidget {
-  const DockButton({
-    super.key,
-    required this.space,
-    required this.selected,
-    required this.onTap,
-    this.onSecondaryTap,
-  });
-
-  final SpaceSummary space;
-  final bool selected;
-  final VoidCallback onTap;
-
-  /// Given this button's own context, so that what opens can stay by it.
-  final ValueChanged<BuildContext>? onSecondaryTap;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final colors = context.colors;
-    final shapes = context.shapes;
-    final size = space.depth > 0 ? 32.0 : 42.0;
-    final radius = (shapes.cardRadius * 0.7).clamp(6.0, size / 2).toDouble();
-
-    Widget face;
-    if (space.isHome || space.isOther) {
-      face = Icon(
-        space.isHome ? Icons.home_rounded : Icons.tag,
-        size: 20,
-        color: selected ? colors.textHeader : colors.textMuted,
-      );
-    } else {
-      face = MxAvatar(
-        name: space.name,
-        seed: space.id,
-        mxcUri: space.avatarMxc,
-        size: size,
-        borderRadius: BorderRadius.circular(radius),
-      );
-    }
-
-    return AppTooltip(
-      side: TooltipSide.right,
-      message: space.name,
-      child: Hoverable(
-        onTap: onTap,
-        onSecondaryTap: switch (onSecondaryTap) {
-          final open? => () => open(context),
-          null => null,
-        },
-        held: ref.watch(
-          backgroundCardRoomProvider.select((id) => id == space.id),
-        ),
-        builder: (context, hovered) => SizedBox(
-          height: size + 8,
-          child: Center(
-            child: AnimatedScale(
-              scale: hovered ? 1.1 : 1,
-              duration: const Duration(milliseconds: 180),
-              curve: Curves.easeOutCubic,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    width: size,
-                    height: size,
-                    alignment: Alignment.center,
-                    decoration: ShapeDecoration(
-                      color: selected
-                          ? colors.cardSelected
-                          : (space.isHome || space.isOther)
-                          ? (hovered ? colors.listItemHover : colors.railIdle)
-                          : null,
-                      shape: shapes.rounded(
-                        radius,
-                        selected
-                            ? BorderSide(color: colors.textHeader, width: 2)
-                            : space.isOther
-                            ? BorderSide(color: colors.divider)
-                            : BorderSide.none,
-                      ),
-                    ),
-                    child: face,
-                  ),
-                  if (space.notificationCount > 0)
-                    Positioned(
-                      top: -5,
-                      right: -7,
-                      child: UnreadBadge(
-                        count: space.notificationCount,
-                        borderColor: colors.cardSurface,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
         ),
       ),
     );
@@ -265,18 +132,4 @@ class _DockTool extends StatelessWidget {
       ),
     );
   }
-}
-
-class _DockRule extends StatelessWidget {
-  const _DockRule();
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Container(
-      width: 28,
-      height: 1,
-      margin: const EdgeInsets.symmetric(vertical: 6),
-      color: context.colors.divider,
-    ),
-  );
 }

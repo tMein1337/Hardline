@@ -20,6 +20,7 @@ import '../../people/person_cards.dart';
 import '../../settings/widgets/settings_layout.dart';
 import '../../shell/selection_providers.dart';
 import '../../shell/chat_windows.dart';
+import '../../shell/floating/dock_entries_provider.dart';
 import '../../shell/split_view.dart';
 import '../../spaces/space_summary.dart';
 import '../room_admin.dart';
@@ -48,6 +49,42 @@ Future<void> openRoomMenu(BuildContext context, String roomId) {
       context,
       width: 232,
       builder: (_) => _RoomMenu(roomId: roomId, host: host, row: context),
+    ),
+  );
+}
+
+/// Right-click on an entry of the dock, for [space]: the menu of its room.
+/// "Other rooms" is no room, and can only be pinned.
+Future<void> openSpaceMenu(BuildContext context, SpaceSummary space) {
+  if (!space.isOther) return openRoomMenu(context, space.id);
+  return whileRoomCardOpen(
+    context,
+    () => showContextCard(
+      context,
+      width: 232,
+      builder: (_) => Consumer(
+        builder: (context, ref, _) => ContextMenuCard(
+          header: _MenuTitle(space.name),
+          actions: [spacePinAction(ref, space.id)],
+        ),
+      ),
+    ),
+  );
+}
+
+class _MenuTitle extends StatelessWidget {
+  const _MenuTitle(this.name);
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+    child: Text(
+      name,
+      style: context.text.timestamp,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
     ),
   );
 }
@@ -86,15 +123,7 @@ class _RoomMenu extends ConsumerWidget {
       header: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
-            child: Text(
-              displaySafeName(room.shownName()),
-              style: context.text.timestamp,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
+          _MenuTitle(displaySafeName(room.shownName())),
           // A space holds no messages of its own to read or be notified
           // about.
           if (!isSpace) ...[
@@ -110,6 +139,15 @@ class _RoomMenu extends ConsumerWidget {
         // other person is unknown (they left): pinning has to work here too.
         if (isPeopleChat(room)) ...[
           ...dmPinActions(ref, roomId),
+          kContextDivider,
+        ],
+        // A subspace stays with the space it is in.
+        if (isSpace &&
+            ref
+                .watch(dockBlocksProvider)
+                .items
+                .any((block) => block[0].id == roomId)) ...[
+          spacePinAction(ref, roomId),
           kContextDivider,
         ],
         if (!isSpace) ...roomListActions(host, room),

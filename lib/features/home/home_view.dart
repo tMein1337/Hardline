@@ -39,6 +39,7 @@ import '../shell/floating/floating_card.dart';
 import '../shell/split_view.dart';
 import '../spaces/space_hierarchy_provider.dart';
 import '../spaces/space_summary.dart';
+import '../spaces/widgets/space_picture.dart';
 import '../spaces/widgets/invite_people_dialog.dart';
 import '../spaces/widgets/space_home.dart'
     show SpaceRoomsList, spaceContentsSummary;
@@ -1254,24 +1255,17 @@ class _UnreadBody extends ConsumerWidget {
                   .read(splitViewProvider.notifier)
                   .open(spaceId: group.entry.id, roomId: group.target.id);
             },
-            leading: group.entry.isHome || group.entry.isOther
+            leading: group.entry.isHome
                 ? SizedBox(
                     width: 32,
                     height: 32,
                     child: Icon(
-                      group.entry.isHome
-                          ? Icons.chat_bubble_outline
-                          : Icons.tag,
+                      Icons.chat_bubble_outline,
                       size: 18,
                       color: colors.textMuted,
                     ),
                   )
-                : MxAvatar(
-                    name: group.entry.name,
-                    seed: group.entry.id,
-                    mxcUri: group.entry.avatarMxc,
-                    size: 32,
-                  ),
+                : SpacePicture(space: group.entry, size: 32),
             title: Text(
               group.entry.isHome ? l10n.directMessages : group.entry.name,
             ),

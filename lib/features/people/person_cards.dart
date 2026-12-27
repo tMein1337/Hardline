@@ -207,6 +207,10 @@ List<CardAction> dmPinActions(WidgetRef ref, String roomId) => [
     _pinAction(ref, zone, roomId),
 ];
 
+/// Pin a space to the dock, or unpin it.
+CardAction spacePinAction(WidgetRef ref, String spaceId) =>
+    _pinAction(ref, PinZone.dock, spaceId);
+
 CardAction _pinAction(WidgetRef ref, PinZone zone, String roomId) {
   // Read now: the card is gone by the time an action runs.
   final pins = ref.read(pinsOf(zone).notifier);

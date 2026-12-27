@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -24,7 +26,12 @@ import '../rooms/widgets/room_menu.dart';
 import '../search/search_card.dart';
 import '../shell/floating/dock_entries_provider.dart';
 import '../shell/floating/floating_card.dart';
+import '../shell/floating/dm_drag.dart';
+import '../shell/floating/dock_spaces_zone.dart';
+import '../shell/floating/pin_zones.dart';
 import '../shell/floating/pinned_dms.dart';
+import '../spaces/widgets/space_picture.dart';
+import '../rooms/widgets/room_avatar.dart';
 import '../shell/selection_providers.dart';
 import '../spaces/space_rail.dart';
 import '../spaces/space_summary.dart';
@@ -347,7 +354,7 @@ class _SpaceButton extends ConsumerWidget {
   }
 }
 
-/// A space's picture, or Home's and Other rooms' icon.
+/// A space's picture, or Home's icon.
 class SpaceGlyph extends StatelessWidget {
   const SpaceGlyph({super.key, required this.space, required this.size});
 
@@ -357,7 +364,7 @@ class SpaceGlyph extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    if (space.isHome || space.isOther) {
+    if (space.isHome) {
       return SizedBox.square(
         dimension: size,
         child: DecoratedBox(
@@ -366,20 +373,14 @@ class SpaceGlyph extends StatelessWidget {
             shape: context.shapes.rounded(size * 0.3),
           ),
           child: Icon(
-            space.isHome ? Icons.home_rounded : Icons.tag,
+            Icons.home_rounded,
             size: size * 0.6,
             color: colors.textPrimary,
           ),
         ),
       );
     }
-    return MxAvatar(
-      name: space.name,
-      seed: space.id,
-      mxcUri: space.avatarMxc,
-      size: size,
-      borderRadius: BorderRadius.circular(size * 0.3),
-    );
+    return SpacePicture(space: space, size: size, radius: size * 0.3);
   }
 }
 
@@ -415,20 +416,104 @@ class _RoundButton extends StatelessWidget {
 Future<void> showSpacesSheet(BuildContext context) =>
     showPhoneSheet<void>(context, builder: (_) => const _SpacesGrid());
 
-class _SpacesGrid extends ConsumerWidget {
+class _SpacesGrid extends ConsumerStatefulWidget {
   const _SpacesGrid();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final entries = ref.watch(dockEntriesProvider).items;
+  ConsumerState<_SpacesGrid> createState() => _SpacesGridState();
+}
+
+/// Something in the grid that can be dragged: a pinned chat, or a space with
+/// its subspaces.
+typedef _GridItem = ({String id, RoomListItem? chat, DockBlock? block});
+
+class _SpacesGridState extends ConsumerState<_SpacesGrid> {
+  static const _perRow = 4;
+
+  final _gridKey = GlobalKey();
+
+  /// What stays while one is dragged, and how many of that are pinned.
+  List<_GridItem> _staying = const [];
+  int _pinned = 0;
+
+  Size _cell = const Size(80, 98);
+
+  /// The gap's place among [_staying], once a drag has gone somewhere.
+  int? _slot;
+
+  /// Where the pointer was last, over the grid.
+  Offset? _at;
+
+  void _move(Offset at, DmDragData data) {
+    _at = at;
+    if (!ref.read(dmDragProvider.notifier).pointer.moved) return;
+    final box = _gridKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    final local = box.globalToLocal(at);
+    final column = (local.dx / _cell.width).floor().clamp(0, _perRow - 1);
+    final row = math.max(0, (local.dy / _cell.height).floor());
+    // Home has the first cell and keeps it.
+    final cell = row * _perRow + column - 1;
+    var next = 0;
+    var before = 0.0;
+    for (final item in _staying) {
+      final cells = item.block?.length ?? 1;
+      if (before + cells / 2 > cell) break;
+      before += cells;
+      next++;
+    }
+    // People stay among what is pinned.
+    if (data.space == null) next = math.min(next, _pinned);
+    if (next != _slot) setState(() => _slot = next);
+  }
+
+  void _accept(DmDragData data) {
+    final slot = _slot;
+    _at = null;
+    setState(() => _slot = null);
+    if (slot == null) return;
+    // The pinned ones come first, and nothing on screen says where they end:
+    // right behind the last of them a space stays what it was.
+    final pin = slot < _pinned || slot == _pinned && data.from != null;
+    if (pin) {
+      ref
+          .read(pinnedDmsProvider.notifier)
+          .placeBefore(data.roomId, slot < _pinned ? _staying[slot].id : null);
+    } else {
+      placeSpace(
+        ref,
+        data.roomId,
+        before: slot < _staying.length ? _staying[slot].id : null,
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final home = ref.watch(dockEntriesProvider)[0];
+    final pins = ref.watch(dockPinsProvider).items;
+    final items = <_GridItem>[
+      ...pins,
+      for (final block in ref.watch(dockSpacesProvider).items)
+        (id: block[0].id, chat: null, block: block),
+    ];
     final invites = ref.watch(spaceInvitesProvider).items;
     final selectedId = ref.watch(selectedSpaceIdProvider);
-    // The direct chats pinned to the dock, right after Home, as in the dock.
-    final pinnedDms = ref.watch(pinnedDockDmsProvider).items;
     final selectedRoomId = ref.watch(selectedRoomIdProvider);
-    Widget spaceCell(SpaceSummary space) => _SpaceCell(
+    final dragged = ref.watch(dmDragProvider.select((d) => d?.data.roomId));
+    _staying = [
+      for (final item in items)
+        if (item.id != dragged) item,
+    ];
+    _pinned = pins.where((pin) => pin.id != dragged).length;
+
+    Widget spaceCell(SpaceSummary space, {bool held = false}) => _SpaceCell(
       space: space,
       selected: space.id == selectedId,
+      // One that can be dragged opens its menu when it is let go unmoved.
+      onLongPress: space.isHome || held
+          ? null
+          : (cell) => openSpaceMenu(cell, space),
       onTap: () {
         Navigator.of(context).pop();
         final ids = ref.read(selectedSpaceIdProvider.notifier);
@@ -438,6 +523,15 @@ class _SpacesGrid extends ConsumerWidget {
         ref.read(selectedRoomIdsProvider.notifier).clear(space.id);
       },
     );
+
+    // The one being dragged moves along in the grid as the gap: the drag ends
+    // with its cell, so that has to stay.
+    final shown = [..._staying];
+    final lifted = items.where((item) => item.id == dragged).firstOrNull;
+    if (lifted != null) {
+      final at = _slot ?? items.indexOf(lifted);
+      shown.insert(math.min(at, shown.length), lifted);
+    }
 
     return Column(
       key: const Key('phone_spaces'),
@@ -449,25 +543,65 @@ class _SpacesGrid extends ConsumerWidget {
           child: Text(l10n.spaces, style: context.text.title),
         ),
         Flexible(
-          child: GridView.count(
-            shrinkWrap: true,
-            crossAxisCount: 4,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            childAspectRatio: 0.82,
-            children: [
-              for (final space in entries)
-                if (space.isHome) spaceCell(space),
-              for (final room in pinnedDms)
-                _PinnedDmCell(
-                  room: room,
-                  selected:
-                      selectedId == kHomeSpaceId && selectedRoomId == room.id,
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final width = ((box.maxWidth - 24) / _perRow).floorToDouble();
+              _cell = Size(width, width / 0.82);
+              Widget cell(Widget child, {Key? key}) =>
+                  SizedBox.fromSize(key: key, size: _cell, child: child);
+              return SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: DragAutoScroll(
+                  onScrolled: () {
+                    final data = ref.read(dmDragProvider)?.data;
+                    if ((_at, data) case (final at?, final data?)) {
+                      _move(at, data);
+                    }
+                  },
+                  child: DragTarget<DmDragData>(
+                    onMove: (details) => _move(details.offset, details.data),
+                    onLeave: (_) {
+                      _at = null;
+                      if (_slot != null) setState(() => _slot = null);
+                    },
+                    onAcceptWithDetails: (details) => _accept(details.data),
+                    builder: (context, _, _) => Wrap(
+                      key: _gridKey,
+                      children: [
+                        cell(spaceCell(home)),
+                        for (final item in shown) ...[
+                          cell(
+                            key: ValueKey(item.id),
+                            _GridDraggable(
+                              item: item,
+                              pinned: pins.contains(item),
+                              child: switch (item.chat) {
+                                final room? => _PinnedDmCell(
+                                  room: room,
+                                  selected:
+                                      selectedId == kHomeSpaceId &&
+                                      selectedRoomId == room.id,
+                                ),
+                                null => spaceCell(item.block![0], held: true),
+                              },
+                            ),
+                          ),
+                          if (item.id != dragged)
+                            for (final inside
+                                in item.block?.items.skip(1) ??
+                                    const <SpaceSummary>[])
+                              cell(spaceCell(inside)),
+                        ],
+                        for (final invite in invites)
+                          cell(
+                            Center(child: SpaceInviteButton(invite: invite)),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
-              for (final space in entries)
-                if (!space.isHome) spaceCell(space),
-              for (final invite in invites)
-                Center(child: SpaceInviteButton(invite: invite)),
-            ],
+              );
+            },
           ),
         ),
         Padding(
@@ -505,16 +639,93 @@ class _SpacesGrid extends ConsumerWidget {
   }
 }
 
+/// Makes a cell of the grid something to drag after holding it; held and let
+/// go in place, it opens its menu.
+class _GridDraggable extends StatelessWidget {
+  const _GridDraggable({
+    required this.item,
+    required this.pinned,
+    required this.child,
+  });
+
+  final _GridItem item;
+  final bool pinned;
+  final Widget child;
+
+  static const _size = 64.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final from = pinned ? PinZone.dock : null;
+    final room = item.chat;
+    final space = item.block?[0];
+    return DmDraggable(
+      key: Key('phone_drag_${item.id}'),
+      data: room != null
+          ? DmDragData.of(room, from: from)
+          : DmDragData.ofSpace(space!, from: from),
+      // A finger slips off the sheet too easily; the menu unpins.
+      unpinsOutside: false,
+      onHeld: () {
+        if (room != null) {
+          _openPinnedMenu(context, room);
+        } else {
+          openSpaceMenu(context, space!);
+        }
+      },
+      ghost: Transform.translate(
+        offset: const Offset(-_size / 2, -_size / 2),
+        child: space != null
+            ? SpacePicture(space: space, size: _size, radius: _size * 0.3)
+            : RoomAvatar(
+                name: room!.name,
+                seed: room.id,
+                mxcUri: room.avatarMxc,
+                faces: room.faces,
+                size: _size,
+              ),
+      ),
+      whenDragging: Center(
+        child: Padding(
+          // Where the picture was, above the name.
+          padding: const EdgeInsets.only(bottom: 22),
+          child: DockSlot(hot: true, space: space != null),
+        ),
+      ),
+      child: child,
+    );
+  }
+}
+
+void _openPinnedMenu(BuildContext context, RoomListItem room) {
+  final userId = room.directUserId;
+  if (userId == null) {
+    openRoomMenu(context, room.id);
+    return;
+  }
+  UserContextMenu.show(
+    context,
+    userId: userId,
+    displayName: room.name,
+    avatarMxc: room.avatarMxc,
+    roomId: room.id,
+  );
+}
+
 class _SpaceCell extends StatelessWidget {
   const _SpaceCell({
     required this.space,
     required this.selected,
     required this.onTap,
+    this.onLongPress,
   });
 
   final SpaceSummary space;
   final bool selected;
   final VoidCallback onTap;
+
+  /// Opens the dock's right-click menu, as a sheet over this one.
+  final ValueChanged<BuildContext>? onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -524,10 +735,10 @@ class _SpaceCell extends StatelessWidget {
       key: Key('phone_space_${space.id}'),
       borderRadius: BorderRadius.circular(12),
       onTap: onTap,
-      onLongPress: space.isHome || space.isOther
-          ? null
-          // The dock's right-click menu, as a sheet over this one.
-          : () => openRoomMenu(context, space.id),
+      onLongPress: switch (onLongPress) {
+        final open? => () => open(context),
+        null => null,
+      },
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
@@ -574,7 +785,7 @@ class _SpaceCell extends StatelessWidget {
 }
 
 /// A direct chat pinned to the dock, in the spaces sheet: a tap opens it,
-/// holding it opens the person, where it is unpinned.
+/// holding it opens the person, where it is unpinned ([_GridDraggable]).
 class _PinnedDmCell extends ConsumerWidget {
   const _PinnedDmCell({required this.room, required this.selected});
 
@@ -594,20 +805,6 @@ class _PinnedDmCell extends ConsumerWidget {
         ref
             .read(selectedRoomIdsProvider.notifier)
             .select(spaceId: kHomeSpaceId, roomId: room.id);
-      },
-      onLongPress: () {
-        final userId = room.directUserId;
-        if (userId == null) {
-          openRoomMenu(context, room.id);
-          return;
-        }
-        UserContextMenu.show(
-          context,
-          userId: userId,
-          displayName: room.name,
-          avatarMxc: room.avatarMxc,
-          roomId: room.id,
-        );
       },
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
