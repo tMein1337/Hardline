@@ -9,7 +9,6 @@ import 'package:hardline/core/matrix/room_permissions.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/rooms/room_admin.dart';
 import 'package:hardline/features/rooms/room_members.dart';
-import 'package:http/http.dart' as http;
 import 'package:matrix/matrix.dart';
 
 import '../support/fake_matrix.dart';
@@ -57,15 +56,24 @@ void main() {
       await expectLater(admin.leave(_room), throwsA(isA<MatrixException>()));
       expect(client.calls, ['leave $_room']);
 
-      client.calls.clear();
-      client.refuse['leave'] = MatrixException(
-        http.Response(
-          '{"errcode": "M_NOT_FOUND", "error": "Not a known room"}',
-          404,
-        ),
-      );
-      await admin.leave(_room);
-      expect(client.calls, ['leave $_room', 'forget $_room']);
+      // As Synapse says it, and as the specification would have it.
+      for (final code in ['M_UNKNOWN', 'M_NOT_FOUND']) {
+        client.addRoom(_room, name: 'Room');
+        client.calls.clear();
+        client.refuse['leave'] = MatrixException.fromJson({
+          'errcode': code,
+          'error': code == 'M_UNKNOWN' ? 'Not a known room' : 'No such room',
+        });
+        await admin.leave(_room);
+        expect(client.calls, ['leave $_room', 'forget $_room']);
+      }
+
+      client.addRoom(_room, name: 'Room');
+      client.refuse['leave'] = MatrixException.fromJson({
+        'errcode': 'M_UNKNOWN',
+        'error': 'Internal server error',
+      });
+      await expectLater(admin.leave(_room), throwsA(isA<MatrixException>()));
     });
 
     test('removing, banning and lifting a ban', () async {

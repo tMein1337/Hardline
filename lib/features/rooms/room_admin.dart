@@ -297,7 +297,7 @@ class RoomAdmin {
     } on MatrixException catch (error) {
       // A server that no longer knows the room has nothing to leave: an admin
       // removed it there. The SDK has already dropped it here.
-      if (error.response?.statusCode != 404) rethrow;
+      if (!_roomIsGone(error)) rethrow;
     }
     // Forgotten as well, so it does not sit in the account as a room this
     // client has left. Leaving without forgetting is how a space you walked
@@ -432,6 +432,13 @@ class RoomAdmin {
     return text.length > 120 ? '${text.substring(0, 117)}…' : text;
   }
 }
+
+/// Whether the server says that it does not know the room at all.
+///
+/// Read from the body, since the SDK drops the status. Synapse words it like
+/// this with M_UNKNOWN, which on its own could be any failure.
+bool _roomIsGone(MatrixException error) =>
+    error.errcode == 'M_NOT_FOUND' || error.errorMessage == 'Not a known room';
 
 /// Why leaving a room failed, in words for the person leaving.
 ///
