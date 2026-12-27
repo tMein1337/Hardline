@@ -22,7 +22,7 @@ enum AppLayout {
 
   String get label => switch (this) {
     simple => l10n.simple,
-    informationRich => 'Information-rich',
+    informationRich => l10n.informationRich,
   };
 }
 
