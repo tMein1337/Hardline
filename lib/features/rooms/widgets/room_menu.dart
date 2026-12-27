@@ -25,6 +25,7 @@ import '../../spaces/space_summary.dart';
 import '../room_admin.dart';
 import '../../../core/matrix/room_capabilities.dart';
 import '../../spaces/widgets/add_existing_rooms_dialog.dart';
+import '../../spaces/widgets/invite_people_dialog.dart';
 import '../room_cards_open.dart';
 import '../room_tags.dart';
 import 'room_manage_dialog.dart';
@@ -112,6 +113,19 @@ class _RoomMenu extends ConsumerWidget {
           kContextDivider,
         ],
         if (!isSpace) ...roomListActions(host, room),
+        // Not in a direct chat: a third person makes it something else.
+        if (!room.isDirectChat && canInvite(room))
+          CardAction(
+            key: const Key('room_menu_invite'),
+            label: l10n.inviteEllipsis,
+            icon: Icons.person_add_alt,
+            onTap: () => InvitePeopleDialog.show(
+              host,
+              roomId: roomId,
+              roomName: displaySafeName(room.shownName()),
+              isSpace: isSpace,
+            ),
+          ),
         CardAction(
           label: l10n.copyLink,
           icon: Icons.link,
