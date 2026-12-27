@@ -247,6 +247,7 @@ class VoicePane extends ConsumerWidget {
                     .read(voicePrefsProvider.notifier)
                     .setMicBitrateKbps(kbps),
               ),
+              _NextCallHint(selectedKbps: prefs.micBitrateKbps),
               const SizedBox(height: 12),
               Text(l10n.howMuchVoiceSent, style: context.text.timestamp),
             ],
@@ -584,6 +585,50 @@ class _PushToTalkSettings extends ConsumerWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// Says that the running call keeps the bitrate it was joined with, for as
+/// long as another one is chosen.
+class _NextCallHint extends ConsumerWidget {
+  const _NextCallHint({required this.selectedKbps});
+
+  final int selectedKbps;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final call = ref.watch(callControllerProvider);
+    return ListenableBuilder(
+      listenable: call,
+      builder: (context, _) {
+        final kbps = call.callMicBitrateKbps;
+        if (kbps == null || kbps == selectedKbps) {
+          return const SizedBox.shrink();
+        }
+        return Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Row(
+            key: const Key('voice_mic_bitrate_next_call'),
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.info_outline, size: 16, color: context.colors.warning),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    l10n.callStaysAtBitrate(kbps),
+                    style: context.text.subtitle.copyWith(
+                      color: context.colors.textPrimary,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

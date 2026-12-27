@@ -389,6 +389,15 @@ class LiveKitCallController extends ChangeNotifier {
 
   bool isInCallFor(String roomId) => isInCall && _roomId == roomId;
 
+  /// The microphone bitrate the call was joined with, in kbit/s; null outside
+  /// a call. [VoicePrefsState.micBitrateKbps] is read on joining, so a choice
+  /// made since then waits for the next call.
+  int? get callMicBitrateKbps {
+    if (!isInCall) return null;
+    final encoding = _room?.roomOptions.defaultAudioPublishOptions.encoding;
+    return encoding == null ? null : encoding.maxBitrate ~/ 1000;
+  }
+
   /// The live LiveKit room, for UI that renders participants and tracks.
   lk.Room? get liveKitRoom => _room;
 
