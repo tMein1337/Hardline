@@ -105,10 +105,16 @@ class UserAudioMenu extends ConsumerWidget {
     final userId = participant.userId;
     final audio = ref.watch(voicePrefsProvider).forUser(userId);
     final notifier = ref.read(voicePrefsProvider.notifier);
-    final screenAudio = ref
-        .watch(callControllerProvider)
-        .hasScreenAudio(userId);
+    final call = ref.watch(callControllerProvider);
+    final screenAudio = call.hasScreenAudio(userId);
     final devices = participant.deviceIds;
+    // Asked when a slider moves: the person may have joined with another
+    // device since the card opened, and may be in a call elsewhere too.
+    Set<String> connected() => {
+      ...devices,
+      for (final live in call.participants)
+        if (live.userId == userId) live.deviceId,
+    };
 
     return [
       // Not where the browser keeps every voice at full volume (iPhone and
@@ -127,9 +133,19 @@ class UserAudioMenu extends ConsumerWidget {
             enabled: !audio.locallyMuted,
             // Live while dragging, written once on release: the audio has to
             // follow the thumb, but the preferences must not be hit at 60Hz.
-            onChanged: (v) =>
-                notifier.setUserMicVolume(userId, deviceId, v, commit: false),
-            onChangeEnd: (v) => notifier.setUserMicVolume(userId, deviceId, v),
+            onChanged: (v) => notifier.setUserMicVolume(
+              userId,
+              deviceId,
+              v,
+              connected: connected(),
+              commit: false,
+            ),
+            onChangeEnd: (v) => notifier.setUserMicVolume(
+              userId,
+              deviceId,
+              v,
+              connected: connected(),
+            ),
           ),
           if (screenAudio)
             CallVolumeRow(
@@ -140,10 +156,15 @@ class UserAudioMenu extends ConsumerWidget {
                 userId,
                 deviceId,
                 v,
+                connected: connected(),
                 commit: false,
               ),
-              onChangeEnd: (v) =>
-                  notifier.setUserScreenVolume(userId, deviceId, v),
+              onChangeEnd: (v) => notifier.setUserScreenVolume(
+                userId,
+                deviceId,
+                v,
+                connected: connected(),
+              ),
             ),
         ],
         const SizedBox(height: 4),

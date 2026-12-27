@@ -11,6 +11,7 @@
 #include <windows.h>
 
 #include <memory>
+#include <set>
 #include <string>
 
 #include "overlay_window.h"
@@ -70,6 +71,12 @@ class OverlayBridge {
   // message window, and reports it going down and up. Zero stops watching.
   // Returns false when Windows refused the registration.
   bool SetPushToTalkKey(int key);
+  // The hotkeys on mouse buttons. `RegisterHotKey` takes no mouse button, so
+  // these are watched through raw input too, and stay with whatever program
+  // is in front. Empty stops watching.
+  bool WatchMouseButtons(std::set<int> buttons);
+  // Raw mouse input is one registration for both of the above.
+  bool UpdateRawMouse();
   void OnRawInput(HRAWINPUT input);
   void SetPushToTalkHeld(bool held);
   // Called on a timer while the key is held; see `kPushToTalkCheckTimer`.
@@ -106,6 +113,8 @@ class OverlayBridge {
   // The push-to-talk key, as a virtual-key code; zero while nothing is watched.
   int push_to_talk_key_ = 0;
   bool push_to_talk_held_ = false;
+  // The mouse buttons hotkeys are bound to, as virtual-key codes.
+  std::set<int> watched_buttons_;
   // Which raw-input device classes are registered to the message window.
   bool raw_keyboard_ = false;
   bool raw_mouse_ = false;

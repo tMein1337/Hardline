@@ -108,6 +108,33 @@ void main() {
 
     expect(audible.last, {'@bob:example.org'});
   });
+
+  for (final (gain, heard) in [
+    (0.05, {'@bob:example.org'}),
+    (1.0, <String>{}),
+    (0.0, <String>{}),
+  ]) {
+    test('a faint reading played at $gain lights $heard', () async {
+      sampler = AudioLevelSampler(
+        readGateSettings: () =>
+            const GateSettings(enabled: false, thresholdDb: -65, gainDb: 0),
+        onMicLevel: levels.add,
+        onAudible: audible.add,
+        playoutGain: (_, _) => gain,
+      );
+      final track = _Track();
+      await sampler.start(_Room(track));
+
+      await track.asked.moveNext();
+      track.answer(energy: 0, duration: 0);
+      await track.asked.moveNext();
+      // An RMS of 5e-5, under the floor unless the gain made it so.
+      track.answer(energy: 2.5e-9, duration: 1);
+      await pumpEventQueue();
+
+      expect(audible.last, heard);
+    });
+  }
 }
 
 /// A room with one other person in it, whose audio is [track].
@@ -146,6 +173,9 @@ class _Publication extends Fake
 
   @override
   String get sid => 'audio';
+
+  @override
+  lk.TrackSource get source => lk.TrackSource.microphone;
 }
 
 /// Holds every question for statistics until [answer].

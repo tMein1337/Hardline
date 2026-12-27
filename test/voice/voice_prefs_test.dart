@@ -7,6 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/features/voice/audio_devices_provider.dart';
 import 'package:hardline/features/voice/voice_prefs_state.dart';
 
+VoiceDeviceAudio Function(VoiceDeviceAudio) _mic(double volume) =>
+    (audio) => audio.copyWith(micVolume: volume);
+
 void main() {
   group('VoicePrefsState', () {
     test('round-trips through JSON', () {
@@ -45,18 +48,107 @@ void main() {
       expect(state.audioFor('@bob:example.org', 'DESKTOP').micVolume, 0.5);
     });
 
-    // Inheriting a boost calibrated for a different microphone is exactly the
-    // mis-calibration the per-device design exists to avoid.
-    test('an unknown device starts neutral rather than inheriting', () {
-      const state = VoicePrefsState(
-        users: {
-          '@bob:example.org': VoiceUserPrefs(
-            devices: {'LAPTOP': VoiceDeviceAudio(micVolume: 1.9)},
-          ),
-        },
+    // Signing in again makes a new device id for the same person at the same
+    // microphone; at 100% they would sound as if nothing had been remembered.
+    test('an unknown device starts at the volume last chosen', () {
+      const start = VoiceUserPrefs();
+      final laptop = start.withDevice('LAPTOP', _mic(1.8));
+      final desktop = laptop.withDevice('DESKTOP', _mic(0.5));
+
+      expect(desktop.forDevice('BRAND_NEW').micVolume, 0.5);
+      expect(desktop.forDevice('LAPTOP').micVolume, 1.8);
+    });
+
+    test('a new device back at 100% stays there', () {
+      final prefs = const VoiceUserPrefs()
+          .withDevice('OLD', _mic(0.5))
+          .withDevice('NEW', _mic(1));
+
+      final read = VoiceUserPrefs.fromJson(
+        jsonDecode(jsonEncode(prefs.toJson())),
+      );
+      expect(read, prefs);
+      expect(read.forDevice('OLD').micVolume, 0.5);
+      expect(read.forDevice('NEW').micVolume, 1.0);
+      expect(read.forDevice('NEXT').micVolume, 1.0);
+      expect(read.withDevice('OLD', _mic(0.3)).forDevice('NEW').micVolume, 1.0);
+    });
+
+    test('one slider leaves the other connected device alone', () {
+      final prefs = const VoiceUserPrefs().withDevice(
+        'A',
+        _mic(0.5),
+        connected: ['A', 'B'],
       );
 
-      expect(state.audioFor('@bob:example.org', 'BRAND_NEW').micVolume, 1.0);
+      expect(prefs.forDevice('A').micVolume, 0.5);
+      expect(prefs.forDevice('B').micVolume, 1.0);
+      expect(prefs.forDevice('C').micVolume, 0.5);
+    });
+
+    // They never stored a device left at 100%, so it looks like a new one.
+    test('settings from before leave an unknown device at 100%', () {
+      final prefs = VoiceUserPrefs.fromJson({
+        'devices': {
+          'LAPTOP': {'mic': 1.9, 'screen': 1},
+        },
+      });
+
+      expect(prefs.forDevice('DESKTOP').micVolume, 1.0);
+      expect(
+        prefs.withDevice('LAPTOP', _mic(0.4)).forDevice('NEW').micVolume,
+        0.4,
+      );
+    });
+
+    test('the first change to settings from before keeps the other volume', () {
+      final prefs = VoiceUserPrefs.fromJson({
+        'devices': {
+          'A': {'mic': 0.3, 'screen': 1},
+        },
+      }).withDevice('A', (audio) => audio.copyWith(screenVolume: 0.5));
+
+      expect(
+        prefs.forDevice('NEW'),
+        const VoiceDeviceAudio(micVolume: 0.3, screenVolume: 0.5),
+      );
+    });
+
+    // Settings sync compares what is stored: an entry written differently
+    // looks like a change made now and wins over a newer one elsewhere.
+    test('settings from before are written back as they were', () {
+      final stored = {
+        'devices': {
+          'A': {'mic': 0.5, 'screen': 1.0},
+        },
+      };
+      expect(VoiceUserPrefs.fromJson(stored).toJson(), stored);
+    });
+
+    test('a device set back to 100% stays there', () {
+      final prefs = const VoiceUserPrefs()
+          .withDevice('A', _mic(0.5))
+          .withDevice('A', _mic(1))
+          .withDevice('B', _mic(0.4));
+
+      expect(prefs.forDevice('A').micVolume, 1.0);
+      expect(prefs.forDevice('B').micVolume, 0.4);
+    });
+
+    test('a device joining during a drag does not start under the thumb', () {
+      final dragging = const VoiceUserPrefs()
+          .withDevice('A', _mic(0.7))
+          .withDevice('A', _mic(0.05), settled: false);
+      expect(dragging.forDevice('B').micVolume, 0.7);
+
+      final released = dragging.withDevice(
+        'A',
+        _mic(0.8),
+        connected: ['A', 'B'],
+      );
+      expect(released.forDevice('A').micVolume, 0.8);
+      expect(released.forDevice('B').micVolume, 0.7);
+      expect(released.forDevice('NEW').micVolume, 0.8);
     });
 
     // Muting is a statement about the person, so it must not be lost when they
@@ -71,23 +163,11 @@ void main() {
     });
 
     // Otherwise the blob grows one entry per person ever met in a call.
-    test('users and devices back at their defaults are not written', () {
+    test('a person nothing was chosen for is not written', () {
       const state = VoicePrefsState(
-        users: {
-          '@bob:example.org': VoiceUserPrefs(),
-          '@carol:example.org': VoiceUserPrefs(
-            devices: {
-              'IDLE': VoiceDeviceAudio(),
-              'TUNED': VoiceDeviceAudio(micVolume: 0.5),
-            },
-          ),
-        },
+        users: {'@bob:example.org': VoiceUserPrefs()},
       );
-
-      final users = state.toJson()['users']! as Map;
-      expect(users.keys, ['@carol:example.org']);
-      final devices = (users['@carol:example.org'] as Map)['devices'] as Map;
-      expect(devices.keys, ['TUNED']);
+      expect(state.toJson()['users'], isEmpty);
     });
 
     // A hand-edited or corrupted value must not be applied as a 50x gain the
@@ -220,6 +300,32 @@ void main() {
           kDefaultMicBitrateKbps,
         );
       }
+    });
+  });
+
+  group('app volume', () {
+    test('is unchanged by default and survives being stored', () {
+      expect(VoicePrefsState.fromJson({'version': 2}).appVolume, 1.0);
+      const state = VoicePrefsState(appVolume: 0.35);
+      expect(VoicePrefsState.fromJson(state.toJson()), state);
+      expect(state == const VoicePrefsState(), isFalse);
+    });
+
+    test('a corrupted value cannot get loud', () {
+      expect(VoicePrefsState.fromJson({'appVolume': 50}).appVolume, kMaxVolume);
+      expect(VoicePrefsState.fromJson({'appVolume': -1}).appVolume, 0.0);
+      expect(VoicePrefsState.fromJson({'appVolume': 'x'}).appVolume, 1.0);
+    });
+
+    test('multiplies the volume of a person, up to the limit', () {
+      const half = VoicePrefsState(appVolume: 0.5);
+      expect(half.playbackVolume(1.4), closeTo(0.7, 0.001));
+      const boosted = VoicePrefsState(appVolume: 1.5);
+      expect(boosted.playbackVolume(2), kMaxVolume);
+      expect(const VoicePrefsState(appVolume: 0).playbackVolume(2), 0);
+      // A browser stops at 100%, for a person before the app's volume too.
+      expect(half.playbackVolume(2, max: 1), 0.5);
+      expect(boosted.playbackVolume(1, max: 1), 1);
     });
   });
 

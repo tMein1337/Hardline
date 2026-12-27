@@ -29,8 +29,8 @@ What the browser lacks is left out by asking it, not by the screen size:
   cannot share. "Ask for audio when sharing" offers a tab's sound where the
   browser can (Chrome, Edge).
 - The output device can be chosen where the browser allows it (not in
-  Safari), and per-person volume stops at 100% (not at all on iPhone and
-  iPad).
+  Safari). The app volume and per-person volumes stop at 100%; iPhone and
+  iPad do not offer them.
 - Push to talk works only while the tab is in front. There is no overlay and
   no global hotkey.
 - A refused, missing or busy microphone does not end the call: it goes on

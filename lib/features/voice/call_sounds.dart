@@ -160,7 +160,10 @@ const double _a5 = 880.0, _d5 = 587.33, _g4 = 392.0;
 /// and licence would have to be tracked, and a few kilobytes of code instead.
 /// Each note is a sine with a little second harmonic, a 5 ms attack so it does
 /// not click, and an exponential decay that ends in silence.
-Int16List callSoundPcm(CallSound sound) {
+///
+/// [volume] scales the cue's own level. The loudest cue is at a third of full
+/// scale, so even twice that does not clip.
+Int16List callSoundPcm(CallSound sound, {double volume = 1}) {
   final score = _score(sound);
   final end = score.notes.map((n) => n.start + n.length).reduce(math.max);
   final total = (end * kCallSoundSampleRate).ceil();
@@ -183,14 +186,14 @@ Int16List callSoundPcm(CallSound sound) {
   }
   final pcm = Int16List(total);
   for (var i = 0; i < total; i++) {
-    pcm[i] = (mix[i].clamp(-1.0, 1.0) * score.volume * 32767).round();
+    pcm[i] = (mix[i].clamp(-1.0, 1.0) * score.volume * volume * 32767).round();
   }
   return pcm;
 }
 
 /// The cue as a complete RIFF/WAVE file, for players that want a file format.
-Uint8List callSoundWav(CallSound sound) {
-  final pcm = callSoundPcm(sound);
+Uint8List callSoundWav(CallSound sound, {double volume = 1}) {
+  final pcm = callSoundPcm(sound, volume: volume);
   final dataBytes = pcm.lengthInBytes;
   final header = ByteData(44)
     ..setUint32(0, 0x52494646) // "RIFF"
@@ -219,7 +222,8 @@ Uint8List _littleEndian(Int16List pcm) {
   return out.buffer.asUint8List();
 }
 
-/// Plays [sound] on the system's default output, without waiting for it.
+/// Plays [sound] at [volume] on the system's default output, without waiting
+/// for it. The volume is the app's, see `VoicePrefsState.appVolume`.
 ///
 /// Never throws: a cue that cannot be played is not worth a failed join or a
 /// stuck leave. Each platform uses what it already has, so no audio library
@@ -234,22 +238,23 @@ Uint8List _littleEndian(Int16List pcm) {
 /// It goes to the default output rather than the device chosen for the call:
 /// none of these APIs can pick a device by WebRTC's id, and the default is
 /// where every other notification sound of the system goes too.
-void playCallSound(CallSound sound) {
+void playCallSound(CallSound sound, double volume) {
+  if (volume <= 0) return;
   if (kIsWeb) {
-    playBrowserCallSound(sound);
+    playBrowserCallSound(sound, volume);
     return;
   }
   try {
     if (Platform.isWindows) {
-      playWindowsCallSound(sound);
+      playWindowsCallSound(sound, volume);
     } else if (Platform.isMacOS) {
-      _macChannel.invokeMethod<void>('play', callSoundWav(sound)).catchError((
-        Object error,
-      ) {
-        debugPrint('[voice] call sound failed: $error');
-      });
+      _macChannel
+          .invokeMethod<void>('play', callSoundWav(sound, volume: volume))
+          .catchError((Object error) {
+            debugPrint('[voice] call sound failed: $error');
+          });
     } else if (Platform.isLinux) {
-      final pcm = _littleEndian(callSoundPcm(sound));
+      final pcm = _littleEndian(callSoundPcm(sound, volume: volume));
       Isolate.run(() => playPulseCallSound(pcm)).catchError((Object error) {
         debugPrint('[voice] call sound failed: $error');
       });

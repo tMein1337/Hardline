@@ -23,7 +23,8 @@ class Hotkey {
   /// A bitmask of `MOD_ALT` (1), `MOD_CONTROL` (2), `MOD_SHIFT` (4).
   final int modifiers;
 
-  /// A Win32 virtual-key code. Zero means unbound.
+  /// A Win32 virtual-key code, a mouse button's among them (see
+  /// `isMouseHotkey`). Zero means unbound.
   final int key;
 
   bool get isBound => key != 0;

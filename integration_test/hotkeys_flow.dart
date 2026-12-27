@@ -17,6 +17,8 @@ import 'package:hardline/features/overlay/overlay_provider.dart';
 import 'package:hardline/features/settings/panes/hotkeys_pane.dart';
 import 'package:hardline/features/settings/panes/overlay_pane.dart';
 import 'package:hardline/features/voice/call_controller_provider.dart';
+import 'package:hardline/features/voice/voice_prefs_controller.dart';
+import 'package:hardline/features/voice/voice_prefs_state.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
@@ -64,6 +66,13 @@ class _RecordingOverlay extends OverlayController {
   void setEditing(bool editing, {String? layoutId}) => _editing = editing;
 }
 
+/// The voice settings of nobody in particular. The page asks them whether push
+/// to talk is on the same mouse button, and the real ones belong to an account.
+class _DefaultVoicePrefs extends VoicePrefsController {
+  @override
+  VoicePrefsState build() => const VoicePrefsState.empty();
+}
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   requireOwnDesktop();
@@ -91,6 +100,7 @@ void main() {
         overrides: [
           prefsProvider.overrideWithValue(prefs),
           callControllerProvider.overrideWithValue(FakeCallController()),
+          voicePrefsProvider.overrideWith(_DefaultVoicePrefs.new),
           overlayControllerProvider.overrideWith((ref) {
             overlay = _RecordingOverlay(ref.watch(overlayChannelProvider));
             ref.onDispose(overlay.dispose);

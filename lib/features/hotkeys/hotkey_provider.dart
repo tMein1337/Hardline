@@ -68,18 +68,30 @@ final hotkeyBinderProvider = Provider<HotkeyBinder>((ref) {
 /// opened the pane that describes it, or muting yourself from inside a game
 /// would only work in sessions where you had visited settings first.
 ///
-/// Two inputs, not one. The overlay's `enabled` switch gates its own two
+/// Three inputs, not one. The overlay's `enabled` switch gates its own two
 /// chords, so flipping it has to re-apply — releasing them when the feature
 /// goes off and taking them back when it returns. Watching the whole of
 /// `overlayPrefsProvider` is deliberate over selecting `enabled`: it changes
 /// only on a deliberate edit, and a re-apply with nothing changed returns
-/// without touching the window manager.
+/// without touching the window manager. The third is whether a call is up,
+/// which gates the call's chords on mouse buttons — see [HotkeyBinder].
 final hotkeyDriverProvider = Provider<void>((ref) {
   final binder = ref.watch(hotkeyBinderProvider);
-  unawaited(
-    binder.apply(
-      ref.watch(hotkeysProvider),
-      overlayEnabled: ref.watch(overlayPrefsProvider).enabled,
-    ),
-  );
+  final bindings = ref.watch(hotkeysProvider);
+  final overlayEnabled = ref.watch(overlayPrefsProvider).enabled;
+  void apply() =>
+      unawaited(binder.apply(bindings, overlayEnabled: overlayEnabled));
+
+  // The controller notifies far more often than a call begins or ends.
+  final controller = binder.controller;
+  var inCall = controller.isInCall;
+  void onCall() {
+    if (controller.isInCall == inCall) return;
+    inCall = controller.isInCall;
+    apply();
+  }
+
+  controller.addListener(onCall);
+  ref.onDispose(() => controller.removeListener(onCall));
+  apply();
 });

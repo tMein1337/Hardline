@@ -144,10 +144,12 @@ const _fields = <SyncGroup, Map<String, List<String>>>{
       'pip',
       'doubleClickMs',
       'receiveLimit',
+      'receiveFps',
       'showCameras',
       'showScreens',
       'hiddenDisplay',
       'sendScreenLayers',
+      'screenShareFps',
     ],
     'voice_prefs_v1': [
       'askAudioWhenSharing',
@@ -372,6 +374,7 @@ const kNotSynced = <String, String>{
   'voice_prefs_v1/noiseGate': "this computer's microphone",
   'voice_prefs_v1/inputDevice': "this computer's microphone",
   'voice_prefs_v1/outputDevice': "this computer's speakers",
+  'voice_prefs_v1/appVolume': "this computer's speakers",
 };
 
 /// What each preference holds before anything in it was changed. A
