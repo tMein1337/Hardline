@@ -119,9 +119,12 @@ class DragPointer {
   /// the pin zone and push the dock down under a resting pointer; what that
   /// brings under it is not where anybody meant to drop. Once it has moved,
   /// a drop goes where the gap is drawn, also back at [origin].
-  bool get awayInList => _farthestUpDown > _kAway;
+  bool get awayInList => _farthestUpDown > _kAway || farthest > _kOut;
 
   static const _kAway = 25.0;
+
+  /// Far enough to have been out of the dock.
+  static const _kOut = 64.0;
 
   void _reach(Offset at) {
     farthest = math.max(farthest, (at - origin).distance);

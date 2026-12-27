@@ -158,6 +158,10 @@ class DockButton extends ConsumerWidget {
     return AppTooltip(
       side: TooltipSide.right,
       message: space.name,
+      // Holding one that can be dragged picks it up, and that names it.
+      triggerMode: space.isHome || space.depth > 0
+          ? null
+          : TooltipTriggerMode.manual,
       child: Hoverable(
         onTap: onTap,
         onSecondaryTap: switch (onSecondaryTap) {

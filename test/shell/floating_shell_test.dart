@@ -1688,15 +1688,46 @@ void main() {
 
       testWidgets('a space moved only sideways stays', (tester) async {
         await pump(tester, values: open);
-        for (final id in [kOtherRoomsId, second]) {
-          // The pin zone opens and pushes the dock down under the pointer.
-          final gesture = await lift(tester, id);
-          await gesture.moveBy(const Offset(8, 0));
-          await tester.pumpAndSettle();
-          await drop(tester, gesture);
-        }
+        // The pin zone opens and pushes the dock down under the pointer.
+        final gesture = await lift(tester, second);
+        await gesture.moveBy(const Offset(8, 0));
+        await tester.pumpAndSettle();
+        await drop(tester, gesture);
         expect(read(tester).read(pinnedDmsProvider), isEmpty);
         expect(read(tester).read(spaceOrderProvider), isEmpty);
+      });
+
+      testWidgets('the first space can go in the slot that opens for it', (
+        tester,
+      ) async {
+        await pump(tester, values: open);
+        var gesture = await lift(tester, kOtherRoomsId);
+        await drop(tester, gesture);
+        expect(read(tester).read(pinnedDmsProvider), isEmpty);
+
+        gesture = await lift(tester, kOtherRoomsId);
+        await gesture.moveBy(const Offset(300, 0));
+        await gesture.moveTo(
+          tester.getCenter(find.byKey(const Key('dock_pin_slot'))),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Pin to the dock'), findsOneWidget);
+        await drop(tester, gesture);
+        expect(read(tester).read(pinnedDmsProvider), [kOtherRoomsId]);
+      });
+
+      testWidgets('a finger holds a space to drag it', (tester) async {
+        await pump(tester, values: open);
+        final finger = await tester.startGesture(
+          tester.getCenter(tile(kOtherRoomsId)),
+        );
+        await tester.pump(const Duration(seconds: 1));
+        await finger.moveTo(
+          tester.getCenter(tile(second)) + const Offset(0, 40),
+        );
+        await tester.pumpAndSettle();
+        await drop(tester, finger);
+        expect(drawn(tester), [kHomeSpaceId, _space, second, kOtherRoomsId]);
       });
 
       testWidgets('a click that slips still opens a space', (tester) async {

@@ -118,9 +118,12 @@ abstract class _PinZoneState<T extends ConsumerStatefulWidget>
 
   /// Picking up a space opens the zone right under the pointer, or folds its
   /// subspaces away and moves the dock. That alone must not pin or move it.
-  bool _meant(DmDragData data) =>
-      data.space == null ||
-      ref.read(dmDragProvider.notifier).pointer.awayInList;
+  bool _meant(DmDragData data) {
+    if (data.space == null) return true;
+    final pointer = ref.read(dmDragProvider.notifier).pointer;
+    // The zone shows that it would take one from below, so any way counts.
+    return data.from == null ? pointer.away : pointer.awayInList;
+  }
 
   void _move(DragTargetDetails<DmDragData> details) {
     // A target hears of drags it does not take as well.
@@ -375,6 +378,8 @@ class PinnedDmButton extends ConsumerWidget {
     return AppTooltip(
       side: TooltipSide.right,
       message: room.name,
+      // Holding it picks it up, and that names it.
+      triggerMode: TooltipTriggerMode.manual,
       child: Hoverable(
         onTap: () {
           if (openAside(ref, room.id)) return;
@@ -670,6 +675,7 @@ class _PinnedTile extends ConsumerWidget {
     final unread = room.hasUnread;
     return AppTooltip(
       message: room.name,
+      triggerMode: TooltipTriggerMode.manual,
       child: Hoverable(
         onTap: () =>
             pickRoomFromList(ref, spaceId: kHomeSpaceId, roomId: room.id),
