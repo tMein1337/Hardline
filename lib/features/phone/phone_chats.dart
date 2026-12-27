@@ -3,7 +3,6 @@
 
 import 'dart:math' as math;
 
-import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -499,7 +498,11 @@ class _SpacesGridState extends ConsumerState<_SpacesGrid> {
   }
 
   void _accept(DmDragData data) {
-    final slot = _slot;
+    // The pins may have become fewer since the last move.
+    final slot = switch (_slot) {
+      final at? when data.space == null => math.min(at, _pinned),
+      final at => at,
+    };
     setState(() => _slot = null);
     // See `DockSpacesZone` for its own place.
     if (slot == null || slot == _own) return;
@@ -531,6 +534,22 @@ class _SpacesGridState extends ConsumerState<_SpacesGrid> {
     final dragged = ref.watch(dmDragProvider.select((d) => d?.data.roomId));
     _lift(dragged);
 
+    void openSpace(SpaceSummary space) {
+      Navigator.of(context).pop();
+      ref.read(selectedSpaceIdProvider.notifier).select(space.id);
+      // A space opens on its list of rooms, not on whichever
+      // chat was last open there: that is a tap away.
+      ref.read(selectedRoomIdsProvider.notifier).clear(space.id);
+    }
+
+    void openChat(RoomListItem room) {
+      Navigator.of(context).pop();
+      ref.read(selectedSpaceIdProvider.notifier).select(kHomeSpaceId);
+      ref
+          .read(selectedRoomIdsProvider.notifier)
+          .select(spaceId: kHomeSpaceId, roomId: room.id);
+    }
+
     Widget spaceCell(SpaceSummary space, {bool held = false}) => _SpaceCell(
       space: space,
       selected: space.id == selectedId,
@@ -538,14 +557,7 @@ class _SpacesGridState extends ConsumerState<_SpacesGrid> {
       onLongPress: space.isHome || held
           ? null
           : (cell) => openSpaceMenu(cell, space),
-      onTap: () {
-        Navigator.of(context).pop();
-        final ids = ref.read(selectedSpaceIdProvider.notifier);
-        ids.select(space.id);
-        // A space opens on its list of rooms, not on whichever
-        // chat was last open there: that is a tap away.
-        ref.read(selectedRoomIdsProvider.notifier).clear(space.id);
-      },
+      onTap: () => openSpace(space),
     );
 
     // The one being dragged moves along in the grid as the gap: the drag ends
@@ -590,9 +602,14 @@ class _SpacesGridState extends ConsumerState<_SpacesGrid> {
                             _GridDraggable(
                               item: item,
                               pinned: pins.contains(item),
+                              onTap: () => switch (item.chat) {
+                                final room? => openChat(room),
+                                null => openSpace(item.block![0]),
+                              },
                               child: switch (item.chat) {
                                 final room? => _PinnedDmCell(
                                   room: room,
+                                  onTap: () => openChat(room),
                                   selected:
                                       selectedId == kHomeSpaceId &&
                                       selectedRoomId == room.id,
@@ -666,11 +683,13 @@ class _GridDraggable extends StatelessWidget {
   const _GridDraggable({
     required this.item,
     required this.pinned,
+    required this.onTap,
     required this.child,
   });
 
   final _GridItem item;
   final bool pinned;
+  final VoidCallback onTap;
   final Widget child;
 
   static const _size = 64.0;
@@ -691,7 +710,9 @@ class _GridDraggable extends StatelessWidget {
       // A finger slips off the sheet too easily; the menu unpins.
       unpinsOutside: false,
       onHeld: openMenu,
-      mouseSlop: kTouchSlop,
+      // Before the sheet takes the mouse for itself, which it does at once.
+      mouseSlop: 1,
+      onClick: onTap,
       ghost: Transform.translate(
         offset: const Offset(-_size / 2, -_size / 2),
         child: Material(
@@ -814,10 +835,15 @@ class _SpaceCell extends StatelessWidget {
 /// A direct chat pinned to the dock, in the spaces sheet: a tap opens it,
 /// holding it opens the person, where it is unpinned ([_GridDraggable]).
 class _PinnedDmCell extends ConsumerWidget {
-  const _PinnedDmCell({required this.room, required this.selected});
+  const _PinnedDmCell({
+    required this.room,
+    required this.selected,
+    required this.onTap,
+  });
 
   final RoomListItem room;
   final bool selected;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -826,13 +852,7 @@ class _PinnedDmCell extends ConsumerWidget {
     return InkWell(
       key: Key('phone_pinned_dm_${room.id}'),
       borderRadius: BorderRadius.circular(12),
-      onTap: () {
-        Navigator.of(context).pop();
-        ref.read(selectedSpaceIdProvider.notifier).select(kHomeSpaceId);
-        ref
-            .read(selectedRoomIdsProvider.notifier)
-            .select(spaceId: kHomeSpaceId, roomId: room.id);
-      },
+      onTap: onTap,
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [

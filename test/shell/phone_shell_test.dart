@@ -336,6 +336,67 @@ void main() {
       ]);
     });
 
+    testWidgets('a mouse drags a space, not the sheet', (tester) async {
+      const second = '!second:example.org';
+      client.addRoom(second, name: 'Uni', space: true);
+      await pumpApp(tester, const PhoneShell());
+      final c = containerOf(tester);
+      await tester.tap(find.byKey(const Key('phone_space_name')));
+      await tester.pumpAndSettle();
+      final sheet = tester.getTopLeft(find.byKey(const Key('phone_spaces')));
+      Finder cell(String id) => find.byKey(Key('phone_space_$id'));
+      final gesture = await tester.startGesture(
+        tester.getCenter(cell(kOtherRoomsId)),
+        kind: PointerDeviceKind.mouse,
+      );
+      for (var i = 0; i < 6; i++) {
+        await gesture.moveBy(const Offset(0, 4));
+      }
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.byKey(const Key('phone_spaces'))), sheet);
+      await gesture.moveTo(tester.getCenter(cell(second)));
+      await tester.pumpAndSettle();
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(c.read(spaceOrderProvider), [_space, second, kOtherRoomsId]);
+    });
+
+    testWidgets('a pin that goes during a drag unpins no other', (
+      tester,
+    ) async {
+      const ids = ['!d1:example.org', '!d2:example.org', '!d3:example.org'];
+      for (final id in ids) {
+        client.addRoom(id, members: ['@$id']);
+      }
+      client.accountData['m.direct'] = BasicEvent(
+        type: 'm.direct',
+        content: {
+          for (final id in ids) '@$id': [id],
+        },
+      );
+      await pumpApp(tester, const PhoneShell());
+      final c = containerOf(tester);
+      final pins = c.read(pinnedDmsProvider.notifier);
+      for (final id in ids) {
+        await pins.toggle(id);
+      }
+      await tester.tap(find.byKey(const Key('phone_space_name')));
+      await tester.pumpAndSettle();
+      Offset at(String id) =>
+          tester.getCenter(find.byKey(Key('phone_pinned_dm_$id')));
+      final to = at(ids[2]);
+      final finger = await tester.startGesture(at(ids[0]));
+      await tester.pump(const Duration(seconds: 1));
+      await finger.moveTo(to);
+      await tester.pumpAndSettle();
+      await pins.unpin(ids[2]);
+      await tester.pumpAndSettle();
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(c.read(pinnedDmsProvider), [ids[1], ids[0]]);
+      expect(c.read(spaceOrderProvider), isEmpty);
+    });
+
     testWidgets('a click on a pinned chat may slip', (tester) async {
       const dm = '!dm:example.org';
       client.addRoom(dm, members: ['@friend:example.org']);

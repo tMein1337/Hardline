@@ -18,6 +18,7 @@ import '../../rooms/widgets/room_avatar.dart';
 import '../../rooms/room_list_item.dart';
 import '../../spaces/space_summary.dart';
 import '../../spaces/widgets/space_picture.dart';
+import 'dock_entries_provider.dart';
 import 'pinned_dms.dart';
 import '../../common/notice.dart';
 
@@ -286,6 +287,7 @@ class DmDraggable extends ConsumerWidget {
     this.whenDragging,
     this.ghost,
     this.onHeld,
+    this.onClick,
     this.unpinsOutside = true,
     this.mouseSlop,
   });
@@ -302,6 +304,10 @@ class DmDraggable extends ConsumerWidget {
 
   /// A finger held it and let go without moving: what a long press does here.
   final VoidCallback? onHeld;
+
+  /// A mouse let go without moving either: what a click does here. Needed
+  /// where [mouseSlop] is less than a click may slip.
+  final VoidCallback? onClick;
 
   /// Whether what is pinned is unpinned by letting go away from every zone.
   final bool unpinsOutside;
@@ -361,9 +367,8 @@ class DmDraggable extends ConsumerWidget {
       onDragStarted: () => ref.read(dmDragProvider.notifier).start(data),
       onDragEnd: (_) {
         final drag = ref.read(dmDragProvider.notifier)..end();
-        if (touch && !drag.pointer.moved && !drag.pointerCancelled) {
-          onHeld?.call();
-        }
+        if (drag.pointer.moved || drag.pointerCancelled) return;
+        touch ? onHeld?.call() : onClick?.call();
       },
       onDraggableCanceled: (_, _) {
         if (!context.mounted) return;
@@ -545,7 +550,7 @@ class _DragGhost extends ConsumerWidget {
 }
 
 /// Scrolls the list around [child] while a drag is held near its edge, and
-/// keeps the drag up to date however the list is scrolled.
+/// keeps the drag up to date when the list is scrolled or changes.
 class DragAutoScroll extends ConsumerStatefulWidget {
   const DragAutoScroll({super.key, required this.child});
 
@@ -630,6 +635,11 @@ class _DragAutoScrollState extends ConsumerState<DragAutoScroll>
   void _scrolled() {
     if (_pointer.position.value == null) return;
     _pointer.noteScroll();
+    _lookAgain();
+  }
+
+  void _lookAgain() {
+    if (_pointer.position.value == null) return;
     // Something else is under the pointer once that is laid out.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _pointer.moveInPlace();
@@ -653,7 +663,11 @@ class _DragAutoScrollState extends ConsumerState<DragAutoScroll>
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) {
+    ref.listen(dockPinsProvider, (_, _) => _lookAgain());
+    ref.listen(dockSpacesProvider, (_, _) => _lookAgain());
+    return widget.child;
+  }
 }
 
 /// A dashed outline in [shape], for the places a drop would land.
