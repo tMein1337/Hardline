@@ -96,7 +96,7 @@ class SpaceExpulsion {
     required this.changed,
     required this.leftOut,
     required this.notJoined,
-    this.error,
+    this.spaceError,
   });
 
   /// How many rooms they were taken out of, or banned from.
@@ -108,8 +108,9 @@ class SpaceExpulsion {
   /// How many rooms of the space this account is not in.
   final int notJoined;
 
-  /// Why the last of [leftOut] failed, when the homeserver refused it.
-  final Object? error;
+  /// Why it failed in the space itself, which is not in [leftOut] then. They
+  /// can still get into its other rooms from there.
+  final Object? spaceError;
 }
 
 /// Removes or bans [userId] in [space] and everything in it.
@@ -125,20 +126,21 @@ Future<SpaceExpulsion> expelFromSpace(
   final (:rooms, :notJoined) = contentsOf(space);
   final leftOut = <String>[];
   var changed = 0;
-  Object? failure;
+  Object? spaceError;
 
   for (final room in rooms) {
     if (room.isDirectChat) continue;
     try {
-      final standing = await _membershipOf(room, userId);
+      await room.postLoad();
       final due = switch (expulsion) {
-        // A ban keeps out somebody who has never been in there, too.
-        Expulsion.ban => standing != Membership.ban,
+        // A ban keeps out somebody who has never been in there, too, and a
+        // second one does no harm: no need to ask the server first.
+        Expulsion.ban => _loaded(room, userId) != Membership.ban,
         Expulsion.remove => const {
           Membership.join,
           Membership.invite,
           Membership.knock,
-        }.contains(standing),
+        }.contains(_loaded(room, userId) ?? await _onServer(room, userId)),
       };
       if (!due) continue;
       if (expulsion.allowedIn(room, userId)) {
@@ -150,7 +152,10 @@ Future<SpaceExpulsion> expelFromSpace(
       }
     } catch (error, trace) {
       Logs().w('[Hardline] ${expulsion.name} in a space failed', error, trace);
-      failure = error;
+      if (room == space) {
+        spaceError = error;
+        continue;
+      }
     }
     leftOut.add(displaySafeName(room.getLocalizedDisplayname()));
   }
@@ -158,15 +163,29 @@ Future<SpaceExpulsion> expelFromSpace(
     changed: changed,
     leftOut: leftOut,
     notJoined: notJoined.length,
-    error: failure,
+    spaceError: spaceError,
   );
 }
 
-/// How [userId] stands in [room], asking the server when this client has not
-/// loaded them. Null for somebody who was never there.
-Future<Membership?> _membershipOf(Room room, String userId) async {
+/// How [userId] stands in [room], as far as this client has loaded it.
+Membership? _loaded(Room room, String userId) =>
+    room.getState(EventTypes.RoomMember, userId)?.asUser(room).membership;
+
+/// How [userId] stands in [room] according to the server. Null for somebody
+/// who was never there.
+///
+/// Not through [Room.requestUser], which answers null for a failed request
+/// too: they would pass for gone and stay in the room unnoticed.
+Future<Membership?> _onServer(Room room, String userId) async {
   try {
-    return (await loadMember(room, userId))?.membership;
+    final content = await waitingOutLimits(
+      () => room.client.getRoomStateWithKey(
+        room.id,
+        EventTypes.RoomMember,
+        userId,
+      ),
+    );
+    return Membership.values.asNameMap()[content['membership']];
   } on MatrixException catch (error) {
     if (error.error == MatrixError.M_NOT_FOUND) return null;
     rethrow;

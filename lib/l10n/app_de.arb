@@ -1370,6 +1370,7 @@
   "moderateInGroup": "In {room}",
   "role": "Rolle",
   "onlyRoom": "Nur #{room}",
+  "onlyInRoomsOfSpace": "In {space} selbst fehlgeschlagen, erledigt in {count, plural, =1{1 Raum darin} other{{count} Räumen darin}}.",
   "allOfSpace": "Ganz {space}",
   "nameRemovedFromSpace": "{name} wurde aus {space} entfernt.",
   "nameBannedFromSpace": "{name} wurde in {space} gesperrt.",

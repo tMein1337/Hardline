@@ -277,6 +277,10 @@ class FakeMatrixClient extends Client {
   /// Create events of rooms only the server knows, by room id.
   final unsyncedCreate = <String, Map<String, Object?>>{};
 
+  /// What the server says about a member this client has not loaded, by room
+  /// and user id: a [Membership], or what the request fails with.
+  final memberAnswers = <String, Object>{};
+
   @override
   Future<Map<String, Object?>> getRoomStateWithKey(
     String roomId,
@@ -286,6 +290,9 @@ class FakeMatrixClient extends Client {
   }) async {
     // Asked for by the SDK itself, for whoever it does not know yet.
     if (eventType == EventTypes.RoomMember) {
+      final answer = memberAnswers['$roomId $stateKey'];
+      if (answer is Membership) return {'membership': answer.name};
+      if (answer != null) throw answer;
       return super.getRoomStateWithKey(
         roomId,
         eventType,

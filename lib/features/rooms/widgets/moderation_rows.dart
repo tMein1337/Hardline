@@ -260,25 +260,32 @@ class ModerationRows extends ConsumerWidget {
       expulsion,
       reason: reason,
     );
-    if (result.error case final error? when result.changed == 0) {
-      notices?.failed(_describe(error));
-      return;
-    }
     final spaceName = displaySafeName(space.getLocalizedDisplayname());
-    final done = expulsion == Expulsion.ban
-        ? l10n.nameBannedFromSpace(name, spaceName)
-        : l10n.nameRemovedFromSpace(name, spaceName);
     final leftOut = [
       ...result.leftOut,
       if (result.notJoined > 0) l10n.roomsYouAreNotIn(result.notJoined),
     ];
-    if (leftOut.isEmpty) {
+    final rest = leftOut.isEmpty
+        ? ''
+        : ' ${l10n.leftOutRooms(leftOut.join(', '))}';
+    const reading = Duration(seconds: 8);
+    if (result.spaceError case final error?) {
+      notices?.failed(
+        result.changed == 0
+            ? _describe(error)
+            : '${l10n.onlyInRoomsOfSpace(result.changed, spaceName)}'
+                  '$rest ${_describe(error)}',
+        duration: reading,
+      );
+      return;
+    }
+    final done = expulsion == Expulsion.ban
+        ? l10n.nameBannedFromSpace(name, spaceName)
+        : l10n.nameRemovedFromSpace(name, spaceName);
+    if (rest.isEmpty) {
       notices?.done(done);
     } else {
-      notices?.info(
-        '$done ${l10n.leftOutRooms(leftOut.join(', '))}',
-        duration: const Duration(seconds: 8),
-      );
+      notices?.info('$done$rest', duration: reading);
     }
   }
 

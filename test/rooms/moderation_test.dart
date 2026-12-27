@@ -123,6 +123,34 @@ void main() {
       expect(result.notJoined, 1);
     });
 
+    test('somebody not loaded is asked about, and never passed over', () async {
+      final unloaded = {
+        '!there:example.org': Membership.join,
+        '!never:example.org': MatrixException.fromJson({
+          'errcode': 'M_NOT_FOUND',
+          'error': 'Event not found.',
+        }),
+        '!broken:example.org': MatrixException.fromJson({
+          'errcode': 'M_UNKNOWN',
+          'error': 'Internal server error',
+        }),
+      };
+      for (final MapEntry(key: id, value: answer) in unloaded.entries) {
+        room(id, id.substring(1, id.indexOf(':')), members: []);
+        client
+          ..child(_studio, id)
+          ..memberAnswers['$id $_kai'] = answer;
+      }
+      final result = await expelFromSpace(
+        client.getRoomById(_studio)!,
+        _kai,
+        Expulsion.remove,
+      );
+      expect(expelled(), contains('kick !there:example.org $_kai'));
+      expect(expelled(), hasLength(4));
+      expect(result.leftOut, ['broken']);
+    });
+
     test('is offered only with the power in the space itself', () {
       final general = client.getRoomById(_general)!;
       expect(spaceToExpelFrom(general, _kai, Expulsion.ban)?.id, _studio);
@@ -333,6 +361,26 @@ void main() {
       await tap(tester, ban);
       await tap(tester, confirm);
       expect(find.textContaining('homeserver refused'), findsOneWidget);
+      await settle(tester);
+    });
+
+    testWidgets('does not call it done when the space itself refused', (
+      tester,
+    ) async {
+      room(_studio, 'Studio', space: true);
+      room(_general, 'general');
+      client
+        ..child(_studio, _general)
+        ..refuseLines['ban $_studio $_kai'] = FakeMatrixClient.forbidden();
+      await open(tester);
+      await tap(tester, ban);
+      await tap(tester, find.text('All of Studio'));
+      await tap(tester, confirm);
+      expect(
+        find.textContaining('Failed in Studio itself, done in 1 of its rooms.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('was banned from'), findsNothing);
       await settle(tester);
     });
 

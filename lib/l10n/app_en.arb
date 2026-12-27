@@ -2806,6 +2806,15 @@
       "room": {}
     }
   },
+  "onlyInRoomsOfSpace": "Failed in {space} itself, done in {count, plural, =1{1 of its rooms} other{{count} of its rooms}}.",
+  "@onlyInRoomsOfSpace": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "space": {}
+    }
+  },
   "allOfSpace": "All of {space}",
   "@allOfSpace": {
     "placeholders": {
