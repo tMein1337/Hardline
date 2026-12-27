@@ -56,6 +56,13 @@ itself, because the plugin keeps one process-wide instance.
   (adaptive stream). `VideoTrack.setExternalView` counts a view drawn
   elsewhere, at the size it is drawn.
 
+## Why: the default microphone on Windows
+
+- **flutter_webrtc** opens the first microphone in the list when none was
+  chosen. On Windows that is not the system default. The patch asks Windows
+  for its default communications device
+  (`windows/default_capture_device.cc`).
+
 ## Why: microphone processing in the browser
 
 - **livekit_client** hands a browser echo cancellation, noise suppression
