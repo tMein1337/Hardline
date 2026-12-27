@@ -432,11 +432,23 @@ class _ImagePaneState extends ConsumerState<_ImagePane> {
             ),
           );
         }
-        return InteractiveViewer(
-          transformationController: widget.zoom,
-          maxScale: 8,
-          child: Center(
-            child: Image(image: image, fit: BoxFit.contain),
+        // The zoom area is larger than the picture and would swallow a click
+        // beside it, so that click closes from here. One on the picture stays.
+        return GestureDetector(
+          onTap: () => Navigator.of(context).maybePop(),
+          child: InteractiveViewer(
+            transformationController: widget.zoom,
+            maxScale: 8,
+            child: Center(
+              child: GestureDetector(
+                onTap: () {},
+                child: Image(
+                  key: const Key('viewer_image'),
+                  image: image,
+                  fit: BoxFit.contain,
+                ),
+              ),
+            ),
           ),
         );
       },
