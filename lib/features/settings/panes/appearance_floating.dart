@@ -988,6 +988,19 @@ class _FloatingCardBackground extends ConsumerWidget {
             onChanged: (value) => set(shape.copyWith(cardBackground: value)),
           ),
         ),
+        if (isPhoneLayout(context) &&
+            shape.cardBackground == CardBackground.blur)
+          SettingsToggleRow(
+            key: const Key('phone_blur'),
+            value: ref.watch(
+              shellPrefsProvider.select((prefs) => prefs.phoneBlur),
+            ),
+            title: l10n.blurOnPhone,
+            subtitle: l10n.blurOnPhoneNote,
+            onChanged: (v) => ref
+                .read(shellPrefsProvider.notifier)
+                .update((p) => p.copyWith(phoneBlur: v)),
+          ),
         const SizedBox(height: 4),
         SettingsMore(
           key: const Key('more_card_background'),

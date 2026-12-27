@@ -159,6 +159,19 @@ What is stored and sent, in detail, is in [`privacy.md`](privacy.md).
 | `updates` | Update check and install from GitHub Releases |
 | `voice` | Calls: LiveKit, MatrixRTC membership, devices, noise gate, push-to-talk, screen sharing |
 
+## Drawing on a phone
+
+A browser redraws the whole screen in every frame, hidden parts included, and a
+`RepaintBoundary` does not change that. On a phone this decides how smoothly the
+app scrolls:
+
+- **What a page covers is not drawn.** `PhoneShell` takes the tabs offstage once
+  a chat has slid over them.
+- **Blur is the most expensive thing on screen.** Use `FloatingCard`, which
+  leaves it out on a phone, not a `BackdropFilter` of your own. Set `plainBehind`
+  if only the background is ever behind the card.
+- **The background is a picture.** `StillBackdrop` draws its gradients once.
+
 ## Group chats
 
 A chat with several people is an ordinary private, encrypted room that carries

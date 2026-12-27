@@ -4,9 +4,12 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../theme/theme_context.dart';
 import '../../../theme/theme_shape.dart';
+import '../../phone/phone_layout.dart';
+import 'shell_prefs.dart';
 
 /// Space around the cards and between them.
 const kCardMargin = 12.0;
@@ -15,16 +18,18 @@ const kCardMargin = 12.0;
 /// card.
 ///
 /// Its fill follows the theme's card background: real blur behind a
-/// translucent surface, translucency alone, or a solid surface. Corners,
+/// translucent surface, translucency alone, or a solid surface. On a phone,
+/// blur is only used where [ShellPrefs.phoneBlur] asks for it. Corners,
 /// colours and translucency all come from the theme, so a duplicated theme can
 /// change every card at once.
-class FloatingCard extends StatelessWidget {
+class FloatingCard extends ConsumerWidget {
   const FloatingCard({
     super.key,
     required this.child,
     this.padding = EdgeInsets.zero,
     this.inCall = false,
     this.radius,
+    this.plainBehind = false,
   });
 
   final Widget child;
@@ -36,13 +41,38 @@ class FloatingCard extends StatelessWidget {
   /// Overrides the theme's card radius.
   final double? radius;
 
+  /// Whether nothing but a flat colour or a soft gradient is ever behind the
+  /// card. Blurring that changes nothing one can see, so it is left out: in a
+  /// browser on a phone it is among the most expensive things to draw.
+  final bool plainBehind;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     final shapes = context.shapes;
-    final background = shapes.backgroundFor(inCall: inCall);
+    var background = shapes.backgroundFor(inCall: inCall);
+    // Blurred by the theme, but left out on this phone.
+    var unblurred = false;
+    if (background == CardBackground.blur) {
+      if (plainBehind) {
+        background = CardBackground.translucent;
+      } else if (isPhoneLayout(context) &&
+          !ref.watch(shellPrefsProvider.select((prefs) => prefs.phoneBlur))) {
+        // Opaque rather than translucent: messages passing behind the title
+        // would show through it.
+        background = CardBackground.solid;
+        unblurred = true;
+      }
+    }
 
-    final surface = colors.cardSurface;
+    var surface = colors.cardSurface;
+    // A theme's card colour can be see-through by itself.
+    if (unblurred) {
+      surface = Color.alphaBlend(
+        surface,
+        colors.timelineBackground.withValues(alpha: 1),
+      );
+    }
     final fill = background == CardBackground.solid
         ? surface
         : surface.withValues(alpha: surface.a * (1 - shapes.translucency));
@@ -53,21 +83,13 @@ class FloatingCard extends StatelessWidget {
       BorderSide(color: colors.cardBorder),
     );
 
-    Widget body = DecoratedBox(
-      decoration: ShapeDecoration(color: fill, shape: bordered),
-      child: Padding(padding: padding, child: child),
-    );
-    if (background == CardBackground.blur) {
-      body = BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-        child: body,
-      );
-    }
-
     return DecoratedBox(
-      decoration: ShapeDecoration(
-        shape: outline,
-        shadows: [
+      // Always with circular corners: at this blur nobody can tell them from
+      // a squircle's, and the renderer has a fast path for their shadow, where
+      // any other outline is blurred anew in every frame.
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius ?? shapes.cardRadius),
+        boxShadow: [
           BoxShadow(
             color: colors.scrim.withValues(alpha: 0.28),
             blurRadius: 28,
@@ -77,7 +99,17 @@ class FloatingCard extends StatelessWidget {
       ),
       child: ClipPath(
         clipper: ShapeBorderClipper(shape: outline),
-        child: body,
+        // Always in the tree, so that the card's contents keep their state
+        // when the blur comes or goes, as on turning the phone. Switched off,
+        // it costs nothing.
+        child: BackdropFilter(
+          enabled: background == CardBackground.blur,
+          filter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+          child: DecoratedBox(
+            decoration: ShapeDecoration(color: fill, shape: bordered),
+            child: Padding(padding: padding, child: child),
+          ),
+        ),
       ),
     );
   }

@@ -114,6 +114,10 @@ Screen. An icon added up to 1.0.0-beta.7 can keep a blur over the top of the
 app until it is removed and added again. That may delete the app's data on
 the phone, so have the recovery key at hand to sign in again.
 
+Themes with blurred cards get opaque ones here, because many phones cannot
+blur them while scrolling. On a fast phone, turn on **Blur on this phone**
+under Appearance.
+
 ## Building
 
 Needs Rust nightly with `rust-src` and the `wasm32-unknown-unknown` target,

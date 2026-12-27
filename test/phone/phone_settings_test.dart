@@ -20,6 +20,7 @@ import 'package:hardline/features/settings/sessions_provider.dart';
 import 'package:hardline/features/settings/settings_screen.dart';
 import 'package:hardline/features/settings/settings_section.dart';
 import 'package:hardline/features/settings/widgets/settings_layout.dart';
+import 'package:hardline/features/shell/floating/shell_prefs.dart';
 import 'package:hardline/features/voice/audio_devices_provider.dart';
 import 'package:hardline/features/voice/call_controller_provider.dart';
 import 'package:hardline/features/voice/noise_gate.dart';
@@ -188,6 +189,19 @@ void main() {
       });
     }
   }
+
+  testWidgets('Appearance offers the blur a phone leaves out', (tester) async {
+    await pump(tester, SettingsSection.appearance);
+    final row = find.byKey(const Key('phone_blur'));
+    final container = ProviderScope.containerOf(tester.element(row));
+    expect(container.read(shellPrefsProvider).phoneBlur, isFalse);
+    await tester.tap(row);
+    await tester.pump();
+    expect(container.read(shellPrefsProvider).phoneBlur, isTrue);
+    final stored = container.read(prefsProvider).getString('shell_prefs_v1')!;
+    expect((jsonDecode(stored) as Map)['phoneBlur'], isTrue);
+    await close(tester);
+  });
 
   testWidgets('the weekdays of the quiet hours are big enough to tap', (
     tester,

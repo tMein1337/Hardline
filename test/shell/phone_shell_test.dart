@@ -5,12 +5,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/chat/backgrounds/chat_background.dart';
 import 'package:hardline/features/chat/composer_target.dart';
 import 'package:hardline/features/common/context_card.dart';
 import 'package:hardline/features/phone/phone_chat.dart';
 import 'package:hardline/features/phone/phone_layout.dart';
 import 'package:hardline/features/phone/phone_message.dart';
 import 'package:hardline/features/phone/phone_shell.dart';
+import 'package:hardline/features/shell/floating/floating_card.dart';
 import 'package:hardline/features/shell/floating/pinned_dms.dart';
 import 'package:hardline/features/shell/floating/shell_prefs.dart';
 import 'package:hardline/features/shell/floating/side_card.dart';
@@ -18,6 +20,7 @@ import 'package:hardline/features/shell/selection_providers.dart';
 import 'package:hardline/features/shell/split_view.dart';
 import 'package:hardline/features/spaces/space_summary.dart';
 import 'package:hardline/theme/app_layout.dart';
+import 'package:hardline/theme/color_slots.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
@@ -336,6 +339,125 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.byType(PhoneChatPage), findsOneWidget);
+  });
+
+  testWidgets('an open chat keeps the tabs under it from being drawn, once it '
+      'covers them', (tester) async {
+    await pumpApp(tester, const PhoneShell());
+    final rooms = containerOf(tester).read(selectedRoomIdsProvider.notifier);
+    final tabs = find.byKey(const Key('phone_tabs'));
+    expect(tabs, findsOneWidget);
+
+    rooms.select(spaceId: kHomeSpaceId, roomId: _loose);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tabs, findsOneWidget, reason: 'still seen beside the chat');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('phone_chat')), findsOneWidget);
+    expect(tabs, findsNothing);
+    expect(find.byKey(const Key('phone_tabs'), skipOffstage: false), findsOne);
+
+    // Straight to another chat: the tabs show between the two.
+    rooms.select(spaceId: kHomeSpaceId, roomId: _inSpace);
+    await tester.pump();
+    expect(tabs, findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(tabs, findsNothing);
+
+    rooms.clear(kHomeSpaceId);
+    await tester.pump();
+    expect(tabs, findsOneWidget, reason: 'seen as soon as the chat moves');
+    await tester.pumpAndSettle();
+    expect(tabs, findsOneWidget);
+    expect(find.byKey(const Key('phone_chat')), findsNothing);
+  });
+
+  testWidgets('the cards are blurred only if asked to, and only over what '
+      'blurring changes', (tester) async {
+    await pumpApp(tester, const PhoneShell());
+    final c = containerOf(tester);
+    final backgrounds = c.read(chatBackgroundsProvider.notifier);
+    final blur = find.byWidgetPredicate(
+      (widget) => widget is BackdropFilter && widget.enabled,
+    );
+    Color fillOf(Key card) {
+      final box = tester.widget<DecoratedBox>(
+        find
+            .descendant(
+              of: find.descendant(
+                of: find.byKey(card),
+                matching: find.byType(ClipPath),
+              ),
+              matching: find.byType(DecoratedBox),
+            )
+            .first,
+      );
+      return (box.decoration as ShapeDecoration).color!;
+    }
+
+    backgrounds.choose(null, ChatBackdrop.dots);
+    await tester.pumpAndSettle();
+    expect(blur, findsNothing);
+    expect(fillOf(const Key('phone_tab_bar')).a, 1);
+
+    await c
+        .read(shellPrefsProvider.notifier)
+        .update((p) => p.copyWith(phoneBlur: true));
+    await tester.pumpAndSettle();
+    expect(blur, findsNWidgets(2));
+    expect(fillOf(const Key('phone_tab_bar')).a, lessThan(1));
+
+    backgrounds.choose(null, ChatBackdrop.aurora);
+    await tester.pumpAndSettle();
+    expect(blur, findsNothing);
+    expect(fillOf(const Key('phone_tab_bar')).a, lessThan(1));
+  });
+
+  testWidgets('a card left without its blur is opaque, even where the theme '
+      'has a see-through card colour', (tester) async {
+    addTearDown(tester.view.reset);
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final field = TextEditingController();
+    addTearDown(field.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [prefsProvider.overrideWithValue(prefs)],
+        child: MaterialApp(
+          theme: buildThemeData(
+            AppPalette(
+              slots: {
+                ...AppPalettes.dark.slots,
+                ColorSlot.cardSurface: const Color(0xCC1E1E21),
+              },
+              avatarPalette: AppPalettes.dark.avatarPalette,
+            ),
+            AppMetrics.standard,
+          ),
+          home: Scaffold(
+            body: FloatingCard(child: TextField(controller: field)),
+          ),
+        ),
+      ),
+    );
+    BackdropFilter blur() => tester.widget(find.byType(BackdropFilter));
+    expect(blur().enabled, isFalse);
+    final fill = (blur().child! as DecoratedBox).decoration as ShapeDecoration;
+    expect(fill.color!.a, 1);
+
+    // Turned on its side the phone is wide enough for the desktop layout,
+    // which has the blur. What is in the card stays as it was.
+    await tester.tap(find.byType(TextField));
+    await tester.pump();
+    expect(tester.testTextInput.hasAnyClients, isTrue);
+    final before = tester.state(find.byType(EditableText));
+    tester.view.physicalSize = const Size(844, 390);
+    await tester.pump();
+    expect(blur().enabled, isTrue);
+    expect(tester.state(find.byType(EditableText)), same(before));
+    expect(tester.testTextInput.hasAnyClients, isTrue);
   });
 
   testWidgets('the emoji list stays below the header above a keyboard', (

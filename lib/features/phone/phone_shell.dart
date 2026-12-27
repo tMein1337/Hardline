@@ -18,6 +18,7 @@ import 'phone_chat.dart';
 import 'phone_chats.dart';
 import 'phone_layout.dart';
 import 'phone_you.dart';
+import 'still_backdrop.dart';
 
 /// Whether a call is up, for the bar over the tabs: told apart from the
 /// controller's other news, so the tabs are not rebuilt for each of them.
@@ -107,6 +108,15 @@ class _PhoneShellBodyState extends ConsumerState<_PhoneShellBody> {
   String? _shownRoom;
   int _openings = 0;
 
+  /// The opening whose layer has slid all the way in, and so covers the tabs.
+  int? _arrivedOpening;
+
+  void _arrived(int opening) {
+    if (mounted && opening != _arrivedOpening) {
+      setState(() => _arrivedOpening = opening);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final tab = ref.watch(phoneTabProvider);
@@ -115,6 +125,8 @@ class _PhoneShellBodyState extends ConsumerState<_PhoneShellBody> {
       _shownRoom = roomId;
       if (roomId != null) _openings++;
     }
+    // From the moment it starts to slide away, the tabs are drawn again.
+    final covered = roomId != null && _arrivedOpening == _openings;
     final media = MediaQuery.of(context);
     final safe = media.padding;
     // The tab pages end above the tab bar, which is laid over them, and
@@ -158,47 +170,66 @@ class _PhoneShellBodyState extends ConsumerState<_PhoneShellBody> {
       child: Stack(
         key: const Key('phone_shell'),
         children: [
-          const Positioned.fill(child: _Background()),
-          Positioned.fill(child: pages),
-          Positioned(
-            left: 12,
-            right: 12,
-            bottom: barBottom,
-            height: barHeight,
-            child: _TabBar(
-              tab: tab,
-              onTap: (next) => ref.read(phoneTabProvider.notifier).show(next),
-            ),
-          ),
-          // The call, made small: over the tabs, under an open chat (which
-          // shows it under its own header).
-          Positioned(
-            left: 12,
-            right: 12,
-            bottom: barBottom + barHeight + 8,
-            child: AnimatedSwitcher(
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 180),
-              switchInCurve: Curves.easeOutCubic,
-              transitionBuilder: (child, animation) => FadeTransition(
-                opacity: animation,
-                child: SlideTransition(
-                  position: Tween(
-                    begin: const Offset(0, 8 / kPhoneCallBarHeight),
-                    end: Offset.zero,
-                  ).animate(animation),
-                  child: child,
+          // Laid out, but neither drawn nor animated while a chat is over it:
+          // a browser draws the whole screen anew in every frame, whatever is
+          // on top.
+          Positioned.fill(
+            child: TickerMode(
+              enabled: !covered,
+              child: Offstage(
+                offstage: covered,
+                child: Stack(
+                  key: const Key('phone_tabs'),
+                  children: [
+                    const Positioned.fill(child: _Background()),
+                    Positioned.fill(child: pages),
+                    Positioned(
+                      left: 12,
+                      right: 12,
+                      bottom: barBottom,
+                      height: barHeight,
+                      child: _TabBar(
+                        tab: tab,
+                        onTap: (next) =>
+                            ref.read(phoneTabProvider.notifier).show(next),
+                      ),
+                    ),
+                    // The call, made small: over the tabs, under an open chat
+                    // (which shows it under its own header).
+                    Positioned(
+                      left: 12,
+                      right: 12,
+                      bottom: barBottom + barHeight + 8,
+                      child: AnimatedSwitcher(
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 180),
+                        switchInCurve: Curves.easeOutCubic,
+                        transitionBuilder: (child, animation) => FadeTransition(
+                          opacity: animation,
+                          child: SlideTransition(
+                            position: Tween(
+                              begin: const Offset(0, 8 / kPhoneCallBarHeight),
+                              end: Offset.zero,
+                            ).animate(animation),
+                            child: child,
+                          ),
+                        ),
+                        child: callBar
+                            ? ListenableBuilder(
+                                key: const Key('phone_call_bar_layer'),
+                                listenable: controller,
+                                builder: (context, _) =>
+                                    PhoneCallBar(controller: controller),
+                              )
+                            : const SizedBox.shrink(
+                                key: Key('phone_no_call_bar'),
+                              ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              child: callBar
-                  ? ListenableBuilder(
-                      key: const Key('phone_call_bar_layer'),
-                      listenable: controller,
-                      builder: (context, _) =>
-                          PhoneCallBar(controller: controller),
-                    )
-                  : const SizedBox.shrink(key: Key('phone_no_call_bar')),
             ),
           ),
           Positioned.fill(
@@ -212,13 +243,20 @@ class _PhoneShellBodyState extends ConsumerState<_PhoneShellBody> {
                   begin: const Offset(1, 0),
                   end: Offset.zero,
                 ).animate(animation),
-                child: child,
+                child: child is _ChatLayer
+                    ? _WhenArrived(
+                        animation: animation,
+                        onArrived: () => _arrived(child.opening),
+                        child: child,
+                      )
+                    : child,
               ),
               child: roomId == null
                   ? const SizedBox.shrink(key: Key('phone_no_chat'))
                   : _ChatLayer(
                       key: ValueKey('phone_chat_${roomId}_$_openings'),
                       roomId: roomId,
+                      opening: _openings,
                     ),
             ),
           ),
@@ -231,9 +269,12 @@ class _PhoneShellBodyState extends ConsumerState<_PhoneShellBody> {
 /// The open chat, on the base plate's background, so nothing of the tabs
 /// shows through behind its messages.
 class _ChatLayer extends StatelessWidget {
-  const _ChatLayer({super.key, required this.roomId});
+  const _ChatLayer({super.key, required this.roomId, required this.opening});
 
   final String roomId;
+
+  /// Which opening of a chat this layer is.
+  final int opening;
 
   @override
   Widget build(BuildContext context) {
@@ -245,6 +286,60 @@ class _ChatLayer extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Calls [onArrived] once [animation] has run to its end.
+class _WhenArrived extends StatefulWidget {
+  const _WhenArrived({
+    required this.animation,
+    required this.onArrived,
+    required this.child,
+  });
+
+  final Animation<double> animation;
+  final VoidCallback onArrived;
+  final Widget child;
+
+  @override
+  State<_WhenArrived> createState() => _WhenArrivedState();
+}
+
+class _WhenArrivedState extends State<_WhenArrived> {
+  @override
+  void initState() {
+    super.initState();
+    widget.animation.addStatusListener(_onStatus);
+    // A chat that is there from the start does not slide in.
+    _onStatus(widget.animation.status);
+  }
+
+  @override
+  void didUpdateWidget(_WhenArrived oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.animation == widget.animation) return;
+    oldWidget.animation.removeStatusListener(_onStatus);
+    widget.animation.addStatusListener(_onStatus);
+    _onStatus(widget.animation.status);
+  }
+
+  @override
+  void dispose() {
+    widget.animation.removeStatusListener(_onStatus);
+    super.dispose();
+  }
+
+  void _onStatus(AnimationStatus status) {
+    if (status != AnimationStatus.completed) return;
+    // This can be the middle of a build.
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (mounted && widget.animation.isCompleted) widget.onArrived();
+      })
+      ..scheduleFrame();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 class _Background extends ConsumerWidget {
@@ -260,7 +355,7 @@ class _Background extends ConsumerWidget {
         ? ref.watch(chatBackgroundsProvider).global
         : ref.watch(roomChatBackgroundProvider(roomId));
     return RepaintBoundary(
-      child: ChatBackdropView(
+      child: StillBackdrop(
         background: background,
         base: context.colors.timelineBackground,
       ),
@@ -268,16 +363,18 @@ class _Background extends ConsumerWidget {
   }
 }
 
-class _TabBar extends StatelessWidget {
+class _TabBar extends ConsumerWidget {
   const _TabBar({required this.tab, required this.onTap});
 
   final PhoneTab tab;
   final ValueChanged<PhoneTab> onTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return FloatingCard(
       key: const Key('phone_tab_bar'),
+      // The room list ends above the bar; the other tabs scroll under it.
+      plainBehind: tab == PhoneTab.chats && ref.watch(plainBackdropProvider),
       padding: const EdgeInsets.all(6),
       child: Row(
         children: [

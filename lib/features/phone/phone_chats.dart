@@ -33,6 +33,7 @@ import '../spaces/widgets/join_space_dialog.dart';
 import '../../l10n/l10n.dart';
 import 'phone_layout.dart';
 import 'phone_sheet.dart';
+import 'still_backdrop.dart';
 import 'push_ask_card.dart';
 
 /// The Chats tab: the rooms of the space you are in, as one card, with the
@@ -130,6 +131,7 @@ class PhoneChatsTab extends ConsumerWidget {
           child: Padding(
             padding: EdgeInsets.fromLTRB(8, 0, 8, bottom + 8),
             child: FloatingCard(
+              plainBehind: ref.watch(plainBackdropProvider),
               child: ListView(
                 key: const Key('phone_room_list'),
                 padding: const EdgeInsets.symmetric(vertical: 6),

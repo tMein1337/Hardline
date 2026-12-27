@@ -19,6 +19,7 @@ import '../settings/sync/settings_sync_ui.dart';
 import '../shell/floating/floating_card.dart';
 import '../shell/floating/user_card.dart';
 import '../../l10n/l10n.dart';
+import 'still_backdrop.dart';
 
 /// The You tab: your profile, then the settings pages a browser has, and
 /// signing out at the end.
@@ -31,6 +32,7 @@ class PhoneYouTab extends ConsumerWidget {
     final userId = ref.watch(ownUserIdProvider);
     final profile = ref.watch(ownProfileProvider).value;
     final name = profile?.displayName ?? localpartOf(userId);
+    final plain = ref.watch(plainBackdropProvider);
     final bottom = MediaQuery.paddingOf(context).bottom;
 
     return ListView(
@@ -38,6 +40,7 @@ class PhoneYouTab extends ConsumerWidget {
       padding: EdgeInsets.fromLTRB(12, 16, 12, bottom + 16),
       children: [
         FloatingCard(
+          plainBehind: plain,
           padding: const EdgeInsets.all(16),
           child: Row(
             children: [
@@ -74,6 +77,7 @@ class PhoneYouTab extends ConsumerWidget {
         ),
         const SizedBox(height: 12),
         FloatingCard(
+          plainBehind: plain,
           padding: const EdgeInsets.symmetric(vertical: 6),
           child: Column(
             children: [
@@ -89,6 +93,7 @@ class PhoneYouTab extends ConsumerWidget {
         ),
         const SizedBox(height: 12),
         FloatingCard(
+          plainBehind: plain,
           padding: const EdgeInsets.symmetric(vertical: 6),
           child: _Row(
             key: const Key('phone_sign_out'),
