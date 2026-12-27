@@ -145,10 +145,23 @@ class _Call extends ChangeNotifier implements LiveKitCallController {
   bool hasScreenAudio(String userId) => false;
 
   @override
-  ReceiveLimit? personalReceiveLimit(String userId) => null;
+  ReceiveLimit? personalReceiveLimit(String userId) => limits[userId];
 
   @override
-  ReceiveLimit receiveLimitFor(String userId) => ReceiveLimit.none;
+  ReceiveLimit receiveLimitFor(String userId) =>
+      limits[userId] ?? ReceiveLimit.none;
+
+  final Map<String, ReceiveLimit> limits = {};
+
+  @override
+  void setReceiveLimit(String userId, ReceiveLimit? limit) {
+    if (limit == null) {
+      limits.remove(userId);
+    } else {
+      limits[userId] = limit;
+    }
+    notifyListeners();
+  }
 
   /// The ping the top bar shows; null hides it.
   int? rtt;
@@ -648,6 +661,31 @@ void main() {
       // The camera still has its layers.
       await show(tester, call, CallTile(person: lena));
       expect(find.byKey(const Key('tile_limit_p720')), findsOneWidget);
+    });
+
+    testWidgets('marks the chosen limit right away', (tester) async {
+      final lena = person('lena');
+      final call = _Call([lena]);
+      await show(tester, call, CallTile(person: lena));
+
+      Color? fill(ReceiveLimit limit) {
+        final chip = tester.widget<Container>(
+          find.descendant(
+            of: find.byKey(Key('tile_limit_${limit.name}')),
+            matching: find.byType(Container),
+          ),
+        );
+        return (chip.decoration! as ShapeDecoration).color;
+      }
+
+      final selected = fill(ReceiveLimit.none);
+      expect(fill(ReceiveLimit.p720), isNot(selected));
+
+      await tester.tap(find.byKey(const Key('tile_limit_p720')));
+      await tester.pump();
+      expect(call.limits[lena.userId], ReceiveLimit.p720);
+      expect(fill(ReceiveLimit.p720), selected);
+      expect(fill(ReceiveLimit.none), isNot(selected));
     });
   });
 
