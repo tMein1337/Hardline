@@ -717,7 +717,7 @@ void main() {
     });
 
     testWidgets('scrolls to its last row in a short window', (tester) async {
-      tester.view.physicalSize = const Size(900, 360);
+      tester.view.physicalSize = const Size(900, 260);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final lena = person('lena');

@@ -202,7 +202,7 @@ is a JSON file inside the same application data directory:
 | `room_directory_v1` | Other servers whose public room directory you added in "Explore public rooms" |
 | `app_hotkeys_v1` | Keyboard shortcuts that work only inside the app, such as search |
 | `voice_prefs_v1:<user id>` | Chosen microphone and output device, noise gate, push to talk (on or off, its key and release delay) and microphone processing settings, call sounds, per-person volumes and local mutes |
-| `call_view_v1` | How the call view is laid out, and which video and screen shares it receives |
+| `call_view_v1` | How the call view is laid out, and which video and screen shares it receives and at what quality, and the frame rate of your own share |
 | `activity_prefs_v1:<user id>` | Which people you have chosen to follow |
 | `kept_account_v1:<user id>` | Only after signing out with `Keep this account's settings here, encrypted`: the keys marked `<user id>`, encrypted (see below) |
 | `call_hotkeys_v1` | The global hotkeys you have bound |
