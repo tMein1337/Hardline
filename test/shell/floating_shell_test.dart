@@ -1829,12 +1829,28 @@ void main() {
           kind: PointerDeviceKind.mouse,
         );
         await gesture.moveBy(const Offset(20, 0));
-        await gesture.moveBy(const Offset(0, 2));
+        await gesture.moveBy(const Offset(8, 2));
         for (var i = 0; i < 20; i++) {
           await tester.pump(const Duration(milliseconds: 16));
         }
         expect(read(tester).read(dmDragProvider), isNotNull);
         expect(position.pixels, 0);
+        await drop(tester, gesture);
+        expect(read(tester).read(spaceOrderProvider), isEmpty);
+      });
+
+      testWidgets('a space let go right after the wheel stays', (tester) async {
+        for (var i = 0; i < 30; i++) {
+          client.addRoom('!s$i:example.org', name: 'Space $i', space: true);
+        }
+        await pump(tester, values: open);
+        final gesture = await lift(tester, '!s3:example.org');
+        await tester.sendEventToBinding(
+          PointerScrollEvent(
+            position: tester.getCenter(tile('!s4:example.org')),
+            scrollDelta: const Offset(0, 100),
+          ),
+        );
         await drop(tester, gesture);
         expect(read(tester).read(spaceOrderProvider), isEmpty);
       });

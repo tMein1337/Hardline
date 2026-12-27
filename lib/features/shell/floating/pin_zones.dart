@@ -153,8 +153,9 @@ abstract class _PinZoneState<T extends ConsumerStatefulWidget>
   /// Puts what is dragged before the entry at the gap.
   void _accept(DmDragData data) {
     final staying = _staying(data);
-    final index = slot ?? staying.length;
-    if (slot != null) setState(() => slot = null);
+    final index = slot;
+    if (index == null) return;
+    setState(() => slot = null);
     if (!_meant(data) || index == ownPlace(data)) return;
     ref
         .read(pinsOf(zone).notifier)

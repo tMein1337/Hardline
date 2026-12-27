@@ -82,10 +82,10 @@ class _DockSpacesZoneState extends ConsumerState<DockSpacesZone> {
 
   void _accept(DmDragData data) {
     final staying = _staying(data);
-    final slot = _slot ?? staying.length;
+    final slot = _slot;
     // Back in its place, nothing has changed. Moving it in front of the next
     // one would take it past a pinned space between them.
-    if (!_meant || slot == _ownPlace(data)) {
+    if (!_meant || slot == null || slot == _ownPlace(data)) {
       _leave();
       return;
     }

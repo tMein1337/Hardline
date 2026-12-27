@@ -604,7 +604,7 @@ class _DragAutoScrollState extends ConsumerState<DragAutoScroll>
   double get _pull {
     final at = _pointer.position.value;
     // Picked up near the edge, it has to go somewhere first.
-    if (!_pointer.away) return 0;
+    if (!_pointer.awayInList) return 0;
     final box = Scrollable.of(context).context.findRenderObject() as RenderBox?;
     if (at == null || box == null || !box.hasSize) return 0;
     final local = box.globalToLocal(at);
