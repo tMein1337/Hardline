@@ -215,6 +215,11 @@ down under a resting pointer. So a drop counts only once `DragPointer` says the
 pointer went somewhere (`away`, `awayInList`). Whatever moves the list during a
 drag has to end in `moveInPlace()`, or the gap stays where the pointer was.
 
+**Two plus buttons, one job each:** the one in the dock is for spaces
+(`AddSpaceDialog`), the one above the room list for rooms (`showNewChatMenu` in
+`people/new_chat.dart`, shared with the phone). The second is not shown in a
+space where you may not add rooms.
+
 ## Verification
 
 - **Requests in the chat** are drawn as a card with their answer
@@ -354,7 +359,8 @@ that reopens them at the next start.
 
 - **Targets:** a widget a step explains is wrapped in `TourTarget`. The
   `TourLayer` over the shell finds it, puts the card beside it and leaves it
-  lit in a mask over everything else.
+  lit in a mask over everything else. The shell brings out what a step needs:
+  the dock for joining a space, the room card in portrait.
 - **Nothing under the mask reacts** while the tour runs: clicks and hover stop
   at the mask, `ExcludeFocus` keeps the cards and the chat from taking the
   keyboard, and `AppShortcuts` swallows the app's hotkeys. Skip or Esc ends it.
