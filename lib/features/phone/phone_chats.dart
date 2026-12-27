@@ -439,6 +439,26 @@ class _SpacesGridState extends ConsumerState<_SpacesGrid> {
   /// The place among them of the one being dragged, where it was picked up.
   int? _own;
 
+  /// Works these out for the drag of [dragged]. Again for every move: a quick
+  /// one can be over before the next build.
+  void _lift(String? dragged) {
+    final pins = ref.read(dockPinsProvider).items;
+    final items = _items();
+    _staying = [
+      for (final item in items)
+        if (item.id != dragged) item,
+    ];
+    _pinned = pins.where((pin) => pin.id != dragged).length;
+    final own = items.indexWhere((item) => item.id == dragged);
+    _own = own < 0 ? null : own;
+  }
+
+  List<_GridItem> _items() => [
+    ...ref.read(dockPinsProvider).items,
+    for (final block in ref.read(dockSpacesProvider).items)
+      (id: block[0].id, chat: null, block: block),
+  ];
+
   Size _cell = const Size(80, 98);
 
   /// The gap's place among [_staying], once a drag has gone somewhere.
@@ -446,6 +466,7 @@ class _SpacesGridState extends ConsumerState<_SpacesGrid> {
 
   void _move(Offset at, DmDragData data) {
     if (!ref.read(dmDragProvider.notifier).pointer.moved) return;
+    _lift(data.roomId);
     final box = _gridKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return;
     final local = box.globalToLocal(at);
@@ -491,22 +512,13 @@ class _SpacesGridState extends ConsumerState<_SpacesGrid> {
   Widget build(BuildContext context) {
     final home = ref.watch(dockEntriesProvider)[0];
     final pins = ref.watch(dockPinsProvider).items;
-    final items = <_GridItem>[
-      ...pins,
-      for (final block in ref.watch(dockSpacesProvider).items)
-        (id: block[0].id, chat: null, block: block),
-    ];
+    ref.watch(dockSpacesProvider);
+    final items = _items();
     final invites = ref.watch(spaceInvitesProvider).items;
     final selectedId = ref.watch(selectedSpaceIdProvider);
     final selectedRoomId = ref.watch(selectedRoomIdProvider);
     final dragged = ref.watch(dmDragProvider.select((d) => d?.data.roomId));
-    _staying = [
-      for (final item in items)
-        if (item.id != dragged) item,
-    ];
-    _pinned = pins.where((pin) => pin.id != dragged).length;
-    final own = items.indexWhere((item) => item.id == dragged);
-    _own = own < 0 ? null : own;
+    _lift(dragged);
 
     Widget spaceCell(SpaceSummary space, {bool held = false}) => _SpaceCell(
       space: space,

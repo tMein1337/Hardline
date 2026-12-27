@@ -92,8 +92,16 @@ abstract class _PinZoneState<T extends ConsumerStatefulWidget>
   /// The gap's place among the entries that stay, while a drag is over.
   int? slot;
 
-  /// Index among the [count] entries that stay for a pointer at [local].
-  int indexAt(Offset local, int count);
+  /// Index among the entries that stay for a pointer at [local],
+  /// while [data] is dragged.
+  int indexAt(Offset local, DmDragData data);
+
+  /// What is pinned here but [data]. Not kept from the last build: a quick
+  /// drag can be over before the next.
+  List<String> _staying(DmDragData data) => [
+    for (final id in pinned)
+      if (id != data.roomId) id,
+  ];
 
   /// Whether [data] can be pinned here.
   bool accepts(DmDragData data) => true;
@@ -113,7 +121,7 @@ abstract class _PinZoneState<T extends ConsumerStatefulWidget>
   bool _meant(DmDragData data) =>
       data.space == null || ref.read(dmDragProvider.notifier).pointer.away;
 
-  void _move(DragTargetDetails<DmDragData> details, int count) {
+  void _move(DragTargetDetails<DmDragData> details) {
     // A target hears of drags it does not take as well.
     if (!accepts(details.data)) return;
     final own = ownPlace(details.data);
@@ -128,8 +136,8 @@ abstract class _PinZoneState<T extends ConsumerStatefulWidget>
     if (box == null || !box.hasSize) return;
     final next = indexAt(
       box.globalToLocal(details.offset),
-      count,
-    ).clamp(0, count);
+      details.data,
+    ).clamp(0, _staying(details.data).length);
     if (next != slot) setState(() => slot = next);
   }
 
@@ -138,8 +146,9 @@ abstract class _PinZoneState<T extends ConsumerStatefulWidget>
     if (slot != null) setState(() => slot = null);
   }
 
-  /// Puts the dragged chat before [staying]'s entry at the gap.
-  void _accept(DmDragData data, List<String> staying) {
+  /// Puts what is dragged before the entry at the gap.
+  void _accept(DmDragData data) {
+    final staying = _staying(data);
     final index = slot ?? staying.length;
     if (slot != null) setState(() => slot = null);
     if (!_meant(data) || index == ownPlace(data)) return;
@@ -152,14 +161,13 @@ abstract class _PinZoneState<T extends ConsumerStatefulWidget>
   }
 
   Widget target({
-    required List<String> staying,
     required Widget Function(BuildContext context, bool over) builder,
   }) {
     return DragTarget<DmDragData>(
       onWillAcceptWithDetails: (details) => accepts(details.data),
-      onMove: (details) => _move(details, staying.length),
+      onMove: (details) => _move(details),
       onLeave: (_) => _leave(),
-      onAcceptWithDetails: (details) => _accept(details.data, staying),
+      onAcceptWithDetails: (details) => _accept(details.data),
       builder: (context, candidates, _) =>
           builder(context, candidates.isNotEmpty && slot != null),
     );
@@ -181,19 +189,16 @@ class _DockPinZoneState extends _PinZoneState<DockPinZone> {
   @override
   PinZone get zone => PinZone.dock;
 
-  /// Heights of the entries that stay.
-  List<double> _heights = const [];
-
   @override
   Iterable<String> get pinned =>
       ref.read(dockPinsProvider).items.map((pin) => pin.id);
 
   @override
-  int indexAt(Offset local, int count) => dockSlotAt(
-    local.dy,
-    _heights,
-    gap: slot ?? ownPlace(ref.read(dmDragProvider)?.data),
-  );
+  int indexAt(Offset local, DmDragData data) => dockSlotAt(local.dy, [
+    for (final pin in ref.read(dockPinsProvider).items)
+      if (pin.id != data.roomId)
+        pin.block == null ? _kDockStep : dockBlockHeight(pin.block!),
+  ], gap: slot ?? ownPlace(data));
 
   @override
   Widget build(BuildContext context) {
@@ -206,15 +211,6 @@ class _DockPinZoneState extends _PinZoneState<DockPinZone> {
       for (final pin in pins)
         if (pin.id != here.hidden) pin,
     ];
-    final staying = [
-      for (final pin in shown)
-        if (pin.id != here.lifted) pin.id,
-    ];
-    _heights = [
-      for (final pin in shown)
-        if (pin.id != here.lifted)
-          pin.block == null ? _kDockStep : dockBlockHeight(pin.block!),
-    ];
     final selectedId = ref.watch(selectedSpaceIdProvider);
     final openRoomId = ref.watch(selectedRoomIdProvider);
     final colors = context.colors;
@@ -225,7 +221,6 @@ class _DockPinZoneState extends _PinZoneState<DockPinZone> {
       container: true,
       label: l10n.pinnedToDockZone,
       child: target(
-        staying: staying,
         builder: (context, over) {
           final gapAt = over ? slot : null;
           final children = <Widget>[];
@@ -463,7 +458,7 @@ class _TopPinZoneState extends _PinZoneState<TopPinZone> {
   bool accepts(DmDragData data) => data.space == null;
 
   @override
-  int indexAt(Offset local, int count) {
+  int indexAt(Offset local, DmDragData data) {
     final col = (local.dx / _tileWidth).floor().clamp(0, _kTilesPerRow - 1);
     final row = (local.dy / _kTileHeight).floor().clamp(0, 1 << 20);
     return row * _kTilesPerRow + col;
@@ -496,7 +491,6 @@ class _TopPinZoneState extends _PinZoneState<TopPinZone> {
       container: true,
       label: l10n.pinnedToTopZone,
       child: target(
-        staying: staying,
         builder: (context, over) {
           final dragging = drag != null;
           final gapAt = over ? slot : null;

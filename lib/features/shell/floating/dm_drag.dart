@@ -88,6 +88,9 @@ class DragPointer {
   /// Pointers down on something draggable, and where they went down.
   final _downs = <int, Offset>{};
 
+  /// Where they are now.
+  final _latest = <int, Offset>{};
+
   /// The pointer carrying the drag.
   int? _pointer;
 
@@ -113,7 +116,10 @@ class DragPointer {
 
   void noteDown(int pointer, Offset position) => _downs[pointer] = position;
 
-  void forget(int pointer) => _downs.remove(pointer);
+  void forget(int pointer) {
+    _downs.remove(pointer);
+    _latest.remove(pointer);
+  }
 
   /// A drag is starting where a pointer went down: that pointer carries it.
   /// Both recognizers start a drag at the pointer's first position.
@@ -122,8 +128,6 @@ class DragPointer {
   bool claimAt(Offset position) {
     if (_pointerUp != null) return false;
     origin = position;
-    // Not left to [watch]: what is under it hears of the drag before that.
-    farthest = 0;
     int? best;
     var bestDistance = double.infinity;
     for (final MapEntry(key: pointer, value: down) in _downs.entries) {
@@ -134,12 +138,16 @@ class DragPointer {
       }
     }
     _pointer = best;
+    // Not left to [watch]: what is under it hears of the drag before that.
+    // A quick mouse may have gone all the way in the move that starts it.
+    farthest = ((_latest[best] ?? position) - position).distance;
     return true;
   }
 
   /// Heard from the entry being dragged as well: that one hears of a move
   /// before what it is dragged over does.
   void noteMove(int pointer, Offset at) {
+    if (_downs.containsKey(pointer)) _latest[pointer] = at;
     if (_pointerUp == null || pointer != _pointer) return;
     farthest = math.max(farthest, (at - origin).distance);
     position.value = at;
@@ -173,6 +181,7 @@ class DragPointer {
       }
     };
     GestureBinding.instance.pointerRouter.addGlobalRoute(route);
+    position.value = _latest[pointer];
   }
 
   void stop() {
@@ -203,6 +212,8 @@ class DmDragController extends Notifier<DmDragState?> {
     pointer.watch(() {
       if (ref.mounted) end();
     });
+    // Places have opened for it by then, and it may already be over one.
+    WidgetsBinding.instance.addPostFrameCallback((_) => pointer.moveInPlace());
   }
 
   void hover(PinZone? zone) {
@@ -283,7 +294,9 @@ class DmDraggable extends ConsumerWidget {
           drag.pointer.noteDown(event.pointer, event.position),
       onPointerMove: (event) =>
           drag.pointer.noteMove(event.pointer, event.position),
-      onPointerUp: (event) => drag.pointer.forget(event.pointer),
+      onPointerUp: (event) => drag.pointer
+        ..noteMove(event.pointer, event.position)
+        ..forget(event.pointer),
       // Seen before the Draggable hears of it.
       onPointerCancel: (event) {
         drag.pointer.noteCancel(event.pointer);

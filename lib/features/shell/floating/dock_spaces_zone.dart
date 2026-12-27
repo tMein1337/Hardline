@@ -27,9 +27,6 @@ class _DockSpacesZoneState extends ConsumerState<DockSpacesZone> {
   /// Where the spaces are laid out, to turn the pointer into a place.
   final _itemsKey = GlobalKey();
 
-  /// The spaces that stay while one is dragged.
-  List<DockBlock> _staying = const [];
-
   /// Where the gap is drawn among them, if anywhere.
   int? _gap;
 
@@ -39,6 +36,13 @@ class _DockSpacesZoneState extends ConsumerState<DockSpacesZone> {
   /// See [DragPointer.away].
   bool get _meant => ref.read(dmDragProvider.notifier).pointer.away;
 
+  /// The spaces that stay while [data] is dragged. Not kept from the last
+  /// build: a quick drag can be over before the next.
+  List<DockBlock> _staying(DmDragData data) => [
+    for (final block in ref.read(dockSpacesProvider).items)
+      if (block[0].id != data.roomId) block,
+  ];
+
   void _move(Offset at, DmDragData data) {
     // A target hears of drags it does not take as well.
     if (data.space == null || !_meant) return;
@@ -46,15 +50,15 @@ class _DockSpacesZoneState extends ConsumerState<DockSpacesZone> {
     final box = _itemsKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return;
     final next = dockSlotAt(box.globalToLocal(at).dy, [
-      for (final block in _staying) dockBlockHeight(block),
-    ], gap: _gap ?? _ownPlace(ref.read(dmDragProvider)));
+      for (final block in _staying(data)) dockBlockHeight(block),
+    ], gap: _gap ?? _ownPlace(data));
     if (next != _slot) setState(() => _slot = next);
   }
 
   /// Where among the others the space being dragged was picked up; null for
   /// one that comes from the pin zone.
-  int? _ownPlace(DmDragState? drag) {
-    final id = drag?.data.space?.id;
+  int? _ownPlace(DmDragData? data) {
+    final id = data?.space?.id;
     final at = ref
         .read(dockSpacesProvider)
         .items
@@ -68,10 +72,11 @@ class _DockSpacesZoneState extends ConsumerState<DockSpacesZone> {
   }
 
   void _accept(DmDragData data) {
-    final slot = _slot ?? _staying.length;
+    final staying = _staying(data);
+    final slot = _slot ?? staying.length;
     // Back in its place, nothing has changed. Moving it in front of the next
     // one would take it past a pinned space between them.
-    if (!_meant || slot == _ownPlace(ref.read(dmDragProvider))) {
+    if (!_meant || slot == _ownPlace(data)) {
       _leave();
       return;
     }
@@ -79,7 +84,7 @@ class _DockSpacesZoneState extends ConsumerState<DockSpacesZone> {
     placeSpace(
       ref,
       data.roomId,
-      before: slot < _staying.length ? _staying[slot][0].id : null,
+      before: slot < staying.length ? staying[slot][0].id : null,
     );
   }
 
@@ -89,10 +94,6 @@ class _DockSpacesZoneState extends ConsumerState<DockSpacesZone> {
     final invites = ref.watch(spaceInvitesProvider).items;
     final drag = ref.watch(dmDragProvider);
     final dragged = drag?.data.space?.id;
-    _staying = [
-      for (final block in blocks)
-        if (block[0].id != dragged) block,
-    ];
 
     return DragAutoScroll(
       child: DragTarget<DmDragData>(
@@ -107,7 +108,7 @@ class _DockSpacesZoneState extends ConsumerState<DockSpacesZone> {
           final gapAt = _gap = hot
               ? _slot
               : drag?.over == null
-              ? _ownPlace(drag)
+              ? _ownPlace(drag?.data)
               : null;
           final gap = DockSlot(hot: hot, space: true);
           final items = <Widget>[];

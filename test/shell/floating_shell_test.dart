@@ -1660,6 +1660,32 @@ void main() {
         expect(drawn(tester).last, kOtherRoomsId);
       });
 
+      testWidgets('a flick in a single move counts', (tester) async {
+        await pump(
+          tester,
+          values: {
+            ...open,
+            pinsKey: [_space],
+          },
+        );
+        Future<void> flick(String id, Offset to) async {
+          final gesture = await tester.startGesture(
+            tester.getCenter(tile(id)),
+            kind: PointerDeviceKind.mouse,
+          );
+          await gesture.moveTo(to);
+          await drop(tester, gesture);
+        }
+
+        await flick(
+          kOtherRoomsId,
+          tester.getCenter(tile(second)) + const Offset(0, 40),
+        );
+        expect(drawn(tester), [kHomeSpaceId, _space, second, kOtherRoomsId]);
+        await flick(_space, const Offset(900, 500));
+        expect(read(tester).read(pinnedDmsProvider), isEmpty);
+      });
+
       testWidgets('a click that slips still opens a space', (tester) async {
         await pump(tester, values: open);
         final gesture = await tester.startGesture(
