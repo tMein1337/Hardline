@@ -45,7 +45,8 @@ void main() {
       addTearDown(() => debugPhoneLayoutEverywhere = false);
       client.addRoom(
         mine,
-        name: 'Climbing',
+        // Turns the text around: never shown as it is.
+        name: 'Climb\u202Eing',
         space: true,
         levels: {client.userID!: 100},
       );
@@ -111,6 +112,22 @@ void main() {
               .initialKind,
           DirectoryKind.rooms,
         );
+      });
+
+      testWidgets('$where: its menu works after the button has gone', (
+        tester,
+      ) async {
+        await pump(tester, mine, phone: phone);
+        await tester.tap(plus);
+        await tester.pumpAndSettle();
+        ProviderScope.containerOf(
+          tester.element(find.byType(Scaffold)),
+        ).read(selectedSpaceIdProvider.notifier).select(_space);
+        await tester.pumpAndSettle();
+        expect(plus, findsNothing);
+        await tester.tap(find.byKey(const Key('new_chat_join')));
+        await tester.pumpAndSettle();
+        expect(find.byType(ExploreRoomsCard), findsOneWidget);
       });
 
       testWidgets('$where is not there without the right to add rooms', (

@@ -84,12 +84,12 @@ class PhoneChatsTab extends ConsumerWidget {
                   onTap: () => showNewChatMenu(
                     context,
                     spaceId: spaceId,
-                    spaceName: spaceId.startsWith('@')
-                        ? null
-                        : ref
-                              .read(clientProvider)
-                              .getRoomById(spaceId)
-                              ?.getLocalizedDisplayname(),
+                    spaceName: switch (ref
+                        .read(clientProvider)
+                        .getRoomById(spaceId)) {
+                      final room? => SpaceSummary.from(room).name,
+                      null => null,
+                    },
                   ),
                 ),
             ],

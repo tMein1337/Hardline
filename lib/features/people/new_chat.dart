@@ -39,6 +39,9 @@ Future<void> showNewChatMenu(
   required String spaceId,
   String? spaceName,
 }) {
+  // The button goes when a sync takes the right to add rooms while the menu is
+  // open: what is picked opens from the navigator instead.
+  final host = Navigator.of(context, rootNavigator: true).context;
   final box = context.findRenderObject() as RenderBox?;
   return showContextCard<void>(
     context,
@@ -54,7 +57,7 @@ Future<void> showNewChatMenu(
             label: l10n.newMessage,
             detail: l10n.onePersonOrGroup,
             icon: Icons.chat_bubble_outline,
-            onTap: () => showNewMessage(context),
+            onTap: () => showNewMessage(host),
           ),
         CardAction(
           key: const Key('new_chat_room'),
@@ -64,7 +67,7 @@ Future<void> showNewChatMenu(
               : l10n.createRoomInSpace(spaceName),
           icon: Icons.tag,
           onTap: () => CreateRoomDialog.show(
-            context,
+            host,
             kind: CreateKind.room,
             parentSpaceId: spaceId.startsWith('@') ? null : spaceId,
           ),
@@ -75,7 +78,7 @@ Future<void> showNewChatMenu(
           label: l10n.joinRoom,
           detail: l10n.joinRoomDetail,
           icon: Icons.travel_explore,
-          onTap: () => showExploreRoomsCard(context, kind: DirectoryKind.rooms),
+          onTap: () => showExploreRoomsCard(host, kind: DirectoryKind.rooms),
         ),
       ],
     ),
