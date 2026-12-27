@@ -57,6 +57,9 @@ class _Call extends ChangeNotifier implements LiveKitCallController {
   bool isScreenSharing(String userId) => false;
 
   @override
+  bool? isMicMuted(String userId) => null;
+
+  @override
   bool hasScreenAudio(String userId) => false;
 
   @override

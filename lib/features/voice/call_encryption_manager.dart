@@ -83,13 +83,20 @@ const Duration _maxKeyResendDelay = Duration(minutes: 1);
 /// A withdrawal and a publish inside [_membershipSettleDelay] look like no
 /// change at all by member id, which is how a rejoin went unnoticed. Element
 /// mints a fresh `membershipID` per session and keeps `created_ts` across its
-/// heartbeats; this client keeps the id and writes a new `created_ts` on every
-/// publish. The pair changes on a rejoin from either. A republish of ours
-/// counts as a new session too, which only costs re-sending the key we already
-/// sent — far cheaper than a device that can never decode us.
+/// heartbeats; this client keeps the id and takes a new `created_ts` on every
+/// join. The pair changes on a rejoin from either. Hardline up to 1.0.0-beta.7
+/// wrote a new `created_ts` on every publish; that counts as a new session
+/// too, which only costs re-sending the key we already sent — far cheaper than
+/// a device that can never decode us.
 @visibleForTesting
 String memberSession(MatrixRtcMembership membership) =>
     '${membership.membershipId}|${membership.createdTs.millisecondsSinceEpoch}';
+
+/// Every device in the call, by member id, with its session.
+@visibleForTesting
+Map<String, String> memberSessions(List<MatrixRtcMembership> memberships) => {
+  for (final m in memberships) '${m.userId}:${m.deviceId}': memberSession(m),
+};
 
 /// Builds a key provider whose parameters match Element Call's.
 ///
@@ -237,7 +244,14 @@ class CallEncryptionManager {
   /// silence, so a spurious one is not a harmless extra round trip.
   void onMembershipsChanged(List<MatrixRtcMembership> memberships) {
     if (_disposed) return;
+    final waiting = _pendingMemberships;
     _pendingMemberships = memberships;
+    // Somebody muting changes nothing about who is in the call, and must not
+    // put off the key for whoever just joined.
+    if (waiting != null &&
+        mapEquals(memberSessions(waiting), memberSessions(memberships))) {
+      return;
+    }
     _settleTimer?.cancel();
     _settleTimer = Timer(_membershipSettleDelay, () {
       final pending = _pendingMemberships;
@@ -253,11 +267,7 @@ class CallEncryptionManager {
     if (_disposed) return;
     _lastMemberships = memberships;
 
-    final current = {
-      for (final m in memberships)
-        if ('${m.userId}:${m.deviceId}' != _membershipId)
-          '${m.userId}:${m.deviceId}': memberSession(m),
-    };
+    final current = memberSessions(memberships)..remove(_membershipId);
 
     final (:departed, :arrived) = membershipDelta(
       current: current,

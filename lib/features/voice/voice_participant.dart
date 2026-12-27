@@ -12,13 +12,11 @@ import 'live_participant.dart';
 /// would make equality meaningless and defeat the `ListSnapshot` mechanism that
 /// stops the sidebar repainting on every sync.
 ///
-/// Only fields something actually draws belong here. Notably absent are
-/// `isMuted` and `isScreensharing`. Neither reaches room state under MatrixRTC
-/// — mute is never published at all, and a screen share is a LiveKit track
-/// publication — so a person who has not joined the call cannot know either,
-/// and no amount of work on our side changes that. Both are drawn from
-/// `LiveKitCallController` instead, and only for the call we are in; see
-/// `LiveParticipant`.
+/// Only fields something actually draws belong here. MatrixRTC itself puts
+/// neither mute nor a screen share into room state; [muted], [deafened] and
+/// [streams] are there only because Hardline adds them, so they say nothing
+/// about people on other clients. For the call we are in,
+/// `LiveKitCallController` knows better; see `LiveParticipant`.
 @immutable
 class VoiceParticipant {
   const VoiceParticipant({
@@ -28,6 +26,7 @@ class VoiceParticipant {
     required this.avatarMxc,
     required this.isSelf,
     this.deafened = false,
+    this.muted = false,
     this.streams,
   });
 
@@ -50,10 +49,11 @@ class VoiceParticipant {
 
   /// Whether any of their devices says it has playback silenced.
   ///
-  /// The one thing about somebody's audio that room state *can* carry, because
-  /// this client puts it there — see `kDeafenedKey`. Mute still cannot be
-  /// shown here; it never reaches room state at all.
+  /// In room state because this client puts it there; see `kDeafenedKey`.
   final bool deafened;
+
+  /// Whether all of their devices say the microphone is off. See `kMutedKey`.
+  final bool muted;
 
   /// `camera` and `screen`, as their Hardline says; null when their client
   /// does not say. See `kStreamsKey`.
@@ -83,6 +83,7 @@ class VoiceParticipant {
     avatarMxc: live.avatarMxc,
     isSelf: live.isLocal,
     deafened: live.deafened,
+    muted: live.micMuted,
   );
 
   @override
@@ -90,6 +91,7 @@ class VoiceParticipant {
       identical(this, other) ||
       other is VoiceParticipant &&
           deafened == other.deafened &&
+          muted == other.muted &&
           setEquals(streams, other.streams) &&
           userId == other.userId &&
           listEquals(deviceIds, other.deviceIds) &&
@@ -105,6 +107,7 @@ class VoiceParticipant {
     avatarMxc,
     isSelf,
     deafened,
+    muted,
     streams == null ? null : Object.hashAllUnordered(streams!),
   );
 }
