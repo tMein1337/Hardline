@@ -82,11 +82,14 @@ class _AttachmentViewerState extends ConsumerState<AttachmentViewer> {
 
   /// Runs while a click may still be the second half of the double click that
   /// opened the viewer.
-  final _opening = Timer(kDoubleTapTimeout, () {});
+  final _opening = Timer(kDoubleClickWindow, () {});
+
+  /// Whether [_opening] still ran when the current click was pressed.
+  bool _openingClick = false;
 
   /// Closes after a click beside what is on show.
   void _closeFromBackground() {
-    if (_opening.isActive || ModalRoute.of(context)?.isCurrent == false) return;
+    if (_openingClick || ModalRoute.of(context)?.isCurrent == false) return;
     final overlay = Navigator.of(context).overlay;
     Navigator.of(context).maybePop();
     if (overlay == null) return;
@@ -181,208 +184,211 @@ class _AttachmentViewerState extends ConsumerState<AttachmentViewer> {
         child: Scaffold(
           key: const Key('attachment_viewer'),
           backgroundColor: Colors.transparent,
-          body: Stack(
-            children: [
-              Positioned.fill(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _closeFromBackground,
-                ),
-              ),
-              Positioned.fill(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(72, 72, 72, 96),
-                  child: KeyedSubtree(
-                    key: ValueKey(event.eventId),
-                    child: switch (kind) {
-                      AttachmentKind.image => _ImagePane(
-                        event: event,
-                        zoom: _zoom,
-                        onClickBeside: _closeFromBackground,
-                      ),
-                      _ when isText => _TextPane(
-                        event: event,
-                        onLoaded: (lines) => _text = lines,
-                      ),
-                      _ => _FilePane(event: event, kind: kind),
-                    },
+          body: Listener(
+            onPointerDown: (_) => _openingClick = _opening.isActive,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _closeFromBackground,
                   ),
                 ),
-              ),
-              // Who sent it and which one this is.
-              Positioned(
-                top: 16,
-                left: 16,
-                right: 16,
-                child: Row(
-                  children: [
-                    MxAvatar(
-                      name: sender,
-                      seed: event.senderId,
-                      mxcUri: event.senderFromMemoryOrFallback.avatarUrl
-                          ?.toString(),
-                      size: 28,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: context.text.title.copyWith(
-                              color: colors.textHeader,
-                            ),
-                          ),
-                          Text(
-                            [
-                              ?_dimensions(event),
-                              ?_size(event),
-                              formatMessageTimestamp(event.originServerTs),
-                              if (count > 1) where,
-                            ].join(' · '),
-                            key: const Key('viewer_meta'),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: context.text.timestamp.copyWith(
-                              color: colors.textMuted,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (_index > 0)
-                Positioned(
-                  left: 16,
-                  top: 0,
-                  bottom: 0,
-                  child: Center(
-                    child: _RoundButton(
-                      key: const Key('viewer_previous'),
-                      icon: Icons.chevron_left,
-                      tooltip: l10n.previous,
-                      onTap: () => _go(-1),
-                    ),
-                  ),
-                ),
-              if (_index < count - 1)
-                Positioned(
-                  right: 16,
-                  top: 0,
-                  bottom: 0,
-                  child: Center(
-                    child: _RoundButton(
-                      key: const Key('viewer_next'),
-                      icon: Icons.chevron_right,
-                      tooltip: l10n.next,
-                      onTap: () => _go(1),
-                    ),
-                  ),
-                ),
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 20,
-                child: Center(
-                  child: FloatingCard(
-                    key: const Key('viewer_bar'),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 4,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (isImage) ...[
-                          _BarButton(
-                            icon: Icons.remove,
-                            tooltip: l10n.zoomOut,
-                            onTap: () => _scale(1 / 1.25),
-                          ),
-                          SizedBox(
-                            width: 48,
-                            child: Text(
-                              '${(_zoom.value.getMaxScaleOnAxis() * 100).round()}%',
-                              textAlign: TextAlign.center,
-                              style: context.text.timestamp,
-                            ),
-                          ),
-                          _BarButton(
-                            icon: Icons.add,
-                            tooltip: l10n.zoom,
-                            onTap: () => _scale(1.25),
-                          ),
-                          const _BarDivider(),
-                        ],
-                        if (isText)
-                          _BarButton(
-                            key: const Key('viewer_copy'),
-                            icon: Icons.copy_all_outlined,
-                            tooltip: l10n.copyAll,
-                            onTap: () {
-                              final text = _text;
-                              if (text == null) return;
-                              unawaited(
-                                Clipboard.setData(
-                                  ClipboardData(text: text.lines.join('\n')),
-                                ),
-                              );
-                            },
-                          ),
-                        if (isImage)
-                          _BarButton(
-                            key: const Key('viewer_copy_image'),
-                            icon: Icons.copy_outlined,
-                            tooltip: l10n.copyImage,
-                            onTap: () => unawaited(_copyImage(event)),
-                          ),
-                        _BarButton(
-                          key: const Key('viewer_download'),
-                          icon: Icons.download_outlined,
-                          tooltip: l10n.download,
-                          onTap: () => unawaited(
-                            _run(
-                              () => saveAttachment(event),
-                              l10n.couldNotSave,
-                            ),
-                          ),
+                Positioned.fill(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(72, 72, 72, 96),
+                    child: KeyedSubtree(
+                      key: ValueKey(event.eventId),
+                      child: switch (kind) {
+                        AttachmentKind.image => _ImagePane(
+                          event: event,
+                          zoom: _zoom,
+                          onClickBeside: _closeFromBackground,
                         ),
-                        if (canOpenExternally(event))
+                        _ when isText => _TextPane(
+                          event: event,
+                          onLoaded: (lines) => _text = lines,
+                        ),
+                        _ => _FilePane(event: event, kind: kind),
+                      },
+                    ),
+                  ),
+                ),
+                // Who sent it and which one this is.
+                Positioned(
+                  top: 16,
+                  left: 16,
+                  right: 16,
+                  child: Row(
+                    children: [
+                      MxAvatar(
+                        name: sender,
+                        seed: event.senderId,
+                        mxcUri: event.senderFromMemoryOrFallback.avatarUrl
+                            ?.toString(),
+                        size: 28,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: context.text.title.copyWith(
+                                color: colors.textHeader,
+                              ),
+                            ),
+                            Text(
+                              [
+                                ?_dimensions(event),
+                                ?_size(event),
+                                formatMessageTimestamp(event.originServerTs),
+                                if (count > 1) where,
+                              ].join(' · '),
+                              key: const Key('viewer_meta'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: context.text.timestamp.copyWith(
+                                color: colors.textMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (_index > 0)
+                  Positioned(
+                    left: 16,
+                    top: 0,
+                    bottom: 0,
+                    child: Center(
+                      child: _RoundButton(
+                        key: const Key('viewer_previous'),
+                        icon: Icons.chevron_left,
+                        tooltip: l10n.previous,
+                        onTap: () => _go(-1),
+                      ),
+                    ),
+                  ),
+                if (_index < count - 1)
+                  Positioned(
+                    right: 16,
+                    top: 0,
+                    bottom: 0,
+                    child: Center(
+                      child: _RoundButton(
+                        key: const Key('viewer_next'),
+                        icon: Icons.chevron_right,
+                        tooltip: l10n.next,
+                        onTap: () => _go(1),
+                      ),
+                    ),
+                  ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 20,
+                  child: Center(
+                    child: FloatingCard(
+                      key: const Key('viewer_bar'),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 4,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (isImage) ...[
+                            _BarButton(
+                              icon: Icons.remove,
+                              tooltip: l10n.zoomOut,
+                              onTap: () => _scale(1 / 1.25),
+                            ),
+                            SizedBox(
+                              width: 48,
+                              child: Text(
+                                '${(_zoom.value.getMaxScaleOnAxis() * 100).round()}%',
+                                textAlign: TextAlign.center,
+                                style: context.text.timestamp,
+                              ),
+                            ),
+                            _BarButton(
+                              icon: Icons.add,
+                              tooltip: l10n.zoom,
+                              onTap: () => _scale(1.25),
+                            ),
+                            const _BarDivider(),
+                          ],
+                          if (isText)
+                            _BarButton(
+                              key: const Key('viewer_copy'),
+                              icon: Icons.copy_all_outlined,
+                              tooltip: l10n.copyAll,
+                              onTap: () {
+                                final text = _text;
+                                if (text == null) return;
+                                unawaited(
+                                  Clipboard.setData(
+                                    ClipboardData(text: text.lines.join('\n')),
+                                  ),
+                                );
+                              },
+                            ),
+                          if (isImage)
+                            _BarButton(
+                              key: const Key('viewer_copy_image'),
+                              icon: Icons.copy_outlined,
+                              tooltip: l10n.copyImage,
+                              onTap: () => unawaited(_copyImage(event)),
+                            ),
                           _BarButton(
-                            key: const Key('viewer_open'),
-                            icon: Icons.open_in_new,
-                            tooltip: l10n.openDefaultApp,
+                            key: const Key('viewer_download'),
+                            icon: Icons.download_outlined,
+                            tooltip: l10n.download,
                             onTap: () => unawaited(
                               _run(
-                                () => openExternally(
-                                  event,
-                                  keepIn: ref
-                                      .read(mediaPrefsProvider)
-                                      .keepOpenedIn,
-                                  copies: ref.read(openCopiesProvider),
-                                ),
-                                l10n.couldNotOpen,
+                                () => saveAttachment(event),
+                                l10n.couldNotSave,
                               ),
                             ),
                           ),
-                        const _BarDivider(),
-                        _BarButton(
-                          key: const Key('viewer_close'),
-                          icon: Icons.close,
-                          tooltip: l10n.closeEsc,
-                          onTap: () => Navigator.of(context).maybePop(),
-                        ),
-                      ],
+                          if (canOpenExternally(event))
+                            _BarButton(
+                              key: const Key('viewer_open'),
+                              icon: Icons.open_in_new,
+                              tooltip: l10n.openDefaultApp,
+                              onTap: () => unawaited(
+                                _run(
+                                  () => openExternally(
+                                    event,
+                                    keepIn: ref
+                                        .read(mediaPrefsProvider)
+                                        .keepOpenedIn,
+                                    copies: ref.read(openCopiesProvider),
+                                  ),
+                                  l10n.couldNotOpen,
+                                ),
+                              ),
+                            ),
+                          const _BarDivider(),
+                          _BarButton(
+                            key: const Key('viewer_close'),
+                            icon: Icons.close,
+                            tooltip: l10n.closeEsc,
+                            onTap: () => Navigator.of(context).maybePop(),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -419,7 +425,7 @@ class _ClickShieldState extends State<_ClickShield> {
   @override
   void initState() {
     super.initState();
-    _timer = Timer(kDoubleTapTimeout, widget.onDone);
+    _timer = Timer(kDoubleClickWindow, widget.onDone);
   }
 
   @override
@@ -473,14 +479,23 @@ class _ImagePaneState extends ConsumerState<_ImagePane> {
     _beside = click ? event : null;
   }
 
-  void _pointerUp(PointerUpEvent event) {
-    _pointers.remove(event.pointer);
+  /// A press that moved too far is a drag, also when it comes back.
+  void _pointerMove(PointerMoveEvent event) {
     final down = _beside;
     if (down == null || down.pointer != event.pointer) return;
+    // Zoomed in, the picture follows a mouse after the smaller distance.
+    final zoomed = widget.zoom.value.getMaxScaleOnAxis() > 1;
+    final slop = zoomed && event.kind == PointerDeviceKind.mouse
+        ? kPrecisePointerPanSlop
+        : kTouchSlop;
+    if ((event.position - down.position).distance > slop) _beside = null;
+  }
+
+  void _pointerUp(PointerUpEvent event) {
+    _pointers.remove(event.pointer);
+    final click = _beside?.pointer == event.pointer;
     _beside = null;
-    if ((event.position - down.position).distance <= kTouchSlop) {
-      widget.onClickBeside();
-    }
+    if (click) widget.onClickBeside();
   }
 
   Future<ImageProvider?> _resolve() async {
@@ -525,9 +540,11 @@ class _ImagePaneState extends ConsumerState<_ImagePane> {
         }
         // The zoom area is larger than the picture and swallows clicks beside
         // it. A listener rather than a tap: the zoom area takes a mouse that
-        // moves by more than two pixels for a drag.
+        // moves by more than two pixels for a drag. Until the picture has
+        // loaded, all of it is background, as around the spinner.
         return Listener(
           onPointerDown: _pointerDown,
+          onPointerMove: _pointerMove,
           onPointerUp: _pointerUp,
           onPointerCancel: (event) => _pointers.remove(event.pointer),
           child: InteractiveViewer(

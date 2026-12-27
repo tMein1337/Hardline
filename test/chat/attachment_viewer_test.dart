@@ -181,7 +181,14 @@ void main() {
     testWidgets('is ignored right after opening', (tester) async {
       await open(tester, wait: false);
       final beside = tester.getRect(_image).centerRight + const Offset(40, 0);
-      await tester.tapAt(beside, kind: PointerDeviceKind.mouse);
+      await tester.pump(const Duration(milliseconds: 350));
+      // Released after the time is up, but pressed before.
+      final gesture = await tester.startGesture(
+        beside,
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      await gesture.up();
       await tester.pumpAndSettle();
       expect(_viewer, findsOneWidget);
     });
@@ -222,6 +229,40 @@ void main() {
       await tester.pump();
       expect(tester.getRect(_image).contains(beside), isTrue);
       await tester.tapAt(beside, kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+      expect(_viewer, findsOneWidget);
+    });
+
+    testWidgets('that drags and comes back does not close it', (tester) async {
+      await open(tester);
+      final gesture = await tester.startGesture(
+        tester.getRect(_image).centerRight + const Offset(40, 0),
+        kind: PointerDeviceKind.mouse,
+      );
+      await gesture.moveBy(const Offset(60, 0));
+      await gesture.moveBy(const Offset(-60, 0));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(_viewer, findsOneWidget);
+    });
+
+    testWidgets('that moves the zoomed picture does not close it', (
+      tester,
+    ) async {
+      await open(tester);
+      await tester.sendEventToBinding(
+        PointerScrollEvent(
+          position: tester.getCenter(_image),
+          scrollDelta: const Offset(0, -100),
+        ),
+      );
+      await tester.pump();
+      final gesture = await tester.startGesture(
+        tester.getRect(_image).bottomCenter + const Offset(0, 40),
+        kind: PointerDeviceKind.mouse,
+      );
+      await gesture.moveBy(const Offset(0, 8));
+      await gesture.up();
       await tester.pumpAndSettle();
       expect(_viewer, findsOneWidget);
     });
