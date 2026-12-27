@@ -119,20 +119,24 @@ int VirtualKeyForButton(int button) {
   }
 }
 
-// The button a raw press means once the user's own mapping (`xinput
-// set-button-map`, left-handed mice) is applied, as every ordinary event has
-// it. A raw one names the button on the device.
+// The button a raw press means once the user's own mappings are applied, as
+// every ordinary event has it. A raw one names the button on the device.
+// There are two, one after the other: the device's (`xinput set-button-map`)
+// and the pointer's (`xmodmap`).
 int MappedButton(Display* display, const XIRawEvent& press) {
   int button = press.detail;
   // The wheel. Not worth asking the server about at every notch.
   if (button >= 4 && button <= 7) return button;
-  XDevice* device = XOpenDevice(display, press.sourceid);
-  if (device == nullptr) return button;
   unsigned char map[256] = {};
-  const int count =
-      XGetDeviceButtonMapping(display, device, map, sizeof(map));
+  XDevice* device = XOpenDevice(display, press.sourceid);
+  if (device != nullptr) {
+    const int count =
+        XGetDeviceButtonMapping(display, device, map, sizeof(map));
+    if (button >= 1 && button <= count) button = map[button - 1];
+    XCloseDevice(display, device);
+  }
+  const int count = XGetPointerMapping(display, map, sizeof(map));
   if (button >= 1 && button <= count) button = map[button - 1];
-  XCloseDevice(display, device);
   return button;
 }
 
