@@ -146,5 +146,21 @@ void main() {
         expect(find.byKey(const Key('new_chat_join')), findsOneWidget);
       });
     }
+
+    testWidgets('joining from the phone\'s spaces sheet lists spaces', (
+      tester,
+    ) async {
+      await pump(tester, _space, phone: true);
+      await tester.tap(find.byKey(const Key('phone_space_name')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('phone_join_space')));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<ExploreRoomsCard>(find.byType(ExploreRoomsCard))
+            .initialKind,
+        DirectoryKind.spaces,
+      );
+    });
   });
 }
