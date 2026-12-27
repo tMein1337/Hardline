@@ -137,6 +137,11 @@ tool/web/build_e2ee_worker.sh # call encryption worker, web/e2ee.worker.dart.js
 flutter build web --release
 ```
 
+Before a release or after updating livekit_client, `node
+tool/web/check_e2ee_worker.mjs` checks that the worker derives call keys as the
+desktop and Element Call do. If it does not, encrypted calls connect but stay
+silent.
+
 `build/web/` is the whole app: static files, nothing runs on the server.
 
 ## Serving
