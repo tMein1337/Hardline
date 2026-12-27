@@ -41,21 +41,6 @@ class VoiceParticipantRow extends ConsumerWidget {
     final metrics = context.metrics;
     final audio = ref.watch(voicePrefsProvider).forUser(participant.userId);
 
-    // The badge shows a gain only when it is unambiguous: one connected device
-    // with a non-default volume. Someone on two devices with two different
-    // gains has no single number to show, and picking one arbitrarily would be
-    // worse than showing none — the menu spells it out per device instead.
-    //
-    // None on your own row: you never hear yourself, and its menu has no
-    // volume.
-    final adjustedVolume =
-        !participant.isSelf && participant.deviceIds.length == 1
-        ? switch (audio.forDevice(participant.deviceIds.single).micVolume) {
-            1.0 => null,
-            final volume => volume,
-          }
-        : null;
-
     return Hoverable(
       cursor: SystemMouseCursors.basic,
       builder: (context, hovered) {
@@ -161,12 +146,6 @@ class VoiceParticipantRow extends ConsumerWidget {
                         size: 13,
                         color: colors.voiceMutedIcon,
                       ),
-                    ),
-                  ] else if (adjustedVolume != null) ...[
-                    const SizedBox(width: 4),
-                    Text(
-                      '${(adjustedVolume * 100).round()}%',
-                      style: context.text.timestamp,
                     ),
                   ],
                   _ScreenShareBadge(roomId: roomId, userId: participant.userId),
