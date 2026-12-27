@@ -91,6 +91,33 @@ if (window.top !== window.self) {
     window.addEventListener("resize", () =>
       window.visualViewport?.dispatchEvent(new Event("resize")),
     );
+
+    // With an icon added while the status bar style was black-translucent,
+    // iOS gives the page the whole screen shortly after the start and leaves
+    // it scrolled to minus the status bar's height (measured with iOS 26.5).
+    // The app is drawn in the right place, but every tap is reported that
+    // much too high and misses its button. The page itself never scrolls, so
+    // it goes back to the top. A field being typed in may move it up to stay
+    // above the keyboard, never down.
+    const settle = () => {
+      const typing = document.activeElement?.matches("input, textarea");
+      if (window.scrollY < 0 || (window.scrollY > 0 && !typing)) {
+        window.scrollTo(0, 0);
+      }
+    };
+    for (const type of ["scroll", "resize", "pageshow"]) {
+      window.addEventListener(type, settle);
+    }
+    window.visualViewport?.addEventListener("resize", settle);
+    window.visualViewport?.addEventListener("scroll", settle);
+    // Once the focus has moved on to another field, or to none.
+    window.addEventListener("focusout", () => setTimeout(settle, 300));
+    // In case the page moved without any of these: at least the next tap
+    // lands.
+    window.addEventListener("touchstart", settle, {
+      capture: true,
+      passive: true,
+    });
   }
 
   _flutter.loader.load({
