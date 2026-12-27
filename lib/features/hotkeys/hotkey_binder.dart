@@ -70,6 +70,10 @@ class HotkeyBinder {
   /// The chords on mouse buttons the runner is watching for, after gating.
   Map<HotkeyAction, Hotkey> _watched = const {};
 
+  /// Every chord on a mouse button, whatever the gates say. One that is gated
+  /// off does nothing, but it still owns its exact chord.
+  Set<Hotkey> _onMouse = const {};
+
   /// Whether the runner was last told to watch any. Lags behind [_watched]
   /// while a pass is still busy with the keys, and [dispose] has to know.
   bool _watching = false;
@@ -159,6 +163,7 @@ class HotkeyBinder {
       }
     }
 
+    _onMouse = next.bindings.values.where(isMouseHotkey).toSet();
     if (mapEquals(desired, _bound) && mapEquals(watched, _watched)) return;
 
     final previous = _bound;
@@ -227,9 +232,10 @@ class HotkeyBinder {
     if (HotkeyCapture.active) return;
     HotkeyAction? firstWhere(bool Function(Hotkey bound) test) =>
         _watched.entries.where((entry) => test(entry.value)).firstOrNull?.key;
-    final action =
-        firstWhere((bound) => bound == pressed) ??
-        firstWhere((bound) => firesSystemMouseHotkey(bound, pressed));
+    var action = firstWhere((bound) => bound == pressed);
+    if (action == null && !_onMouse.contains(pressed)) {
+      action = firstWhere((bound) => firesSystemMouseHotkey(bound, pressed));
+    }
     if (action != null) _run(action);
   }
 

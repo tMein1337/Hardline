@@ -885,6 +885,7 @@
   "homeserverWhereAccountLives": "Auf dem Homeserver liegt das Konto, und er wird Teil deiner Adresse. Er lässt sich später nicht ändern.",
   "homeserverWillNotAccept": "Dieser Homeserver nimmt diesen Benutzernamen nicht an.",
   "hostUsedInvitePeople": "{host}. Wird genutzt, um Leute per E-Mail einzuladen.",
+  "hotkeyOnlyModifiers": "Nur Strg, Alt und Umschalt können Teil eines Tastenkürzels sein.",
   "hotkeyShares": "Das Tastenkürzel teilt",
   "hotkeys": "Tastenkürzel",
   "hoverDelay": "Verzögerung beim Überfahren",

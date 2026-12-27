@@ -602,6 +602,17 @@ void main() {
         expect((call.micMuted, call.deafened), (false, true));
       });
 
+      test('a chord gated off still owns its press', () async {
+        final state = _empty
+            .withBinding(HotkeyAction.overlayToggle, back)
+            .withBinding(HotkeyAction.toggleMute, shiftBack);
+        await binder.apply(state, overlayEnabled: true);
+        channel.press(back.key, HotkeyModifier.shift);
+        expect(overlay.toggles, 0);
+        channel.press(back.key);
+        expect(overlay.toggles, 1);
+      });
+
       test('a chord with a modifier needs it', () async {
         call.isInCall = true;
         await binder.apply(

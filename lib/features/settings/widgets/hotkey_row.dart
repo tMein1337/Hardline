@@ -235,7 +235,7 @@ class HotkeyRowState extends State<HotkeyRow> {
     // No chord holds the Windows or Command key. Left out, this would bind
     // the bare button, which is not what was pressed.
     if (read == null && _metaIgnored) {
-      setState(() => _refused = l10n.pttKeyCannotBind);
+      setState(() => _refused = l10n.hotkeyOnlyModifiers);
       return;
     }
     _bind(hotkey);

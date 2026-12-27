@@ -136,7 +136,7 @@ void main() {
     ) async {
       await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
       expect(await press(tester, kBackMouseButton), isEmpty);
-      expect(find.text(l10n.pttKeyCannotBind), findsOneWidget);
+      expect(find.text(l10n.hotkeyOnlyModifiers), findsOneWidget);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
     });
 

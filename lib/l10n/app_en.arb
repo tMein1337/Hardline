@@ -1587,6 +1587,7 @@
       "host": {}
     }
   },
+  "hotkeyOnlyModifiers": "Only Ctrl, Alt and Shift can be part of a hotkey.",
   "hotkeyShares": "The hotkey shares",
   "hotkeys": "Hotkeys",
   "hoverDelay": "Hover delay",
