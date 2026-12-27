@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../theme/theme_context.dart';
 import '../../voice/call_view_prefs.dart';
+import '../widgets/call_layout_tiles.dart';
 import '../widgets/settings_layout.dart';
 import '../../../l10n/l10n.dart';
 
@@ -85,16 +86,17 @@ class InCallMoreSettings extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        row(
+        Text(
           l10n.layout,
-          SettingsChoice<CallLayout>(
-            key: const Key('call_layout_choice'),
-            values: CallLayout.values,
-            selected: prefs.layout,
-            labelOf: (l) => l.label,
-            onChanged: (l) => notifier.update((p) => p.copyWith(layout: l)),
-          ),
+          style: text.messageBody.copyWith(color: colors.textHeader),
         ),
+        const SizedBox(height: 10),
+        CallLayoutTiles(
+          key: const Key('call_layout_choice'),
+          selected: prefs.layout,
+          onChanged: (l) => notifier.update((p) => p.copyWith(layout: l)),
+        ),
+        const SizedBox(height: 10),
         if (prefs.hideBars) ...[
           SettingsToggleRow(
             value: prefs.alwaysShowTop,
