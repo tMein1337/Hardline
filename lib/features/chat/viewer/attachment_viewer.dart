@@ -495,7 +495,8 @@ class _ImagePaneState extends ConsumerState<_ImagePane> {
     _pointers.remove(event.pointer);
     final click = _beside?.pointer == event.pointer;
     _beside = null;
-    if (click) widget.onClickBeside();
+    // A key may have closed the viewer or changed the picture meanwhile.
+    if (click && mounted) widget.onClickBeside();
   }
 
   Future<ImageProvider?> _resolve() async {

@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
@@ -109,7 +109,8 @@ void main() {
     var chatClicks = 0;
     setUp(() => chatClicks = 0);
 
-    /// Opens the viewer on a 400 × 200 picture, over a page to go back to.
+    /// Opens the viewer on a 400 × 200 picture, the first of two, over a page
+    /// to go back to.
     Future<void> open(WidgetTester tester, {bool wait = true}) async {
       tester.view.physicalSize = const Size(1200, 800);
       tester.view.devicePixelRatio = 1;
@@ -118,7 +119,11 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
       final client = FakeMatrixClient()..addRoom('!r:x', name: 'Lobby');
       final bytes = (await tester.runAsync(() => _png(400, 200)))!;
-      final picture = _Picture(bytes, client.getRoomById('!r:x')!);
+      final room = client.getRoomById('!r:x')!;
+      final pictures = [
+        _Picture('one', bytes, room),
+        _Picture('two', bytes, room),
+      ];
 
       await tester.pumpWidget(
         ProviderScope(
@@ -139,7 +144,7 @@ void main() {
       final navigator = tester.state<NavigatorState>(find.byType(Navigator));
       navigator.push(
         MaterialPageRoute<void>(
-          builder: (_) => AttachmentViewer(items: [picture], start: 0),
+          builder: (_) => AttachmentViewer(items: pictures, start: 0),
         ),
       );
       await tester.pump();
@@ -233,6 +238,21 @@ void main() {
       expect(_viewer, findsOneWidget);
     });
 
+    testWidgets('released on the next picture does not close it', (
+      tester,
+    ) async {
+      await open(tester);
+      final gesture = await tester.startGesture(
+        tester.getRect(_image).centerRight + const Offset(40, 0),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(_viewer, findsOneWidget);
+    });
+
     testWidgets('that drags and comes back does not close it', (tester) async {
       await open(tester);
       final gesture = await tester.startGesture(
@@ -294,9 +314,9 @@ Future<Uint8List> _png(int width, int height) async {
 
 /// A picture whose file is already here, as after decrypting it.
 class _Picture extends Event {
-  _Picture(this.bytes, Room room)
+  _Picture(String id, this.bytes, Room room)
     : super(
-        eventId: 'picture',
+        eventId: id,
         senderId: '@lena:x',
         type: EventTypes.Message,
         content: {
