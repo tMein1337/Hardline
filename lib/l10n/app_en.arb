@@ -366,6 +366,14 @@
   "callsRunningRooms": "Calls running in your rooms",
   "callsRunningSpace": "Calls running in this space",
   "callsSystemWide": "Calls · system-wide",
+  "callStaysAtBitrate": "This call stays at {kbps} kbit/s. Your choice applies from the next call.",
+  "@callStaysAtBitrate": {
+    "placeholders": {
+      "kbps": {
+        "type": "int"
+      }
+    }
+  },
   "callsTonight": "Calls tonight at 8?",
   "camera": "Camera on",
   "cameraLabel": "Camera",
@@ -1586,7 +1594,7 @@
   "howFARBACK": "HOW FAR BACK",
   "howFarBack": "How far back",
   "howFilesMediaLinks": "How files, media, links and messages show up.",
-  "howMuchVoiceSent": "Higher sounds fuller, lower copes better with a weak connection. From the next call.",
+  "howMuchVoiceSent": "Higher sounds fuller, lower copes better with a weak connection.",
   "howOthersSee": "How others see you",
   "howToWriteTemplates": "How to write templates",
   "httpProxyNamePassword": "An HTTP proxy. A name and password go in front: name:password@host:port.",
