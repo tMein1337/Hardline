@@ -29,6 +29,7 @@ using flutter_webrtc_plugin::FlutterWebRTCBase;
 // exported to link against.
 struct Access : FlutterWebRTCBase {
   static constexpr auto factory = &Access::factory_;
+  static constexpr auto microphone_options = &Access::microphone_options_;
   static constexpr auto local_streams = &Access::local_streams_;
   static constexpr auto local_tracks = &Access::local_tracks_;
 };
@@ -102,10 +103,11 @@ bool AddInjectedAudio(InjectedTrack* track, std::string* error) {
     return false;
   }
 
-  libwebrtc::RTCAudioOptions options;
-  options.echo_cancellation = false;
-  options.auto_gain_control = false;
-  options.noise_suppression = false;
+  // These never reach this sound, which goes around WebRTC's audio processing
+  // (kCustom). They reach the microphone: libwebrtc has one set of them for
+  // all tracks and takes the one published last. So ask for what the
+  // microphone asked for.
+  const libwebrtc::RTCAudioOptions options = base->*Access::microphone_options;
   const std::string track_id = NewUuid();
   auto source = factory->CreateAudioSource(
       ("hardline_wayland_screencast_audio_" + track_id).c_str(),

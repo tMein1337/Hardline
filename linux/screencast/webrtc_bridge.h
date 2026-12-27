@@ -35,10 +35,9 @@ struct InjectedTrack {
 bool CreateInjectedTrack(InjectedTrack* out, std::string* error);
 
 // Adds an audio track, fed through `audio_source`, to a track made by
-// CreateInjectedTrack, in a stream of its own. Its sound goes out as it is:
-// no echo cancellation, gain control or noise suppression, which are made
-// for a microphone and would treat music or a film as noise. Call on the
-// platform thread.
+// CreateInjectedTrack, in a stream of its own. Its sound goes out as it is,
+// and the microphone keeps its echo cancellation, gain control and noise
+// suppression. Call on the platform thread.
 bool AddInjectedAudio(InjectedTrack* track, std::string* error);
 
 // Takes back what AddInjectedAudio added, when its sound never reached Dart
