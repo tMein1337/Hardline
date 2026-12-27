@@ -109,10 +109,27 @@ class DragPointer {
   /// Whether it went anywhere. A finger that only held still did not drag.
   bool get moved => farthest > kTouchSlop;
 
-  /// Whether it left the place it started from. Picking something up can
-  /// open the pin zone and push the dock down under a resting pointer; what
-  /// that brings under it is not where anybody meant to drop.
-  bool get away => farthest > 25;
+  /// Whether it left the place it started from.
+  bool get away => farthest > _kAway;
+
+  /// How far up or down it has been from [origin].
+  double _farthestUpDown = 0;
+
+  /// Whether it went to another place in a list. Picking up a space can open
+  /// the pin zone and push the dock down under a resting pointer; what that
+  /// brings under it is not where anybody meant to drop. Once it has moved,
+  /// a drop goes where the gap is drawn, also back at [origin].
+  bool get awayInList => _farthestUpDown > _kAway;
+
+  static const _kAway = 25.0;
+
+  void _reach(Offset at) {
+    farthest = math.max(farthest, (at - origin).distance);
+    _farthestUpDown = math.max(_farthestUpDown, (at - origin).dy.abs());
+  }
+
+  /// The list has moved under it instead.
+  void noteScroll() => _farthestUpDown = double.infinity;
 
   void noteDown(int pointer, Offset position) => _downs[pointer] = position;
 
@@ -140,7 +157,8 @@ class DragPointer {
     _pointer = best;
     // Not left to [watch]: what is under it hears of the drag before that.
     // A quick mouse may have gone all the way in the move that starts it.
-    farthest = ((_latest[best] ?? position) - position).distance;
+    farthest = _farthestUpDown = 0;
+    _reach(_latest[best] ?? position);
     return true;
   }
 
@@ -149,7 +167,7 @@ class DragPointer {
   void noteMove(int pointer, Offset at) {
     if (_downs.containsKey(pointer)) _latest[pointer] = at;
     if (_pointerUp == null || pointer != _pointer) return;
-    farthest = math.max(farthest, (at - origin).distance);
+    _reach(at);
     position.value = at;
   }
 
@@ -212,6 +230,7 @@ class DmDragController extends Notifier<DmDragState?> {
     pointer.watch(() {
       if (ref.mounted) end();
     });
+    if (data.space == null) return;
     // Places have opened for it by then, and it may already be over one.
     WidgetsBinding.instance.addPostFrameCallback((_) => pointer.moveInPlace());
   }
@@ -265,6 +284,7 @@ class DmDraggable extends ConsumerWidget {
     this.ghost,
     this.onHeld,
     this.unpinsOutside = true,
+    this.mouseSlop,
   });
 
   final DmDragData data;
@@ -282,6 +302,10 @@ class DmDraggable extends ConsumerWidget {
 
   /// Whether what is pinned is unpinned by letting go away from every zone.
   final bool unpinsOutside;
+
+  /// See [DeviceDraggable.mouseSlop]. Without one, a space takes as much as a
+  /// click may slip, because clicking is what it is mostly for.
+  final double? mouseSlop;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -320,8 +344,8 @@ class DmDraggable extends ConsumerWidget {
     return DeviceDraggable<DmDragData>(
       touch: touch,
       onPick: ref.read(dmDragProvider.notifier).pointer.claimAt,
-      // As far as a click may slip: it is what spaces are mostly for.
-      mouseSlop: data.space != null ? kTouchSlop : _kMouseDragSlop,
+      mouseSlop:
+          mouseSlop ?? (data.space != null ? kTouchSlop : _kMouseDragSlop),
       data: data,
       maxSimultaneousDrags: 1,
       dragAnchorStrategy: pointerDragAnchorStrategy,
@@ -602,6 +626,7 @@ class _DragAutoScrollState extends ConsumerState<DragAutoScroll>
       return;
     }
     position.jumpTo(to);
+    _pointer.noteScroll();
     // Something else is under the pointer once that is laid out.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _pointer.moveInPlace();

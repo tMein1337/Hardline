@@ -297,6 +297,30 @@ void main() {
       expect(find.byKey(const Key('room_menu_leave')), findsNothing);
     });
 
+    testWidgets('a click on a pinned chat may slip', (tester) async {
+      const dm = '!dm:example.org';
+      client.addRoom(dm, members: ['@friend:example.org']);
+      client.accountData['m.direct'] = BasicEvent(
+        type: 'm.direct',
+        content: {
+          '@friend:example.org': [dm],
+        },
+      );
+      await pumpApp(tester, const PhoneShell());
+      final c = containerOf(tester);
+      await c.read(pinnedDmsProvider.notifier).toggle(dm);
+      await tester.tap(find.byKey(const Key('phone_space_name')));
+      await tester.pumpAndSettle();
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(const Key('phone_pinned_dm_$dm'))),
+        kind: PointerDeviceKind.mouse,
+      );
+      await gesture.moveBy(const Offset(8, 0));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(c.read(selectedRoomIdProvider), dm);
+    });
+
     testWidgets('a right-click on a space opens its menu', (tester) async {
       await pumpApp(tester, const PhoneShell());
       await tester.tap(find.byKey(const Key('phone_space_name')));

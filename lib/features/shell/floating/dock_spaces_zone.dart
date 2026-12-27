@@ -33,8 +33,8 @@ class _DockSpacesZoneState extends ConsumerState<DockSpacesZone> {
   /// The gap's place among them, while a drag is over.
   int? _slot;
 
-  /// See [DragPointer.away].
-  bool get _meant => ref.read(dmDragProvider.notifier).pointer.away;
+  /// See [DragPointer.awayInList].
+  bool get _meant => ref.read(dmDragProvider.notifier).pointer.awayInList;
 
   /// The spaces that stay while [data] is dragged. Not kept from the last
   /// build: a quick drag can be over before the next.

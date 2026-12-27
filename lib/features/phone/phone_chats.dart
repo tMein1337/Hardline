@@ -3,6 +3,7 @@
 
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -674,6 +675,7 @@ class _GridDraggable extends StatelessWidget {
       // A finger slips off the sheet too easily; the menu unpins.
       unpinsOutside: false,
       onHeld: openMenu,
+      mouseSlop: kTouchSlop,
       ghost: Transform.translate(
         offset: const Offset(-_size / 2, -_size / 2),
         child: Material(

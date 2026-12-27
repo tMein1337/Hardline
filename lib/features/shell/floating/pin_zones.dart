@@ -119,7 +119,8 @@ abstract class _PinZoneState<T extends ConsumerStatefulWidget>
   /// Picking up a space opens the zone right under the pointer, or folds its
   /// subspaces away and moves the dock. That alone must not pin or move it.
   bool _meant(DmDragData data) =>
-      data.space == null || ref.read(dmDragProvider.notifier).pointer.away;
+      data.space == null ||
+      ref.read(dmDragProvider.notifier).pointer.awayInList;
 
   void _move(DragTargetDetails<DmDragData> details) {
     // A target hears of drags it does not take as well.

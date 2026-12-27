@@ -1686,6 +1686,19 @@ void main() {
         expect(read(tester).read(pinnedDmsProvider), isEmpty);
       });
 
+      testWidgets('a space moved only sideways stays', (tester) async {
+        await pump(tester, values: open);
+        for (final id in [kOtherRoomsId, second]) {
+          // The pin zone opens and pushes the dock down under the pointer.
+          final gesture = await lift(tester, id);
+          await gesture.moveBy(const Offset(8, 0));
+          await tester.pumpAndSettle();
+          await drop(tester, gesture);
+        }
+        expect(read(tester).read(pinnedDmsProvider), isEmpty);
+        expect(read(tester).read(spaceOrderProvider), isEmpty);
+      });
+
       testWidgets('a click that slips still opens a space', (tester) async {
         await pump(tester, values: open);
         final gesture = await tester.startGesture(
@@ -1826,6 +1839,25 @@ void main() {
           expect(read(tester).read(pinnedDmsProvider), isEmpty);
         },
       );
+    });
+
+    testWidgets('a slip on the first chat of Home does not pin it', (
+      tester,
+    ) async {
+      await pump(tester);
+      await showHome(tester);
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(const Key('room_tile_$_dm'))),
+        kind: PointerDeviceKind.mouse,
+      );
+      await gesture.moveBy(const Offset(7, 0));
+      await tester.pumpAndSettle();
+      await gesture.up();
+      await tester.pumpAndSettle();
+      final c = ProviderScope.containerOf(
+        tester.element(find.byType(FloatingShell)),
+      );
+      expect(c.read(pinnedTopDmsProvider), isEmpty);
     });
 
     testWidgets('a drag whose row is rebuilt away still ends', (tester) async {
