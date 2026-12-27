@@ -3,6 +3,7 @@
 
 import 'package:flutter/services.dart';
 
+import '../voice/push_to_talk.dart';
 import 'hotkey.dart';
 import '../../l10n/l10n.dart';
 
@@ -58,6 +59,21 @@ const kVkUp = 0x26;
 const kVkDown = 0x28;
 const kVkSlash = 0xBF;
 
+/// Whether [hotkey] ends in a mouse button rather than a key.
+///
+/// No system registers a mouse button as a hotkey, so these are watched
+/// instead: seen on their way to whatever is in front, and taken from nobody.
+bool isMouseHotkey(Hotkey hotkey) => PushToTalkMouse.isMouse(hotkey.key);
+
+/// The chord a press of the mouse [buttons] makes with [modifiers] held, or
+/// null for a button that cannot be bound. The left and right ones cannot:
+/// see [PushToTalkMouse].
+Hotkey? mouseHotkeyFor(int buttons, int modifiers) =>
+    switch (pushToTalkButtonFor(buttons)) {
+      final int key => Hotkey(modifiers: modifiers, key: key),
+      null => null,
+    };
+
 /// A chord, spelled the way it would be written down.
 String hotkeyLabel(Hotkey hotkey) {
   if (!hotkey.isBound) return l10n.notSet;
@@ -95,10 +111,11 @@ int modifiersFrom(Set<LogicalKeyboardKey> pressed) {
 /// program — so at least one modifier is required. Function keys are exempt:
 /// F13 and up do not appear on most keyboards, but F1 to F12 with no modifier
 /// is a binding people genuinely make for a push-to-talk-shaped control, and
-/// refusing it would be us deciding for them.
+/// refusing it would be us deciding for them. Mouse buttons are exempt too:
+/// they are only watched, so a bare one costs other programs nothing.
 bool isBindable(Hotkey hotkey) {
   if (!hotkey.isBound) return false;
-  if (hotkey.modifiers != 0) return true;
+  if (hotkey.modifiers != 0 || isMouseHotkey(hotkey)) return true;
   return hotkey.key >= 0x70 && hotkey.key <= 0x7B;
 }
 
@@ -111,6 +128,9 @@ String _keyName(int virtualKey) {
   }
   if (virtualKey >= 0x70 && virtualKey <= 0x7B) {
     return 'F${virtualKey - 0x6F}';
+  }
+  if (PushToTalkMouse.isMouse(virtualKey)) {
+    return pushToTalkKeyLabel(virtualKey);
   }
   if (virtualKey == kVkUp) return '↑';
   if (virtualKey == kVkDown) return '↓';

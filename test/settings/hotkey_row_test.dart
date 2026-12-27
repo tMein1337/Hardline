@@ -45,6 +45,45 @@ void main() {
     expect(changes, [const Hotkey.none()]);
   });
 
+  group('a mouse button in a chord', () {
+    Future<List<Hotkey>> press(WidgetTester tester, int buttons) async {
+      final changes = await pump(tester);
+      await tester.tap(find.byType(OutlinedButton));
+      await tester.pump();
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(OutlinedButton)),
+        kind: PointerDeviceKind.mouse,
+        buttons: buttons,
+      );
+      await gesture.up();
+      await tester.pump();
+      return changes;
+    }
+
+    testWidgets('is a binding on its own', (tester) async {
+      expect(await press(tester, kBackMouseButton), [
+        const Hotkey(modifiers: 0, key: PushToTalkMouse.back),
+      ]);
+      expect(find.text('Press a chord…'), findsNothing);
+    });
+
+    testWidgets('takes the held modifiers with it', (tester) async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      expect(await press(tester, kForwardMouseButton), [
+        const Hotkey(
+          modifiers: HotkeyModifier.control,
+          key: PushToTalkMouse.forward,
+        ),
+      ]);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    });
+
+    testWidgets('cannot be the left or right one', (tester) async {
+      expect(await press(tester, kSecondaryMouseButton), isEmpty);
+      expect(find.text('Press a chord…'), findsOneWidget);
+    });
+  });
+
   group('single key, for push to talk', () {
     Future<List<Hotkey>> pumpSingle(WidgetTester tester) async {
       final changes = <Hotkey>[];

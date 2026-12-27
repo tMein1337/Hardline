@@ -3,6 +3,7 @@
 
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -40,6 +41,13 @@ String? hotkeyProblem(
       : conflictingAction(bindings, action, hotkey);
   if (clash != null) {
     return l10n.alsoBoundLabelOnly(clash.label);
+  }
+
+  // Known without asking, and the call's buttons are only asked for in a call.
+  if (hotkey != null &&
+      isMouseHotkey(hotkey) &&
+      !OverlayChannel.hasGlobalHotkeys) {
+    return l10n.globalChordsUnavailable;
   }
 
   if (rejected.contains(action)) {
@@ -81,8 +89,9 @@ class HotkeyRow extends StatefulWidget {
   /// rules below do not apply. Null for anything it cannot bind.
   final Hotkey? Function(LogicalKeyboardKey key)? keyOf;
 
-  /// Reads a mouse button as the binding, while capturing. Null when the row
-  /// takes keys only, or for a button it cannot bind.
+  /// Reads a mouse button as the whole binding, while capturing, or null for
+  /// one it cannot bind. Without this a button is the end of a chord, like a
+  /// key, with whatever modifiers are held.
   final Hotkey? Function(int buttons)? buttonOf;
 
   /// How the binding is spelled on the button.
@@ -189,17 +198,16 @@ class HotkeyRowState extends State<HotkeyRow> {
 
   /// A mouse button pressed on the field while it is waiting.
   void _onPointerDown(PointerDownEvent event) {
+    if (!_capturing || event.kind != PointerDeviceKind.mouse) return;
     final read = widget.buttonOf;
-    if (!_capturing || read == null) return;
-    final hotkey = read(event.buttons);
+    final hotkey = read != null
+        ? read(event.buttons)
+        : mouseHotkeyFor(
+            event.buttons,
+            modifiersFrom(HardwareKeyboard.instance.logicalKeysPressed),
+          );
     if (hotkey != null) _bind(hotkey);
   }
-
-  /// The capture field, listening for mouse buttons when [HotkeyRow.buttonOf]
-  /// asks it to.
-  Widget _listening(Widget child) => widget.buttonOf == null
-      ? child
-      : Listener(onPointerDown: _onPointerDown, child: child);
 
   void _startCapture() {
     setState(() {
@@ -237,8 +245,9 @@ class HotkeyRowState extends State<HotkeyRow> {
                 ),
                 const SizedBox(width: 12),
               ],
-              _listening(
-                Focus(
+              Listener(
+                onPointerDown: _onPointerDown,
+                child: Focus(
                   focusNode: _focus,
                   onKeyEvent: _onKey,
                   onFocusChange: (focused) {

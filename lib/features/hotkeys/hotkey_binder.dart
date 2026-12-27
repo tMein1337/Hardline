@@ -10,6 +10,7 @@ import '../overlay/overlay_controller.dart';
 import '../voice/livekit_call_controller.dart';
 import 'hotkey.dart';
 import 'hotkey_action.dart';
+import 'hotkey_keys.dart';
 import 'hotkeys_state.dart';
 
 /// Keeps the operating system's idea of the global chords in step with the
@@ -30,6 +31,12 @@ import 'hotkeys_state.dart';
 ///
 /// The transport is shared because there is only one: a single hidden message
 /// window in the runner receives every `WM_HOTKEY` and forwards it by id.
+///
+/// **Mouse buttons take another road.** No system registers one as a hotkey,
+/// so the runner watches the bound buttons and reports each press, and which
+/// action it means is decided here. A watch takes nothing from other programs
+/// but does look at the mouse everywhere, so the call's are only watched
+/// while there is a call: outside one they would do nothing anyway.
 class HotkeyBinder {
   HotkeyBinder({
     required this.channel,
@@ -38,6 +45,7 @@ class HotkeyBinder {
     this.onStartShare,
   }) {
     _subscription = channel.hotkeys.listen(_onHotkey);
+    _mouseSubscription = channel.mouseButtons.listen(_onMouseButton);
   }
 
   final OverlayChannel channel;
@@ -49,6 +57,7 @@ class HotkeyBinder {
   final Future<void> Function()? onStartShare;
 
   StreamSubscription<int>? _subscription;
+  StreamSubscription<Hotkey>? _mouseSubscription;
   bool _disposed = false;
 
   /// What Windows currently holds on our behalf, after gating.
@@ -57,6 +66,9 @@ class HotkeyBinder {
   /// absent here, which is what makes switching the overlay on register it and
   /// switching it off release it, with no separate bookkeeping.
   Map<HotkeyAction, Hotkey> _bound = const {};
+
+  /// The chords on mouse buttons the runner is watching for, after gating.
+  Map<HotkeyAction, Hotkey> _watched = const {};
 
   /// The tail of the queue [apply] runs on.
   Future<void> _applying = Future<void>.value();
@@ -89,12 +101,17 @@ class HotkeyBinder {
 
     final releases = [
       for (final action in _bound.keys) channel.unregisterHotkey(action.id),
+      if (_watched.isNotEmpty) channel.watchMouseButtons(const {}),
     ];
     _bound = const {};
+    _watched = const {};
 
     final subscription = _subscription;
+    final mouseSubscription = _mouseSubscription;
     _subscription = null;
+    _mouseSubscription = null;
     await subscription?.cancel();
+    await mouseSubscription?.cancel();
     await Future.wait(releases);
     _rejected.dispose();
   }
@@ -126,19 +143,26 @@ class HotkeyBinder {
     if (_disposed) return;
 
     final desired = <HotkeyAction, Hotkey>{};
+    final watched = <HotkeyAction, Hotkey>{};
     for (final action in HotkeyAction.values) {
       if (action.gate == HotkeyGate.overlayEnabled && !overlayEnabled) continue;
       final hotkey = next[action];
       if (hotkey == null || !hotkey.isBound) continue;
-      desired[action] = hotkey;
+      if (!isMouseHotkey(hotkey)) {
+        desired[action] = hotkey;
+      } else if (action.gate != HotkeyGate.always || controller.isInCall) {
+        watched[action] = hotkey;
+      }
     }
 
-    if (mapEquals(desired, _bound)) return;
+    if (mapEquals(desired, _bound) && mapEquals(watched, _watched)) return;
 
     final previous = _bound;
+    final previouslyWatched = _watched;
     // Recorded before the first await rather than after the last, so a
     // `dispose` arriving mid-pass releases what this pass is about to hold.
     _bound = desired;
+    _watched = watched;
     final rejected = {..._rejected.value};
 
     // Releases first, then registrations. Windows refuses a chord that is
@@ -170,14 +194,42 @@ class HotkeyBinder {
       }
     }
 
+    if (!mapEquals(watched, previouslyWatched)) {
+      if (_disposed) return;
+      rejected.removeAll(
+        previouslyWatched.keys.where((action) => !desired.containsKey(action)),
+      );
+      final ok = await channel.watchMouseButtons({
+        for (final hotkey in watched.values) hotkey.key,
+      });
+      if (!ok) rejected.addAll(watched.keys);
+    }
+
     if (_disposed) return;
     if (!setEquals(rejected, _rejected.value)) _rejected.value = rejected;
   }
 
   void _onHotkey(int id) {
     final action = HotkeyAction.byId(id);
-    if (action == null) return;
+    if (action != null) _run(action);
+  }
 
+  /// A watched button went down, with whatever modifiers were held.
+  ///
+  /// The chord as pressed comes first. Failing that, a button bound on its own
+  /// still counts: in a game Shift or Ctrl is often held to run or crouch, and
+  /// muting must not depend on standing still.
+  void _onMouseButton(Hotkey pressed) {
+    HotkeyAction? boundTo(Hotkey hotkey) => _watched.entries
+        .where((entry) => entry.value == hotkey)
+        .firstOrNull
+        ?.key;
+    final action =
+        boundTo(pressed) ?? boundTo(Hotkey(modifiers: 0, key: pressed.key));
+    if (action != null) _run(action);
+  }
+
+  void _run(HotkeyAction action) {
     switch (action) {
       // The overlay's chords deliberately do not check for a call. Hiding the
       // HUD or dragging it into place are both things somebody may want to do

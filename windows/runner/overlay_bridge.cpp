@@ -8,7 +8,9 @@
 #include <psapi.h>
 
 #include <cwctype>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -35,6 +37,24 @@ constexpr USHORT kUsageKeyboard = 0x06;
 
 bool IsMouseKey(int key) {
   return key == VK_MBUTTON || key == VK_XBUTTON1 || key == VK_XBUTTON2;
+}
+
+// The buttons a raw mouse report says went down, as virtual-key codes.
+std::vector<int> ButtonsPressed(USHORT flags) {
+  std::vector<int> pressed;
+  if (flags & RI_MOUSE_MIDDLE_BUTTON_DOWN) pressed.push_back(VK_MBUTTON);
+  if (flags & RI_MOUSE_BUTTON_4_DOWN) pressed.push_back(VK_XBUTTON1);
+  if (flags & RI_MOUSE_BUTTON_5_DOWN) pressed.push_back(VK_XBUTTON2);
+  return pressed;
+}
+
+// The modifiers held right now, as the MOD_* bits `RegisterHotKey` takes.
+int HeldModifiers() {
+  int modifiers = 0;
+  if (::GetAsyncKeyState(VK_MENU) & 0x8000) modifiers |= MOD_ALT;
+  if (::GetAsyncKeyState(VK_CONTROL) & 0x8000) modifiers |= MOD_CONTROL;
+  if (::GetAsyncKeyState(VK_SHIFT) & 0x8000) modifiers |= MOD_SHIFT;
+  return modifiers;
 }
 
 // Raw input reports the generic Shift, Ctrl and Alt. Push to talk stores the
@@ -424,6 +444,20 @@ void OverlayBridge::HandleCall(const MethodCall& call,
     return;
   }
 
+  if (method == "watchMouseButtons") {
+    std::set<int> buttons;
+    const EncodableValue* value = Lookup(map, "buttons");
+    if (value && std::holds_alternative<EncodableList>(*value)) {
+      for (const EncodableValue& entry : std::get<EncodableList>(*value)) {
+        if (!std::holds_alternative<int32_t>(entry)) continue;
+        const int button = std::get<int32_t>(entry);
+        if (IsMouseKey(button)) buttons.insert(button);
+      }
+    }
+    result->Success(EncodableValue(WatchMouseButtons(std::move(buttons))));
+    return;
+  }
+
   if (method == "setPushToTalkKey") {
     result->Success(EncodableValue(SetPushToTalkKey(IntArg(map, "key", 0))));
     return;
@@ -469,30 +503,39 @@ bool OverlayBridge::SetPushToTalkKey(int key) {
   // input reports every movement, a thousand times a second on a gaming
   // mouse, and none of that is wanted for a key on the keyboard.
   const bool want_keyboard = key != 0 && !IsMouseKey(key);
-  const bool want_mouse = key != 0 && IsMouseKey(key);
 
-  bool ok = true;
+  push_to_talk_key_ = key;
+  bool ok = UpdateRawMouse();
   if (want_keyboard != raw_keyboard_) {
     if (RegisterRawDevice(kUsageKeyboard, message_window_, want_keyboard)) {
       raw_keyboard_ = want_keyboard;
     } else {
-      ok = !want_keyboard;
-    }
-  }
-  if (want_mouse != raw_mouse_) {
-    if (RegisterRawDevice(kUsageMouse, message_window_, want_mouse)) {
-      raw_mouse_ = want_mouse;
-    } else {
-      ok = ok && !want_mouse;
+      ok = ok && !want_keyboard;
     }
   }
 
-  push_to_talk_key_ = ok ? key : 0;
+  if (!ok) push_to_talk_key_ = 0;
   return ok;
 }
 
+bool OverlayBridge::WatchMouseButtons(std::set<int> buttons) {
+  if (!buttons.empty() && !message_window_) return false;
+  watched_buttons_ = std::move(buttons);
+  const bool ok = UpdateRawMouse();
+  if (!ok) watched_buttons_.clear();
+  return ok;
+}
+
+bool OverlayBridge::UpdateRawMouse() {
+  const bool want = IsMouseKey(push_to_talk_key_) || !watched_buttons_.empty();
+  if (want == raw_mouse_) return true;
+  if (!RegisterRawDevice(kUsageMouse, message_window_, want)) return !want;
+  raw_mouse_ = want;
+  return true;
+}
+
 void OverlayBridge::OnRawInput(HRAWINPUT handle) {
-  if (push_to_talk_key_ == 0) return;
+  if (push_to_talk_key_ == 0 && watched_buttons_.empty()) return;
 
   // Keyboard and mouse reports both fit in a RAWINPUT; nothing else is
   // registered. Anything larger fails the call and is ignored.
@@ -520,6 +563,16 @@ void OverlayBridge::OnRawInput(HRAWINPUT handle) {
 
   if (input.header.dwType == RIM_TYPEMOUSE) {
     const USHORT flags = input.data.mouse.usButtonFlags;
+    // Nearly every report is a movement, and none of those are of interest.
+    if (flags == 0) return;
+    for (const int button : ButtonsPressed(flags)) {
+      if (watched_buttons_.count(button) == 0) continue;
+      Emit("mouseButton",
+           EncodableValue(EncodableMap{
+               {EncodableValue("key"), EncodableValue(button)},
+               {EncodableValue("modifiers"), EncodableValue(HeldModifiers())},
+           }));
+    }
     USHORT down = 0;
     USHORT up = 0;
     switch (push_to_talk_key_) {

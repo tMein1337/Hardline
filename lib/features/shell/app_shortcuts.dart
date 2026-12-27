@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -58,10 +59,14 @@ final _shownRoomIdsProvider = Provider<Set<String>>((ref) {
 });
 
 class _AppShortcutsState extends ConsumerState<AppShortcuts> {
+  /// The mouse buttons down as of the last pointer event.
+  int _buttons = 0;
+
   @override
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_onKey);
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
     // Not during build: the room open at start counts as visited too.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -74,6 +79,7 @@ class _AppShortcutsState extends ConsumerState<AppShortcuts> {
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onKey);
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
     super.dispose();
   }
 
@@ -84,7 +90,28 @@ class _AppShortcutsState extends ConsumerState<AppShortcuts> {
       ref.read(appHotkeysProvider),
       HardwareKeyboard.instance.logicalKeysPressed,
     );
-    if (action == null) return false;
+    return action != null && _run(action);
+  }
+
+  /// A chord may end in a mouse button as well, wherever in the window it is
+  /// pressed. The press also goes on to what is under the pointer.
+  void _onPointer(PointerEvent event) {
+    if (!mounted || event.kind != PointerDeviceKind.mouse) return;
+    if (event.viewId != View.of(context).viewId) return;
+    // A button pressed while another is held is a move, not a down.
+    final before = _buttons;
+    _buttons = event is PointerCancelEvent ? 0 : event.buttons;
+    final action = appMouseHotkeyFor(
+      _buttons & ~before,
+      ref.read(appHotkeysProvider),
+      HardwareKeyboard.instance.logicalKeysPressed,
+    );
+    if (action != null) _run(action);
+  }
+
+  /// Does what [action] says, or returns false when it is not for this window
+  /// or not now.
+  bool _run(AppHotkey action) {
     // The keyboard is the whole engine's, and a chat window is another view
     // of it: a key typed while one is in front is not for this window. Asked
     // of the windows, as the runner reports them, rather than of the focus,

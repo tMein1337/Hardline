@@ -146,7 +146,7 @@ What is stored and sent, in detail, is in [`privacy.md`](privacy.md).
 | `chat` | Timeline, composer, Markdown/HTML, reactions, threads, polls, voice messages, attachments, link previews, export |
 | `common` | Small shared widgets (avatars, images, tooltips, badges) |
 | `home` | Home view and "For you" |
-| `hotkeys` | Global shortcuts, registered with Windows |
+| `hotkeys` | Global shortcuts: keys are registered with the system, mouse buttons only watched |
 | `notifications` | Desktop notifications, push rules, timed mute, quiet hours |
 | `overlay` | The call overlay (second engine, see below) |
 | `people` | Presence, own status, profile cards, "New message" and creating group chats |

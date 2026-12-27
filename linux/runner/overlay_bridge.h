@@ -9,9 +9,13 @@
 
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 
 #include "overlay_window.h"
+
+// Xlib's `Display`, without Xlib's macros in every file that includes this.
+struct _XDisplay;
 
 // The app engine's side of the overlay on Linux: the `hardline/overlay`
 // control channel, the relay to the overlay engine, and on X11 the watches.
@@ -25,7 +29,9 @@
 //    same way it does for the windows niri reports on Wayland
 //    (lib/features/overlay/foreground_linux.dart).
 //  * **Global hotkeys.** X11 only, as passive key grabs on the root window.
-//    Wayland does not let one program take keys from the others.
+//    Wayland does not let one program take keys from the others. The ones on
+//    mouse buttons are watched through XInput 2 rather than grabbed: a grab
+//    would take the button from every other program.
 //  * **Opacity.** GTK cannot fade a whole window on Wayland, so `setOpacity`
 //    is passed to the overlay engine, which fades what it paints.
 //  * **Not done:** capture exclusion (no such thing on Linux), the colour key
@@ -64,11 +70,18 @@ class OverlayBridge {
   // X11 only; false (and nothing done) anywhere else.
   bool RegisterHotkey(int id, int modifiers, int key);
   void UnregisterHotkey(int id);
+  // Win32 virtual-key codes; empty stops watching.
+  bool WatchMouseButtons(std::set<int> buttons);
   FlValue* ForegroundApp();
   void ReportForeground();
 #ifdef GDK_WINDOWING_X11
   static GdkFilterReturn FilterRootEvent(GdkXEvent* xevent, GdkEvent* event,
                                          gpointer self);
+#ifdef HARDLINE_XINPUT
+  static gboolean OnMouseEvents(gint fd, GIOCondition condition,
+                                gpointer self);
+  void ReportMouseButton(int key);
+#endif
 #endif
 
   FlMethodChannel* control_ = nullptr;
@@ -94,6 +107,15 @@ class OverlayBridge {
     bool held;
   };
   std::map<int, Grab> grabs_;
+
+  // The mouse buttons hotkeys are bound to, and the connection they are
+  // watched on while there are any.
+  std::set<int> watched_buttons_;
+#if defined(GDK_WINDOWING_X11) && defined(HARDLINE_XINPUT)
+  _XDisplay* mouse_display_ = nullptr;
+  guint mouse_source_ = 0;
+  int xinput_opcode_ = 0;
+#endif
 };
 
 #endif  // RUNNER_OVERLAY_BRIDGE_H_

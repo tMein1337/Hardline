@@ -164,22 +164,9 @@ AppHotkey? appHotkeyFor(
   if (event is! KeyDownEvent) return null;
   final key = appVirtualKeyFor(event.logicalKey);
   if (key == null) return null;
-  var modifiers = modifiersFrom(pressed);
-  if (!kIsWeb &&
-      Platform.isMacOS &&
-      (pressed.contains(LogicalKeyboardKey.metaLeft) ||
-          pressed.contains(LogicalKeyboardKey.metaRight))) {
-    modifiers |= HotkeyModifier.control;
-  }
-  AppHotkey? boundTo(int key, int modifiers) {
-    for (final entry in bindings.entries) {
-      final chord = entry.value;
-      if (chord.isBound && chord.key == key && chord.modifiers == modifiers) {
-        return entry.key;
-      }
-    }
-    return null;
-  }
+  final modifiers = _appModifiersFrom(pressed);
+  AppHotkey? boundTo(int key, int modifiers) =>
+      _boundTo(bindings, Hotkey(modifiers: modifiers, key: key));
 
   return boundTo(key, modifiers) ??
       // Many layouts, the German one among them, have the slash on Shift+7.
@@ -189,4 +176,27 @@ AppHotkey? appHotkeyFor(
       (modifiers & HotkeyModifier.shift != 0 && (key == 0x37 || key == kVkSlash)
           ? boundTo(kVkSlash, modifiers & ~HotkeyModifier.shift)
           : null);
+}
+
+/// Which in-app chord a press of the mouse [buttons] is, if any.
+AppHotkey? appMouseHotkeyFor(
+  int buttons,
+  Map<AppHotkey, Hotkey> bindings,
+  Set<LogicalKeyboardKey> pressed,
+) => switch (mouseHotkeyFor(buttons, _appModifiersFrom(pressed))) {
+  final Hotkey chord => _boundTo(bindings, chord),
+  null => null,
+};
+
+AppHotkey? _boundTo(Map<AppHotkey, Hotkey> bindings, Hotkey chord) =>
+    bindings.entries.where((entry) => entry.value == chord).firstOrNull?.key;
+
+int _appModifiersFrom(Set<LogicalKeyboardKey> pressed) {
+  final modifiers = modifiersFrom(pressed);
+  final command =
+      !kIsWeb &&
+      Platform.isMacOS &&
+      (pressed.contains(LogicalKeyboardKey.metaLeft) ||
+          pressed.contains(LogicalKeyboardKey.metaRight));
+  return command ? modifiers | HotkeyModifier.control : modifiers;
 }
