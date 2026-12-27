@@ -198,7 +198,8 @@ void main() {
     final slider = tester.widget<Slider>(find.byType(Slider));
     slider.onChangeEnd!(1.4);
     await tester.pump();
-    expect(find.text('140%'), findsWidgets);
+    // Only in the card: the row in the room list never shows a figure.
+    expect(find.text('140%'), findsOneWidget);
     slider.onChangeEnd!(1.02);
     await tester.pump();
     expect(
@@ -208,7 +209,6 @@ void main() {
           .micVolume,
       1,
     );
-    // The row's badge is gone, the card's figure stays.
     expect(find.text('100%'), findsOneWidget);
   });
 
