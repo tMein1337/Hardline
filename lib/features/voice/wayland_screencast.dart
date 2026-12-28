@@ -18,23 +18,13 @@ import 'package:webrtc_interface/webrtc_interface.dart';
 /// One running screen share from the xdg-desktop-portal.
 @immutable
 class WaylandShare {
-  const WaylandShare({
-    required this.sessionId,
-    required this.stream,
-    this.audioStream,
-  });
+  const WaylandShare({required this.sessionId, required this.stream});
 
   /// Opaque, unique per share. Also the share's `sourceId` in the call.
   final String sessionId;
 
   /// A local stream with one video track, fed by the portal's PipeWire stream.
   final MediaStream stream;
-
-  /// When asked for and the sound server answered: a local stream with one
-  /// audio track, the sound of every program but Hardline. A stream of its
-  /// own, because LiveKit disposes a track's whole stream when a publish
-  /// fails, and a failed sound must not take the picture with it.
-  final MediaStream? audioStream;
 }
 
 /// Screen sharing on Linux Wayland, through `linux/screencast/`.
@@ -72,22 +62,12 @@ class WaylandScreencast {
 
   /// Shows the desktop's picker and starts sharing what was picked.
   ///
-  /// With [withAudio], the sound of every other program goes along, as on
-  /// Windows when a whole screen is shared: the portal does not say what was
-  /// picked, so there is no one window to take the sound of. Hardline's own
-  /// sound, the call itself, is left out. A share whose sound could not be
-  /// started still starts, silent, as one on Windows with nothing playing.
-  ///
   /// At most [fps] frames a second are captured.
   ///
   /// Null when the user cancelled the picker. Throws [PlatformException] when
   /// the portal or PipeWire failed.
-  static Future<WaylandShare?> start({
-    bool withAudio = false,
-    int fps = 30,
-  }) async {
+  static Future<WaylandShare?> start({int fps = 30}) async {
     final answer = await _methods.invokeMapMethod<String, dynamic>('start', {
-      'audio': withAudio,
       'fps': fps,
     });
     if (answer == null) return null;
@@ -102,23 +82,49 @@ class WaylandScreencast {
           'enabled': true,
         },
       ]);
-    final audioStreamId = answer['audioStreamId'] as String?;
-    final audioTrackId = answer['audioTrackId'] as String?;
-    final audioStream = audioStreamId == null || audioTrackId == null
-        ? null
-        : (MediaStreamNative(audioStreamId, 'local')..setMediaTracks(<dynamic>[
-            <String, dynamic>{
-              'id': audioTrackId,
-              'label': audioTrackId,
-              'kind': 'audio',
-              'enabled': true,
-            },
-          ], const <dynamic>[]));
-    return WaylandShare(
-      sessionId: sessionId,
-      stream: stream,
-      audioStream: audioStream,
-    );
+    return WaylandShare(sessionId: sessionId, stream: stream);
+  }
+
+  /// Starts the sound of [sessionId]: that of every other program, as on
+  /// Windows when a whole screen is shared, since the portal does not say what
+  /// was picked. Hardline's own sound, the call itself, is left out.
+  ///
+  /// Answers with a local stream of its own with one audio track, because
+  /// LiveKit disposes a track's whole stream when a publish fails, and a
+  /// failed sound must not take the picture with it. Null when the share is
+  /// gone or the sound could not be started; the share goes on without it.
+  ///
+  /// The four switches say how the call's microphone is processed, not this
+  /// sound, which goes out as it is. WebRTC keeps one such setting for
+  /// everything sent and takes the one published last, so the sound has to
+  /// carry the microphone's or it would change it. They cannot be changed
+  /// later: let go of the old stream and start the sound again.
+  static Future<MediaStream?> startAudio(
+    String sessionId, {
+    required bool echoCancellation,
+    required bool noiseSuppression,
+    required bool autoGainControl,
+    required bool highPassFilter,
+  }) async {
+    final answer = await _methods
+        .invokeMapMethod<String, dynamic>('startAudio', {
+          'sessionId': sessionId,
+          'echoCancellation': echoCancellation,
+          'noiseSuppression': noiseSuppression,
+          'autoGainControl': autoGainControl,
+          'highPassFilter': highPassFilter,
+        });
+    if (answer == null) return null;
+    final trackId = answer['trackId'] as String;
+    return MediaStreamNative(answer['streamId'] as String, 'local')
+      ..setMediaTracks(<dynamic>[
+        <String, dynamic>{
+          'id': trackId,
+          'label': trackId,
+          'kind': 'audio',
+          'enabled': true,
+        },
+      ], const <dynamic>[]);
   }
 
   /// Stops the capture of [sessionId]. Unknown ids are ignored, so this is
