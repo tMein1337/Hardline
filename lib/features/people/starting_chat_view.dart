@@ -6,7 +6,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:matrix/matrix.dart';
 
 import '../../l10n/l10n.dart';
 import '../../theme/theme_context.dart';
@@ -189,11 +188,7 @@ class _Status extends ConsumerWidget {
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 360),
             child: Text(
-              switch (chat.error) {
-                TimeoutException() => l10n.homeserverDidNotAnswer,
-                MatrixException(:final errorMessage) => errorMessage,
-                final error => '$error',
-              },
+              startingChatReason(chat.error!),
               style: context.text.subtitle,
               textAlign: TextAlign.center,
             ),

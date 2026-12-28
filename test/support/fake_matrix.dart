@@ -480,9 +480,24 @@ class FakeMatrixClient extends Client {
   /// People with devices that can read encrypted messages.
   final Set<String> withKeys = {};
 
+  /// Homeservers that do not answer when asked for somebody's devices.
+  final Set<String> unreachable = {};
+
   @override
-  Future<bool> userOwnsEncryptionKeys(String userId) async =>
-      withKeys.contains(userId);
+  Future<QueryKeysResponse> queryKeys(
+    Map<String, List<String>> deviceKeys, {
+    int? timeout,
+  }) async => QueryKeysResponse(
+    deviceKeys: {
+      for (final userId in deviceKeys.keys)
+        if (withKeys.contains(userId))
+          userId: {'DEVICE': MatrixDeviceKeys(userId, 'DEVICE', [], {}, {})},
+    },
+    failures: {
+      for (final userId in deviceKeys.keys)
+        if (unreachable.contains(userId.domain)) userId.domain!: {},
+    },
+  );
 
   /// The list of direct chats, which comes back down sync at once. Anything
   /// else goes the usual way, to [httpClient].
@@ -500,6 +515,9 @@ class FakeMatrixClient extends Client {
 
   /// Holds back `/createRoom` until it completes.
   Completer<void>? createGate;
+
+  /// Holds back the sync that brings a room made here until it completes.
+  Completer<void>? arrivalGate;
 
   /// Makes the room and brings it down sync with the state it was asked for.
   @override
@@ -527,20 +545,28 @@ class FakeMatrixClient extends Client {
       powerLevels: powerLevelContentOverride ?? const {},
     ));
     final id = '!created${created.length}:example.org';
-    addRoom(
-      id,
-      name: name,
-      creator: me,
-      levels: {me: 100},
-      powerLevels: powerLevelContentOverride ?? const {},
-    );
-    for (final event in initialState ?? const <StateEvent>[]) {
-      state(id, event.type, event.content, stateKey: event.stateKey ?? '');
+    void arrive() {
+      addRoom(
+        id,
+        name: name,
+        creator: me,
+        levels: {me: 100},
+        powerLevels: powerLevelContentOverride ?? const {},
+      );
+      for (final event in initialState ?? const <StateEvent>[]) {
+        state(id, event.type, event.content, stateKey: event.stateKey ?? '');
+      }
+      for (final userId in invite ?? const <String>[]) {
+        _membership(id, userId, Membership.invite);
+      }
+      synced();
     }
-    for (final userId in invite ?? const <String>[]) {
-      _membership(id, userId, Membership.invite);
+
+    if (arrivalGate case final gate?) {
+      unawaited(gate.future.then((_) => arrive()));
+    } else {
+      arrive();
     }
-    synced();
     return id;
   }
 

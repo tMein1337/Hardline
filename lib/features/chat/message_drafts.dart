@@ -3,6 +3,8 @@
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../shell/selection_providers.dart';
+
 /// Unsent message text, per room.
 ///
 /// The same shape and the same reasoning as `AttachmentDrafts` next door:
@@ -50,6 +52,12 @@ class MessageDrafts extends Notifier<Map<String, String>> {
 
   /// Called after a successful send.
   void clear(String roomId) => set(roomId, '');
+
+  /// Forgets what was typed for direct chats still being made.
+  void clearStarting() {
+    if (!state.keys.any(isStartingChat)) return;
+    state = {...state}..removeWhere((id, _) => isStartingChat(id));
+  }
 
   /// Forgets everything, for when the setting is switched off here.
   ///

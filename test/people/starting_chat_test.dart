@@ -180,6 +180,95 @@ void main() {
     expect(container.read(selectedRoomIdProvider), _made);
   });
 
+  testWidgets('a room that comes late after all is opened', (tester) async {
+    final gate = client.arrivalGate = Completer<void>();
+    await pump(tester);
+    final done = message(tester);
+    await step(tester);
+    await tester.enterText(find.byKey(_field), 'Hey');
+    await tester.pump(const Duration(seconds: 31));
+    expect(await done, isNull);
+    await step(tester);
+    expect(find.text('The homeserver did not answer.'), findsOneWidget);
+    gate.complete();
+    await step(tester);
+    expect(find.byKey(_tile), findsNothing);
+    expect(container.read(selectedRoomIdProvider), _made);
+    expect(container.read(messageDraftsProvider), {_made: 'Hey'});
+  });
+
+  testWidgets('goes on with a room the homeserver answers late with', (
+    tester,
+  ) async {
+    final gate = client.createGate = Completer<void>();
+    await pump(tester);
+    final done = message(tester);
+    await step(tester);
+    await tester.pump(const Duration(seconds: 61));
+    expect(await done, isNull);
+    await step(tester);
+    expect(find.byKey(const Key('starting_chat_failed')), findsOneWidget);
+    gate.complete();
+    await step(tester);
+    expect(client.created, hasLength(1));
+    expect(container.read(selectedRoomIdProvider), _made);
+  });
+
+  testWidgets('is not made unencrypted because a server is away', (
+    tester,
+  ) async {
+    client.unreachable.add('example.org');
+    await pump(tester);
+    expect(await message(tester), isNull);
+    await step(tester);
+    expect(client.created, isEmpty);
+    expect(find.text('Their homeserver did not answer.'), findsOneWidget);
+  });
+
+  testWidgets('a room already open in the other pane is not shown twice', (
+    tester,
+  ) async {
+    client.refuse['account-data'] = FakeMatrixClient.forbidden();
+    await pump(tester);
+    await message(tester);
+    await step(tester);
+    await tester.enterText(find.byKey(_field), 'Hey');
+    container.read(splitViewProvider.notifier)
+      ..openBeside(_id)
+      ..openFromList(spaceId: kHomeSpaceId, roomId: _made);
+    await step(tester);
+    await tester.enterText(find.byKey(const Key('composer_field')), 'Hi');
+    client.refuse.clear();
+    await tester.tap(find.byKey(const Key('starting_chat_retry')));
+    await step(tester);
+    expect(container.read(splitViewProvider).isOpen, isFalse);
+    expect(container.read(selectedRoomIdProvider), _made);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('composer_field')))
+          .controller!
+          .text,
+      'Hi\nHey',
+    );
+  });
+
+  test('what was typed stays with its account', () async {
+    final account = NotifierProvider<_Account, Client>(() => _Account(client));
+    final container = ProviderContainer(
+      overrides: [clientProvider.overrideWith((ref) => ref.watch(account))],
+    );
+    addTearDown(container.dispose);
+    container.listen(startingChatsProvider, (_, _) {});
+    await pumpEventQueue();
+    container.read(messageDraftsProvider.notifier)
+      ..set(_id, 'Hey')
+      ..set(_lenaRoom, 'Hi');
+    container.read(account.notifier).become(FakeMatrixClient());
+    container.read(startingChatsProvider);
+    await pumpEventQueue();
+    expect(container.read(messageDraftsProvider), {_lenaRoom: 'Hi'});
+  });
+
   testWidgets('closing a failed one takes it away', (tester) async {
     client.refuse['create'] = FakeMatrixClient.forbidden();
     await pump(tester);
@@ -279,4 +368,15 @@ void main() {
     expect(find.byKey(const Key('phone_chat')), findsOneWidget);
     expect(container.read(selectedRoomIdProvider), _made);
   });
+}
+
+class _Account extends Notifier<Client> {
+  _Account(this._first);
+
+  final Client _first;
+
+  @override
+  Client build() => _first;
+
+  void become(Client client) => state = client;
 }

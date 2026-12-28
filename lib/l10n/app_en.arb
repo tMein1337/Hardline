@@ -1575,6 +1575,7 @@
     }
   },
   "homeserverDidNotAnswer": "The homeserver did not answer.",
+  "theirHomeserverDidNotAnswer": "Their homeserver did not answer.",
   "homeserverCouldNotGet": "Your homeserver could not get the directory of that server ({errorMessage}).",
   "@homeserverCouldNotGet": {
     "placeholders": {

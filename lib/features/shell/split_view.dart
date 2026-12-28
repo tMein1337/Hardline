@@ -170,14 +170,19 @@ class SplitView extends Notifier<SplitViewState> {
   void close() => state = const SplitViewState();
 
   /// Puts [to] in the pane that shows [from], or closes that when there is
-  /// nothing to put there. The focus stays where it is.
+  /// nothing to put there or the first pane shows it. The focus stays where it
+  /// is.
   void replace(String from, String? to) {
+    final selected = ref.read(selectedRoomIdsProvider.notifier);
     if (state.roomId == from) {
-      state = to == null
-          ? const SplitViewState()
-          : SplitViewState(roomId: to, secondFocused: state.secondFocused);
+      if (to == null || to == ref.read(selectedRoomIdProvider)) {
+        close();
+      } else {
+        state = SplitViewState(roomId: to, secondFocused: state.secondFocused);
+        selected.forget(to);
+      }
     }
-    ref.read(selectedRoomIdsProvider.notifier).replace(from, to);
+    selected.replace(from, to);
   }
 
   /// How often a pane was given the focus, also when it had it.

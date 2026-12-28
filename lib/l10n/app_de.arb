@@ -871,6 +871,7 @@
   "homeserverCallServerGitHub": "Dein Homeserver und sein Anrufserver, und GitHub für die Update-Prüfung. Der Entwickler bekommt nichts.",
   "homeserverConsidersPasswordToo": "Dieser Homeserver hält das Passwort für zu schwach. {errorMessage}",
   "homeserverDidNotAnswer": "Der Homeserver hat nicht geantwortet.",
+  "theirHomeserverDidNotAnswer": "Der Homeserver dieser Person hat nicht geantwortet.",
   "homeserverCouldNotGet": "Dein Homeserver konnte das Verzeichnis dieses Servers nicht abrufen ({errorMessage}).",
   "homeserverDidNotAccept": "Der Homeserver hat die Anmeldung aus dem Browser nicht angenommen. Bitte versuche es noch einmal.",
   "homeserverDidNotAcceptRegistration": "Der Homeserver hat die Registrierung nicht angenommen, obwohl jeder Schritt erledigt war. Versuche es über seine eigene Registrierungsseite.",

@@ -53,7 +53,7 @@ Future<String?> messagePerson(
   // Somewhere else by now: the chat that says so is not on screen.
   if (roomId == null && !providers.read(visibleRoomIdsProvider).contains(id)) {
     if (providers.read(startingChatProvider(id))?.error case final error?) {
-      notices?.failed(l10n.couldNotStartChat(error));
+      notices?.failed(l10n.couldNotStartChat(startingChatReason(error)));
     }
   }
   return roomId;
