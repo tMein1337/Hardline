@@ -647,7 +647,9 @@ void main() {
     client.loggedOut = true;
     client.onLoginStateChanged.add(LoginState.loggedOut);
     await step(tester);
-    client.loggedOut = false;
+    client
+      ..loggedOut = false
+      ..me = '@next:example.org';
     client.onLoginStateChanged.add(LoginState.loggedIn);
     await step(tester);
     gate.complete();
@@ -817,7 +819,7 @@ void main() {
   testWidgets('does not wait forever for a room the sync never brings', (
     tester,
   ) async {
-    client.refuse['create'] = FakeMatrixClient.forbidden();
+    client.refuse['create'] = Exception('504');
     await pump(tester);
     await message(tester);
     await step(tester);
@@ -953,6 +955,31 @@ void main() {
     expect(client.created, hasLength(1));
     expect(client.directChats[_sofia], [_made]);
     expect(container.read(startingChatsProvider), isEmpty);
+  });
+
+  test('files a chat later that was not when the account changed', () async {
+    final account = NotifierProvider<_Account, Client>(() => _Account(client));
+    final container = ProviderContainer(
+      overrides: [
+        clientProvider.overrideWith((ref) => ref.watch(account)),
+        prefsProvider.overrideWithValue(await _emptyPrefs()),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.listen(startingChatsProvider, (_, _) {});
+    client.refuse['account-data'] = FakeMatrixClient.forbidden();
+    final starting = container.read(startingChatsProvider.notifier);
+    expect(await starting.start(_sofia), _made);
+    container.read(account.notifier).become(FakeMatrixClient(me: '@b:b.org'));
+    container.read(startingChatsProvider);
+    await pumpEventQueue();
+    client.refuse.clear();
+    container.read(account.notifier).become(client);
+    container.read(startingChatsProvider);
+    expect(starting.justMade(_sofia), _made);
+    client.synced();
+    await pumpEventQueue();
+    expect(client.directChats[_sofia], [_made]);
   });
 
   test('stays when the same account is signed in to again', () async {

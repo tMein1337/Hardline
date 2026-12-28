@@ -31,7 +31,7 @@ class FakeMatrixClient extends Client {
     : super('fake', database: _NoDatabase());
 
   /// Who this client is signed in as.
-  final String me;
+  String me;
   bool loggedOut = false;
 
   @override

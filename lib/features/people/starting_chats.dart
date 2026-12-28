@@ -105,11 +105,12 @@ class _Session {
 
 /// What an account that is switched away from leaves behind.
 class _Left {
-  _Left(this.chats, this.made, this.roomsBefore);
+  _Left(this.chats, this.made, this.roomsBefore, this.filed);
 
   final List<StartingChat> chats;
   final Map<String, String> made;
   final Map<String, Set<String>> roomsBefore;
+  final Map<String, String> filed;
   final typed = <String, String>{};
 }
 
@@ -183,7 +184,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
     final last = before == null ? null : _session._me;
     final left = before == null
         ? null
-        : _Left(before, {..._made}, {..._roomsBefore});
+        : _Left(before, {..._made}, {..._roomsBefore}, {..._filed});
     if (last != null && left != null) _kept[last] = left;
     final syncs = client.onSync.stream.listen((_) => _settle(client));
     ref.onDispose(syncs.cancel);
@@ -227,6 +228,12 @@ class StartingChats extends Notifier<List<StartingChat>> {
     _calls.clear();
     _filed.clear();
     _unfiled.clear();
+    // Not known whether it was written: to be on the safe side, once more.
+    for (final MapEntry(key: roomId, value: userId)
+        in (kept?.filed ?? const <String, String>{}).entries) {
+      _filed[roomId] = userId;
+      _unfiled[roomId] = clock();
+    }
     _toldOf(null);
     _marking = Future.value();
     _typingIn = _focusNext = null;
@@ -488,6 +495,10 @@ class StartingChats extends Notifier<List<StartingChat>> {
     }
     try {
       return await made.timeout(_kCreatePatience);
+    } on MatrixException {
+      // Refused, so there is no room to look for.
+      _roomsBefore.remove(userId);
+      rethrow;
     } on TimeoutException {
       // Trying again waits for the same answer once more, then gives it up.
       if (waiting != null && identical(_making[userId], made)) {
@@ -691,9 +702,11 @@ class StartingChats extends Notifier<List<StartingChat>> {
 
   /// The direct chat made for [userId] that the sync does not call one yet.
   String? justMade(String userId) {
-    final roomId = _became[startingChatId(userId)];
-    if (roomId == null || !_filed.containsKey(roomId)) return null;
-    return _isIn(ref.read(clientProvider), roomId) ? roomId : null;
+    if (_of(userId) != null) return null;
+    final client = ref.read(clientProvider);
+    return _filed.keys
+        .where((id) => _filed[id] == userId && _isIn(client, id))
+        .firstOrNull;
   }
 
   /// The room of the chat with [userId] once it is there, also after a failure:
