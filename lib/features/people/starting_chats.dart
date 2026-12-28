@@ -22,9 +22,12 @@ import '../shell/split_view.dart';
 /// failure, to be tried again.
 const _kArrivalPatience = Duration(seconds: 30);
 
-/// How long to wait for the sync that files the room under direct messages.
-/// The chat opens without it, too.
+/// How long to wait for the room to be filed under direct messages, so that it
+/// does not show up among the other rooms first. The chat opens without, too.
 const _kMarkPatience = Duration(seconds: 5);
+
+/// How long to leave the homeserver alone when it could not be filed.
+const _kMarkPause = Duration(seconds: 30);
 
 /// How long the homeserver may take to answer. Without a limit of our own, a
 /// connection that stalls would leave the chat starting for good.
@@ -120,6 +123,13 @@ class StartingChats extends Notifier<List<StartingChat>> {
   /// Whose direct chat a room is, until a sync says so as well.
   final _filed = <String, String>{};
 
+  /// The ones of them the homeserver has not been told of, and when to try
+  /// again.
+  final _unfiled = <String, DateTime>{};
+
+  @visibleForTesting
+  DateTime Function() clock = DateTime.now;
+
   /// Told of the room of each person once it is there, see [made].
   final _waiting = <String, Completer<String?>>{};
 
@@ -158,6 +168,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
     _made.clear();
     _roomsBefore.clear();
     _filed.clear();
+    _unfiled.clear();
     _toldOf(null);
     _marking = Future.value();
     _typingIn = _focusNext = null;
@@ -199,7 +210,11 @@ class StartingChats extends Notifier<List<StartingChat>> {
       if (_gone(session)) return null;
       _put(chat._with(roomId: roomId));
       await Future.wait([
-        _mark(session, userId, roomId),
+        _mark(
+          session,
+          userId,
+          roomId,
+        ).timeout(_kMarkPatience, onTimeout: () {}),
         _arrive(client, userId, roomId),
       ]);
       if (_gone(session)) return null;
@@ -226,6 +241,14 @@ class StartingChats extends Notifier<List<StartingChat>> {
   /// than expected, or was made from another device.
   void _settle(Client client) {
     _filed.removeWhere((roomId, userId) => _isFiled(client, userId, roomId));
+    final now = clock();
+    for (final MapEntry(key: roomId, value: due) in [..._unfiled.entries]) {
+      if (now.isBefore(due)) continue;
+      _unfiled.remove(roomId);
+      if (_filed[roomId] case final userId? when _isIn(client, roomId)) {
+        unawaited(_mark(_session, userId, roomId));
+      }
+    }
     for (final chat in state.where((chat) => chat.failed).toList()) {
       final roomId = client.getDirectChatFromUserId(chat.userId);
       if (roomId != null && _isIn(client, roomId)) {
@@ -394,7 +417,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
   /// Files a room nobody waits for any more: it has the person invited, and is
   /// where the next chat with them goes on.
   void _markClosed(_Session session, String userId, String roomId) =>
-      _mark(session, userId, roomId).ignore();
+      unawaited(_mark(session, userId, roomId));
 
   static bool _known(Client client, String userId) =>
       client.userDeviceKeys[userId]?.deviceKeys.isNotEmpty ?? false;
@@ -417,8 +440,16 @@ class StartingChats extends Notifier<List<StartingChat>> {
   /// others as well, which can take a while, so this runs beside the rest.
   Future<void> _learnKeys(Client client, String userId) {
     if (_known(client, userId)) return Future.value();
-    return _learning[userId] ??= client
-        .updateUserDeviceKeys(additionalUsers: {userId})
+    // The SDK swallows a failure, and would then encrypt for nobody. When even
+    // that does not help, the chat is still worth more than none.
+    Future<void> learn() async {
+      for (var tries = 0; tries < 3 && !_known(client, userId); tries++) {
+        if (tries > 0) await Future<void>.delayed(const Duration(seconds: 2));
+        await client.updateUserDeviceKeys(additionalUsers: {userId});
+      }
+    }
+
+    return _learning[userId] ??= learn()
         .timeout(_kAnswerPatience, onTimeout: () {})
         .whenComplete(() {
           // Not as an expression: it would wait for the future it returns.
@@ -435,35 +466,44 @@ class StartingChats extends Notifier<List<StartingChat>> {
   }
 
   /// Files the room under direct messages, and waits for that to come back.
-  Future<void> _mark(_Session session, String userId, String roomId) {
+  /// Never fails: the chat can be used without, and it is tried again.
+  Future<void> _mark(_Session session, String userId, String roomId) async {
     final client = session.client;
     _filed[roomId] = userId;
-    final marked = _marking.then((_) async {
-      if (_gone(session)) return;
-      if (_isFiled(client, userId, roomId)) return;
-      // The whole list is written, so what is in it comes from the homeserver:
-      // the one here may be old, or missing before the first sync.
-      final chats = {...await _directChats(client).timeout(_kAnswerPatience)};
-      if (_gone(session)) return;
-      for (final MapEntry(key: roomId, value: userId) in _filed.entries) {
-        final rooms = chats[userId];
-        chats[userId] = {if (rooms is List) ...rooms, roomId}.toList();
-      }
-      await client
-          .setAccountData(client.userID!, 'm.direct', chats)
-          .timeout(_kAnswerPatience);
+    await (_marking = _marking.then((_) async {
+      if (_gone(session) || _isFiled(client, userId, roomId)) return;
       try {
-        await _until(
-          client,
-          () => _isFiled(client, userId, roomId),
-          _kMarkPatience,
-        );
-      } on TimeoutException {
-        // The homeserver has it; the list follows when the sync does.
+        await _writeDirectChats(session);
+      } catch (_) {
+        if (_gone(session)) return;
+        _unfiled[roomId] = clock().add(_kMarkPause);
       }
-    });
-    _marking = marked.then((_) {}, onError: (_) {});
-    return marked;
+    }));
+    if (_gone(session) || _unfiled.containsKey(roomId)) return;
+    try {
+      await _until(
+        client,
+        () => _isFiled(client, userId, roomId),
+        _kMarkPatience,
+      );
+    } on TimeoutException {
+      // The homeserver has it; the list follows when the sync does.
+    }
+  }
+
+  /// The whole list is written, so what is in it comes from the homeserver:
+  /// the one here may be old, or missing before the first sync.
+  Future<void> _writeDirectChats(_Session session) async {
+    final client = session.client;
+    final chats = {...await _directChats(client).timeout(_kAnswerPatience)};
+    if (_gone(session)) return;
+    for (final MapEntry(key: roomId, value: userId) in _filed.entries) {
+      final rooms = chats[userId];
+      chats[userId] = {if (rooms is List) ...rooms, roomId}.toList();
+    }
+    await client
+        .setAccountData(client.userID!, 'm.direct', chats)
+        .timeout(_kAnswerPatience);
   }
 
   static Future<Map<String, Object?>> _directChats(Client client) async {

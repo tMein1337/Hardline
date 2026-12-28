@@ -484,9 +484,34 @@ class FakeMatrixClient extends Client {
   /// Holds back the SDK's own look at everybody's devices until it completes.
   Completer<void>? keysGate;
 
+  /// How often that look at them fails, which the SDK says nothing about.
+  int keysFail = 0;
+  final _devices = <String, DeviceKeysList>{};
+
   @override
-  Future<void> updateUserDeviceKeys({Set<String>? additionalUsers}) async =>
-      keysGate?.future;
+  Map<String, DeviceKeysList> get userDeviceKeys => {
+    ...super.userDeviceKeys,
+    ..._devices,
+  };
+
+  @override
+  Future<void> updateUserDeviceKeys({Set<String>? additionalUsers}) async {
+    await keysGate?.future;
+    calls.add('devices ${additionalUsers?.join(',') ?? ''}');
+    if (keysFail > 0) {
+      keysFail--;
+      return;
+    }
+    for (final userId in withKeys.intersection(additionalUsers ?? {})) {
+      _devices[userId] = DeviceKeysList(userId, this)
+        ..deviceKeys = {
+          'DEVICE': DeviceKeys.fromMatrixDeviceKeys(
+            MatrixDeviceKeys(userId, 'DEVICE', [], {}, {}),
+            this,
+          ),
+        };
+    }
+  }
 
   /// Whether what is written to the list of direct chats comes down sync.
   bool directChatsSync = true;

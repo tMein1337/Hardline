@@ -171,13 +171,16 @@ void main() {
   });
 
   testWidgets('trying again does not make a second room', (tester) async {
-    client.refuse['account-data'] = FakeMatrixClient.forbidden();
+    final gate = client.arrivalGate = Completer<void>();
     await pump(tester);
-    expect(await message(tester), isNull);
+    unawaited(message(tester));
+    await step(tester);
+    await tester.pump(const Duration(seconds: 31));
     await step(tester);
     expect(client.created, hasLength(1));
-    client.refuse.clear();
     await tester.tap(find.byKey(const Key('starting_chat_retry')));
+    await step(tester);
+    gate.complete();
     await step(tester);
     expect(client.created, hasLength(1));
     expect(container.read(selectedRoomIdProvider), _made);
@@ -231,9 +234,9 @@ void main() {
   testWidgets('a room already open in the other pane is not shown twice', (
     tester,
   ) async {
-    client.refuse['account-data'] = FakeMatrixClient.forbidden();
+    client.directChatsSync = false;
     await pump(tester);
-    await message(tester);
+    unawaited(message(tester));
     await step(tester);
     await tester.enterText(find.byKey(_field), 'Hey');
     container.read(splitViewProvider.notifier)
@@ -241,8 +244,7 @@ void main() {
       ..openFromList(spaceId: kHomeSpaceId, roomId: _made);
     await step(tester);
     await tester.enterText(find.byKey(const Key('composer_field')), 'Hi');
-    client.refuse.clear();
-    await tester.tap(find.byKey(const Key('starting_chat_retry')));
+    await tester.pump(const Duration(seconds: 6));
     await step(tester);
     expect(container.read(splitViewProvider).isOpen, isFalse);
     expect(container.read(selectedRoomIdProvider), _made);
@@ -290,17 +292,56 @@ void main() {
   testWidgets('a room made for a chat that was closed is used again', (
     tester,
   ) async {
-    client.refuse['account-data'] = FakeMatrixClient.forbidden();
+    final gate = client.arrivalGate = Completer<void>();
     await pump(tester);
-    await message(tester);
+    unawaited(message(tester));
+    await step(tester);
+    await tester.pump(const Duration(seconds: 31));
     await step(tester);
     await tester.tap(find.byKey(const Key('starting_chat_close')));
     await step(tester);
-    client.refuse.clear();
     unawaited(message(tester));
+    await step(tester);
+    gate.complete();
     await step(tester);
     expect(client.created, hasLength(1));
     expect(container.read(selectedRoomIdProvider), _made);
+  });
+
+  testWidgets('opens without being filed, which is tried again', (
+    tester,
+  ) async {
+    client.refuse['account-data'] = FakeMatrixClient.forbidden();
+    await pump(tester);
+    expect(await message(tester), _made);
+    await step(tester);
+    expect(container.read(selectedRoomIdProvider), _made);
+    client.refuse.clear();
+    client.synced();
+    await step(tester);
+    expect(client.directChats.containsKey(_sofia), isFalse);
+    container.read(startingChatsProvider.notifier).clock = () =>
+        DateTime.now().add(const Duration(minutes: 1));
+    client.synced();
+    await step(tester);
+    expect(client.directChats[_sofia], [_made]);
+  });
+
+  testWidgets('asks again for devices the SDK could not get', (tester) async {
+    client
+      ..withKeys.add(_sofia)
+      ..keysFail = 1;
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    expect(find.byKey(_view), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    await step(tester);
+    expect(container.read(selectedRoomIdProvider), _made);
+    expect(client.calls.where((call) => call == 'devices $_sofia'), [
+      'devices $_sofia',
+      'devices $_sofia',
+    ]);
   });
 
   testWidgets('two at once are both filed, however slow the sync', (
@@ -506,12 +547,12 @@ void main() {
   testWidgets('goes below what is in the room without drafts being kept', (
     tester,
   ) async {
-    client.refuse['account-data'] = FakeMatrixClient.forbidden();
+    client.directChatsSync = false;
     await pump(tester);
     container
         .read(chatPrefsProvider.notifier)
         .update((prefs) => prefs.copyWith(keepDrafts: false));
-    await message(tester);
+    unawaited(message(tester));
     await step(tester);
     await tester.enterText(find.byKey(_field), 'Hey');
     container.read(splitViewProvider.notifier)
@@ -522,8 +563,7 @@ void main() {
     await tester.enterText(field, 'Hi');
     final text = tester.widget<TextField>(field).controller!;
     text.selection = const TextSelection(baseOffset: 0, extentOffset: 2);
-    client.refuse.clear();
-    await tester.tap(find.byKey(const Key('starting_chat_retry')));
+    await tester.pump(const Duration(seconds: 6));
     await step(tester);
     expect(text.text, 'Hi\nHey');
   });
@@ -591,16 +631,19 @@ void main() {
   });
 
   testWidgets('makes a new room when the first one was left', (tester) async {
-    client.refuse['account-data'] = FakeMatrixClient.forbidden();
+    client.arrivalGate = Completer<void>();
     await pump(tester);
-    await message(tester);
+    unawaited(message(tester));
     await step(tester);
-    client.refuse.clear();
-    client.rooms.removeWhere((room) => room.id == _made);
+    await tester.pump(const Duration(seconds: 31));
+    await step(tester);
+    client
+      ..arrivalGate = null
+      ..joinedOnServer = [];
     await tester.tap(find.byKey(const Key('starting_chat_retry')));
     await step(tester);
     expect(container.read(selectedRoomIdProvider), '!created2:example.org');
-    expect(client.directChats[_sofia], ['!created2:example.org']);
+    expect(client.directChats[_sofia], contains('!created2:example.org'));
   });
 
   testWidgets('a second chat that fails is not taken for the first', (
