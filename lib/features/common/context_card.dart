@@ -46,6 +46,7 @@ class CardAction {
     this.shortcut,
     this.danger = false,
     this.checked,
+    this.opensMenu = false,
     this.key,
   });
 
@@ -64,6 +65,10 @@ class CardAction {
   /// Set for the options of a choice: the current one gets a tick on the
   /// right and the keyboard's focus, and the arrow keys move on from there.
   final bool? checked;
+
+  /// Leads to a further card beside this one, which stays open: an arrow
+  /// says so.
+  final bool opensMenu;
   final VoidCallback onTap;
   final Key? key;
 }
@@ -317,12 +322,21 @@ class ContextCardSurface extends StatelessWidget {
   }
 }
 
-/// A menu: optional [header], then [actions] with dividers between groups.
+/// A menu: optional [header], then [actions] with dividers between groups,
+/// then [footer].
 class ContextMenuCard extends StatelessWidget {
-  const ContextMenuCard({super.key, this.header, required this.actions});
+  const ContextMenuCard({
+    super.key,
+    this.header,
+    required this.actions,
+    this.footer,
+  });
 
   final Widget? header;
   final List<CardAction> actions;
+
+  /// Below the actions, for a part that follows the room by itself.
+  final Widget? footer;
 
   @override
   Widget build(BuildContext context) {
@@ -338,6 +352,7 @@ class ContextMenuCard extends StatelessWidget {
                 const ContextDivider()
               else
                 ContextMenuRow(action: action),
+            ?footer,
           ],
         ),
       ),
@@ -377,7 +392,7 @@ class ContextMenuRow extends StatelessWidget {
       autofocus: (action.checked ?? false) && !phone,
       hoverFocuses: action.checked != null && !phone,
       onTap: () {
-        Navigator.of(context).pop();
+        if (!action.opensMenu) Navigator.of(context).pop();
         action.onTap();
       },
       builder: (context, hovered) {
@@ -435,6 +450,8 @@ class ContextMenuRow extends StatelessWidget {
                     color: fg.withValues(alpha: 0.6),
                   ),
                 ),
+              if (action.opensMenu)
+                Icon(Icons.chevron_right, size: phone ? 20 : 16, color: fg),
               if (action.checked ?? false)
                 Icon(Icons.check, size: phone ? 20 : 16, color: fg),
             ],

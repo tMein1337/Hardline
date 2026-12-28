@@ -62,7 +62,7 @@ class VoiceParticipantRow extends ConsumerWidget {
               bottom: 1,
             ),
             child: Container(
-              height: 26,
+              height: 32,
               decoration: BoxDecoration(
                 color: hovered
                     ? colors.voiceParticipantRowHover
@@ -88,12 +88,12 @@ class VoiceParticipantRow extends ConsumerWidget {
                       // is listed under both, and only the one we joined can
                       // say whether they are talking.
                       roomId: roomId,
-                      size: 18,
+                      size: 22,
                       child: MxAvatar(
                         name: participant.displayName,
                         seed: participant.userId,
                         mxcUri: participant.avatarMxc,
-                        size: 18,
+                        size: 22,
                       ),
                     ),
                   ),
@@ -104,12 +104,12 @@ class VoiceParticipantRow extends ConsumerWidget {
                   Expanded(
                     child: Text(
                       participant.displayName,
+                      // As large as the channel names around it.
                       style: context.text.subtitle.copyWith(
+                        fontSize: context.text.sized(15),
                         color: audio.locallyMuted
                             ? colors.textFaint
-                            : participant.isSelf
-                            ? colors.textPrimary
-                            : colors.textMuted,
+                            : colors.textPrimary,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -126,7 +126,7 @@ class VoiceParticipantRow extends ConsumerWidget {
                       message: l10n.mutedOnly,
                       child: Icon(
                         Icons.volume_off,
-                        size: 13,
+                        size: 15,
                         color: colors.voiceMutedIcon,
                       ),
                     ),
@@ -185,7 +185,7 @@ class _AudioStateBadge extends ConsumerWidget {
                 : l10n.micMutedLabel,
             child: Icon(
               deafened ? Icons.headset_off : Icons.mic_off,
-              size: 13,
+              size: 15,
               color: deafened
                   ? colors.voiceDeafenedIcon
                   : colors.voiceMutedIcon,
@@ -231,7 +231,7 @@ class _ScreenShareBadge extends ConsumerWidget {
             message: l10n.sharingTheirScreen,
             child: Icon(
               Icons.screen_share,
-              size: 14,
+              size: 16,
               color: context.colors.voiceControlIconActive,
             ),
           ),

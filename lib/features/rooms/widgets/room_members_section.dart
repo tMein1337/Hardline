@@ -16,6 +16,7 @@ import '../room_admin.dart';
 import '../join_requests.dart';
 import '../room_members.dart';
 import 'join_request_list.dart';
+import 'moderation_rows.dart' show confirmRole;
 import 'room_general_section.dart' show DangerTextButton;
 import 'room_manage_dialog.dart';
 import '../../../l10n/l10n.dart';
@@ -138,25 +139,14 @@ class _RoomMembersSectionState extends ConsumerState<RoomMembersSection> {
   );
 
   Future<void> _setRole(RoomMember member, RoomRole role, int ownLevel) async {
-    // The two changes nobody can take back themselves. Everything else about
-    // a role can be put right by the person who made it.
-    if (member.isSelf) {
-      final confirmed = await confirmRoomChange(
-        context,
-        title: l10n.stepDownLabel(role.label),
-        body: l10n.loweringOwnRoleWill,
-        action: l10n.stepDown,
-      );
-      if (!confirmed || !mounted) return;
-    } else if (role.level >= ownLevel) {
-      final confirmed = await confirmRoomChange(
-        context,
-        title: l10n.makeRoleQuestion(member.name, role.name),
-        body: l10n.sameRoleYoursNobody,
-        action: l10n.makeRole(role.name),
-      );
-      if (!confirmed || !mounted) return;
-    }
+    final confirmed = await confirmRole(
+      context,
+      name: member.name,
+      isSelf: member.isSelf,
+      role: role,
+      ownLevel: ownLevel,
+    );
+    if (!confirmed || !mounted) return;
 
     await widget.run(
       () => ref

@@ -13,6 +13,7 @@ import 'package:hardline/features/voice/widgets/voice_participant_row.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
+import 'package:hardline/theme/theme_context.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/fake_matrix.dart';
@@ -105,6 +106,19 @@ void main() {
   testWidgets('shows nothing for an open microphone', (tester) async {
     await show(tester);
     expectIcons(mic: false, headset: false);
+  });
+
+  testWidgets('names are as large as channel names and equally bright', (
+    tester,
+  ) async {
+    for (final self in [false, true]) {
+      await show(tester, self: self);
+      final name = find.text('lena');
+      final text = tester.element(name).text;
+      final style = tester.widget<Text>(name).style!;
+      expect(style.fontSize, text.channelName.fontSize);
+      expect(style.color, tester.element(name).colors.textPrimary);
+    }
   });
 
   testWidgets('deafened hides the microphone', (tester) async {

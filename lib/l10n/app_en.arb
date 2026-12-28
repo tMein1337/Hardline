@@ -2858,6 +2858,79 @@
   "myServer": "My server",
   "mySites": "My sites",
   "name": "Name",
+  "moderateInRoom": "In #{room}",
+  "@moderateInRoom": {
+    "placeholders": {
+      "room": {}
+    }
+  },
+  "moderateInGroup": "In {room}",
+  "@moderateInGroup": {
+    "placeholders": {
+      "room": {}
+    }
+  },
+  "role": "Role",
+  "onlyRoom": "Only #{room}",
+  "@onlyRoom": {
+    "placeholders": {
+      "room": {}
+    }
+  },
+  "onlyInRoomsOfSpace": "Failed in {space} itself, done in {count, plural, =1{1 of its rooms} other{{count} of its rooms}}.",
+  "@onlyInRoomsOfSpace": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "space": {}
+    }
+  },
+  "allOfSpace": "All of {space}",
+  "@allOfSpace": {
+    "placeholders": {
+      "space": {}
+    }
+  },
+  "nameRemovedFromSpace": "{name} was removed from {space}.",
+  "@nameRemovedFromSpace": {
+    "placeholders": {
+      "name": {},
+      "space": {}
+    }
+  },
+  "nameBannedFromSpace": "{name} was banned from {space}.",
+  "@nameBannedFromSpace": {
+    "placeholders": {
+      "name": {},
+      "space": {}
+    }
+  },
+  "andMoreRooms": "{rooms} and {count} more",
+  "@andMoreRooms": {
+    "placeholders": {
+      "rooms": {},
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "leftOutTitle": "Left out",
+  "showAll": "Show all",
+  "leftOutRooms": "Left out: {rooms}.",
+  "@leftOutRooms": {
+    "placeholders": {
+      "rooms": {}
+    }
+  },
+  "roomsYouAreNotIn": "{count, plural, =1{1 room you are not in} other{{count} rooms you are not in}}",
+  "@roomsYouAreNotIn": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "nameBanned": "{name} was banned.",
   "@nameBanned": {
     "placeholders": {

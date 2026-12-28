@@ -261,7 +261,18 @@ const kDefaultThresholdDb = -80.0;
 /// the meter to the ceiling and hold the gate and the ring open for good — so
 /// values stored without this marker are dropped for the defaults rather than
 /// misapplied.
-const kMeterScale = 2;
+///
+/// 3 since the microphone is recorded at 48 kHz on Windows with echo
+/// cancellation on; see [kWindowsRateShiftDb].
+const kMeterScale = 3;
+
+/// How much louder the same room noise reads on Windows since scale 3, in dB.
+///
+/// The meter always analyses the same number of samples, so at 48 instead of
+/// 16 kHz each frequency step is three times as wide and holds three times the
+/// noise: 10 * log10(3). A threshold set before moves up with it, or the gate
+/// would stand open on noise it used to stop.
+const kWindowsRateShiftDb = 5.0;
 
 /// How much the microphone reading can be trimmed up, in dB.
 ///
@@ -603,7 +614,15 @@ class VoicePrefsState {
   static VoicePrefsState fromJson(Map<String, Object?> json) {
     final rawUsers = json['users'];
     // Set against another meter, they would be misread on this one.
-    final sameScale = json['meterScale'] == kMeterScale;
+    final scale = json['meterScale'];
+    final sameScale = scale == kMeterScale || scale == 2;
+    final shiftDb =
+        scale == 2 &&
+            !kIsWeb &&
+            defaultTargetPlatform == TargetPlatform.windows &&
+            json['echoCancellation'] != false
+        ? kWindowsRateShiftDb
+        : 0.0;
     return VoicePrefsState(
       selfMuted: json['selfMuted'] == true,
       deafened: json['deafened'] == true,
@@ -614,7 +633,7 @@ class VoicePrefsState {
       // A stored threshold outside the slider's range would be a gate nobody
       // could reopen from the settings screen.
       micThresholdDb: switch (json['micThresholdDb']) {
-        final num value when sameScale => value.toDouble().clamp(
+        final num value when sameScale => (value + shiftDb).toDouble().clamp(
           kMinThresholdDb,
           kMaxThresholdDb,
         ),

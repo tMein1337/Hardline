@@ -11,6 +11,7 @@ import '../../activity/activity_prefs_controller.dart';
 import '../../common/context_card.dart';
 import '../../people/person_cards.dart';
 import '../../phone/phone_layout.dart';
+import '../../rooms/widgets/moderation_rows.dart';
 import '../call_controller_provider.dart';
 import '../call_view_prefs.dart';
 import '../live_participant.dart';
@@ -262,9 +263,15 @@ class TileMenu extends ConsumerWidget {
                           userId: person.userId,
                           displayName: person.displayName,
                           avatarMxc: person.avatarMxc,
+                          roomId: roomId,
                         ),
                       ),
                     ),
+                  ),
+                  ModerationRows(
+                    roomId: roomId,
+                    userId: person.userId,
+                    name: person.displayName,
                   ),
                 ],
                 if (person.isLocal)

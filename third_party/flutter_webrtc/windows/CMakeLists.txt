@@ -32,6 +32,7 @@ add_library(${PLUGIN_NAME} SHARED
   "application_loopback_capturer.cc"
   "default_capture_device.cc"
   "loopback_capturer_factory.cc"
+  "system_echo_canceller_block.cc"
   "flutter_webrtc_plugin.cc"
   "task_runner_windows.cc"
 )

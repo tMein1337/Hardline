@@ -9,6 +9,10 @@
 #include "helper.h"
 #include "rtc_field_trials.h"
 
+#ifdef _WIN32
+#include "system_echo_canceller_block.h"
+#endif
+
 namespace flutter_webrtc_plugin {
 
 const char* kEventChannelName = "FlutterWebRTC.Event";
@@ -80,7 +84,13 @@ void FlutterWebRTCBase::EnsureWebRTCInitialized(bool enable_warp,
   }
 
   factory_ = LibWebRTC::CreateRTCPeerConnectionFactory();
-  factory_->Initialize();
+  {
+#ifdef _WIN32
+    // Hardline patch: keeps the microphone at 48 kHz, see the header.
+    SystemEchoCancellerBlock block;
+#endif
+    factory_->Initialize();
+  }
   audio_device_ = factory_->GetAudioDevice();
   video_device_ = factory_->GetVideoDevice();
   desktop_device_ = factory_->GetDesktopDevice();

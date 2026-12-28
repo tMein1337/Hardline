@@ -218,6 +218,20 @@ notification.
   `kRefiledStateTypes` (`core/storage/refiled_state.dart`), or what is already
   stored is not read at the start.
 
+## Moderating people
+
+`ModerationRows` (`rooms/widgets/moderation_rows.dart`) adds role, remove and ban
+to a person's right-click card. They need the room the person was clicked in: a
+new place that opens the card passes it as `PersonRef.roomId`, or gets no rows.
+
+- **Only what is allowed is listed.** `room_capabilities.dart` decides, and
+  `outranks` rules out people of the same or a higher power level.
+- **A whole space is done room by room** (`rooms/space_moderation.dart`), spaces
+  first, or a room open to a space's members would let them back in. Direct and
+  group chats filed in the space are left alone.
+- **Who is still in a room is asked of the server.** Loaded members can be out of
+  date, and somebody passed over would stay without a word about it.
+
 ## The spaces dock
 
 "Other rooms" (`kOtherRoomsId`, `@other`) is an entry like any space.
@@ -293,6 +307,10 @@ the key backup on the homeserver.
   plus Hardline's own noise gate (`noise_gate.dart`) and push-to-talk.
   Changes apply to the running call, except the bitrate: it is read on joining,
   and the settings say so while the two differ (`callMicBitrateKbps`).
+- **Echo cancellation:** WebRTC's own, on Windows too, because the one built into
+  Windows only records at 16 kHz. It knows only the sound Hardline plays, so on
+  speakers the others can hear what other programs play. See
+  `third_party/README.md`.
 - **Audio devices:** WebRTC goes back to the system defaults each time its audio
   devices wake, so joining keeps them awake from selecting the chosen ones until
   the microphone is published (`audio_device_wake.dart`). On Windows, "System
@@ -303,7 +321,9 @@ the key backup on the homeserver.
   `AudioLevelSampler` divides it out again for the speaking rings.
 - **Screen sharing:** through `flutter_webrtc`; on Windows with the shared
   app's audio, on Wayland through `linux/screencast/`, with the audio of every
-  program but Hardline (`app_audio.cc`).
+  program but Hardline (`app_audio.cc`). WebRTC processes audio the way the
+  track published last asks for, so that sound carries the microphone's settings
+  and starts again when they change.
 - **Stream quality:** a share goes out in up to three layers at 15, 30 (the
   default) or 60 fps, and each viewer limits the resolution and frame rate they
   receive, in the settings or per person in the tile's right-click menu. The

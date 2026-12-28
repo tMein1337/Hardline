@@ -58,6 +58,45 @@ void main() {
     expect((call!.arguments as Map)['fps'], 60);
   });
 
+  test(
+    "the sound is a stream of its own with the microphone's switches",
+    () async {
+      answer((_) => {'streamId': 'stream-b', 'trackId': 'track-b'});
+      final stream = await WaylandScreencast.startAudio(
+        'portal:1',
+        echoCancellation: false,
+        noiseSuppression: true,
+        autoGainControl: false,
+        highPassFilter: true,
+      );
+      expect(calls.single.method, 'startAudio');
+      expect(calls.single.arguments, {
+        'sessionId': 'portal:1',
+        'echoCancellation': false,
+        'noiseSuppression': true,
+        'autoGainControl': false,
+        'highPassFilter': true,
+      });
+      expect(stream!.id, 'stream-b');
+      expect(stream.getVideoTracks(), isEmpty);
+      expect(stream.getAudioTracks().single.id, 'track-b');
+    },
+  );
+
+  test('a sound that could not be started is null', () async {
+    answer((_) => null);
+    expect(
+      await WaylandScreencast.startAudio(
+        'portal:1',
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+        highPassFilter: true,
+      ),
+      isNull,
+    );
+  });
+
   test('a cancelled picker is null, not an error', () async {
     answer((_) => null);
     expect(await WaylandScreencast.start(), isNull);

@@ -88,7 +88,9 @@ bool CreateInjectedTrack(InjectedTrack* out, std::string* error) {
   return true;
 }
 
-bool AddInjectedAudio(InjectedTrack* track, std::string* error) {
+bool AddInjectedAudio(InjectedTrack* track,
+                      const libwebrtc::RTCAudioOptions& microphone,
+                      std::string* error) {
   flutter_webrtc_plugin::FlutterWebRTC* webrtc =
       flutter_webrtc_plugin_get_shared_instance();
   if (webrtc == nullptr) {
@@ -102,14 +104,10 @@ bool AddInjectedAudio(InjectedTrack* track, std::string* error) {
     return false;
   }
 
-  libwebrtc::RTCAudioOptions options;
-  options.echo_cancellation = false;
-  options.auto_gain_control = false;
-  options.noise_suppression = false;
   const std::string track_id = NewUuid();
   auto source = factory->CreateAudioSource(
       ("hardline_wayland_screencast_audio_" + track_id).c_str(),
-      libwebrtc::RTCAudioSource::SourceType::kCustom, options);
+      libwebrtc::RTCAudioSource::SourceType::kCustom, microphone);
   if (source.get() == nullptr) {
     *error = "could not create an audio source";
     return false;

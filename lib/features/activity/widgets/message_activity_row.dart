@@ -61,6 +61,7 @@ class MessageActivityRow extends ConsumerWidget {
         userId: activity.userId,
         displayName: activity.displayName,
         avatarMxc: activity.avatarMxc,
+        seenIn: activity.roomId,
       ),
     );
   }
