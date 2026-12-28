@@ -927,6 +927,49 @@ void main() {
     );
   });
 
+  test('goes on with a room made while another account was open', () async {
+    final account = NotifierProvider<_Account, Client>(() => _Account(client));
+    final container = ProviderContainer(
+      overrides: [
+        clientProvider.overrideWith((ref) => ref.watch(account)),
+        prefsProvider.overrideWithValue(await _emptyPrefs()),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.listen(startingChatsProvider, (_, _) {});
+    final starting = container.read(startingChatsProvider.notifier);
+    final gate = client.createGate = Completer<void>();
+    unawaited(starting.start(_sofia));
+    await pumpEventQueue();
+    container.read(account.notifier).become(FakeMatrixClient(me: '@b:b.org'));
+    container.read(startingChatsProvider);
+    gate.complete();
+    await pumpEventQueue();
+    container.read(account.notifier).become(client);
+    container.read(startingChatsProvider);
+    await pumpEventQueue();
+    client.synced();
+    await pumpEventQueue();
+    expect(client.created, hasLength(1));
+    expect(client.directChats[_sofia], [_made]);
+    expect(container.read(startingChatsProvider), isEmpty);
+  });
+
+  test('stays when the same account is signed in to again', () async {
+    final account = NotifierProvider<_Account, Client>(() => _Account(client));
+    final container = ProviderContainer(
+      overrides: [clientProvider.overrideWith((ref) => ref.watch(account))],
+    );
+    addTearDown(container.dispose);
+    client.refuse['create'] = FakeMatrixClient.forbidden();
+    await container.read(startingChatsProvider.notifier).start(_sofia);
+    container.read(messageDraftsProvider.notifier).set(_id, 'Hey');
+    container.read(account.notifier).become(FakeMatrixClient());
+    expect(container.read(startingChatsProvider), hasLength(1));
+    await pumpEventQueue();
+    expect(container.read(messageDraftsProvider), {_id: 'Hey'});
+  });
+
   test('is the same place before and after', () async {
     final container = ProviderContainer(
       overrides: [

@@ -103,6 +103,16 @@ class _Session {
   bool get isOver => client.userID != _me;
 }
 
+/// What an account that is switched away from leaves behind.
+class _Left {
+  _Left(this.chats, this.made, this.roomsBefore);
+
+  final List<StartingChat> chats;
+  final Map<String, String> made;
+  final Map<String, Set<String>> roomsBefore;
+  final typed = <String, String>{};
+}
+
 /// The direct chats being made, newest first.
 ///
 /// Making one takes several answers from the homeserver, so the chat is shown
@@ -150,8 +160,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
   late _Session _session;
 
   /// What was left when another account was switched to, by account.
-  final _kept =
-      <String, ({List<StartingChat> chats, Map<String, String> typed})>{};
+  final _kept = <String, _Left>{};
 
   /// The one after the other: each writes the whole list of direct chats.
   Future<void> _marking = Future.value();
@@ -172,6 +181,10 @@ class StartingChats extends Notifier<List<StartingChat>> {
     final client = ref.watch(clientProvider);
     final before = stateOrNull;
     final last = before == null ? null : _session._me;
+    final left = before == null
+        ? null
+        : _Left(before, {..._made}, {..._roomsBefore});
+    if (last != null && left != null) _kept[last] = left;
     final syncs = client.onSync.stream.listen((_) => _settle(client));
     ref.onDispose(syncs.cancel);
     // Signing out of the last account keeps the client for the next one. The
@@ -188,9 +201,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
       if (!ref.mounted) return;
       final drafts = ref.read(messageDraftsProvider.notifier);
       final typed = drafts.takeStarting();
-      if (last != null && before != null) {
-        _kept[last] = (chats: before, typed: typed);
-      }
+      left?.typed.addAll(typed);
       kept?.typed.forEach(drafts.set);
       // Nor is one left open, should the session have ended by itself.
       for (final id in {
@@ -208,6 +219,9 @@ class StartingChats extends Notifier<List<StartingChat>> {
     _made.clear();
     _roomsBefore.clear();
     _waitedFor.clear();
+    // A room may have been made without its answer getting here.
+    _made.addAll(kept?.made ?? const {});
+    _roomsBefore.addAll(kept?.roomsBefore ?? const {});
     _invites.clear();
     _refusals.clear();
     _calls.clear();
