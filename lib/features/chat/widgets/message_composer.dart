@@ -132,8 +132,9 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   /// The same for the `:…` of an emoji. Never open together with [_mention].
   ({String query, int start})? _emoji;
 
-  /// Which suggestion the arrow keys are on.
-  int _suggestionIndex = 0;
+  /// Which suggestion Enter picks. Null for emoji until Tab goes into the list:
+  /// before that, Enter sends what was typed.
+  int? _suggestionIndex;
 
   late final _shortcodes = EmojiShortcodeFormatter(
     controller: _controller,
@@ -632,13 +633,14 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     setState(() {
       _mention = mention;
       _emoji = emoji;
-      _suggestionIndex = 0;
+      _suggestionIndex = mention == null ? null : 0;
     });
   }
 
   void _moveSuggestion(int by) {
     final count = _suggestions.length;
-    setState(() => _suggestionIndex = (_suggestionIndex + by) % count);
+    final from = _suggestionIndex ?? (by > 0 ? -1 : count);
+    setState(() => _suggestionIndex = (from + by) % count);
   }
 
   /// Whether the list was open when the text field lost the focus.
@@ -801,10 +803,10 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     // text behind it.
     if (event is KeyRepeatEvent && _listInSight) {
       switch (event.logicalKey) {
-        case LogicalKeyboardKey.arrowDown:
+        case LogicalKeyboardKey.arrowDown when _suggestionIndex != null:
           _moveSuggestion(1);
           return KeyEventResult.handled;
-        case LogicalKeyboardKey.arrowUp:
+        case LogicalKeyboardKey.arrowUp when _suggestionIndex != null:
           _moveSuggestion(-1);
           return KeyEventResult.handled;
         case LogicalKeyboardKey.enter:
@@ -837,21 +839,26 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
       return KeyEventResult.handled;
     }
     if (_listInSight) {
+      final selected = _suggestionIndex?.clamp(0, suggestions.length - 1);
       switch (event.logicalKey) {
-        case LogicalKeyboardKey.tab:
+        // Goes into the list of emoji and on through it.
+        case LogicalKeyboardKey.tab when _emoji != null:
+          _moveSuggestion(keyboard.isShiftPressed ? -1 : 1);
+          return KeyEventResult.handled;
+        case LogicalKeyboardKey.tab when selected != null:
         // Shift+Enter is a new line and Ctrl+Enter sends, list or no list.
         case LogicalKeyboardKey.enter
-            when !keyboard.isShiftPressed &&
+            when selected != null &&
+                !keyboard.isShiftPressed &&
                 !keyboard.isControlPressed &&
                 !keyboard.isMetaPressed:
           _pickedWith = event.logicalKey;
-          suggestions[_suggestionIndex.clamp(0, suggestions.length - 1)]
-              .onPick();
+          suggestions[selected].onPick();
           return KeyEventResult.handled;
-        case LogicalKeyboardKey.arrowDown:
+        case LogicalKeyboardKey.arrowDown when selected != null:
           _moveSuggestion(1);
           return KeyEventResult.handled;
-        case LogicalKeyboardKey.arrowUp:
+        case LogicalKeyboardKey.arrowUp when selected != null:
           _moveSuggestion(-1);
           return KeyEventResult.handled;
       }
@@ -1056,7 +1063,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
                   key: const Key('composer_suggestions'),
                   header: _mention != null ? l10n.members : l10n.emoji,
                   suggestions: suggestions,
-                  selected: _suggestionIndex.clamp(0, suggestions.length - 1),
+                  selected: _suggestionIndex?.clamp(0, suggestions.length - 1),
                 ),
               ),
             ConstrainedBox(

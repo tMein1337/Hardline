@@ -347,6 +347,9 @@ void main() {
       String text(WidgetTester tester) =>
           tester.widget<TextField>(find.byKey(field)).controller!.text;
 
+      int? selected(WidgetTester tester) =>
+          tester.widget<SuggestionCard>(find.byKey(card)).selected;
+
       Future<void> type(WidgetTester tester, String text) async {
         await tester.enterText(find.byKey(field), text);
         await tester.pump();
@@ -446,16 +449,19 @@ void main() {
 
         // Typing on after walking down starts at the top again, in view.
         for (var i = 0; i < 6; i++) {
-          await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
           await tester.pump();
         }
         tester.testTextInput.enterText('one\ntwo\nthree\n:sma');
         await tester.pump();
         await tester.pump();
         final row = tester.getRect(
-          find.byWidgetPredicate(
-            (widget) =>
-                widget is Semantics && widget.properties.selected == true,
+          find.byKey(
+            tester
+                .widget<SuggestionCard>(find.byType(SuggestionCard))
+                .suggestions
+                .first
+                .key!,
           ),
         );
         final card = tester.getRect(find.byType(SuggestionCard));
@@ -467,11 +473,16 @@ void main() {
       ) async {
         await pump(tester);
         await type(tester, 'nice :s');
-        expect(find.byKey(card), findsNothing);
+        expect(find.byKey(card), findsOneWidget);
 
         await type(tester, 'nice :smi');
-        expect(find.byKey(card), findsOneWidget);
         expect(find.text(':smile:', findRichText: true), findsOneWidget);
+        expect(selected(tester), isNull);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expect(selected(tester), 0);
+        expect(text(tester), 'nice :smi');
 
         await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
         await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
@@ -481,14 +492,55 @@ void main() {
         expect(find.byKey(card), findsNothing);
       });
 
+      for (final typed in [':D', 'nice :smile']) {
+        testWidgets('Enter sends "$typed" as it is with the list open', (
+          tester,
+        ) async {
+          await pump(tester);
+          await type(tester, typed);
+          expect(find.byKey(card), findsOneWidget);
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await tester.pump();
+          expect(sent.single, typed);
+        });
+      }
+
+      testWidgets('typing on after Tab leaves the list again', (tester) async {
+        await pump(tester);
+        await type(tester, 'nice :smi');
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await type(tester, 'nice :smil');
+        expect(selected(tester), isNull);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(sent.single, 'nice :smil');
+      });
+
+      testWidgets('Tab goes on through the list, Shift+Tab back', (
+        tester,
+      ) async {
+        await pump(tester);
+        await type(tester, 'nice :smi');
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expect(selected(tester), 1);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.pump();
+        expect(selected(tester), 0);
+      });
+
       testWidgets('a held arrow key stays in the list', (tester) async {
         await pump(tester);
         await type(tester, 'nice :smi');
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
         await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowUp);
         await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowUp);
         await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowUp);
         await tester.pump();
-        expect(tester.widget<SuggestionCard>(find.byKey(card)).selected, 6);
+        expect(selected(tester), 6);
       });
 
       testWidgets('sends what is left of names as emoji', (tester) async {
@@ -567,9 +619,7 @@ void main() {
         expect(find.byKey(card), findsOneWidget);
       });
 
-      testWidgets('a row that moves up while chosen stays in view', (
-        tester,
-      ) async {
+      testWidgets('typing on scrolls back to the first row', (tester) async {
         await pumpLow(tester, 180);
         await type(tester, ':al');
         final names = tester
@@ -578,42 +628,43 @@ void main() {
             .map((suggestion) => suggestion.key)
             .toList();
         final at = names.indexOf(const Key('emoji_suggestion_alembic'));
-        for (var i = 0; i < at; i++) {
-          await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        for (var i = 0; i <= at; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
           await tester.pump();
         }
         await type(tester, ':ale');
         await tester.pump();
         final row = tester.getRect(
-          find.byWidgetPredicate(
-            (widget) =>
-                widget is Semantics && widget.properties.selected == true,
+          find.byKey(
+            tester
+                .widget<SuggestionCard>(find.byKey(card))
+                .suggestions
+                .first
+                .key!,
           ),
         );
         final list = tester.getRect(find.byKey(card));
         expect(row.center.dy, inInclusiveRange(list.top, list.bottom));
       });
 
-      for (final key in [LogicalKeyboardKey.enter, LogicalKeyboardKey.tab]) {
-        testWidgets('${key.keyLabel} held after picking does nothing more', (
-          tester,
-        ) async {
-          await pump(tester);
-          await type(tester, 'nice :smile');
-          await tester.sendKeyDownEvent(LogicalKeyboardKey.keyE);
-          await tester.sendKeyDownEvent(key);
-          await tester.sendKeyUpEvent(LogicalKeyboardKey.keyE);
-          await tester.pump();
-          expect(await tester.sendKeyRepeatEvent(key), isTrue);
-          await tester.sendKeyUpEvent(key);
-          await tester.pump();
-          expect(text(tester), 'nice 😄 ');
-          expect(
-            tester.widget<TextField>(find.byKey(field)).focusNode!.hasFocus,
-            isTrue,
-          );
-        });
-      }
+      testWidgets('Enter held after picking does nothing more', (tester) async {
+        const key = LogicalKeyboardKey.enter;
+        await pump(tester);
+        await type(tester, 'nice :smile');
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.keyE);
+        await tester.sendKeyDownEvent(key);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.keyE);
+        await tester.pump();
+        expect(await tester.sendKeyRepeatEvent(key), isTrue);
+        await tester.sendKeyUpEvent(key);
+        await tester.pump();
+        expect(text(tester), 'nice 😄 ');
+        expect(
+          tester.widget<TextField>(find.byKey(field)).focusNode!.hasFocus,
+          isTrue,
+        );
+      });
 
       testWidgets('picks by click and keeps the focus', (tester) async {
         await pump(tester);
