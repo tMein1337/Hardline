@@ -865,6 +865,8 @@ class LiveKitCallController extends ChangeNotifier {
     _endedShareTracks.clear();
     // What still waits for the server in there belongs to the call just left.
     _shareSoundTurn = Future.value();
+    _shareSoundTimer?.cancel();
+    _shareSoundFailures = 0;
     if (!_disposed) notifyListeners();
     debugPrint('[voice] leave: done after ${timer.elapsedMs} ms');
   }
@@ -2035,9 +2037,10 @@ class LiveKitCallController extends ChangeNotifier {
         } else if (sound != null) {
           // The switches may have changed again meanwhile.
           _shareSoundRetry = true;
+          _shareSoundFailures = 0;
+        } else {
+          _retryShareSoundLater();
         }
-        // Without a sound, a reconnect or change of the switches, in the
-        // meantime or later, tries once more.
       } catch (error, stack) {
         debugPrint('[voice] restarting share audio failed: $error\n$stack');
       }
@@ -2061,6 +2064,25 @@ class LiveKitCallController extends ChangeNotifier {
   /// [lk.RoomReconnectedEvent], which never comes when one track fails; from
   /// then on a sound still to be published is missing from the publications.
   bool _roomRestarting = false;
+
+  /// Tries a sound that could not be started again a few times more: Windows
+  /// may be without an output for a moment. After that, a reconnect or change
+  /// of the switches does.
+  void _retryShareSoundLater() {
+    const waits = [1, 3, 10];
+    _shareSoundTimer?.cancel();
+    if (_disposed || _shareSoundFailures >= waits.length) {
+      _shareSoundFailures = 0;
+      return;
+    }
+    _shareSoundTimer = Timer(
+      Duration(seconds: waits[_shareSoundFailures++]),
+      () => unawaited(_refreshShareSound()),
+    );
+  }
+
+  Timer? _shareSoundTimer;
+  int _shareSoundFailures = 0;
 
   /// Whether another restart was asked for while one was under way.
   bool _shareSoundRetry = false;
@@ -3511,6 +3533,7 @@ class LiveKitCallController extends ChangeNotifier {
     // Directly: `notifyListeners`, which keeps it in step otherwise, does
     // nothing once disposed.
     if (kIsWeb) setLeaveWarning(inCall: false);
+    _shareSoundTimer?.cancel();
     unawaited(_portalEnded?.cancel());
     for (final share in _shares) {
       unawaited(WaylandScreencast.stop(share.sourceId));
