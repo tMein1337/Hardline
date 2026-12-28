@@ -25,7 +25,8 @@ class LoopbackAudio {
   /// Starts the sound of [sourceId], in place of any already running.
   ///
   /// Answers with a local stream with one audio track. Null when there is
-  /// none to be had, which is ordinary: the share goes on without it.
+  /// none to be had, which is ordinary: the share goes on without it. A window
+  /// closed since has none either.
   static Future<rtc.MediaStream?> start(
     String sourceId, {
     required bool echoCancellation,
@@ -44,5 +45,15 @@ class LoopbackAudio {
       },
     );
     return answer == null ? null : localAudioStream(answer.cast());
+  }
+
+  /// Stops the recording, when its sound started too late or could not be
+  /// sent. It stops by itself with the picture.
+  static Future<void> stop() async {
+    if (!applies) return;
+    await rtc.WebRTC.invokeMethod<void, Object>(
+      'hardlineStopLoopbackAudio',
+      <String, dynamic>{},
+    );
   }
 }

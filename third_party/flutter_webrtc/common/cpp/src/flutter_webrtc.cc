@@ -92,6 +92,10 @@ void FlutterWebRTC::HandleMethodCall(
     }
     StartLoopbackAudio(GetValue<EncodableMap>(*method_call.arguments()),
                        std::move(result));
+  } else if (method_call.method_name().compare("hardlineStopLoopbackAudio") ==
+             0) {
+    StopLoopback();
+    result->Success();
   } else if (method_call.method_name().compare("getDesktopSources") == 0) {
     // types: ["screen", "window"]
     if (!method_call.arguments()) {
