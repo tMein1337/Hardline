@@ -1432,44 +1432,44 @@ class _LivePreview extends ConsumerWidget {
     final dock = Rect.fromLTWH(8, 8, 34, height);
     final rooms = Rect.fromLTWH(48, 8, 130, height);
 
-    Widget small2(
-      String title,
-      String tag,
-      List<(String, Color)> lines,
-    ) => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
+    Widget dot(Color color) => Container(
+      width: 10,
+      height: 10,
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+    );
+    Widget small2(String title, String tag, List<(String, Widget)> lines) =>
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(child: Text(title, style: bold.copyWith(fontSize: 9.5))),
-            Text(tag, style: small.copyWith(fontSize: 9.5)),
-          ],
-        ),
-        for (final (line, dot) in lines)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Row(
+            Row(
               children: [
-                Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+                Expanded(
+                  child: Text(title, style: bold.copyWith(fontSize: 9.5)),
                 ),
-                const SizedBox(width: 5),
-                Flexible(
-                  child: Text(
-                    line,
-                    maxLines: 1,
-                    overflow: TextOverflow.clip,
-                    softWrap: false,
-                    style: small.copyWith(fontSize: 9),
-                  ),
-                ),
+                Text(tag, style: small.copyWith(fontSize: 9.5)),
               ],
             ),
-          ),
-      ],
-    );
+            for (final (line, picture) in lines)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Row(
+                  children: [
+                    picture,
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        line,
+                        maxLines: 1,
+                        overflow: TextOverflow.clip,
+                        softWrap: false,
+                        style: small.copyWith(fontSize: 9),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        );
 
     Widget room(String name, {bool selected = false}) => Container(
       height: 18,
@@ -1577,7 +1577,7 @@ class _LivePreview extends ConsumerWidget {
         shown: liveOn,
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         child: small2(l10n.liveNow, '1 call', [
-          (l10n.voicePeople, colors.success),
+          (l10n.voicePeople, dot(colors.success)),
         ]),
       ),
       card(
@@ -1586,7 +1586,7 @@ class _LivePreview extends ConsumerWidget {
         shown: forYouOn,
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         child: small2(l10n.forYou, '2', [
-          (l10n.jonasReplied, colors.avatarColorAwayFromAccent('Jonas')),
+          (l10n.jonasReplied, avatar('Jonas', 10)),
         ]),
       ),
       card(
@@ -1595,7 +1595,7 @@ class _LivePreview extends ConsumerWidget {
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         child: small2(l10n.members, '3', [
           for (final name in ['Mara', 'Jonas', 'Lena'])
-            (name, colors.avatarColorAwayFromAccent(name)),
+            (name, avatar(name, 10)),
         ]),
       ),
       card(
@@ -1604,8 +1604,8 @@ class _LivePreview extends ConsumerWidget {
         shown: mediaOn,
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         child: small2(l10n.media, '12', [
-          ('shot.png', FileTypeColors.image),
-          ('build.log', FileTypeColors.log),
+          ('shot.png', dot(FileTypeColors.image)),
+          ('build.log', dot(FileTypeColors.log)),
         ]),
       ),
       card(
