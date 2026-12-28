@@ -420,6 +420,27 @@ void main() {
       expect(knock!.reason, 'evil lines');
     });
 
+    test('nor is one renamed while closed, and loaded first', () async {
+      final renamed = member(
+        _kai,
+        Membership.knock,
+        name: 'Zoe',
+        before: Membership.knock,
+      );
+      waiting([renamed]);
+      final c = container();
+      final arrived = <String>[];
+      c
+          .read(joinRequestLogProvider.notifier)
+          .arrivals
+          .listen((a) => arrived.add(a.$2.userId));
+      await pumpEventQueue();
+      client.stateEvent(space, renamed);
+      await pumpEventQueue();
+      expect(asking(c), [_kai]);
+      expect(arrived, isEmpty);
+    });
+
     test('a renamed request that was waiting already is not new', () async {
       final gate = client.membersGate = Completer();
       final c = container();

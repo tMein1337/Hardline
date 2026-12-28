@@ -267,7 +267,11 @@ class JoinRequestLog extends Notifier<Knocks> {
                 before != null && _unsynced.remove((roomId, before));
             if (knock == null && before == null) continue;
             if (before != null && (knock?.isSame(before) ?? false)) {
-              if (announce && unsynced) arrived.add((roomId, before));
+              final renamed =
+                  _previous(event)?['membership'] == Membership.knock.name;
+              if (announce && unsynced && !renamed) {
+                arrived.add((roomId, before));
+              }
               continue;
             }
             next[roomId] = {...?next[roomId]}..remove(userId);
