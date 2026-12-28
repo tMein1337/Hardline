@@ -513,6 +513,19 @@ class FakeMatrixClient extends Client {
     },
   );
 
+  /// The list of direct chats as the homeserver has it, which may be ahead of
+  /// the one here.
+  @override
+  Future<Map<String, Object?>> getAccountData(
+    String userId,
+    String type,
+  ) async {
+    if (type != 'm.direct') return super.getAccountData(userId, type);
+    final content = directChatsWritten ?? accountData[type]?.content;
+    if (content != null) return content;
+    throw MatrixException.fromJson({'errcode': 'M_NOT_FOUND', 'error': ''});
+  }
+
   /// The list of direct chats, which comes back down sync at once. Anything
   /// else goes the usual way, to [httpClient].
   @override
@@ -798,6 +811,7 @@ class FakeMatrixClient extends Client {
     ThirdPartySigned? thirdPartySigned,
   }) async {
     _request('join $roomIdOrAlias via=${via?.join(',') ?? ''}');
+    getRoomById(roomIdOrAlias.toString())?.membership = Membership.join;
     return roomIdOrAlias.toString();
   }
 

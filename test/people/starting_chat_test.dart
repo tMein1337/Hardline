@@ -354,7 +354,7 @@ void main() {
     expect(container.read(selectedRoomIdProvider), isNull);
   });
 
-  testWidgets('an invite from the person ends a chat that failed', (
+  testWidgets('trying again joins the chat the person has asked for', (
     tester,
   ) async {
     const theirs = '!theirs:example.org';
@@ -372,8 +372,15 @@ void main() {
     );
     client.synced();
     await step(tester);
+    expect(container.read(selectedRoomIdProvider), _id);
+    client.refuse.clear();
+    await tester.tap(find.byKey(const Key('starting_chat_retry')));
+    await step(tester);
     expect(find.byKey(_tile), findsNothing);
+    expect(client.created, isEmpty);
+    expect(client.getRoomById(theirs)!.membership, Membership.join);
     expect(container.read(selectedRoomIdProvider), theirs);
+    expect(client.directChats[_sofia], [theirs]);
   });
 
   testWidgets('has the focus again after a look at another app', (
@@ -494,6 +501,22 @@ void main() {
     await tester.tap(find.byKey(const Key('starting_chat_retry')));
     await step(tester);
     expect(text.text, 'Hi\nHey');
+  });
+
+  testWidgets('keeps the direct chats this device has not heard of', (
+    tester,
+  ) async {
+    client.accountData.remove('m.direct');
+    client.directChatsWritten = {
+      _lena: [_lenaRoom],
+    };
+    await pump(tester);
+    await message(tester);
+    await step(tester);
+    expect(client.directChats, {
+      _lena: [_lenaRoom],
+      _sofia: [_made],
+    });
   });
 
   testWidgets('makes a new room when the first one was left', (tester) async {

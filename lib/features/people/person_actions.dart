@@ -15,8 +15,10 @@ import '../activity/activity_navigation.dart';
 import '../chat/composer_insert.dart';
 import '../rooms/room_list_item.dart';
 import '../spaces/space_summary.dart';
+import '../voice/call_controller_provider.dart';
 import '../voice/floating/side_call.dart';
 import '../voice/join_voice_action.dart';
+import '../voice/livekit_call_controller.dart';
 import '../../l10n/l10n.dart';
 import '../common/notice.dart';
 
@@ -78,6 +80,15 @@ Future<void> callPerson(
   final host = Navigator.of(context, rootNavigator: true).context;
   final providers = ProviderScope.containerOf(host, listen: false);
   final asked = DateTime.now();
+  String? inCall() {
+    final call = providers.read(callControllerProvider);
+    return switch (call.status) {
+      CallStatus.joining || CallStatus.connected => call.roomId,
+      _ => null,
+    };
+  }
+
+  final before = inCall();
   var roomId = await messagePerson(
     context,
     userId,
@@ -93,6 +104,8 @@ Future<void> callPerson(
       !providers.read(roomsInWindowsProvider).contains(roomId)) {
     return;
   }
+  // Or have joined another call, which this one would end.
+  if (inCall() case final now? when now != before) return;
   final room = providers.read(clientProvider).getRoomById(roomId);
   if (room == null) return;
   await joinVoiceCall(host, roomId, RoomListItem.from(room).voiceJoinability);

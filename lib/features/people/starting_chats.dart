@@ -184,7 +184,8 @@ class StartingChats extends Notifier<List<StartingChat>> {
     final client = session.client;
     final userId = chat.userId;
     try {
-      final before = await _madeBefore(session, chat);
+      final before =
+          await _invitedTo(client, userId) ?? await _madeBefore(session, chat);
       if (_gone(session)) return null;
       final roomId = before ?? await _create(session, userId);
       if (_gone(session)) return null;
@@ -214,14 +215,20 @@ class StartingChats extends Notifier<List<StartingChat>> {
       !identical(session.client, ref.read(clientProvider));
 
   /// Opens the chats that failed but are there after all: the room came later
-  /// than expected, was made from another device, or the other person has asked
-  /// for one meanwhile.
+  /// than expected, or was made from another device.
   void _settle(Client client) {
     _filed.removeWhere((roomId, userId) => _isFiled(client, userId, roomId));
     for (final chat in state.where((chat) => chat.failed).toList()) {
       final roomId = client.getDirectChatFromUserId(chat.userId);
-      if (roomId != null) _handOver(chat.id, roomId);
+      if (roomId != null && _isIn(client, roomId)) _handOver(chat.id, roomId);
     }
+  }
+
+  /// The direct chat [userId] has asked for meanwhile, joined.
+  Future<String?> _invitedTo(Client client, String userId) async {
+    final roomId = client.getDirectChatFromUserId(userId);
+    if (roomId == null || _isIn(client, roomId)) return roomId;
+    return client.joinRoom(roomId).timeout(_kAnswerPatience);
   }
 
   /// The room an earlier try has made for [chat], unless it was left.
@@ -351,8 +358,10 @@ class StartingChats extends Notifier<List<StartingChat>> {
     final marked = _marking.then((_) async {
       if (_gone(session)) return;
       if (_isFiled(client, userId, roomId)) return;
-      // The whole list is written, so with those a slow sync still owes.
-      final chats = <String, Object?>{...client.directChats};
+      // The whole list is written, so what is in it comes from the homeserver:
+      // the one here may be old, or missing before the first sync.
+      final chats = {...await _directChats(client).timeout(_kAnswerPatience)};
+      if (_gone(session)) return;
       for (final MapEntry(key: roomId, value: userId) in _filed.entries) {
         final rooms = chats[userId];
         chats[userId] = {if (rooms is List) ...rooms, roomId}.toList();
@@ -372,6 +381,15 @@ class StartingChats extends Notifier<List<StartingChat>> {
     });
     _marking = marked.then((_) {}, onError: (_) {});
     return marked;
+  }
+
+  static Future<Map<String, Object?>> _directChats(Client client) async {
+    try {
+      return await client.getAccountData(client.userID!, 'm.direct');
+    } on MatrixException catch (error) {
+      if (error.error == MatrixError.M_NOT_FOUND) return const {};
+      rethrow;
+    }
   }
 
   static bool _isFiled(Client client, String userId, String roomId) =>
