@@ -3130,7 +3130,7 @@
   "noiseSuppression": "Noise suppression",
   "noiseSuppressionStandard": "Standard",
   "noiseSuppressionStrong": "Strong",
-  "noiseSuppressionStrongDetails": "Strong noise suppression also removes keyboards and other sudden noise.",
+  "noiseSuppressionStrongHint": "Strong also removes keyboard noise and adds 10 ms of delay.",
   "none": "None",
   "none2": "None.",
   "noneNeededOnlyInvite": "None. Needed only to invite people by email.",
