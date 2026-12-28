@@ -1746,8 +1746,8 @@ class LiveKitCallController extends ChangeNotifier {
   /// the connection is renegotiated, so an old set would come back over the
   /// new one.
   Future<void> _refreshWaylandSound() async {
-    if (_waylandAudioTaken) return;
-    while (true) {
+    if (_waylandAudioTaken || _waylandSoundRestarting) return;
+    while (!_roomReconnecting) {
       final participant = _room?.localParticipant;
       final index = _shares.indexWhere(
         (s) =>
@@ -1761,20 +1761,23 @@ class LiveKitCallController extends ChangeNotifier {
       }
 
       final share = _shares[index];
-      _waylandAudioTaken = true;
+      _waylandSoundRestarting = true;
       try {
-        // Looked up, since a reconnect gives it another sid.
+        // Looked up, since a reconnect gives it another sid. Missing while
+        // LiveKit publishes it again, and then left to
+        // [lk.RoomReconnectedEvent].
         final old = participant.getTrackPublicationBySource(
           lk.TrackSource.screenShareAudio,
         );
-        if (old != null) await participant.removePublishedTrack(old.sid);
+        if (old == null) return;
+        await participant.removePublishedTrack(old.sid);
         final sound = await _publishWaylandSound(participant, share.sourceId);
 
         final now = _shares.indexWhere((s) => s.sourceId == share.sourceId);
         if (now < 0) {
           // Stopped in the meantime, and it did not know of this sound.
           if (sound != null) await participant.removePublishedTrack(sound.sid);
-          return;
+          continue;
         }
         _shares[now] = LocalShare(
           sourceId: share.sourceId,
@@ -1782,14 +1785,23 @@ class LiveKitCallController extends ChangeNotifier {
           videoSid: share.videoSid,
           audioSid: sound?.sid,
         );
+        // Without a sound, if it could not be started again.
+        _safeNotify();
       } catch (error, stack) {
         debugPrint('[voice] restarting share audio failed: $error\n$stack');
         return;
       } finally {
-        _waylandAudioTaken = false;
+        _waylandSoundRestarting = false;
       }
     }
   }
+
+  /// Whether the sound of a running Wayland share is being started again.
+  bool _waylandSoundRestarting = false;
+
+  /// Whether the connection to the call is being set up anew. LiveKit
+  /// publishes every track again then, the shared sound too.
+  bool _roomReconnecting = false;
 
   /// Portal shares that ended before they were in [_shares].
   final Set<String> _portalEndedEarly = {};
@@ -1803,8 +1815,7 @@ class LiveKitCallController extends ChangeNotifier {
     }
   }
 
-  /// Whether a Wayland share that will carry sound is being started, or the
-  /// sound of a running one is being started again.
+  /// Whether a Wayland share that will carry sound is being started.
   bool _waylandAudioTaken = false;
 
   /// Portal shares that ended outside the app: the desktop's own "stop
@@ -2625,6 +2636,7 @@ class LiveKitCallController extends ChangeNotifier {
   void _attachListeners() {
     final listener = _listener;
     if (listener == null) return;
+    _roomReconnecting = false;
 
     listener
       // A browser that has not seen a tap since the page loaded refuses to
@@ -2694,6 +2706,11 @@ class LiveKitCallController extends ChangeNotifier {
       // app entirely — Windows' own "stop sharing" banner unpublishes the
       // track without telling us. Without these two the grid would keep
       // drawing a share that has already stopped.
+      ..on<lk.RoomReconnectingEvent>((_) => _roomReconnecting = true)
+      ..on<lk.RoomReconnectedEvent>((_) {
+        _roomReconnecting = false;
+        unawaited(_refreshWaylandSound());
+      })
       ..on<lk.LocalTrackPublishedEvent>((event) {
         // Under way when the call was hung up.
         if (_status == CallStatus.leaving) _silence();
