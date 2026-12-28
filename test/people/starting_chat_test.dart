@@ -185,6 +185,24 @@ void main() {
     expect(container.read(selectedRoomIdProvider), _made);
   });
 
+  testWidgets('says so when nobody tells whether the room is encrypted', (
+    tester,
+  ) async {
+    client.refuse['read'] = FakeMatrixClient.forbidden();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    await tester.pump(const Duration(seconds: 31));
+    await step(tester);
+    client.synced();
+    await step(tester);
+    expect(find.byKey(const Key('starting_chat_failed')), findsOneWidget);
+    client.refuse.clear();
+    await tester.tap(find.byKey(const Key('starting_chat_retry')));
+    await step(tester);
+    expect(container.read(selectedRoomIdProvider), _made);
+  });
+
   testWidgets('a refusal is said in the chat, and can be tried again', (
     tester,
   ) async {
@@ -889,6 +907,24 @@ void main() {
     client.arrivalGate!.complete();
     await step(tester);
     expect(client.directChats[_sofia], [_made]);
+  });
+
+  testWidgets('does not take a much later room for the one that was lost', (
+    tester,
+  ) async {
+    client
+      ..loseCreated = true
+      ..arrivalGate = Completer<void>();
+    await pump(tester);
+    await message(tester);
+    await step(tester);
+    await tester.tap(find.byKey(const Key('starting_chat_close')));
+    await step(tester);
+    container.read(startingChatsProvider.notifier).clock = () =>
+        DateTime.now().add(const Duration(minutes: 6));
+    client.arrivalGate!.complete();
+    await step(tester);
+    expect(client.directChats[_sofia], isNull);
   });
 
   testWidgets('waits for the invite of a room that was lost', (tester) async {

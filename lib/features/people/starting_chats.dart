@@ -27,6 +27,10 @@ const _kArrivalPatience = Duration(seconds: 30);
 /// does not show up among the other rooms first. The chat opens without, too.
 const _kMarkPatience = Duration(seconds: 5);
 
+/// How long a room made for a chat closed meanwhile is still expected. Later,
+/// one with the same person may be another.
+const _kLostPatience = Duration(minutes: 5);
+
 /// How long to leave the homeserver alone when it could not be filed.
 const _kMarkPause = Duration(seconds: 30);
 
@@ -154,6 +158,12 @@ class StartingChats extends Notifier<List<StartingChat>> {
   /// Whom such a room was waited for in vain.
   final _waitedFor = <String>{};
 
+  /// Since when the chat such a room was for is closed.
+  final _closed = <String, DateTime>{};
+
+  /// The rooms that may be encrypted, with no way to tell yet.
+  final _unsure = <String>{};
+
   /// Whose direct chat a room is, until a sync says so as well.
   final _filed = <String, String>{};
 
@@ -236,6 +246,8 @@ class StartingChats extends Notifier<List<StartingChat>> {
     _made.clear();
     _roomsBefore.clear();
     _waitedFor.clear();
+    _closed.clear();
+    _unsure.clear();
     _invites.clear();
     // A room may have been made or joined without its answer getting here.
     _making.addAll(kept?.making ?? const {});
@@ -342,15 +354,25 @@ class StartingChats extends Notifier<List<StartingChat>> {
       _invites.remove(roomId);
       _markClosed(_session, userId, roomId);
     }
+    final now = clock();
     // Made after its chat was closed, with the answer lost.
     for (final userId in [..._roomsBefore.keys]) {
-      if (_of(userId) != null) continue;
+      if (_of(userId) != null) {
+        _closed.remove(userId);
+        continue;
+      }
+      final since = _closed[userId] ??= now;
+      if (now.difference(since) > _kLostPatience) {
+        _roomsBefore.remove(userId);
+        _closed.remove(userId);
+        continue;
+      }
       if (_lostRoom(client, userId) case final roomId?) {
         _roomsBefore.remove(userId);
+        _closed.remove(userId);
         _markClosed(_session, userId, roomId);
       }
     }
-    final now = clock();
     for (final MapEntry(key: roomId, value: due) in [..._unfiled.entries]) {
       if (now.isBefore(due) || !_isIn(client, roomId)) continue;
       _unfiled.remove(roomId);
@@ -361,6 +383,8 @@ class StartingChats extends Notifier<List<StartingChat>> {
     for (final chat in state.where((chat) => chat.failed).toList()) {
       final there = _there(client, chat);
       if (there == null) continue;
+      // Would only fail the same way, and hide that it did.
+      if (_unsure.contains(there) && !_isEncryptedHere(client, there)) continue;
       _put(chat._with(roomId: there, error: chat.error));
       unawaited(start(chat.userId));
     }
@@ -633,15 +657,26 @@ class StartingChats extends Notifier<List<StartingChat>> {
   /// Waits for the room, and for what it takes to write in it.
   Future<void> _arrive(Client client, String userId, String roomId) async {
     await _until(client, () => _isIn(client, roomId), _kArrivalPatience);
-    bool encrypted() => client.getRoomById(roomId)?.encrypted ?? false;
     // The room is there before its state is. Written in now, a message would
     // go out in the clear.
-    if (!encrypted()) {
+    if (!_isEncryptedHere(client, roomId)) {
       if (!await _isEncrypted(client, roomId)) return;
-      await _until(client, encrypted, _kArrivalPatience);
+      try {
+        await _until(
+          client,
+          () => _isEncryptedHere(client, roomId),
+          _kArrivalPatience,
+        );
+      } on TimeoutException {
+        _unsure.add(roomId);
+        rethrow;
+      }
     }
     await _learnKeys(client, userId);
   }
+
+  static bool _isEncryptedHere(Client client, String roomId) =>
+      client.getRoomById(roomId)?.encrypted ?? false;
 
   /// Whether the homeserver has the room encrypted. Assumed when it does not
   /// say.
@@ -773,6 +808,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
     ref.read(messageDraftsProvider.notifier).clear(chat.id);
     ref.read(splitViewProvider.notifier).replace(chat.id, null);
     _remove(chat.id);
+    if (_roomsBefore.containsKey(chat.userId)) _closed[chat.userId] = clock();
     _toldOf(null, id: chat.id);
     if (chat.roomId ?? _made[chat.userId] case final roomId?) {
       _markClosed(_session, chat.userId, roomId);
