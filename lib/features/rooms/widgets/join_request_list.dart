@@ -297,33 +297,39 @@ class JoinRequestButtons extends StatelessWidget {
             fontWeight: FontWeight.w600,
           ),
         );
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: 8,
-      children: [
-        if (canDecline)
-          FilledButton(
-            key: Key('join_request_decline_$userId'),
-            onPressed: onDecline,
-            style: style(
-              colors.textHeader.withValues(alpha: 0.08),
-              colors.textPrimary,
+    // A disabled button lets a second click through to the row behind it.
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      onTap: () {},
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 8,
+        children: [
+          if (canDecline)
+            FilledButton(
+              key: Key('join_request_decline_$userId'),
+              onPressed: onDecline,
+              style: style(
+                colors.textHeader.withValues(alpha: 0.08),
+                colors.textPrimary,
+              ),
+              child: Text(l10n.decline),
             ),
-            child: Text(l10n.decline),
-          ),
-        if (canLetIn)
-          FilledButton(
-            key: Key('join_request_admit_$userId'),
-            onPressed: onLetIn,
-            style: strong
-                ? style(colors.accent, colors.textOnAccent)
-                : style(
-                    colors.textHeader.withValues(alpha: 0.2),
-                    colors.textHeader,
-                  ),
-            child: Text(l10n.let),
-          ),
-      ],
+          if (canLetIn)
+            FilledButton(
+              key: Key('join_request_admit_$userId'),
+              onPressed: onLetIn,
+              style: strong
+                  ? style(colors.accent, colors.textOnAccent)
+                  : style(
+                      colors.textHeader.withValues(alpha: 0.2),
+                      colors.textHeader,
+                    ),
+              child: Text(l10n.let),
+            ),
+        ],
+      ),
     );
   }
 }

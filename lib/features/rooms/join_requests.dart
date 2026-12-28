@@ -103,6 +103,10 @@ class JoinRequestLog extends Notifier<Knocks> {
   String? _asked;
   final _changed = <String>{};
 
+  /// Rooms this account was in before the sync at hand. The first one of a
+  /// room brings what is long past.
+  final _joined = <String>{};
+
   /// Rooms whose waiting requests are known: one that turns up later is new.
   final _loaded = <String>{};
 
@@ -131,15 +135,28 @@ class JoinRequestLog extends Notifier<Knocks> {
     _queue
       ..clear()
       ..addAll([for (final room in _client.rooms) room.id]);
-    // The first sync of a new session brings what is long past.
-    var first = _client.prevBatch == null;
-    final syncs = _client.onSync.stream.listen((update) {
-      // A page of history, which the SDK sends the same way.
-      if (update.nextBatch.isEmpty) return;
-      _onSync(update, announce: !first);
-      first = false;
+    _joined
+      ..clear()
+      ..addAll([
+        for (final room in _client.rooms)
+          if (room.membership == Membership.join) room.id,
+      ]);
+    final listening = [
+      _client.onSync.stream.listen((update) {
+        // Without it, a page of history, which the SDK sends the same way.
+        if (update.nextBatch.isNotEmpty) _onSync(update);
+      }),
+      // Both start over with the same client, and sync everything anew.
+      _client.onLoginStateChanged.stream.listen((login) {
+        if (login == LoginState.loggedOut) ref.invalidateSelf();
+      }),
+      _client.onCacheCleared.stream.listen((_) => ref.invalidateSelf()),
+    ];
+    ref.onDispose(() {
+      for (final subscription in listening) {
+        unawaited(subscription.cancel());
+      }
     });
-    ref.onDispose(() => unawaited(syncs.cancel()));
     scheduleMicrotask(_load);
     return const {};
   }
@@ -156,7 +173,7 @@ class JoinRequestLog extends Notifier<Knocks> {
     return previous != null && previous != Membership.knock.name;
   }
 
-  void _onSync(SyncUpdate update, {required bool announce}) {
+  void _onSync(SyncUpdate update) {
     final next = {...state};
     final arrived = <(String, Knock)>[];
     for (final MapEntry(key: roomId, value: room)
@@ -164,13 +181,9 @@ class JoinRequestLog extends Notifier<Knocks> {
       final timeline = room.timeline?.events ?? const <MatrixEvent>[];
       // What a gap left out is not in the sync.
       if (room.timeline?.limited ?? false) _queue.add(roomId);
-      // What came before the timeline is new too where all that were waiting
-      // are known.
-      final loaded = _loaded.contains(roomId);
-      for (final (event, live) in [
-        for (final event in room.state ?? const <MatrixEvent>[]) (event, false),
-        for (final event in timeline) (event, true),
-      ]) {
+      final announce = !_joined.add(roomId);
+      // The state is what changed in a gap before the timeline.
+      for (final event in [...?room.state, ...timeline]) {
         switch (event.type) {
           case EventTypes.RoomJoinRules || EventTypes.RoomPowerLevels
               when event.stateKey != null:
@@ -183,7 +196,7 @@ class JoinRequestLog extends Notifier<Knocks> {
             final unsynced =
                 before != null && _unsynced.remove((roomId, before));
             if (knock == before) {
-              if (live && unsynced) arrived.add((roomId, before));
+              if (announce && unsynced) arrived.add((roomId, before));
               continue;
             }
             next[roomId] = {...?next[roomId]}..remove(userId);
@@ -192,7 +205,7 @@ class JoinRequestLog extends Notifier<Knocks> {
             final renamed = arrived.length < pending;
             if (knock == null) continue;
             next[roomId]![userId] = knock;
-            if (renamed || (live || loaded) && _asksAnew(event, before)) {
+            if (renamed || announce && _asksAnew(event, before)) {
               arrived.add((roomId, knock));
             }
         }
@@ -201,10 +214,11 @@ class JoinRequestLog extends Notifier<Knocks> {
     for (final roomId in update.rooms?.leave?.keys ?? const <String>[]) {
       next.remove(roomId);
       _loaded.remove(roomId);
+      _joined.remove(roomId);
     }
     next.removeWhere((_, knocks) => knocks.isEmpty);
     _set(next);
-    if (announce) arrived.forEach(_arrivals.add);
+    arrived.forEach(_arrivals.add);
     unawaited(_load());
   }
 

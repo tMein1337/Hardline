@@ -134,8 +134,10 @@ void main() {
           .listen((a) => arrived.add(a.$2.userId));
       await pumpEventQueue();
 
-      // The first sync of a session is history.
-      client.stateEvent(space, member(_mara, Membership.knock));
+      // The first sync of a room is history.
+      const joined = '!joined:example.org';
+      final other = client.addRoom(joined, name: 'Other');
+      client.stateEvent(other, member(_mara, Membership.knock));
       await pumpEventQueue();
       expect(asking(c), [_mara]);
       expect(arrived, isEmpty);
@@ -150,9 +152,21 @@ void main() {
       expect(arrived, [_kai]);
 
       client.stateEvent(space, member(_kai, Membership.invite));
-      client.stateEvent(space, member(_mara, Membership.leave));
+      client.stateEvent(other, member(_mara, Membership.leave));
       await pumpEventQueue();
       expect(asking(c), isEmpty);
+    });
+
+    test('signing out starts over', () async {
+      waiting([member(_kai, Membership.knock)]);
+      final c = container();
+      await pumpEventQueue();
+      expect(asking(c), [_kai]);
+
+      client.rooms.clear();
+      client.onLoginStateChanged.add(LoginState.loggedOut);
+      await pumpEventQueue();
+      expect(c.read(joinRequestLogProvider), isEmpty);
     });
 
     test('an answer older than sync does not bring a request back', () async {
@@ -170,7 +184,6 @@ void main() {
     });
 
     test('one that is loaded before its sync is still announced', () async {
-      client.savedBatch = 's1'; // Not a new session.
       waiting([member(_kai, Membership.knock)]);
       final c = container();
       final arrived = <String>[];
@@ -202,7 +215,6 @@ void main() {
     });
 
     test('a page of history changes nothing', () async {
-      client.savedBatch = 's1';
       final c = container();
       await pumpEventQueue();
       client.onSync.add(
@@ -224,7 +236,6 @@ void main() {
     });
 
     test('announces what a gap left out, and who asks again', () async {
-      client.savedBatch = 's1';
       waiting([member(_kai, Membership.knock)]);
       final c = container();
       final arrived = <String>[];
@@ -426,9 +437,14 @@ void main() {
       await pump(tester, const HomeView(spaceId: _space));
       expect(find.textContaining(_kai), findsOneWidget);
 
-      await tester.tap(find.byKey(const Key('join_request_admit_$_kai')));
+      final admit = find.byKey(const Key('join_request_admit_$_kai'));
+      await tester.tap(admit);
+      await tester.pump();
+      // A second click does not open who it is about.
+      await tester.tap(admit, warnIfMissed: false);
       await tester.pumpAndSettle();
       expect(client.calls, contains('invite $_space $_kai'));
+      expect(find.byKey(const Key('profile_card')), findsNothing);
 
       await tester.tap(find.byKey(const Key('join_request_decline_$_mara')));
       await tester.pumpAndSettle();
