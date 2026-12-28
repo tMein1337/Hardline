@@ -473,15 +473,18 @@ void FlutterScreenCapture::StartLoopbackAudio(
     // the capturer would take the sound of the whole computer instead, so a
     // window that was closed since the share started gets none.
     const std::string source_id = findString(params, "sourceId");
-    scoped_refptr<MediaSource> media = FindSource(source_id);
-    if (media.get()) {
-      loopback_windows_[source_id] = media->type() == DesktopType::kWindow;
+    bool allowed = false;
+    bool is_window = false;
+    {
+      std::lock_guard<std::mutex> lock(loopback_mutex_);
+      const auto known = shared_windows_.find(source_id);
+      if (known != shared_windows_.end()) {
+        allowed = true;
+        is_window = known->second;
+      }
     }
-    // The list may have been built anew without it, but then it was here once.
-    const auto known = loopback_windows_.find(source_id);
-    bool allowed = known != loopback_windows_.end();
 #ifdef _WIN32
-    if (allowed && known->second) {
+    if (is_window) {
       HWND window = nullptr;
       try {
         window = reinterpret_cast<HWND>(
@@ -494,6 +497,8 @@ void FlutterScreenCapture::StartLoopbackAudio(
     static thread_local const HRESULT com =
         CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     (void)com;
+#else
+    (void)is_window;
 #endif
 
     // These never reach this sound, which goes around WebRTC's audio
@@ -714,6 +719,12 @@ void FlutterScreenCapture::GetDisplayMedia(
   if (!source.get()) {
     result->Error("Bad Arguments", "source not found!");
     return;
+  }
+  {
+    // Hardline patch: for its sound, see StartLoopbackAudio. By then the list
+    // may have been built anew without it.
+    std::lock_guard<std::mutex> lock(loopback_mutex_);
+    shared_windows_[source_id] = source->type() == DesktopType::kWindow;
   }
 
   scoped_refptr<RTCDesktopCapturer> desktop_capturer =
