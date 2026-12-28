@@ -156,6 +156,7 @@ const _fields = <SyncGroup, Map<String, List<String>>>{
       'micBitrateKbps',
       'echoCancellation',
       'noiseSuppression',
+      'strongNoiseSuppression',
       'autoGainControl',
       'highPassFilter',
       'doubleClickToJoin',

@@ -1,5 +1,6 @@
 #include "flutter_webrtc.h"
 #include "flutter_data_channel.h"
+#include "flutter_noise_filter.h"
 
 #include "flutter_webrtc/flutter_web_r_t_c_plugin.h"
 
@@ -101,6 +102,22 @@ void FlutterWebRTC::HandleMethodCall(
     StopLoopbackAudio(
         findString(GetValue<EncodableMap>(*method_call.arguments()), "trackId"),
         std::move(result));
+  } else if (method_call.method_name().compare("hardlineSetNoiseFilter") ==
+             0) {
+    // Hardline patch, see NoiseFilter. Answers with what it has done so far.
+    NoiseFilter* filter = NoiseFilter::Install(audio_processing().get());
+    if (method_call.arguments()) {
+      const EncodableMap params =
+          GetValue<EncodableMap>(*method_call.arguments());
+      if (params.find(EncodableValue("enabled")) != params.end()) {
+        filter->SetEnabled(findBoolean(params, "enabled"));
+      }
+    }
+    EncodableMap state;
+    state[EncodableValue("enabled")] = EncodableValue(filter->enabled());
+    state[EncodableValue("filtered")] = EncodableValue(filter->filtered());
+    state[EncodableValue("skipped")] = EncodableValue(filter->skipped());
+    result->Success(EncodableValue(state));
   } else if (method_call.method_name().compare("getDesktopSources") == 0) {
     // types: ["screen", "window"]
     if (!method_call.arguments()) {

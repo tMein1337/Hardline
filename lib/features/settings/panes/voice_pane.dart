@@ -13,6 +13,7 @@ import '../../voice/audio_devices_provider.dart';
 import '../../hotkeys/hotkey.dart';
 import '../../overlay/overlay_channel.dart';
 import '../../voice/call_controller_provider.dart';
+import '../../voice/noise_filter.dart';
 import '../../voice/push_to_talk.dart';
 import '../../voice/push_to_talk_provider.dart';
 import '../../voice/voice_prefs_controller.dart';
@@ -278,15 +279,40 @@ class VoicePane extends ConsumerWidget {
                   (prefs) => prefs.setEchoCancellation(value),
                 ),
               ),
-              SettingsSwitchTile(
-                key: const Key('voice_noise_suppression'),
-                value: prefs.noiseSuppression,
-                title: l10n.noiseSuppression,
-                onChanged: (value) => _setProcessing(
-                  ref,
-                  (prefs) => prefs.setNoiseSuppression(value),
+              if (NoiseFilter.applies)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: SettingsRow(
+                    title: l10n.noiseSuppression,
+                    trailing: SettingsChoice<NoiseSuppressionLevel>(
+                      key: const Key('voice_noise_suppression_level'),
+                      compact: true,
+                      values: NoiseSuppressionLevel.values,
+                      selected: prefs.noiseSuppressionLevel,
+                      labelOf: (level) => switch (level) {
+                        NoiseSuppressionLevel.off => l10n.off,
+                        NoiseSuppressionLevel.standard =>
+                          l10n.noiseSuppressionStandard,
+                        NoiseSuppressionLevel.strong =>
+                          l10n.noiseSuppressionStrong,
+                      },
+                      onChanged: (level) => _setProcessing(
+                        ref,
+                        (prefs) => prefs.setNoiseSuppressionLevel(level),
+                      ),
+                    ),
+                  ),
+                )
+              else
+                SettingsSwitchTile(
+                  key: const Key('voice_noise_suppression'),
+                  value: prefs.noiseSuppression,
+                  title: l10n.noiseSuppression,
+                  onChanged: (value) => _setProcessing(
+                    ref,
+                    (prefs) => prefs.setNoiseSuppression(value),
+                  ),
                 ),
-              ),
               SettingsSwitchTile(
                 key: const Key('voice_auto_gain'),
                 value: prefs.autoGainControl,
@@ -309,7 +335,12 @@ class VoicePane extends ConsumerWidget {
                 ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: SettingsDetails(l10n.micProcessingDetails),
+                child: SettingsDetails(
+                  NoiseFilter.applies
+                      ? '${l10n.noiseSuppressionStrongDetails} '
+                            '${l10n.micProcessingDetails}'
+                      : l10n.micProcessingDetails,
+                ),
               ),
             ],
           ),
