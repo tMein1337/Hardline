@@ -118,9 +118,10 @@ void _run(BuildContext context, WidgetRef ref, SearchAction action) {
   if (!context.mounted) return;
   // Ready to type in the chat that opens. Not on a phone, where the keyboard
   // would cover it.
+  final typing = TypingWatch(ref);
   void write(String roomId) {
     if (isPhoneLayout(context)) return;
-    ref.read(composerFocusProvider.notifier).request(roomId);
+    ref.read(composerFocusProvider.notifier).request(roomId, typing);
   }
 
   switch (action) {
@@ -155,7 +156,11 @@ void _run(BuildContext context, WidgetRef ref, SearchAction action) {
         );
       }
     case MessagePersonAction(:final userId):
-      unawaited(_message(context, ref, userId, write));
+      unawaited(
+        messagePerson(context, userId).then((roomId) {
+          if (roomId != null && context.mounted) write(roomId);
+        }),
+      );
     case ProfileAction(:final person):
       unawaited(
         showProfileCard(
@@ -169,31 +174,6 @@ void _run(BuildContext context, WidgetRef ref, SearchAction action) {
         ),
       );
   }
-}
-
-/// Opens the chat with [userId], and has [write] put the caret there unless
-/// somebody has gone on typing elsewhere while the homeserver made it.
-Future<void> _message(
-  BuildContext context,
-  WidgetRef ref,
-  String userId,
-  void Function(String roomId) write,
-) async {
-  final live = ref.read(liveComposersProvider);
-  final touches = live.touches;
-  // After the frame: by then the search card has handed the focus back.
-  final typing = WidgetsBinding.instance.endOfFrame.then(
-    (_) => TypingSnapshot.now(),
-  );
-  final known =
-      ref.read(clientProvider).getDirectChatFromUserId(userId) != null;
-  final roomId = await messagePerson(context, userId);
-  if (roomId == null || !context.mounted) return;
-  if (!known) {
-    final movedOn = (await typing).movedOn || touches != live.touches;
-    if (movedOn || !context.mounted) return;
-  }
-  write(roomId);
 }
 
 /// The search card: one field for rooms, calls, people and messages, a

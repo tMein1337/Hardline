@@ -3,11 +3,16 @@
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'jump_answer.dart';
+
 /// "Put the caret into the composer of this room, once it is there."
 class ComposerFocusRequest {
-  ComposerFocusRequest(this.roomId) : _at = DateTime.now();
+  ComposerFocusRequest(this.roomId, this.typing) : _at = DateTime.now();
 
   final String roomId;
+
+  /// Since the room was picked: whoever types elsewhere keeps the caret.
+  final TypingWatch typing;
   final DateTime _at;
 
   /// Whether the chat came long after it was asked for, for instance because
@@ -21,7 +26,8 @@ class ComposerFocus extends Notifier<ComposerFocusRequest?> {
   @override
   ComposerFocusRequest? build() => null;
 
-  void request(String roomId) => state = ComposerFocusRequest(roomId);
+  void request(String roomId, TypingWatch typing) =>
+      state = ComposerFocusRequest(roomId, typing);
 
   void clear() => state = null;
 }

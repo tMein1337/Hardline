@@ -285,7 +285,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     // Somebody may have gone to another chat in the meantime.
     final left =
         window == null && ref.read(activeRoomIdProvider) != widget.roomId;
-    if (request.stale || left || !onTop) return;
+    if (request.stale || request.typing.movedOn || left || !onTop) return;
     _focus.requestFocus();
   }
 
