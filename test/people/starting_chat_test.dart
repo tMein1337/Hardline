@@ -188,17 +188,43 @@ void main() {
   testWidgets('says so when nobody tells whether the room is encrypted', (
     tester,
   ) async {
+    client.withKeys.add(_sofia);
+    client.encryptionGate = Completer<void>();
     client.refuse['read'] = FakeMatrixClient.forbidden();
+    Future<void> fail() async {
+      for (final seconds in [3, 3, 31]) {
+        await tester.pump(Duration(seconds: seconds));
+      }
+      await step(tester);
+    }
+
     await pump(tester);
     unawaited(message(tester));
     await step(tester);
-    await tester.pump(const Duration(seconds: 31));
-    await step(tester);
+    await fail();
     client.synced();
     await step(tester);
     expect(find.byKey(const Key('starting_chat_failed')), findsOneWidget);
-    client.refuse.clear();
-    await tester.tap(find.byKey(const Key('starting_chat_retry')));
+    // Closed, it still is no room to write in.
+    await tester.tap(find.byKey(const Key('starting_chat_close')));
+    await step(tester);
+    expect(container.read(selectedRoomIdProvider), isNull);
+    unawaited(message(tester));
+    await step(tester);
+    expect(container.read(selectedRoomIdProvider), _id);
+    await fail();
+    expect(find.byKey(const Key('starting_chat_failed')), findsOneWidget);
+    client.encryptionGate!.complete();
+    await step(tester);
+    expect(container.read(selectedRoomIdProvider), _made);
+  });
+
+  testWidgets('opens an unencrypted room without asking about it', (
+    tester,
+  ) async {
+    client.refuse['read'] = FakeMatrixClient.forbidden();
+    await pump(tester);
+    unawaited(message(tester));
     await step(tester);
     expect(container.read(selectedRoomIdProvider), _made);
   });

@@ -52,6 +52,7 @@ Future<String?> messagePerson(
       : starting.justMade(userId) ?? client.getDirectChatFromUserId(userId);
   // One they have asked for is joined first, as part of starting.
   if (there != null &&
+      !providers.read(startingRoomsProvider).containsKey(there) &&
       client.getRoomById(there)?.membership == Membership.join) {
     open(there);
     return there;

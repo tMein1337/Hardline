@@ -164,6 +164,9 @@ class StartingChats extends Notifier<List<StartingChat>> {
   /// The rooms that may be encrypted, with no way to tell yet.
   final _unsure = <String>{};
 
+  /// The rooms made without encryption.
+  final _plain = <String>{};
+
   /// Whose direct chat a room is, until a sync says so as well.
   final _filed = <String, String>{};
 
@@ -248,6 +251,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
     _waitedFor.clear();
     _closed.clear();
     _unsure.clear();
+    _plain.clear();
     _invites.clear();
     // A room may have been made or joined without its answer getting here.
     _making.addAll(kept?.making ?? const {});
@@ -554,6 +558,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
           .then(
             (roomId) {
               answered();
+              if (!encrypt) _plain.add(roomId);
               _madeRoom(session, userId, roomId);
             },
             onError: (Object error) {
@@ -657,6 +662,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
   /// Waits for the room, and for what it takes to write in it.
   Future<void> _arrive(Client client, String userId, String roomId) async {
     await _until(client, () => _isIn(client, roomId), _kArrivalPatience);
+    if (_plain.contains(roomId)) return;
     // The room is there before its state is. Written in now, a message would
     // go out in the clear.
     if (!_isEncryptedHere(client, roomId)) {
@@ -681,16 +687,18 @@ class StartingChats extends Notifier<List<StartingChat>> {
   /// Whether the homeserver has the room encrypted. Assumed when it does not
   /// say.
   static Future<bool> _isEncrypted(Client client, String roomId) async {
-    try {
-      await client
-          .getRoomStateWithKey(roomId, EventTypes.Encryption, '')
-          .timeout(_kAnswerPatience);
-      return true;
-    } on MatrixException catch (error) {
-      return error.error != MatrixError.M_NOT_FOUND;
-    } catch (_) {
-      return true;
+    for (var tries = 0; tries < 3; tries++) {
+      if (tries > 0) await Future<void>.delayed(const Duration(seconds: 2));
+      try {
+        await client
+            .getRoomStateWithKey(roomId, EventTypes.Encryption, '')
+            .timeout(_kAnswerPatience);
+        return true;
+      } on MatrixException catch (error) {
+        if (error.error == MatrixError.M_NOT_FOUND) return false;
+      } catch (_) {}
     }
+    return true;
   }
 
   /// Files the room under direct messages, and waits for that to come back.
@@ -807,6 +815,8 @@ class StartingChats extends Notifier<List<StartingChat>> {
   void dismiss(StartingChat chat) {
     ref.read(messageDraftsProvider.notifier).clear(chat.id);
     ref.read(splitViewProvider.notifier).replace(chat.id, null);
+    // Stays in the list: as an ordinary room, it could be written in.
+    if (_unsure.contains(chat.roomId)) return;
     _remove(chat.id);
     if (_roomsBefore.containsKey(chat.userId)) _closed[chat.userId] = clock();
     _toldOf(null, id: chat.id);
