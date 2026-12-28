@@ -11,6 +11,7 @@ import '../rooms/widgets/room_avatar.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../theme/theme_context.dart';
 import '../activity/activity_navigation.dart';
+import '../chat/composer_focus.dart';
 import '../common/hoverable.dart';
 import '../common/mx_avatar.dart';
 import '../notifications/push_routes.dart';
@@ -114,9 +115,17 @@ class ProfileAction extends SearchAction {
 
 void _run(BuildContext context, WidgetRef ref, SearchAction action) {
   if (!context.mounted) return;
+  // Ready to type in the chat that opens. Not on a phone, where the keyboard
+  // would cover it.
+  void write(String roomId) {
+    if (isPhoneLayout(context)) return;
+    ref.read(composerFocusProvider.notifier).request(roomId);
+  }
+
   switch (action) {
     case OpenRoomAction(:final roomId):
       openRoom(ref, roomId);
+      write(roomId);
     case OpenBesideAction(:final roomId):
       // A room in a window of its own is read there, as a Ctrl-click in the
       // room list has it: that window comes forward.
@@ -125,6 +134,7 @@ void _run(BuildContext context, WidgetRef ref, SearchAction action) {
       } else {
         ref.read(splitViewProvider.notifier).openBeside(roomId);
       }
+      write(roomId);
     case JumpAction(:final roomId, :final eventId):
       // Not on a phone, where the keyboard would cover the message.
       jumpToMessage(ref, roomId, eventId, answer: !isPhoneLayout(context));
@@ -144,7 +154,11 @@ void _run(BuildContext context, WidgetRef ref, SearchAction action) {
         );
       }
     case MessagePersonAction(:final userId):
-      unawaited(messagePerson(context, userId));
+      unawaited(
+        messagePerson(context, userId).then((roomId) {
+          if (roomId != null && context.mounted) write(roomId);
+        }),
+      );
     case ProfileAction(:final person):
       unawaited(
         showProfileCard(

@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../shell/chat_windows.dart';
 import '../../shell/split_view.dart';
 import '../../rooms/room_list_provider.dart';
 import '../../../core/matrix/transfers.dart';
@@ -60,6 +61,7 @@ import '../../../l10n/l10n.dart';
 import '../../phone/phone_layout.dart';
 import '../../shell/floating/first_start_tour.dart';
 import '../../common/notice.dart';
+import '../composer_focus.dart';
 
 /// The message input.
 ///
@@ -76,10 +78,15 @@ class MessageComposer extends ConsumerStatefulWidget {
     this.onAutofocus,
     this.tourTarget = false,
     this.jumpAnswers,
+    this.focusOnOpen = false,
   });
 
   /// Where the message list above asks for a jumped-to message to be answered.
   final JumpAnswerLink? jumpAnswers;
+
+  /// Whether this is where a room opened by keyboard is written in, see
+  /// [composerFocusProvider].
+  final bool focusOnOpen;
 
   /// Whether the box takes the focus as soon as it appears.
   final bool autofocus;
@@ -229,6 +236,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
         widget.onAutofocus?.call();
       });
     }
+    unawaited(_focusIfAsked());
     // Restores what was typed here before. `ChatPanel` gives this widget a
     // `ValueKey(roomId)`, so `initState` runs once per room rather than the
     // `State` being reused across them — which is what used to carry one
@@ -247,6 +255,31 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
       _controller.text = draft;
       _controller.selection = TextSelection.collapsed(offset: draft.length);
     }
+  }
+
+  /// Takes the caret if the room was opened to write in.
+  Future<void> _focusIfAsked() async {
+    final request = ref.read(composerFocusProvider);
+    if (request == null || request.roomId != widget.roomId) return;
+    // By then the search card has handed the focus back, and a pane that was
+    // left has dropped it.
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted ||
+        !widget.focusOnOpen ||
+        !identical(ref.read(composerFocusProvider), request)) {
+      return;
+    }
+    // A room in a window of its own is written in there.
+    final window = ref
+        .read(chatWindowsProvider.notifier)
+        .entryFor(widget.roomId);
+    if (window?.viewId != windowViewId) return;
+    ref.read(composerFocusProvider.notifier).clear();
+    // Somebody may have gone to another chat in the meantime.
+    final left =
+        window == null && ref.read(activeRoomIdProvider) != widget.roomId;
+    if (request.stale || left || !onTop) return;
+    _focus.requestFocus();
   }
 
   /// Kept for [dispose], which may not use `ref` any more.
@@ -899,6 +932,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
       _onTargetChanged,
     );
     ref.listen(roomDraftProvider(_scope), _onDraftChanged);
+    ref.listen(composerFocusProvider, (_, _) => unawaited(_focusIfAsked()));
     ref.listen<ComposerInsertion?>(composerInsertProvider, (_, next) {
       if (next != null && next.roomId == _scope) _insert(next.text);
     });

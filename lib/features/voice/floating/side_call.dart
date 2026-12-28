@@ -197,6 +197,7 @@ class _SideChatViewState extends ConsumerState<SideChatView> {
           roomId: roomId,
           roomName: name,
           jumpAnswers: _jumpAnswers,
+          focusOnOpen: ref.watch(sideCardShownProvider),
         ),
       ),
     );
