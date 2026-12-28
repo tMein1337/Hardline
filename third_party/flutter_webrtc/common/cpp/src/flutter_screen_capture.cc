@@ -392,11 +392,7 @@ void FlutterScreenCapture::OnPaused(
     scoped_refptr<RTCDesktopCapturer> capturer) {}
 
 void FlutterScreenCapture::OnStop(scoped_refptr<RTCDesktopCapturer> capturer) {
-  if (loopback_capturer_) {
-    loopback_capturer_->Stop();
-    loopback_capturer_.reset();
-    loopback_audio_source_ = nullptr;
-  }
+  StopLoopback();  // Hardline patch
 
   // The capturer is stopping, typically from its track source's destructor,
   // which is about to drop its own reference. Hand ours to the worker thread
@@ -448,14 +444,52 @@ void FlutterScreenCapture::GetDesktopSourceThumbnail(
 }
 
 // Hardline patch, see the header.
+void FlutterScreenCapture::StopLoopback() {
+  std::unique_ptr<LoopbackCapturer> capturer;
+  scoped_refptr<RTCAudioSource> source;
+  {
+    std::lock_guard<std::mutex> lock(loopback_mutex_);
+    capturer = std::move(loopback_capturer_);
+    source = loopback_audio_source_;
+    loopback_audio_source_ = nullptr;
+  }
+  // Joins the capturer's threads, so not under the lock.
+  if (capturer) capturer->Stop();
+}
+
+// Hardline patch, see the header.
 void FlutterScreenCapture::StartLoopbackAudio(
     const EncodableMap& params,
     std::unique_ptr<MethodResultProxy> result) {
-  if (loopback_capturer_) {
-    loopback_capturer_->Stop();
-    loopback_capturer_.reset();
-    loopback_audio_source_ = nullptr;
+  StopLoopback();
+
+  // The sound of a window is that of its program. Once the window is gone, the
+  // capturer would take the sound of the whole computer instead, so a window
+  // that was closed since the share started gets none.
+  const std::string source_id = findString(params, "sourceId");
+  scoped_refptr<MediaSource> media = FindSource(source_id);
+  if (media.get()) {
+    loopback_source_id_ = source_id;
+    loopback_source_is_window_ = media->type() == DesktopType::kWindow;
+  } else if (source_id != loopback_source_id_) {
+    // The list was built anew without it, and it was not shared before.
+    result->Success();
+    return;
   }
+#ifdef _WIN32
+  if (loopback_source_is_window_) {
+    HWND window = nullptr;
+    try {
+      window = reinterpret_cast<HWND>(
+          static_cast<uintptr_t>(std::stoull(source_id)));
+    } catch (...) {
+    }
+    if (!window || !IsWindow(window)) {
+      result->Success();
+      return;
+    }
+  }
+#endif
 
   // These never reach this sound, which goes around WebRTC's audio processing
   // (kCustom). They reach the microphone: libwebrtc has one set of them for
@@ -470,14 +504,17 @@ void FlutterScreenCapture::StartLoopbackAudio(
   scoped_refptr<RTCAudioSource> source = base_->factory_->CreateAudioSource(
       label.c_str(), RTCAudioSource::SourceType::kCustom, microphone);
   std::unique_ptr<LoopbackCapturer> capturer =
-      CreateLoopbackCapturer(findString(params, "sourceId"));
+      CreateLoopbackCapturer(source_id);
   if (!source.get() || !capturer || !capturer->Start(source)) {
     // Not supported here, or it did not start: the share stays silent.
     result->Success();
     return;
   }
-  loopback_capturer_ = std::move(capturer);
-  loopback_audio_source_ = source;
+  {
+    std::lock_guard<std::mutex> lock(loopback_mutex_);
+    loopback_capturer_ = std::move(capturer);
+    loopback_audio_source_ = source;
+  }
 
   const std::string stream_id = base_->GenerateUUID();
   const std::string track_id = base_->GenerateUUID();
@@ -561,10 +598,7 @@ void FlutterScreenCapture::GetDisplayMedia(
 
   if (capture_audio) {
     // Stop any previous loopback session before starting a new one.
-    if (loopback_capturer_) {
-      loopback_capturer_->Stop();
-      loopback_capturer_.reset();
-    }
+    StopLoopback();  // Hardline patch
 
     // Disable all audio processing for loopback capture.  Echo cancellation,
     // AGC, and noise suppression are designed for microphone input; applied to
