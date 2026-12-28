@@ -1609,7 +1609,12 @@ class LiveKitCallController extends ChangeNotifier {
       withAudio =
           withSystemAudio &&
           !_waylandAudioTaken &&
-          !_shares.any((s) => s.audioSid != null);
+          !_shares.any(
+            (s) =>
+                s.audioSid != null ||
+                // Without one only until its restart is through.
+                (_waylandSoundRestarting && s.sourceId == _waylandSoundShare),
+          );
       if (withAudio) _waylandAudioTaken = true;
       // Read before the picker opens, so capture and encoder agree even if
       // the setting changes while it is open.
@@ -1747,8 +1752,14 @@ class LiveKitCallController extends ChangeNotifier {
   /// the connection is renegotiated, so an old set would come back over the
   /// new one.
   Future<void> _refreshWaylandSound() async {
-    if (_waylandAudioTaken || _waylandSoundRestarting) return;
+    if (_waylandSoundRestarting) {
+      _waylandSoundRetry = true;
+      return;
+    }
     while (true) {
+      _waylandSoundRetry = false;
+      // Asked again once that share is up, or was cancelled.
+      if (_waylandAudioTaken) return;
       final room = _room;
       final participant = room?.localParticipant;
       final index = _shares.indexWhere((s) => s.sourceId == _waylandSoundShare);
@@ -1788,12 +1799,12 @@ class LiveKitCallController extends ChangeNotifier {
           audioSid: sound?.sid,
         );
         _safeNotify();
-        // Could not be started again. The next reconnect or change of the
-        // switches tries once more.
-        if (sound == null) return;
+        // Could not be started again. A reconnect or change of the switches,
+        // in the meantime or later, tries once more.
+        if (sound == null && !_waylandSoundRetry) return;
       } catch (error, stack) {
         debugPrint('[voice] restarting share audio failed: $error\n$stack');
-        return;
+        if (!_waylandSoundRetry) return;
       } finally {
         _waylandSoundRestarting = false;
       }
@@ -1806,6 +1817,9 @@ class LiveKitCallController extends ChangeNotifier {
 
   /// Whether the sound of a running Wayland share is being started again.
   bool _waylandSoundRestarting = false;
+
+  /// Whether that was asked for again while it was under way.
+  bool _waylandSoundRetry = false;
 
   /// Portal shares that ended before they were in [_shares].
   final Set<String> _portalEndedEarly = {};
