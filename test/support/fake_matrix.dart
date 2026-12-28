@@ -548,6 +548,9 @@ class FakeMatrixClient extends Client {
   /// Holds back the sync that brings a room made here until it completes.
   Completer<void>? arrivalGate;
 
+  /// Whether the answer to `/createRoom` gets lost, though the room is made.
+  bool loseCreated = false;
+
   /// Makes the room and brings it down sync with the state it was asked for.
   @override
   Future<String> createRoom({
@@ -586,6 +589,11 @@ class FakeMatrixClient extends Client {
         state(id, event.type, event.content, stateKey: event.stateKey ?? '');
       }
       for (final userId in invite ?? const <String>[]) {
+        if (isDirect ?? false) {
+          state(id, EventTypes.RoomMember, {
+            'is_direct': true,
+          }, stateKey: userId);
+        }
         _membership(id, userId, Membership.invite);
       }
       synced();
@@ -597,6 +605,7 @@ class FakeMatrixClient extends Client {
     } else {
       arrive();
     }
+    if (loseCreated) throw Exception('504');
     return id;
   }
 

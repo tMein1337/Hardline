@@ -110,6 +110,9 @@ class StartingChats extends Notifier<List<StartingChat>> {
   final _making = <String, Future<String>>{};
   final _made = <String, String>{};
 
+  /// The rooms there were before one was first asked for, by person.
+  final _roomsBefore = <String, Set<String>>{};
+
   /// Whose direct chat a room is, until a sync says so as well.
   final _filed = <String, String>{};
 
@@ -149,6 +152,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
     _learning.clear();
     _making.clear();
     _made.clear();
+    _roomsBefore.clear();
     _filed.clear();
     _toldOf(null);
     _marking = Future.value();
@@ -220,7 +224,14 @@ class StartingChats extends Notifier<List<StartingChat>> {
     _filed.removeWhere((roomId, userId) => _isFiled(client, userId, roomId));
     for (final chat in state.where((chat) => chat.failed).toList()) {
       final roomId = client.getDirectChatFromUserId(chat.userId);
-      if (roomId != null && _isIn(client, roomId)) _handOver(chat.id, roomId);
+      if (roomId != null && _isIn(client, roomId)) {
+        _handOver(chat.id, roomId);
+      } else if (chat.roomId == null) {
+        final lost = _lostRoom(client, chat.userId);
+        if (lost == null) continue;
+        _put(chat._with(roomId: lost, error: chat.error));
+        unawaited(start(chat.userId));
+      }
     }
   }
 
@@ -239,9 +250,14 @@ class StartingChats extends Notifier<List<StartingChat>> {
     try {
       return await client.joinRoom(roomId).timeout(_kAnswerPatience);
     } on MatrixException catch (error) {
-      if (!_deadInvite.contains(error.error)) rethrow;
+      final itsOwnFault = (error.response?.statusCode ?? 0) >= 500;
+      if (itsOwnFault || !_deadInvite.contains(error.error)) rethrow;
       // It would be found again every time.
-      await client.leaveRoom(roomId).timeout(_kAnswerPatience);
+      try {
+        await client.getRoomById(roomId)?.leave().timeout(_kAnswerPatience);
+      } catch (_) {
+        // Not in it as far as the homeserver knows: the SDK forgets it then.
+      }
       return null;
     }
   }
@@ -249,7 +265,8 @@ class StartingChats extends Notifier<List<StartingChat>> {
   /// The room an earlier try has made for [chat], unless it was left.
   Future<String?> _madeBefore(_Session session, StartingChat chat) async {
     final client = session.client;
-    final roomId = chat.roomId ?? _made[chat.userId];
+    final roomId =
+        chat.roomId ?? _made[chat.userId] ?? _lostRoom(client, chat.userId);
     if (roomId == null || _isIn(client, roomId)) return roomId;
     // Left, or not come down sync yet.
     final joined = await client.getJoinedRooms().timeout(_kAnswerPatience);
@@ -257,6 +274,22 @@ class StartingChats extends Notifier<List<StartingChat>> {
     if (_gone(session)) return null;
     _made.remove(chat.userId);
     _filed.remove(roomId);
+    return null;
+  }
+
+  /// The room the homeserver has made for [userId] although its answer was
+  /// lost, once it has come down sync.
+  String? _lostRoom(Client client, String userId) {
+    final before = _roomsBefore[userId];
+    if (before == null) return null;
+    for (final room in client.rooms) {
+      if (before.contains(room.id) || !_isIn(client, room.id)) continue;
+      final creator = room.getState(EventTypes.RoomCreate)?.senderId;
+      final member = room.getState(EventTypes.RoomMember, userId)?.content;
+      if (creator == client.userID && member?['is_direct'] == true) {
+        return room.id;
+      }
+    }
     return null;
   }
 
@@ -276,6 +309,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
       // Another account by now, whose person was not to be invited.
       if (_gone(session)) throw StateError('The account was switched');
       if (encrypt) unawaited(_learnKeys(client, userId));
+      _roomsBefore[userId] ??= {for (final room in client.rooms) room.id};
       made = _making[userId] = client.createRoom(
         invite: [userId],
         isDirect: true,
@@ -442,6 +476,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
     if (_typingIn == id && !composing) _focusNext = roomId;
     _became[id] = roomId;
     _made.removeWhere((_, made) => made == roomId);
+    _roomsBefore.removeWhere((userId, _) => startingChatId(userId) == id);
     _toldOf(roomId, id: id);
     ref.read(splitViewProvider.notifier).replace(id, roomId);
     _remove(id);

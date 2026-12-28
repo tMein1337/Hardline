@@ -378,7 +378,8 @@ void main() {
     invited('!theirs:example.org');
     client.refuse
       ..clear()
-      ..['join'] = FakeMatrixClient.forbidden();
+      ..['join'] = FakeMatrixClient.forbidden()
+      ..['leave'] = FakeMatrixClient.forbidden();
     await tester.tap(find.byKey(const Key('starting_chat_retry')));
     await step(tester);
     expect(client.calls, contains('leave !theirs:example.org'));
@@ -540,6 +541,21 @@ void main() {
       _lena: [_lenaRoom],
       _sofia: [_made],
     });
+  });
+
+  testWidgets('goes on with a room whose answer was lost', (tester) async {
+    client
+      ..loseCreated = true
+      ..arrivalGate = Completer<void>();
+    await pump(tester);
+    expect(await message(tester), isNull);
+    await step(tester);
+    expect(find.byKey(const Key('starting_chat_failed')), findsOneWidget);
+    client.arrivalGate!.complete();
+    await step(tester);
+    expect(client.created, hasLength(1));
+    expect(container.read(selectedRoomIdProvider), _made);
+    expect(client.directChats[_sofia], [_made]);
   });
 
   testWidgets('makes a new room when the first one was left', (tester) async {
