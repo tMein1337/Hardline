@@ -477,6 +477,27 @@ class FakeMatrixClient extends Client {
         })
       >[];
 
+  /// People with devices that can read encrypted messages.
+  final Set<String> withKeys = {};
+
+  @override
+  Future<bool> userOwnsEncryptionKeys(String userId) async =>
+      withKeys.contains(userId);
+
+  /// The list of direct chats, which comes back down sync at once. Anything
+  /// else goes the usual way, to [httpClient].
+  @override
+  Future<void> setAccountData(
+    String userId,
+    String type,
+    Map<String, Object?> content,
+  ) async {
+    if (type != 'm.direct') return super.setAccountData(userId, type, content);
+    _request('account-data $type');
+    accountData[type] = BasicEvent(type: type, content: content);
+    synced();
+  }
+
   /// Holds back `/createRoom` until it completes.
   Completer<void>? createGate;
 
@@ -515,6 +536,9 @@ class FakeMatrixClient extends Client {
     );
     for (final event in initialState ?? const <StateEvent>[]) {
       state(id, event.type, event.content, stateKey: event.stateKey ?? '');
+    }
+    for (final userId in invite ?? const <String>[]) {
+      _membership(id, userId, Membership.invite);
     }
     synced();
     return id;

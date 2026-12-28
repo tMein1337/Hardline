@@ -6,7 +6,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../shell/selection_providers.dart';
 import '../shell/split_view.dart';
+import 'starting_chats.dart';
 import '../../core/providers/injected_providers.dart';
 import '../activity/activity_navigation.dart';
 import '../chat/composer_insert.dart';
@@ -19,41 +21,61 @@ import '../common/notice.dart';
 
 /// The direct chat with [userId], made if there is none yet, then opened.
 ///
-/// Returns its id, or null when the homeserver refused (reported in a
-/// notice).
+/// Returns its id, or null when the homeserver refused.
 ///
 /// Takes no WidgetRef: starting a chat waits for the homeserver, and the card
 /// it is usually started from has closed by then.
-Future<String?> messagePerson(BuildContext context, String userId) async {
+///
+/// A new one opens at once and says itself that it is being made, or that it
+/// could not be; [name] and [avatarMxc] are what it shows until then.
+Future<String?> messagePerson(
+  BuildContext context,
+  String userId, {
+  String? name,
+  String? avatarMxc,
+}) async {
   final providers = ProviderScope.containerOf(context, listen: false);
   final client = providers.read(clientProvider);
   final notices = Notices.maybeOf(context);
-  try {
-    final untouched = providers.read(splitViewProvider.notifier).untouched();
-    final roomId =
-        client.getDirectChatFromUserId(userId) ??
-        await client.startDirectChat(userId);
-    // Sync may not have said yet that it is a direct chat.
-    openRoomIn(
-      providers,
-      roomId,
-      spaceId: kHomeSpaceId,
-      takeFocus: untouched(),
-    );
+  // Sync may not have said yet that it is a direct chat.
+  void open(String roomId) =>
+      openRoomIn(providers, roomId, spaceId: kHomeSpaceId);
+  if (client.getDirectChatFromUserId(userId) case final roomId?) {
+    open(roomId);
     return roomId;
-  } catch (error) {
-    notices?.failed(l10n.couldNotStartChat(error));
-    return null;
   }
+  final id = startingChatId(userId);
+  final started = providers
+      .read(startingChatsProvider.notifier)
+      .start(userId, name: name, avatarMxc: avatarMxc);
+  open(id);
+  final roomId = await started;
+  // Somewhere else by now: the chat that says so is not on screen.
+  if (roomId == null && !providers.read(visibleRoomIdsProvider).contains(id)) {
+    if (providers.read(startingChatProvider(id))?.error case final error?) {
+      notices?.failed(l10n.couldNotStartChat(error));
+    }
+  }
+  return roomId;
 }
 
 /// Opens the direct chat with [userId] and joins its call, with the same
 /// consent step as every other way into a call.
-Future<void> callPerson(BuildContext context, String userId) async {
+Future<void> callPerson(
+  BuildContext context,
+  String userId, {
+  String? name,
+  String? avatarMxc,
+}) async {
   // Opening the chat may close the page this was asked from, and joining may
   // have a question to ask after that.
   final host = Navigator.of(context, rootNavigator: true).context;
-  final roomId = await messagePerson(context, userId);
+  final roomId = await messagePerson(
+    context,
+    userId,
+    name: name,
+    avatarMxc: avatarMxc,
+  );
   if (roomId == null || !host.mounted) return;
   final client = ProviderScope.containerOf(
     host,

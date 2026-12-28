@@ -939,6 +939,7 @@
     }
   },
   "couldNotStart": "Could not start",
+  "couldNotStartThisChat": "Could not start the chat",
   "couldNotStartChat": "Could not start a chat: {error}",
   "@couldNotStartChat": {
     "placeholders": {
@@ -1573,6 +1574,7 @@
       "errorMessage": {}
     }
   },
+  "homeserverDidNotAnswer": "The homeserver did not answer.",
   "homeserverCouldNotGet": "Your homeserver could not get the directory of that server ({errorMessage}).",
   "@homeserverCouldNotGet": {
     "placeholders": {
@@ -4345,6 +4347,7 @@
   "startMinimised": "Start it minimised",
   "startSharingScreen": "Start sharing your screen",
   "startedDeviceOnlyAccept": "Started on that device. Only accept if it was you.",
+  "startingChat": "Starting the chat…",
   "startingClosing": "Starting and closing",
   "startingComputerTrayNetwork": "Starting with your computer, the tray, and the network.",
   "startsCopyNameEvery": "Starts as a copy of \"{name}\". Every colour can be changed afterwards, and the original is left alone.",

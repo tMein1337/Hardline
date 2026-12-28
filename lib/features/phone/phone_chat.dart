@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../people/starting_chats.dart';
 import '../rooms/widgets/room_avatar.dart';
 import '../../core/matrix/space_children.dart';
 import '../../core/providers/injected_providers.dart';
@@ -66,7 +67,9 @@ class _PhoneChatPageState extends ConsumerState<PhoneChatPage> {
 
   @override
   Widget build(BuildContext context) {
-    final gone = ref.watch(roomHeaderProvider(widget.roomId)) == null;
+    final gone =
+        ref.watch(roomHeaderProvider(widget.roomId)) == null &&
+        ref.watch(startingChatProvider(widget.roomId)) == null;
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;

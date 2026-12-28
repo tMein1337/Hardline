@@ -476,7 +476,7 @@ class _PersonPreview extends ConsumerWidget {
               key: const Key('search_preview_message'),
               label: l10n.message2,
               strong: true,
-              onTap: () => onAction(MessagePersonAction(person.userId)),
+              onTap: () => onAction(MessagePersonAction(person)),
             ),
             const SizedBox(width: 8),
             _SmallButton(

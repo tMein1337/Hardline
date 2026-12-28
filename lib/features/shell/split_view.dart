@@ -169,6 +169,17 @@ class SplitView extends Notifier<SplitViewState> {
 
   void close() => state = const SplitViewState();
 
+  /// Puts [to] in the pane that shows [from], or closes that when there is
+  /// nothing to put there. The focus stays where it is.
+  void replace(String from, String? to) {
+    if (state.roomId == from) {
+      state = to == null
+          ? const SplitViewState()
+          : SplitViewState(roomId: to, secondFocused: state.secondFocused);
+    }
+    ref.read(selectedRoomIdsProvider.notifier).replace(from, to);
+  }
+
   /// How often a pane was given the focus, also when it had it.
   int _focused = 0;
 
@@ -234,15 +245,21 @@ class SplitPaneScope extends InheritedWidget {
 }
 
 /// The room in the pane that has the focus: the one the side card, room
-/// search and the media tab are about.
+/// search and the media tab are about. Null for a chat that is still being
+/// made: there is no room yet for them to be about.
 final activeRoomIdProvider = Provider<String?>((ref) {
+  final roomId = _activeId(ref);
+  return isStartingChat(roomId) ? null : roomId;
+});
+
+String? _activeId(Ref ref) {
   final split = ref.watch(splitViewProvider);
   // The phone layout shows one chat; a split left from a wider window is
   // not on screen there.
   final phone = ref.watch(phoneLayoutActiveProvider);
   if (!phone && split.isOpen && split.secondFocused) return split.roomId;
   return ref.watch(selectedRoomIdProvider);
-});
+}
 
 /// Every room on screen in the main window right now: one or two. Chat
 /// windows have their own (`roomsInFrontProvider` in `chat_windows.dart`).

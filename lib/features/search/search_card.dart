@@ -103,8 +103,8 @@ class JoinPersonCallAction extends SearchAction {
 }
 
 class MessagePersonAction extends SearchAction {
-  const MessagePersonAction(this.userId);
-  final String userId;
+  const MessagePersonAction(this.person);
+  final PersonResult person;
 }
 
 class ProfileAction extends SearchAction {
@@ -143,8 +143,15 @@ void _run(BuildContext context, WidgetRef ref, SearchAction action) {
           joinFromActivity(context, ref, call.id, call.voiceJoinability),
         );
       }
-    case MessagePersonAction(:final userId):
-      unawaited(messagePerson(context, userId));
+    case MessagePersonAction(:final person):
+      unawaited(
+        messagePerson(
+          context,
+          person.userId,
+          name: person.displayName,
+          avatarMxc: person.avatarMxc,
+        ),
+      );
     case ProfileAction(:final person):
       unawaited(
         showProfileCard(
@@ -375,7 +382,7 @@ class _SearchCardState extends ConsumerState<SearchCard> {
     final action = switch (result) {
       RoomResult(:final room) => OpenRoomAction(room.id),
       CallResult() => JoinCallAction(result),
-      PersonResult(:final userId) => MessagePersonAction(userId),
+      PersonResult() => MessagePersonAction(result),
       MessageResult(:final message) => JumpAction(
         message.roomId,
         message.eventId,

@@ -1,0 +1,282 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/chat/message_drafts.dart';
+import 'package:hardline/features/people/person_actions.dart';
+import 'package:hardline/features/people/starting_chats.dart';
+import 'package:hardline/features/phone/phone_layout.dart';
+import 'package:hardline/features/phone/phone_shell.dart';
+import 'package:hardline/features/shell/app_shortcuts.dart';
+import 'package:hardline/features/shell/floating/floating_shell.dart';
+import 'package:hardline/features/shell/recent_rooms.dart';
+import 'package:hardline/features/shell/selection_providers.dart';
+import 'package:hardline/features/shell/split_view.dart';
+import 'package:hardline/features/spaces/space_summary.dart';
+import 'package:hardline/theme/app_layout.dart';
+import 'package:hardline/theme/metrics.dart';
+import 'package:hardline/theme/palettes.dart';
+import 'package:hardline/theme/theme_builder.dart';
+import 'package:matrix/matrix.dart' hide Visibility;
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/fake_matrix.dart';
+
+const _sofia = '@sofia:example.org';
+const _lena = '@lena:example.org';
+const _lenaRoom = '!lena:example.org';
+const _made = '!created1:example.org';
+final _id = startingChatId(_sofia);
+
+const _view = Key('starting_chat');
+const _field = Key('starting_chat_field');
+const _tile = Key('starting_chat_tile_$_sofia');
+
+void main() {
+  late FakeMatrixClient client;
+  late ProviderContainer container;
+
+  setUp(() {
+    client = FakeMatrixClient()..addRoom(_lenaRoom, members: [_lena]);
+    client.accountData['m.direct'] = BasicEvent(
+      type: 'm.direct',
+      content: {
+        _lena: [_lenaRoom],
+      },
+    );
+  });
+
+  Future<void> pump(WidgetTester tester, {bool phone = false}) async {
+    debugPhoneLayoutEverywhere = phone;
+    addTearDown(() => debugPhoneLayoutEverywhere = false);
+    tester.view.physicalSize = phone
+        ? const Size(390, 844)
+        : const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          prefsProvider.overrideWithValue(prefs),
+          clientProvider.overrideWithValue(client),
+        ],
+        child: MaterialApp(
+          theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+          home: Scaffold(
+            body: phone
+                ? const PhoneShell()
+                : const AppShortcuts(
+                    child: FloatingShell(layout: AppLayout.simple),
+                  ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    container = ProviderScope.containerOf(
+      tester.element(find.byType(Scaffold).first),
+    );
+  }
+
+  /// Not `pumpAndSettle`: the spinner never settles.
+  Future<void> step(WidgetTester tester) async {
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+  }
+
+  Future<String?> message(WidgetTester tester) => messagePerson(
+    tester.element(find.byType(Scaffold).first),
+    _sofia,
+    name: 'Sofia',
+  );
+
+  testWidgets('opens at once, and goes on as the room with what was typed', (
+    tester,
+  ) async {
+    final gate = client.createGate = Completer<void>();
+    await pump(tester);
+    final done = message(tester);
+    await step(tester);
+
+    expect(find.byKey(_view), findsOneWidget);
+    expect(find.byKey(_tile), findsOneWidget);
+    expect(find.text('Starting the chat…'), findsOneWidget);
+    expect(container.read(selectedRoomIdProvider), _id);
+    // Nothing is about a room that is not there.
+    expect(container.read(activeRoomIdProvider), isNull);
+    expect(container.read(recentRoomsProvider), isEmpty);
+
+    // It can be typed in without a click, and Enter keeps the text.
+    expect(
+      tester.widget<TextField>(find.byKey(_field)).focusNode!.hasFocus,
+      isTrue,
+    );
+    await tester.enterText(find.byKey(_field), 'Hey');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(container.read(messageDraftsProvider), {_id: 'Hey'});
+
+    gate.complete();
+    await step(tester);
+    expect(await done, _made);
+    expect(find.byKey(_view), findsNothing);
+    expect(find.byKey(_tile), findsNothing);
+    expect(container.read(selectedRoomIdProvider), _made);
+    expect(container.read(recentRoomsProvider), [_made]);
+    expect(container.read(messageDraftsProvider), {_made: 'Hey'});
+    final composer = tester.widget<TextField>(
+      find.byKey(const Key('composer_field')),
+    );
+    expect(composer.controller!.text, 'Hey');
+    expect(composer.focusNode!.hasFocus, isTrue);
+    expect(client.directChats[_sofia], [_made]);
+    expect(client.directChats[_lena], [_lenaRoom]);
+  });
+
+  testWidgets('is encrypted when the other side can read it', (tester) async {
+    client.withKeys.add(_sofia);
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    expect(client.created.single.initialState.single.type, 'm.room.encryption');
+    expect(client.created.single.preset, CreateRoomPreset.trustedPrivateChat);
+  });
+
+  testWidgets('a refusal is said in the chat, and can be tried again', (
+    tester,
+  ) async {
+    client.refuse['create'] = FakeMatrixClient.forbidden();
+    await pump(tester);
+    expect(await message(tester), isNull);
+    await step(tester);
+    expect(find.byKey(const Key('starting_chat_failed')), findsOneWidget);
+    await tester.enterText(find.byKey(_field), 'Hey');
+
+    client.refuse.clear();
+    await tester.tap(find.byKey(const Key('starting_chat_retry')));
+    await step(tester);
+    expect(container.read(selectedRoomIdProvider), _made);
+    expect(container.read(messageDraftsProvider), {_made: 'Hey'});
+  });
+
+  testWidgets('trying again does not make a second room', (tester) async {
+    client.refuse['account-data'] = FakeMatrixClient.forbidden();
+    await pump(tester);
+    expect(await message(tester), isNull);
+    await step(tester);
+    expect(client.created, hasLength(1));
+    client.refuse.clear();
+    await tester.tap(find.byKey(const Key('starting_chat_retry')));
+    await step(tester);
+    expect(client.created, hasLength(1));
+    expect(container.read(selectedRoomIdProvider), _made);
+  });
+
+  testWidgets('closing a failed one takes it away', (tester) async {
+    client.refuse['create'] = FakeMatrixClient.forbidden();
+    await pump(tester);
+    await message(tester);
+    await step(tester);
+    await tester.enterText(find.byKey(_field), 'Hey');
+    await tester.tap(find.byKey(const Key('starting_chat_close')));
+    await step(tester);
+    expect(find.byKey(_view), findsNothing);
+    expect(find.byKey(_tile), findsNothing);
+    expect(container.read(selectedRoomIdProvider), isNull);
+    expect(container.read(messageDraftsProvider), isEmpty);
+  });
+
+  testWidgets('leaves whoever went to another chat there', (tester) async {
+    final gate = client.createGate = Completer<void>();
+    await pump(tester);
+    final done = message(tester);
+    await step(tester);
+    container
+        .read(splitViewProvider.notifier)
+        .openFromList(spaceId: kHomeSpaceId, roomId: _lenaRoom);
+    await step(tester);
+    expect(find.byKey(_tile), findsOneWidget);
+    gate.complete();
+    await step(tester);
+    expect(await done, _made);
+    expect(container.read(selectedRoomIdProvider), _lenaRoom);
+    expect(container.read(startingChatsProvider), isEmpty);
+  });
+
+  testWidgets('a refusal reaches whoever went to another chat', (tester) async {
+    client.refuse['create'] = FakeMatrixClient.forbidden();
+    final gate = client.createGate = Completer<void>();
+    await pump(tester);
+    final done = message(tester);
+    await step(tester);
+    container
+        .read(splitViewProvider.notifier)
+        .openFromList(spaceId: kHomeSpaceId, roomId: _lenaRoom);
+    await step(tester);
+    gate.complete();
+    await step(tester);
+    expect(await done, isNull);
+    expect(find.textContaining('Could not start a chat'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 30));
+  });
+
+  testWidgets('asking twice makes one chat', (tester) async {
+    final gate = client.createGate = Completer<void>();
+    await pump(tester);
+    final first = message(tester);
+    final second = message(tester);
+    gate.complete();
+    await step(tester);
+    expect(await first, _made);
+    expect(await second, _made);
+    expect(client.created, hasLength(1));
+  });
+
+  testWidgets('stays in the second pane when it was moved there', (
+    tester,
+  ) async {
+    final gate = client.createGate = Completer<void>();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    final split = container.read(splitViewProvider.notifier);
+    split.openBeside(_lenaRoom);
+    split.swap();
+    await step(tester);
+    expect(container.read(splitViewProvider).roomId, _id);
+    split.swap();
+    expect(container.read(selectedSpaceIdProvider), kHomeSpaceId);
+    expect(container.read(selectedRoomIdProvider), _id);
+    split.swap();
+    gate.complete();
+    await step(tester);
+    expect(container.read(splitViewProvider).roomId, _made);
+    expect(container.read(selectedRoomIdProvider), _lenaRoom);
+  });
+
+  testWidgets('on a phone the open chat does not slide in again', (
+    tester,
+  ) async {
+    final gate = client.createGate = Completer<void>();
+    await pump(tester, phone: true);
+    unawaited(message(tester));
+    await step(tester);
+    expect(find.byKey(_view), findsOneWidget);
+    expect(find.byKey(const Key('phone_chat_back')), findsOneWidget);
+    final layer = tester.element(find.byKey(const Key('phone_chat')));
+    gate.complete();
+    await step(tester);
+    expect(find.byKey(_view), findsNothing);
+    expect(layer.mounted, isTrue);
+    expect(find.byKey(const Key('phone_chat')), findsOneWidget);
+    expect(container.read(selectedRoomIdProvider), _made);
+  });
+}

@@ -6,6 +6,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../people/starting_chat_view.dart';
+import '../people/starting_chats.dart';
 import '../people/new_chat.dart';
 import '../../core/matrix/room_capabilities.dart';
 import '../../core/providers/injected_providers.dart';
@@ -56,7 +58,10 @@ class PhoneChatsTab extends ConsumerWidget {
     final rooms = ref.watch(floatingRoomListProvider(spaceId)).items;
     final isHome = spaceId == kHomeSpaceId;
     final roomsTitle = isHome ? l10n.directMessages : l10n.rooms;
-    final entries = RoomSections.of(rooms).entries(roomsTitle: roomsTitle);
+    final entries = RoomSections.of(rooms).entries(
+      roomsTitle: roomsTitle,
+      first: isHome ? ref.watch(startingChatsProvider) : const [],
+    );
     final pinned = ref.watch(pinnedDmsProvider);
     final invites =
         isHome &&
@@ -163,6 +168,14 @@ class PhoneChatsTab extends ConsumerWidget {
                   for (final entry in entries)
                     if (entry is String)
                       CardSectionTitle(entry, key: Key('room_section_$entry'))
+                    else if (entry case final StartingChat chat)
+                      StartingChatTile(
+                        chat: chat,
+                        selected: false,
+                        onTap: () => ref
+                            .read(selectedRoomIdsProvider.notifier)
+                            .select(spaceId: spaceId, roomId: chat.id),
+                      )
                     else if (entry case final RoomListItem room)
                       RoomListTile(
                         room: room,
