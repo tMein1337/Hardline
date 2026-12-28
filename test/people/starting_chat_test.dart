@@ -203,6 +203,20 @@ void main() {
     expect(container.read(messageDraftsProvider), {_made: 'Hey'});
   });
 
+  testWidgets('also when it could not be filed either', (tester) async {
+    final gate = client.arrivalGate = Completer<void>();
+    client.refuse['account-data'] = FakeMatrixClient.forbidden();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    await tester.pump(const Duration(seconds: 31));
+    await step(tester);
+    expect(find.byKey(const Key('starting_chat_failed')), findsOneWidget);
+    gate.complete();
+    await step(tester);
+    expect(container.read(selectedRoomIdProvider), _made);
+  });
+
   testWidgets('goes on with a room the homeserver answers late with', (
     tester,
   ) async {

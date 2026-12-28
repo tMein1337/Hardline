@@ -243,9 +243,9 @@ class StartingChats extends Notifier<List<StartingChat>> {
     _filed.removeWhere((roomId, userId) => _isFiled(client, userId, roomId));
     final now = clock();
     for (final MapEntry(key: roomId, value: due) in [..._unfiled.entries]) {
-      if (now.isBefore(due)) continue;
+      if (now.isBefore(due) || !_isIn(client, roomId)) continue;
       _unfiled.remove(roomId);
-      if (_filed[roomId] case final userId? when _isIn(client, roomId)) {
+      if (_filed[roomId] case final userId?) {
         unawaited(_mark(_session, userId, roomId));
       }
     }
@@ -253,12 +253,12 @@ class StartingChats extends Notifier<List<StartingChat>> {
       final roomId = client.getDirectChatFromUserId(chat.userId);
       if (roomId != null && _isIn(client, roomId)) {
         _handOver(chat.id, roomId);
-      } else if (chat.roomId == null) {
-        final lost = _lostRoom(client, chat.userId);
-        if (lost == null) continue;
-        _put(chat._with(roomId: lost, error: chat.error));
-        unawaited(start(chat.userId));
+        continue;
       }
+      final made = chat.roomId ?? _lostRoom(client, chat.userId);
+      if (made == null || !_isIn(client, made)) continue;
+      _put(chat._with(roomId: made, error: chat.error));
+      unawaited(start(chat.userId));
     }
   }
 
