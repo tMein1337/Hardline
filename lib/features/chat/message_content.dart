@@ -11,6 +11,7 @@ import 'package:matrix/matrix.dart';
 import 'attachments/attachment_kind.dart';
 import 'markdown_format.dart';
 import 'mentions.dart';
+import 'voice_messages/voice_message_content.dart';
 
 /// The content of a text message saying [body].
 ///
@@ -48,6 +49,43 @@ Map<String, Object?> textMessageContent(
 /// Permission is the homeserver's to check, not ours.
 final _roomMention = RegExp(r'(^|\s)@room\b');
 
+/// The content of the attachment [content] with [caption] instead of the one
+/// it has. An empty [caption] leaves it without one.
+///
+/// An edit replaces the whole message, so everything that makes up the
+/// attachment stays in: its `url` or encrypted `file` block, and its `info`.
+Map<String, Object?> captionedContent(
+  Map<String, Object?> content,
+  String caption, {
+  List<MentionCandidate> candidates = const [],
+}) {
+  // Clients that predate captions send only a body, which is the file name.
+  final name = content['filename'] ?? content['body'];
+  final body = caption.trim();
+  return {
+    for (final MapEntry(:key, :value) in content.entries)
+      if (!_captionKeys.contains(key)) key: value,
+    'filename': name,
+    'body': name,
+    if (body.isNotEmpty)
+      ...textMessageContent(
+        body,
+        candidates: candidates,
+        msgtype: content['msgtype']! as String,
+      ),
+  };
+}
+
+/// What belongs to a caption or to one version of a message, rather than to
+/// the attachment.
+const _captionKeys = {
+  'format',
+  'formatted_body',
+  'm.mentions',
+  'm.relates_to',
+  'm.new_content',
+};
+
 /// The content of an edit replacing [originalEventId] with [newContent].
 ///
 /// Shaped as the spec asks (`m.replace`):
@@ -56,7 +94,8 @@ final _roomMention = RegExp(r'(^|\s)@room\b');
 ///    understands edits draws;
 ///  * the top level is a fallback for clients that do not, so its body is the
 ///    new text marked with an asterisk, the way people mark a correction by
-///    hand;
+///    hand. An attachment is repeated there too, or they would draw a broken
+///    one;
 ///  * the top-level `m.mentions` holds only the people the edit names who the
 ///    message did not name before. Anybody already mentioned was notified
 ///    once, and repeating it on every typo fix would notify them again.
@@ -75,12 +114,10 @@ Map<String, Object?> editContent(
   final formatted = newContent['formatted_body'];
 
   return {
-    'msgtype': newContent['msgtype'],
-    'body': '* $body',
-    if (formatted is String) ...{
-      'format': newContent['format'],
-      'formatted_body': '* $formatted',
-    },
+    ...newContent,
+    // A file name is not a text to mark: it would read as a caption.
+    if (body != newContent['filename']) 'body': '* $body',
+    if (formatted is String) 'formatted_body': '* $formatted',
     'm.mentions': mentionsBlock(added),
     'm.new_content': newContent,
     'm.relates_to': {
@@ -90,15 +127,21 @@ Map<String, Object?> editContent(
   };
 }
 
-/// Message types whose text can be edited here.
-///
-/// Attachments are left out: their body is a file name or a caption, and
-/// changing one is not what "edit" offers.
+/// Message types that are text, all of which an edit replaces.
 const editableMessageTypes = {
   MessageTypes.Text,
   MessageTypes.Emote,
   MessageTypes.Notice,
 };
+
+/// Whether editing [original] changes the caption of an attachment, which
+/// itself stays as it is.
+///
+/// Voice messages have none: their body is a fixed text for other clients.
+bool hasEditableCaption(Event original) =>
+    original.type == EventTypes.Message &&
+    attachmentKindOf(original) != null &&
+    !isVoiceMessageContent(original.content);
 
 /// Whether [original] is a message this account may edit from the composer.
 bool isEditableByMe(Event original) =>
@@ -106,7 +149,8 @@ bool isEditableByMe(Event original) =>
     original.type == EventTypes.Message &&
     !original.redacted &&
     original.status.isSent &&
-    editableMessageTypes.contains(original.messageType);
+    (editableMessageTypes.contains(original.messageType) ||
+        hasEditableCaption(original));
 
 /// The text "Copy text" puts on the clipboard for [shown], or null when the
 /// message has none worth copying.

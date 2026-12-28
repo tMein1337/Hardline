@@ -19,7 +19,9 @@ import 'package:hardline/features/chat/timeline_provider.dart';
 import 'package:hardline/features/chat/widgets/composer_card.dart';
 import 'package:hardline/features/chat/widgets/emoji_picker.dart';
 import 'package:hardline/features/common/short_space.dart';
+import 'package:hardline/features/chat/widgets/message_body.dart';
 import 'package:hardline/features/chat/widgets/message_composer.dart';
+import 'package:hardline/features/chat/widgets/reply_preview.dart';
 import 'package:hardline/features/chat/widgets/suggestion_card.dart';
 import 'package:hardline/features/common/hoverable.dart';
 import 'package:hardline/theme/metrics.dart';
@@ -261,6 +263,123 @@ void main() {
       expect(container.read(roomDraftProvider(_room)), '');
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 30));
+    });
+
+    testWidgets('an edited caption is marked as edited', (tester) async {
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: ProviderContainer(
+            overrides: [clientProvider.overrideWithValue(client)],
+          ),
+          child: MaterialApp(
+            theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+            home: Scaffold(
+              body: MessageBody(
+                event: Event(
+                  content: {
+                    'msgtype': MessageTypes.File,
+                    'body': 'my notes',
+                    'filename': 'notes.zip',
+                    'url': 'mxc://x/notes',
+                  },
+                  type: EventTypes.Message,
+                  eventId: r'$1',
+                  senderId: client.me,
+                  originServerTs: DateTime(2026),
+                  room: client.getRoomById(_room)!,
+                ),
+                isPending: false,
+                edited: true,
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.textContaining('my notes (edited)'), findsOneWidget);
+    });
+
+    group('editing a picture', () {
+      const field = Key('composer_field');
+
+      Future<void> edit(WidgetTester tester, String body) async {
+        await pump(tester);
+        final event = Event(
+          content: {
+            'msgtype': MessageTypes.Image,
+            'body': body,
+            'filename': 'cat.png',
+            'url': 'mxc://x/cat',
+          },
+          type: EventTypes.Message,
+          eventId: r'$1',
+          senderId: client.me,
+          originServerTs: DateTime(2026),
+          room: client.getRoomById(_room)!,
+        );
+        container
+            .read(composerTargetsProvider.notifier)
+            .edit(event, text: editableText(event));
+        await tester.pump();
+      }
+
+      Future<void> finish(WidgetTester tester) async {
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(minutes: 1));
+      }
+
+      InkWell send(WidgetTester tester) => tester.widget<InkWell>(
+        find.descendant(
+          of: find.byKey(const Key('composer_send')),
+          matching: find.byType(InkWell),
+        ),
+      );
+
+      Map<String, Object?> replacement() =>
+          client.sentMessages.single.content['m.new_content']!
+              as Map<String, Object?>;
+
+      testWidgets('changes the caption and keeps the picture', (tester) async {
+        await edit(tester, 'my cat');
+        expect(
+          tester.widget<TextField>(find.byKey(field)).controller!.text,
+          'my cat',
+        );
+        await tester.enterText(find.byKey(field), 'my dog');
+        await tester.pump();
+        send(tester).onTap!();
+        await tester.pump();
+        expect(replacement()['body'], 'my dog');
+        expect(replacement()['url'], 'mxc://x/cat');
+        await finish(tester);
+      });
+
+      testWidgets('an emptied caption is removed', (tester) async {
+        await edit(tester, 'my cat');
+        await tester.enterText(find.byKey(field), '');
+        await tester.pump();
+        send(tester).onTap!();
+        await tester.pump();
+        expect(replacement()['body'], 'cat.png');
+        expect(replacement()['url'], 'mxc://x/cat');
+        await finish(tester);
+      });
+
+      testWidgets('without a caption, one can be added', (tester) async {
+        await edit(tester, 'cat.png');
+        expect(
+          tester.widget<TextField>(find.byKey(field)).controller!.text,
+          isEmpty,
+        );
+        expect(find.text('Add a caption…'), findsOneWidget);
+        expect(send(tester).onTap, isNull);
+        await tester.enterText(find.byKey(field), 'my cat');
+        await tester.pump();
+        send(tester).onTap!();
+        await tester.pump();
+        expect(replacement()['body'], 'my cat');
+        expect(replacement()['filename'], 'cat.png');
+        await finish(tester);
+      });
     });
 
     testWidgets('adds a poll from the add menu and waits for it', (

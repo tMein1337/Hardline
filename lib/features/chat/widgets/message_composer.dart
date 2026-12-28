@@ -44,6 +44,7 @@ import '../emoji_shortcodes.dart';
 import '../mention_candidates_provider.dart';
 import '../markdown_format.dart';
 import '../mentions.dart';
+import '../message_content.dart';
 import '../message_drafts.dart';
 import '../timeline_controller.dart';
 import '../typing_notifier.dart';
@@ -484,7 +485,8 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   ///
   /// Emptying the text and pressing Enter abandons the edit rather than
   /// sending an empty message in its place; removing a message is a different
-  /// act from editing it. Staged attachments stay in the tray for the next
+  /// act from editing it. An attachment loses its caption instead, since it
+  /// is still there without one. Staged attachments stay in the tray for the next
   /// message — an edit can only change text.
   Future<void> _sendEdit(EditTarget target, String text) async {
     // Clearing the target is what restores the stashed draft.
@@ -1006,6 +1008,8 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
           );
 
     final hint = switch (target) {
+      EditTarget(:final event) when hasEditableCaption(event) =>
+        l10n.addCaption,
       EditTarget() => l10n.editMessage,
       _ when attachments.isNotEmpty => l10n.addCaption,
       _ when poll != null => l10n.addMessageOptional,
@@ -1029,7 +1033,12 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
         !_sending &&
         !blocked &&
         !pollUnfinished &&
-        (hasText || attachments.isNotEmpty || poll != null);
+        (hasText ||
+            attachments.isNotEmpty ||
+            poll != null ||
+            (target is EditTarget &&
+                target.text.isNotEmpty &&
+                hasEditableCaption(target.event)));
 
     final above = [
       if (target != null)

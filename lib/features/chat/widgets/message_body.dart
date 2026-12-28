@@ -59,7 +59,7 @@ class MessageBody extends StatelessWidget {
   /// For a verification request: what the room recorded. See `MessageItem`.
   final VerificationRecord? verification;
 
-  /// Adds the "(edited)" marker after the text.
+  /// Adds the "(edited)" marker after the text or the caption.
   final bool edited;
 
   @override
@@ -148,12 +148,22 @@ class MessageBody extends StatelessWidget {
           UploadBar(event: event),
         if (caption != null) ...[
           const SizedBox(height: 4),
-          LinkifiedText(text: caption, style: context.text.messageBody),
+          LinkifiedText(
+            text: caption,
+            style: context.text.messageBody,
+            suffix: edited ? _editedSuffix : null,
+            suffixStyle: _suffixStyle(context),
+          ),
         ],
       ],
     );
   }
 }
+
+const _editedSuffix = ' (edited)';
+
+TextStyle _suffixStyle(BuildContext context) =>
+    context.text.timestamp.copyWith(fontSize: context.text.sized(10));
 
 class _Text extends StatelessWidget {
   const _Text({
@@ -173,10 +183,8 @@ class _Text extends StatelessWidget {
           ? context.colors.textMuted
           : context.text.messageBody.color,
     );
-    final suffix = edited ? ' (edited)' : null;
-    final suffixStyle = context.text.timestamp.copyWith(
-      fontSize: context.text.sized(10),
-    );
+    final suffix = edited ? _editedSuffix : null;
+    final suffixStyle = _suffixStyle(context);
 
     // Formatted text is drawn from its HTML. Only for the message types that
     // are text: a formatted caption or an unknown type falls back to the

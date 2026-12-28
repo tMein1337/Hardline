@@ -15,6 +15,7 @@ import '../../core/matrix/transfers.dart';
 import 'chat_prefs.dart';
 import 'markdown_format.dart';
 import 'mentions.dart';
+import 'attachments/attachment_kind.dart';
 import 'message_content.dart';
 import 'message_grouping.dart';
 import 'message_item.dart';
@@ -1567,6 +1568,7 @@ class TimelineController extends ChangeNotifier {
   }
 
   /// Replaces the text of [original], one of our own messages, with [text].
+  /// For an attachment that is its caption, which an empty [text] removes.
   ///
   /// The local echo of the edit is folded into the message straight away by
   /// the timeline's aggregation, so the row changes before the server answers.
@@ -1579,7 +1581,9 @@ class TimelineController extends ChangeNotifier {
     List<MentionCandidate> candidates = const [],
   }) async {
     final body = text.trim();
-    if (body.isEmpty || body == currentText.trim()) return;
+    final caption = hasEditableCaption(original);
+    if (body.isEmpty && !caption) return;
+    if (body == currentText.trim()) return;
 
     final room = client.getRoomById(roomId);
     if (room == null) return;
@@ -1592,11 +1596,18 @@ class TimelineController extends ChangeNotifier {
     try {
       await room.sendEvent(
         editContent(
-          textMessageContent(
-            body,
-            candidates: candidates,
-            msgtype: original.messageType,
-          ),
+          caption
+              ? captionedContent(
+                  // Another client may have replaced it by plain text.
+                  hasEditableCaption(shown) ? shown.content : original.content,
+                  body,
+                  candidates: candidates,
+                )
+              : textMessageContent(
+                  body,
+                  candidates: candidates,
+                  msgtype: original.messageType,
+                ),
           originalEventId: original.eventId,
           previouslyMentioned: shown.mentions.userIds.toSet(),
         ),
@@ -1612,6 +1623,9 @@ class TimelineController extends ChangeNotifier {
   /// paging back through history to find something to edit would be a
   /// surprising thing for one key press to do.
   ///
+  /// Attachments without a caption are passed over: they have no text to
+  /// correct, and the key is for the last thing written.
+  ///
   /// With [threadRootId], the newest one in that thread.
   ({Event original, Event shown})? newestEditableOwnMessage({
     String? threadRootId,
@@ -1621,6 +1635,10 @@ class TimelineController extends ChangeNotifier {
     for (final item in items) {
       if (item is! MessageItem) continue;
       if (!isEditableByMe(item.original)) continue;
+      if (hasEditableCaption(item.original) &&
+          attachmentCaption(item.event.content) == null) {
+        continue;
+      }
       return (original: item.original, shown: item.event);
     }
     return null;

@@ -82,6 +82,79 @@ void main() {
     });
   });
 
+  group('editing a caption', () {
+    const picture = {
+      'msgtype': MessageTypes.Image,
+      'body': 'look at @Alice',
+      'format': 'org.matrix.custom.html',
+      'formatted_body': 'look at <b>Alice</b>',
+      'filename': 'cat.png',
+      'file': {'url': 'mxc://x/cat', 'key': 'k'},
+      'info': {'w': 10, 'h': 20},
+      'm.mentions': {
+        'user_ids': ['@alice:example.org'],
+      },
+      'm.relates_to': {
+        'm.in_reply_to': {'event_id': r'$0'},
+      },
+    };
+
+    test('keeps the attachment and replaces the text', () {
+      expect(captionedContent(picture, ' a dog '), {
+        'msgtype': MessageTypes.Image,
+        'body': 'a dog',
+        'filename': 'cat.png',
+        'file': {'url': 'mxc://x/cat', 'key': 'k'},
+        'info': {'w': 10, 'h': 20},
+      });
+    });
+
+    test('formats it and mentions people like any message', () {
+      final content = captionedContent(
+        picture,
+        '**hi** @Bob',
+        candidates: const [_bob],
+      );
+      expect(content['formatted_body'], contains('<strong>hi</strong>'));
+      expect(content['m.mentions'], {
+        'user_ids': ['@bob:example.org'],
+      });
+    });
+
+    test('an empty one leaves the file name', () {
+      final content = captionedContent(picture, '');
+      expect(content['body'], 'cat.png');
+      expect(content['filename'], 'cat.png');
+      expect(content.containsKey('formatted_body'), isFalse);
+      // Marked, it would read as a caption.
+      expect(editContent(content, originalEventId: r'$1')['body'], 'cat.png');
+    });
+
+    test('a picture sent without a file name gets one', () {
+      final content = captionedContent({
+        'msgtype': MessageTypes.Image,
+        'body': 'cat.png',
+        'url': 'mxc://x/cat',
+      }, 'my cat');
+      expect(content['body'], 'my cat');
+      expect(content['filename'], 'cat.png');
+    });
+
+    test('the fallback still holds the attachment', () {
+      final edit = editContent(
+        captionedContent(picture, 'a dog'),
+        originalEventId: r'$1',
+      );
+      expect(edit['body'], '* a dog');
+      expect(edit['file'], picture['file']);
+      expect((edit['m.new_content']! as Map)['file'], picture['file']);
+      expect(edit['m.relates_to'], {
+        'rel_type': 'm.replace',
+        'event_id': r'$1',
+      });
+    });
+  });
+
   group('isEditableByMe', () {
     late FakeMatrixClient client;
     late Room room;
@@ -110,8 +183,34 @@ void main() {
       expect(isEditableByMe(message(sender: '@alice:example.org')), isFalse);
     });
 
-    test('attachments cannot', () {
-      expect(isEditableByMe(message(msgtype: MessageTypes.Image)), isFalse);
+    test('attachments can, for their caption', () {
+      expect(isEditableByMe(message(msgtype: MessageTypes.Image)), isTrue);
+      expect(isEditableByMe(message(msgtype: MessageTypes.File)), isTrue);
+    });
+
+    test('voice messages and stickers cannot', () {
+      Event event(String type, Map<String, Object?> content) => Event(
+        content: content,
+        type: type,
+        eventId: r'$1',
+        senderId: client.me,
+        originServerTs: DateTime(2026),
+        room: room,
+      );
+      expect(
+        isEditableByMe(
+          event(EventTypes.Message, {
+            'msgtype': MessageTypes.Audio,
+            'body': 'Voice message',
+            'org.matrix.msc3245.voice': <String, Object?>{},
+          }),
+        ),
+        isFalse,
+      );
+      expect(
+        isEditableByMe(event(EventTypes.Sticker, {'body': 'wave'})),
+        isFalse,
+      );
     });
   });
 
