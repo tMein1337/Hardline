@@ -67,6 +67,8 @@ class LocalShare {
     required this.label,
     required this.videoSid,
     required this.audioSid,
+    this.videoTrack,
+    this.audioTrack,
   });
 
   /// The capture source the picker returned. Opaque, and the only thing that
@@ -81,6 +83,29 @@ class LocalShare {
   /// The paired loopback capture, when system audio was requested *and* Windows
   /// produced one. Null is ordinary, not an error.
   final String? audioSid;
+
+  /// The tracks behind the sids. A full reconnect publishes the same tracks
+  /// again under new sids.
+  final lk.LocalVideoTrack? videoTrack;
+  final lk.LocalAudioTrack? audioTrack;
+
+  LocalShare withVideoSid(String sid) => LocalShare(
+    sourceId: sourceId,
+    label: label,
+    videoSid: sid,
+    audioSid: audioSid,
+    videoTrack: videoTrack,
+    audioTrack: audioTrack,
+  );
+
+  LocalShare withAudio(String? sid, lk.LocalAudioTrack? track) => LocalShare(
+    sourceId: sourceId,
+    label: label,
+    videoSid: videoSid,
+    audioSid: sid,
+    videoTrack: videoTrack,
+    audioTrack: track,
+  );
 }
 
 /// Recovers the Matrix user id from a LiveKit participant identity.
@@ -837,6 +862,9 @@ class LiveKitCallController extends ChangeNotifier {
       unawaited(WaylandScreencast.stop(share.sourceId));
     }
     _shares.clear();
+    _endedShareTracks.clear();
+    // What still waits for the server in there belongs to the call just left.
+    _shareSoundTurn = Future.value();
     if (!_disposed) notifyListeners();
     debugPrint('[voice] leave: done after ${timer.elapsedMs} ms');
   }
@@ -1422,13 +1450,16 @@ class LiveKitCallController extends ChangeNotifier {
     // everybody else two identical tiles.
     if (_shares.any((share) => share.sourceId == sourceId)) return;
 
-    var soundTaken = false;
+    Completer<void>? soundTurn;
     try {
       final options = _screenCaptureOptions(sourceId: sourceId);
       final publishOptions = _screenPublishOptions;
       // Apart from the picture where it can be started again on its own.
       final ownSound = withSystemAudio && LoopbackAudio.applies;
-      if (ownSound) soundTaken = _shareSoundTaken = true;
+      if (ownSound) {
+        soundTurn = Completer();
+        _shareSoundStarts++;
+      }
       final tracks = withSystemAudio && !ownSound
           ? await lk.LocalVideoTrack.createScreenShareTracksWithAudio(options)
           : <lk.LocalTrack>[
@@ -1459,13 +1490,20 @@ class LiveKitCallController extends ChangeNotifier {
         if (audio != null) await participant.removePublishedTrack(audio.sid);
         throw StateError('screen share produced no video track');
       }
-      if (ownSound) {
-        // One recording at a time: the newest share takes the sound over.
+      if (soundTurn != null) {
+        // One recording at a time: the newest share takes the sound over, once
+        // the one before it is listed.
+        final before = _shareSoundTurn;
+        _shareSoundTurn = soundTurn.future;
+        await before;
         await _shareSoundRefresh;
-        await _dropShareSound(participant);
-        audio = await _publishShareSound(participant, sourceId, video.sid);
-        if (!_stillSharing(participant, video)) {
-          await _discardShareSound(participant, sourceId, audio);
+        if (_stillSharing(participant, video.track)) {
+          await _dropShareSound(participant);
+          audio = await _publishShareSound(participant, sourceId, video.track);
+        }
+        if (!_stillSharing(participant, video.track)) {
+          await _discardShareSound(participant, sourceId, audio?.track);
+          await _takeDownShareTrack(participant, video.track, video.sid);
           return;
         }
       }
@@ -1484,8 +1522,10 @@ class LiveKitCallController extends ChangeNotifier {
           label: name.trim().isNotEmpty
               ? name.trim()
               : l10n.screenSharesCount(_shares.length + 1),
-          videoSid: video.sid,
-          audioSid: audio?.sid,
+          videoSid: _sidNow(participant, video)!,
+          audioSid: _sidNow(participant, audio),
+          videoTrack: video.track,
+          audioTrack: audio?.track,
         ),
       );
       _cue(CallSound.streamStart);
@@ -1496,8 +1536,9 @@ class LiveKitCallController extends ChangeNotifier {
       _errorDetail = null;
       notifyListeners();
     } finally {
-      if (soundTaken) {
-        _shareSoundTaken = false;
+      if (soundTurn != null) {
+        soundTurn.complete();
+        _shareSoundStarts--;
         // The switches may have changed while the sound was being published.
         unawaited(_refreshShareSound());
       }
@@ -1567,8 +1608,10 @@ class LiveKitCallController extends ChangeNotifier {
         LocalShare(
           sourceId: sourceId,
           label: l10n.screenSharesCount(_shares.length + 1),
-          videoSid: video.sid,
-          audioSid: audio?.sid,
+          videoSid: _sidNow(participant, video)!,
+          audioSid: _sidNow(participant, audio),
+          videoTrack: video.track,
+          audioTrack: audio?.track,
         ),
       );
       _cue(CallSound.streamStart);
@@ -1630,14 +1673,14 @@ class LiveKitCallController extends ChangeNotifier {
       // it is still open.
       withAudio =
           withSystemAudio &&
-          !_shareSoundTaken &&
+          _shareSoundStarts == 0 &&
           !_shares.any(
             (s) =>
                 s.audioSid != null ||
                 // Without one only until its restart is through.
-                (_shareSoundRefresh != null && s.videoSid == _soundShare),
+                (_shareSoundRefresh != null && s.videoTrack == _soundShare),
           );
-      if (withAudio) _shareSoundTaken = true;
+      if (withAudio) _shareSoundStarts++;
       // Read before the picker opens, so capture and encoder agree even if
       // the setting changes while it is open.
       final captureOptions = _screenCaptureOptions();
@@ -1670,10 +1713,11 @@ class LiveKitCallController extends ChangeNotifier {
       );
 
       final audio = withAudio
-          ? await _publishShareSound(participant, share.sessionId, video.sid)
+          ? await _publishShareSound(participant, share.sessionId, video.track)
           : null;
-      if (!_stillSharing(participant, video)) {
-        await _discardShareSound(participant, share.sessionId, audio);
+      if (!_stillSharing(participant, video.track)) {
+        await _discardShareSound(participant, share.sessionId, audio?.track);
+        await _takeDownShareTrack(participant, video.track, video.sid);
         await WaylandScreencast.stop(share.sessionId);
         return;
       }
@@ -1684,8 +1728,10 @@ class LiveKitCallController extends ChangeNotifier {
         LocalShare(
           sourceId: share.sessionId,
           label: l10n.screenSharesCount(_shares.length + 1),
-          videoSid: video.sid,
-          audioSid: audio?.sid,
+          videoSid: _sidNow(participant, video)!,
+          audioSid: _sidNow(participant, audio),
+          videoTrack: video.track,
+          audioTrack: audio?.track,
         ),
       );
       _cue(CallSound.streamStart);
@@ -1694,7 +1740,7 @@ class LiveKitCallController extends ChangeNotifier {
       // Ended by the desktop while it was being published, before it was in
       // the list to be found: take it down now.
       if (_portalEndedEarly.remove(share.sessionId)) {
-        await stopScreenShare(video.sid);
+        await stopScreenShare(_sidNow(participant, video)!);
       }
     } catch (error, stack) {
       debugPrint('[voice] Wayland screen share failed: $error\n$stack');
@@ -1708,7 +1754,7 @@ class LiveKitCallController extends ChangeNotifier {
     } finally {
       // Once published, the share's audioSid says so; if it was not, the
       // sound is free for the next share.
-      if (withAudio) _shareSoundTaken = false;
+      if (withAudio) _shareSoundStarts--;
       final started = share;
       if (started != null) _portalEndedEarly.remove(started.sessionId);
       // The switches may have changed while the sound was being published.
@@ -1728,9 +1774,13 @@ class LiveKitCallController extends ChangeNotifier {
   Future<lk.LocalTrackPublication<lk.LocalAudioTrack>?> _publishShareSound(
     lk.LocalParticipant participant,
     String sourceId,
-    String videoSid,
+    lk.LocalVideoTrack? video,
   ) async {
+    lk.LocalAudioTrack? sound;
     try {
+      // A recording started for a call that is over would stop the one of the
+      // call after it.
+      if (_disposed || _room?.localParticipant != participant) return null;
       final processing = _currentMicProcessing(participant);
       final start = WaylandScreencast.isPortalSource(sourceId)
           ? WaylandScreencast.startAudio
@@ -1746,7 +1796,7 @@ class LiveKitCallController extends ChangeNotifier {
       // LiveKit owns the stream now, and disposes it itself if the publish
       // fails.
       // ignore: invalid_use_of_internal_member
-      final sound = lk.LocalAudioTrack(
+      sound = lk.LocalAudioTrack(
         lk.TrackSource.screenShareAudio,
         stream,
         stream.getAudioTracks().first,
@@ -1756,13 +1806,13 @@ class LiveKitCallController extends ChangeNotifier {
         sound,
         publishOptions: kScreenAudioPublishOptions,
       );
-      _soundShare = videoSid;
+      _soundShare = video;
       _shareSound = sound;
       _shareSoundProcessing = processing;
       return published;
     } catch (error, stack) {
       debugPrint('[voice] share audio failed: $error\n$stack');
-      await _discardShareSound(participant, sourceId, null);
+      await _discardShareSound(participant, sourceId, sound);
       return null;
     }
   }
@@ -1771,30 +1821,87 @@ class LiveKitCallController extends ChangeNotifier {
   Future<void> _discardShareSound(
     lk.LocalParticipant participant,
     String sourceId,
-    lk.LocalTrackPublication<lk.LocalAudioTrack>? sound,
+    lk.LocalAudioTrack? sound,
   ) async {
     try {
       if (WaylandScreencast.isPortalSource(sourceId)) {
         await WaylandScreencast.stopAudio(sourceId);
-      } else {
-        await LoopbackAudio.stop();
+      } else if (sound != null) {
+        await LoopbackAudio.stop(sound.mediaStreamTrack.id!);
       }
-      if (sound != null) await participant.removePublishedTrack(sound.sid);
     } catch (error, stack) {
       debugPrint('[voice] dropping share audio failed: $error\n$stack');
     }
+    await _takeDownShareTrack(participant, sound, null);
   }
 
   /// Whether [video], a share not yet listed in [_shares], is still being
   /// sent: the call may have ended, or the picture stopped, while its sound
-  /// was starting.
-  bool _stillSharing(
-    lk.LocalParticipant participant,
-    lk.LocalTrackPublication<lk.LocalVideoTrack> video,
-  ) =>
+  /// was starting. Not read off the publications, which are empty for a while
+  /// in a full reconnect.
+  bool _stillSharing(lk.LocalParticipant participant, lk.LocalTrack? video) =>
       !_disposed &&
       _room?.localParticipant == participant &&
-      participant.videoTrackPublications.any((p) => p.track == video.track);
+      !_endedShareTracks.contains(video);
+
+  /// Tracks of shares that ended in this call. LiveKit may be about to publish
+  /// one again after a reconnect; it is then taken down at once.
+  final Set<lk.LocalTrack> _endedShareTracks = {};
+
+  /// Stops sending [track], whatever its sid is by now. [sid] is for a track
+  /// that is not known.
+  Future<void> _takeDownShareTrack(
+    lk.LocalParticipant participant,
+    lk.LocalTrack? track,
+    String? sid,
+  ) async {
+    if (track != null) _endedShareTracks.add(track);
+    try {
+      final now = track == null
+          ? sid
+          : participant.trackPublications.values
+                .where((p) => p.track == track)
+                .firstOrNull
+                ?.sid;
+      if (now != null) {
+        await participant.removePublishedTrack(now);
+      } else {
+        // Between two publications, or the call is over.
+        await track?.stop();
+      }
+    } catch (error, stack) {
+      debugPrint('[voice] taking down a share failed: $error\n$stack');
+    }
+  }
+
+  /// The sid of [publication]'s track by now.
+  String? _sidNow(
+    lk.LocalParticipant participant,
+    lk.LocalTrackPublication? publication,
+  ) =>
+      participant.trackPublications.values
+          .where((p) => p.track != null && p.track == publication?.track)
+          .firstOrNull
+          ?.sid ??
+      publication?.sid;
+
+  /// Follows a share's track that a full reconnect published again.
+  void _onShareTrackPublished(lk.LocalTrackPublishedEvent event) {
+    final track = event.publication.track;
+    if (track == null) return;
+    if (_endedShareTracks.contains(track)) {
+      unawaited(_takeDownShareTrack(event.participant, track, null));
+      return;
+    }
+    final sid = event.publication.sid;
+    for (var i = 0; i < _shares.length; i++) {
+      final share = _shares[i];
+      if (share.videoTrack == track) _shares[i] = share.withVideoSid(sid);
+      if (share.audioTrack == track) {
+        _shares[i] = share.withAudio(sid, share.audioTrack);
+      }
+    }
+  }
 
   /// The share's sound as it is published now. A reconnect gives it another
   /// sid, so it is looked up by its track.
@@ -1804,18 +1911,15 @@ class LiveKitCallController extends ChangeNotifier {
       .where((p) => p.track != null && p.track == _shareSound)
       .firstOrNull;
 
-  /// Notes the sid of the sound of the share [videoSid]. False when the share
-  /// is gone.
-  bool _setShareAudio(String videoSid, String? audioSid) {
-    final index = _shares.indexWhere((s) => s.videoSid == videoSid);
+  /// Notes the sound of the share with the picture [video]. False when the
+  /// share is gone.
+  bool _setShareAudio(
+    lk.LocalVideoTrack? video,
+    lk.LocalTrackPublication<lk.LocalAudioTrack>? sound,
+  ) {
+    final index = _shares.indexWhere((s) => s.videoTrack == video);
     if (index < 0) return false;
-    final share = _shares[index];
-    _shares[index] = LocalShare(
-      sourceId: share.sourceId,
-      label: share.label,
-      videoSid: share.videoSid,
-      audioSid: audioSid,
-    );
+    _shares[index] = _shares[index].withAudio(sound?.sid, sound?.track);
     _safeNotify();
     return true;
   }
@@ -1824,9 +1928,8 @@ class LiveKitCallController extends ChangeNotifier {
   /// Should that one fail, [_refreshShareSound] gives it back.
   Future<void> _dropShareSound(lk.LocalParticipant participant) async {
     final share = _soundShare;
-    if (share == null || !_shares.any((s) => s.videoSid == share)) return;
-    final old = _soundPublication(participant);
-    if (old != null) await participant.removePublishedTrack(old.sid);
+    if (share == null || !_shares.any((s) => s.videoTrack == share)) return;
+    await _takeDownShareTrack(participant, _shareSound, null);
     _setShareAudio(share, null);
   }
 
@@ -1864,10 +1967,12 @@ class LiveKitCallController extends ChangeNotifier {
     do {
       _shareSoundRetry = false;
       // Asked again once that share is up, or was cancelled.
-      if (_shareSoundTaken) return;
+      if (_shareSoundStarts > 0) return;
       final room = _room;
       final participant = room?.localParticipant;
-      final index = _shares.indexWhere((s) => s.videoSid == _soundShare);
+      final index = _soundShare == null
+          ? -1
+          : _shares.indexWhere((s) => s.videoTrack == _soundShare);
       if (_disposed || participant == null || index < 0) return;
       // Left to [lk.RoomReconnectedEvent].
       if (_roomRestarting ||
@@ -1887,18 +1992,20 @@ class LiveKitCallController extends ChangeNotifier {
         // Missing while LiveKit publishes it again after a reconnect, and then
         // left to [lk.RoomReconnectedEvent] too.
         if (old == null && share.audioSid != null) return;
-        if (old != null) await participant.removePublishedTrack(old.sid);
+        if (old != null) {
+          await _takeDownShareTrack(participant, _shareSound, null);
+        }
         // Not once another share has begun to take it.
-        final sound = _shareSoundTaken
+        final sound = _shareSoundStarts > 0
             ? null
             : await _publishShareSound(
                 participant,
                 share.sourceId,
-                share.videoSid,
+                share.videoTrack,
               );
-        if (!_setShareAudio(share.videoSid, sound?.sid)) {
+        if (!_setShareAudio(share.videoTrack, sound)) {
           // Stopped in the meantime, and it did not know of this sound.
-          await _discardShareSound(participant, share.sourceId, sound);
+          await _discardShareSound(participant, share.sourceId, sound?.track);
         } else if (sound != null) {
           // The switches may have changed again meanwhile.
           _shareSoundRetry = true;
@@ -1911,10 +2018,10 @@ class LiveKitCallController extends ChangeNotifier {
     } while (_shareSoundRetry);
   }
 
-  /// The share that carries sound, by [LocalShare.videoSid]: a screen shared
-  /// again has the same source id. Still set when the sound could not be
-  /// started again, so that the next chance is taken.
-  String? _soundShare;
+  /// The share that carries sound, by its picture: a screen shared again has
+  /// the same source id. Still set when the sound could not be started again,
+  /// so that the next chance is taken.
+  lk.LocalVideoTrack? _soundShare;
 
   /// Its sound, as last published.
   lk.LocalAudioTrack? _shareSound;
@@ -1944,8 +2051,11 @@ class LiveKitCallController extends ChangeNotifier {
     }
   }
 
-  /// Whether a share that will carry sound is being started.
-  bool _shareSoundTaken = false;
+  /// How many shares that will carry sound are being started.
+  int _shareSoundStarts = 0;
+
+  /// Done when the last of them has its sound, for the next one to begin.
+  Future<void> _shareSoundTurn = Future.value();
 
   /// Portal shares that ended outside the app: the desktop's own "stop
   /// sharing" control, or the window being shared closing.
@@ -1978,14 +2088,17 @@ class LiveKitCallController extends ChangeNotifier {
     notifyListeners();
 
     try {
-      await participant.removePublishedTrack(share.videoSid);
+      await _takeDownShareTrack(participant, share.videoTrack, share.videoSid);
       // Taken down separately, because it was published separately — which is
       // the whole reason more than one share is possible. The convenience
       // method's paired teardown only applies to the pair it created itself.
-      final audioSid = share.audioSid;
-      if (audioSid != null) await participant.removePublishedTrack(audioSid);
-    } catch (error, stack) {
-      debugPrint('[voice] stopping screen share failed: $error\n$stack');
+      if (share.audioSid != null) {
+        await _takeDownShareTrack(
+          participant,
+          share.audioTrack,
+          share.audioSid,
+        );
+      }
     } finally {
       await WaylandScreencast.stop(share.sourceId);
     }
@@ -2842,6 +2955,7 @@ class LiveKitCallController extends ChangeNotifier {
       })
       ..on<lk.LocalTrackPublishedEvent>((event) {
         _roomRestarting = false;
+        _onShareTrackPublished(event);
         // Under way when the call was hung up.
         if (_status == CallStatus.leaving) _silence();
         if (event.publication.source == lk.TrackSource.screenShareVideo) {
@@ -2893,6 +3007,11 @@ class LiveKitCallController extends ChangeNotifier {
         // Ended from outside the app — Windows' own "stop sharing" banner.
         // A share stopped from inside is already off the list by now, and has
         // had its cue.
+        final track = event.publication.track;
+        if (track != null &&
+            event.publication.source == lk.TrackSource.screenShareVideo) {
+          _endedShareTracks.add(track);
+        }
         final hadShare = _shares.any((share) => share.videoSid == sid);
         _shares.removeWhere((share) => share.videoSid == sid);
         if (hadShare) {
