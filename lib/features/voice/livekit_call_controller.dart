@@ -1765,7 +1765,10 @@ class LiveKitCallController extends ChangeNotifier {
       final index = _shares.indexWhere((s) => s.sourceId == _waylandSoundShare);
       if (_disposed || participant == null || index < 0) return;
       // Left to [lk.RoomReconnectedEvent].
-      if (room?.connectionState != lk.ConnectionState.connected) return;
+      if (_roomRestarting ||
+          room?.connectionState != lk.ConnectionState.connected) {
+        return;
+      }
       final used = _waylandSoundProcessing;
       if (_shares[index].audioSid != null &&
           used != null &&
@@ -1818,7 +1821,14 @@ class LiveKitCallController extends ChangeNotifier {
   /// Whether the sound of a running Wayland share is being started again.
   bool _waylandSoundRestarting = false;
 
-  /// Whether that was asked for again while it was under way.
+  /// Whether LiveKit is setting the connection up anew and has not begun to
+  /// publish our tracks again. The connection state says connected before
+  /// that. The first track published ends it, not only
+  /// [lk.RoomReconnectedEvent], which never comes when one track fails; from
+  /// then on a sound still to be published is missing from the publications.
+  bool _roomRestarting = false;
+
+  /// Whether another restart was asked for while one was under way.
   bool _waylandSoundRetry = false;
 
   /// Portal shares that ended before they were in [_shares].
@@ -2654,6 +2664,7 @@ class LiveKitCallController extends ChangeNotifier {
   void _attachListeners() {
     final listener = _listener;
     if (listener == null) return;
+    _roomRestarting = false;
 
     listener
       // A browser that has not seen a tap since the page loaded refuses to
@@ -2723,8 +2734,13 @@ class LiveKitCallController extends ChangeNotifier {
       // app entirely — Windows' own "stop sharing" banner unpublishes the
       // track without telling us. Without these two the grid would keep
       // drawing a share that has already stopped.
-      ..on<lk.RoomReconnectedEvent>((_) => unawaited(_refreshWaylandSound()))
+      ..on<lk.RoomReconnectingEvent>((_) => _roomRestarting = true)
+      ..on<lk.RoomReconnectedEvent>((_) {
+        _roomRestarting = false;
+        unawaited(_refreshWaylandSound());
+      })
       ..on<lk.LocalTrackPublishedEvent>((event) {
+        _roomRestarting = false;
         // Under way when the call was hung up.
         if (_status == CallStatus.leaving) _silence();
         if (event.publication.source == lk.TrackSource.screenShareVideo) {
