@@ -110,6 +110,26 @@ void main() {
     expect(switched, [true, false]);
   });
 
+  test('two calls set up at once both count', () async {
+    // Two people ring in the same moment: both are registered before either
+    // microphone is asked for, and the one registered first is answered.
+    final answered = session();
+    final other = session();
+    await calls.registerListeners(answered);
+    await calls.registerListeners(other);
+    await calls.mediaDevices.getUserMedia(asked);
+    await calls.mediaDevices.getUserMedia(asked);
+    expect(switched, [true]);
+
+    other.setCallState(CallState.kEnded);
+    await pumpEventQueue();
+    expect(switched, [true]);
+
+    answered.setCallState(CallState.kEnded);
+    await pumpEventQueue();
+    expect(switched, [true, false]);
+  });
+
   test(
     'a call over before its microphone is asked for takes nothing',
     () async {
@@ -125,14 +145,14 @@ void main() {
 
   test('a voice channel beside it keeps the filter', () async {
     const voiceChannel = 'a voice channel';
-    await NoiseFilter.hold(voiceChannel, true);
+    await NoiseFilter.open(voiceChannel, MicSuppression.filter);
     final call = session();
     await calls.registerListeners(call);
     await calls.mediaDevices.getUserMedia(asked);
     call.setCallState(CallState.kEnded);
     await pumpEventQueue();
     expect(switched, [true]);
-    await NoiseFilter.release(voiceChannel);
+    await NoiseFilter.close(voiceChannel);
     expect(switched, [true, false]);
   });
 
@@ -152,8 +172,8 @@ void main() {
 
     // On strong: WebRTC's suppressor is off for both from here.
     const voiceChannel = 'a voice channel';
-    await NoiseFilter.hold(voiceChannel, true);
-    await NoiseFilter.release(voiceChannel);
+    await NoiseFilter.open(voiceChannel, MicSuppression.filter);
+    await NoiseFilter.close(voiceChannel);
     expect(switched, [true]);
 
     call.setCallState(CallState.kEnded);

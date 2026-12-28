@@ -899,9 +899,9 @@ class LiveKitCallController extends ChangeNotifier {
     if (levelsStarted && (_room == null || identical(_room, room))) {
       await _levels.stop();
     }
-    // The join may have taken it for a microphone it then never sent.
+    // The join may have told it of a microphone it then never sent.
     if (_room == null || identical(_room, room)) {
-      await NoiseFilter.release(this);
+      await NoiseFilter.close(this);
     }
 
     // A room [leave] saw is disconnected by its teardown. One it did not —
@@ -1036,9 +1036,9 @@ class LiveKitCallController extends ChangeNotifier {
       debugPrint('[voice] disconnect failed: $error\n$stack');
     }
     _room = null;
-    // After the room is gone, so that nothing takes it again for this call:
+    // After the room is gone, so that nothing tells it of this call again:
     // see [_holdNoiseFilter].
-    await NoiseFilter.release(this);
+    await NoiseFilter.close(this);
 
     // Before a rejoin, whose membership it would clear. Last, because the
     // microphone is closed by now and one more slow request does no harm.
@@ -3162,18 +3162,22 @@ class LiveKitCallController extends ChangeNotifier {
     return _micProcessing(deviceId: deviceId);
   }
 
-  /// Takes Hardline's own noise filter for this call's microphone, or gives
-  /// it back, as the settings say. Goes with [_micProcessing] wherever a
+  /// Tells Hardline's own noise filter how this call's microphone is
+  /// suppressed, as the settings say. Goes with [_micProcessing] wherever a
   /// microphone is opened or restarted: where the filter runs, WebRTC's
   /// suppressor is asked to stand down there.
   ///
-  /// Never taken without a call, which [_teardown] relies on.
-  Future<void> _holdNoiseFilter() async {
-    final inCall = _room != null && debugMicAudioProcessing;
-    final wanted = inCall && NoiseFilter.wantedBy(readPrefs());
-    await NoiseFilter.hold(this, wanted);
-    // With WebRTC's suppressor, or none: see [NoiseFilter.attend].
-    if (inCall && !wanted && _room != null) NoiseFilter.attend(this);
+  /// Never without a call, which [_teardown] relies on. [reopened] as in
+  /// [NoiseFilter.open].
+  Future<void> _holdNoiseFilter({bool reopened = true}) {
+    if (_room == null || !debugMicAudioProcessing) {
+      return NoiseFilter.close(this);
+    }
+    return NoiseFilter.open(
+      this,
+      NoiseFilter.suppressionOf(readPrefs()),
+      reopened: reopened,
+    );
   }
 
   /// The microphone processing switches, as capture options.
@@ -3216,9 +3220,6 @@ class LiveKitCallController extends ChangeNotifier {
     if (track is! lk.LocalAudioTrack) return;
 
     final wanted = await _micCaptureOptions();
-    // Switched as it runs, so it needs no restart: off to strong changes
-    // nothing that WebRTC is asked for.
-    await _holdNoiseFilter();
     final current = track.currentOptions;
     final next = current.copyWith(
       echoCancellation: wanted.echoCancellation,
@@ -3226,7 +3227,11 @@ class LiveKitCallController extends ChangeNotifier {
       autoGainControl: wanted.autoGainControl,
       highPassFilter: wanted.highPassFilter,
     );
-    if (sameMicProcessing(next, current)) return;
+    final same = sameMicProcessing(next, current);
+    // Before the restart, and without one too: the filter is switched as it
+    // runs, and off to strong changes nothing that WebRTC is asked for.
+    await _holdNoiseFilter(reopened: !same && !track.muted);
+    if (same) return;
 
     try {
       if (track.muted) {

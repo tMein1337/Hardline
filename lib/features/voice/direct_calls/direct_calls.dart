@@ -288,7 +288,7 @@ class DirectCalls extends ChangeNotifier implements WebRTCDelegate {
     final mic = _microphone();
     (mediaDevices as _CallMediaDevices)
       ..microphone = mic
-      ..session = session
+      ..begin(session)
       ..strongNoiseSuppression = _strongNoiseSuppression()
       ..incoming = session.direction == CallDirection.kIncoming
       ..first = true
@@ -374,17 +374,14 @@ Map<String, dynamic> directCallConstraints(
 class _CallMediaDevices extends webrtc.MediaDevices {
   String? microphone;
 
-  /// The call whose requests come next.
-  CallSession? session;
-
-  /// Whether Hardline's own noise filter is to run on that call's
-  /// microphone, in the place of WebRTC's suppressor. Decided when the call
-  /// begins and kept until it ends: the microphone of a call like this cannot
-  /// be opened again with other settings while it goes on.
+  /// Whether Hardline's own noise filter is to run on the microphone of the
+  /// call that began last, in the place of WebRTC's suppressor. Decided when
+  /// the call begins and kept until it ends: the microphone of a call like
+  /// this cannot be opened again with other settings while it goes on.
   bool strongNoiseSuppression = false;
 
-  /// The calls whose microphone the noise filter knows of.
-  final _open = <CallSession>{};
+  /// The calls that have begun and are not over, see [begin].
+  final _sessions = <CallSession>{};
 
   /// See [DirectCalls.micUnavailable].
   bool unavailable = false;
@@ -444,38 +441,39 @@ class _CallMediaDevices extends webrtc.MediaDevices {
     }
   }
 
-  Future<webrtc.MediaStream> _ask(Map<String, dynamic> constraints) async {
-    final session = this.session;
-    // Whether the noise filter is to know of this microphone. Not of a call
-    // that is over before its microphone was asked for (hung up while it was
-    // still being set up): nothing would give the filter back.
-    final known =
-        NoiseFilter.applies &&
-        wantsMicrophone(constraints) &&
-        session != null &&
-        session.state != CallState.kEnded;
-    final strong = known && strongNoiseSuppression;
-    // Until the call itself says it has ended: its microphone is asked for
-    // before it is shown anywhere, and not every call that ends is reported.
-    if (known && _open.add(session)) {
-      void over() {
-        if (_open.remove(session)) unawaited(NoiseFilter.release(session));
-      }
-
-      late final StreamSubscription<CallState> ended;
-      ended = session.onCallStateChanged.stream.listen((state) {
-        if (state != CallState.kEnded) return;
-        unawaited(ended.cancel());
-        over();
-      }, onDone: over);
+  /// [session] is the call whose requests come next. Followed from here to
+  /// its end, for the noise filter: its microphone is asked for before it is
+  /// shown anywhere, and not every call that ends is reported.
+  void begin(CallSession session) {
+    if (!NoiseFilter.applies || !_sessions.add(session)) return;
+    void over() {
+      if (_sessions.remove(session)) unawaited(NoiseFilter.close(session));
     }
-    // Held by the call, so that a voice channel going on beside it neither
-    // loses the filter nor keeps it when this call is over. A call without
-    // it is known beside the others: see [NoiseFilter.attend].
-    if (strong) {
-      await NoiseFilter.hold(session, true);
-    } else if (known) {
-      NoiseFilter.attend(session);
+
+    late final StreamSubscription<CallState> ended;
+    ended = session.onCallStateChanged.stream.listen((state) {
+      if (state != CallState.kEnded) return;
+      unawaited(ended.cancel());
+      over();
+    }, onDone: over);
+  }
+
+  Future<webrtc.MediaStream> _ask(Map<String, dynamic> constraints) async {
+    // The request does not say which call it is for, and two can be set up
+    // at once (two people ringing in the same moment). So the microphone
+    // counts for every call that has begun and is not over: one that is
+    // (hung up while it was still being set up) would never close it.
+    final calls = [
+      if (wantsMicrophone(constraints))
+        for (final session in _sessions)
+          if (session.state != CallState.kEnded) session,
+    ];
+    final strong = strongNoiseSuppression && calls.isNotEmpty;
+    for (final session in calls) {
+      await NoiseFilter.open(
+        session,
+        strong ? MicSuppression.filter : MicSuppression.webRtc,
+      );
     }
     return _system.getUserMedia(
       directCallConstraints(

@@ -71,88 +71,127 @@ void main() {
     expect(NoiseFilter.webRtcSuppression(strong), isTrue);
   });
 
-  test('it is switched only when that changes something', () async {
-    const call = 'a call';
+  test('the level is what suppresses the microphone', () {
+    expect(NoiseFilter.suppressionOf(off), MicSuppression.none);
+    expect(NoiseFilter.suppressionOf(strongOff), MicSuppression.none);
+    expect(NoiseFilter.suppressionOf(standard), MicSuppression.webRtc);
+    expect(NoiseFilter.suppressionOf(strong), MicSuppression.filter);
+  });
+
+  const channel1 = 'a voice channel';
+  const direct = 'a one-to-one call';
+
+  test('a lone call gets what it asks for', () async {
     // Off is how it starts: nothing to say, and WebRTC stays asleep.
-    await NoiseFilter.hold(call, false);
-    await NoiseFilter.release(call);
+    await NoiseFilter.open(channel1, MicSuppression.none);
+    await NoiseFilter.open(channel1, MicSuppression.webRtc);
     expect(sent, isEmpty);
 
-    await NoiseFilter.hold(call, true);
-    await NoiseFilter.hold(call, true);
+    await NoiseFilter.open(channel1, MicSuppression.filter);
+    await NoiseFilter.open(channel1, MicSuppression.filter, reopened: false);
     expect(sent, [true]);
 
-    await NoiseFilter.release(call);
-    await NoiseFilter.release(call);
-    expect(sent, [true, false]);
-  });
-
-  test('it stays on while any call holds it', () async {
-    const channelCall = 'a voice channel';
-    const directCall = 'a one-to-one call';
-    await NoiseFilter.hold(channelCall, true);
-    await NoiseFilter.hold(directCall, true);
-    await NoiseFilter.release(channelCall);
-    expect(sent, [true]);
-
-    // One that never held it gives nothing back.
-    await NoiseFilter.release(channelCall);
-    expect(sent, [true]);
-
-    await NoiseFilter.release(directCall);
-    expect(sent, [true, false]);
-  });
-
-  test('a call beside one that takes it holds it from then on', () async {
-    const directCall = 'a one-to-one call, on standard';
-    const channelCall = 'a voice channel, on strong';
-    NoiseFilter.attend(directCall);
-    expect(sent, isEmpty);
-
-    // Switches the suppressor of WebRTC off for both.
-    await NoiseFilter.hold(channelCall, true);
-    await NoiseFilter.release(channelCall);
-    expect(sent, [true]);
-
-    await NoiseFilter.release(directCall);
+    await NoiseFilter.open(channel1, MicSuppression.webRtc);
     expect(sent, [true, false]);
 
-    // And one that is over is no longer beside anything.
-    NoiseFilter.attend(directCall);
-    await NoiseFilter.release(directCall);
-    await NoiseFilter.hold(channelCall, true);
-    await NoiseFilter.release(channelCall);
+    await NoiseFilter.open(channel1, MicSuppression.filter);
+    await NoiseFilter.open(channel1, MicSuppression.none, reopened: false);
     expect(sent, [true, false, true, false]);
+
+    await NoiseFilter.open(channel1, MicSuppression.filter);
+    await NoiseFilter.close(channel1);
+    await NoiseFilter.close(channel1);
+    expect(sent, [true, false, true, false, true, false]);
+  });
+
+  test('it stays on while any call runs on it', () async {
+    await NoiseFilter.open(channel1, MicSuppression.filter);
+    await NoiseFilter.open(direct, MicSuppression.filter);
+    await NoiseFilter.close(channel1);
+    expect(sent, [true]);
+    await NoiseFilter.close(direct);
+    expect(sent, [true, false]);
+  });
+
+  test('a call that lost the suppressor of WebRTC to one beside it keeps '
+      'the filter', () async {
+    await NoiseFilter.open(direct, MicSuppression.webRtc);
+    // Has WebRTC's suppressor stand down, for both.
+    await NoiseFilter.open(channel1, MicSuppression.filter);
+    await NoiseFilter.close(channel1);
+    expect(sent, [true]);
+    await NoiseFilter.close(direct);
+    expect(sent, [true, false]);
+  });
+
+  test('so does one that opens beside a call on the filter', () async {
+    await NoiseFilter.open(direct, MicSuppression.filter);
+    // Its own request can be undone whenever the other call renegotiates.
+    await NoiseFilter.open(channel1, MicSuppression.webRtc);
+    await NoiseFilter.close(direct);
+    expect(sent, [true]);
+
+    // Alone now, and its microphone opened again: WebRTC's suppressor is on.
+    await NoiseFilter.open(channel1, MicSuppression.webRtc);
+    expect(sent, [true, false]);
+  });
+
+  test('once every call asks for the suppressor of WebRTC again, the filter '
+      'goes', () async {
+    await NoiseFilter.open(direct, MicSuppression.webRtc);
+    await NoiseFilter.open(channel1, MicSuppression.filter);
+    expect(sent, [true]);
+    // Strong back to standard: the voice channel opens its microphone again,
+    // which switches WebRTC's suppressor on for both.
+    await NoiseFilter.open(channel1, MicSuppression.webRtc);
+    expect(sent, [true, false]);
+  });
+
+  test('not while that waits for a muted microphone', () async {
+    await NoiseFilter.open(direct, MicSuppression.webRtc);
+    await NoiseFilter.open(channel1, MicSuppression.filter);
+    await NoiseFilter.open(channel1, MicSuppression.webRtc, reopened: false);
+    expect(sent, [true]);
+    await NoiseFilter.close(channel1);
+    expect(sent, [true]);
+    await NoiseFilter.close(direct);
+    expect(sent, [true, false]);
+  });
+
+  test('a call with noise suppression off is not kept on the filter', () async {
+    await NoiseFilter.open(direct, MicSuppression.filter);
+    await NoiseFilter.open(channel1, MicSuppression.none);
+    await NoiseFilter.close(direct);
+    expect(sent, [true, false]);
   });
 
   test('a switch that failed is tried again', () async {
-    const call = 'a call';
     var fail = true;
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (fail) throw PlatformException(code: 'no');
       sent.add((call.arguments as Map)['enabled']);
       return null;
     });
-    await NoiseFilter.hold(call, true);
+    await NoiseFilter.open(direct, MicSuppression.filter);
     expect(sent, isEmpty);
     fail = false;
-    await NoiseFilter.hold(call, true);
+    await NoiseFilter.open(direct, MicSuppression.filter);
     expect(sent, [true]);
 
     // Off as well: it must not stay on for the calls after this one.
     fail = true;
-    await NoiseFilter.release(call);
+    await NoiseFilter.close(direct);
     expect(sent, [true]);
     fail = false;
-    await NoiseFilter.hold('the next call, on standard', false);
+    await NoiseFilter.open(channel1, MicSuppression.webRtc);
     expect(sent, [true, false]);
-    await NoiseFilter.release(call);
+    await NoiseFilter.close(channel1);
     expect(sent, [true, false]);
   });
 
   test('nothing is sent where there is no filter', () async {
     NoiseFilter.debugApplies = false;
-    await NoiseFilter.hold('a call', true);
+    await NoiseFilter.open('a call', MicSuppression.filter);
     expect(sent, isEmpty);
     expect(await NoiseFilter.state(), isNull);
   });
