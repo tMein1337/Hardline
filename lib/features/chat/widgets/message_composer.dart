@@ -286,7 +286,15 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     final left =
         window == null && ref.read(activeRoomIdProvider) != widget.roomId;
     if (request.stale || request.typing.movedOn || left || !onTop) return;
-    _focus.requestFocus();
+    _takeCaret();
+  }
+
+  void _takeCaret() {
+    // The text field comes back from behind the note that recording failed.
+    _voice.dismissError();
+    // Asked for while the recorder is in its place, the focus would be taken
+    // from wherever it is once the recording ends.
+    if (!_recordingVoice) _focus.requestFocus();
   }
 
   /// Kept for [dispose], which may not use `ref` any more.
@@ -304,10 +312,8 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   @override
   void answer(Event? event) {
     if (!onTop) return;
-    // The text field comes back from behind the note that recording failed.
-    _voice.dismissError();
     answerIn(ref, _scope, event);
-    _focus.requestFocus();
+    _takeCaret();
   }
 
   @override
