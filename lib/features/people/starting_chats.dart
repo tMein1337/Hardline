@@ -118,6 +118,9 @@ class StartingChats extends Notifier<List<StartingChat>> {
   final _making = <String, Future<String>>{};
   final _made = <String, String>{};
 
+  /// Invites that could not be joined for a reason that may pass.
+  final _doubted = <String>{};
+
   /// The rooms there were before one was first asked for, by person.
   final _roomsBefore = <String, Set<String>>{};
 
@@ -168,6 +171,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
     _making.clear();
     _made.clear();
     _roomsBefore.clear();
+    _doubted.clear();
     _filed.clear();
     _unfiled.clear();
     _toldOf(null);
@@ -276,8 +280,11 @@ class StartingChats extends Notifier<List<StartingChat>> {
     try {
       return await client.joinRoom(roomId).timeout(_kAnswerPatience);
     } on MatrixException catch (error) {
-      final itsOwnFault = (error.response?.statusCode ?? 0) >= 500;
-      if (itsOwnFault || !_deadInvite.contains(error.errcode)) rethrow;
+      if (!_deadInvite.contains(error.errcode)) rethrow;
+      // Also what a homeserver says that could not reach the other, or is in
+      // trouble itself: only dead when it is the same the next time.
+      final passing = (error.response?.statusCode ?? 0) >= 500;
+      if (passing && _doubted.add(roomId)) rethrow;
       // It would be found again every time.
       try {
         await client.getRoomById(roomId)?.leave().timeout(_kAnswerPatience);
