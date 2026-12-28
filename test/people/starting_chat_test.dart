@@ -717,6 +717,28 @@ void main() {
     expect(text.selection, const TextSelection(baseOffset: 0, extentOffset: 2));
   });
 
+  testWidgets('the focus goes to the other pane that has the room', (
+    tester,
+  ) async {
+    client.directChatsSync = false;
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    container.read(splitViewProvider.notifier).openBeside(_id);
+    container
+        .read(selectedRoomIdsProvider.notifier)
+        .select(spaceId: kHomeSpaceId, roomId: _made);
+    await step(tester);
+    final field = find.byKey(const Key('composer_field'));
+    await tester.enterText(field, 'Hi');
+    await tester.tap(find.byKey(_field));
+    await tester.pump(const Duration(seconds: 6));
+    await step(tester);
+    final composer = tester.widget<TextField>(field);
+    expect(composer.controller!.text, 'Hi');
+    expect(composer.focusNode!.hasFocus, isTrue);
+  });
+
   testWidgets('typing goes on in the other pane that has the room', (
     tester,
   ) async {
@@ -836,6 +858,22 @@ void main() {
     client.synced();
     await step(tester);
     expect(container.read(selectedRoomIdProvider), lost);
+  });
+
+  testWidgets('files a lost room that comes after its chat was closed', (
+    tester,
+  ) async {
+    client
+      ..loseCreated = true
+      ..arrivalGate = Completer<void>();
+    await pump(tester);
+    await message(tester);
+    await step(tester);
+    await tester.tap(find.byKey(const Key('starting_chat_close')));
+    await step(tester);
+    client.arrivalGate!.complete();
+    await step(tester);
+    expect(client.directChats[_sofia], [_made]);
   });
 
   testWidgets('waits for the invite of a room that was lost', (tester) async {
@@ -1029,6 +1067,40 @@ void main() {
     await pumpEventQueue();
     expect(client.directChats[_sofia], [_made]);
   });
+
+  test(
+    'waits for a room still being made in the account come back to',
+    () async {
+      final account = NotifierProvider<_Account, Client>(
+        () => _Account(client),
+      );
+      final container = ProviderContainer(
+        overrides: [
+          clientProvider.overrideWith((ref) => ref.watch(account)),
+          prefsProvider.overrideWithValue(await _emptyPrefs()),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.listen(startingChatsProvider, (_, _) {});
+      final starting = container.read(startingChatsProvider.notifier);
+      final gate = client.createGate = Completer<void>();
+      unawaited(starting.start(_sofia));
+      await pumpEventQueue();
+      container.read(account.notifier).become(FakeMatrixClient(me: '@b:b.org'));
+      container.read(startingChatsProvider);
+      await pumpEventQueue();
+      container.read(account.notifier).become(client);
+      expect(container.read(startingChatsProvider).single.failed, isTrue);
+      await pumpEventQueue();
+      gate.complete();
+      await pumpEventQueue();
+      client.synced();
+      await pumpEventQueue();
+      expect(client.created, hasLength(1));
+      expect(client.directChats[_sofia], [_made]);
+      expect(container.read(startingChatsProvider), isEmpty);
+    },
+  );
 
   test('stays when the same account is signed in to again', () async {
     final account = NotifierProvider<_Account, Client>(() => _Account(client));

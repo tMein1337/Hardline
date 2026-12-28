@@ -402,6 +402,8 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   /// Puts [text] below what is being written, or was before an edit. With a
   /// [cursor] in it, typing goes on there.
   void _addUnsent(String text, TextSelection? cursor) {
+    if (cursor != null) _focus.requestFocus();
+    if (text.isEmpty) return;
     String below(String before) => before.isEmpty ? text : '$before\n$text';
     if (_editing) {
       final draft = _stashedDraft = below(_stashedDraft ?? '');
@@ -422,7 +424,6 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
           : before.selection,
     );
     _onChanged(after);
-    if (cursor != null) _focus.requestFocus();
   }
 
   /// Puts [text] in at the cursor (or the end), with a space on either side

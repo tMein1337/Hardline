@@ -105,10 +105,19 @@ class _Session {
 
 /// What an account that is switched away from leaves behind.
 class _Left {
-  _Left(this.chats, this.made, this.roomsBefore, this.filed);
+  _Left(
+    this.chats, {
+    required this.making,
+    required this.made,
+    required this.invites,
+    required this.roomsBefore,
+    required this.filed,
+  });
 
   final List<StartingChat> chats;
+  final Map<String, Future<String>> making;
   final Map<String, String> made;
+  final Map<String, String> invites;
   final Map<String, Set<String>> roomsBefore;
   final Map<String, String> filed;
   final typed = <String, String>{};
@@ -184,7 +193,14 @@ class StartingChats extends Notifier<List<StartingChat>> {
     final last = before == null ? null : _session._me;
     final left = before == null
         ? null
-        : _Left(before, {..._made}, {..._roomsBefore}, {..._filed});
+        : _Left(
+            before,
+            making: {..._making},
+            made: {..._made},
+            invites: {..._invites},
+            roomsBefore: {..._roomsBefore},
+            filed: {..._filed},
+          );
     if (last != null && left != null) _kept[last] = left;
     final syncs = client.onSync.stream.listen((_) => _settle(client));
     ref.onDispose(syncs.cancel);
@@ -220,10 +236,12 @@ class StartingChats extends Notifier<List<StartingChat>> {
     _made.clear();
     _roomsBefore.clear();
     _waitedFor.clear();
-    // A room may have been made without its answer getting here.
+    _invites.clear();
+    // A room may have been made or joined without its answer getting here.
+    _making.addAll(kept?.making ?? const {});
+    _invites.addAll(kept?.invites ?? const {});
     _made.addAll(kept?.made ?? const {});
     _roomsBefore.addAll(kept?.roomsBefore ?? const {});
-    _invites.clear();
     _refusals.clear();
     _calls.clear();
     _filed.clear();
@@ -323,6 +341,14 @@ class StartingChats extends Notifier<List<StartingChat>> {
       if (!_isIn(client, roomId) || _of(userId) != null) continue;
       _invites.remove(roomId);
       _markClosed(_session, userId, roomId);
+    }
+    // Made after its chat was closed, with the answer lost.
+    for (final userId in [..._roomsBefore.keys]) {
+      if (_of(userId) != null) continue;
+      if (_lostRoom(client, userId) case final roomId?) {
+        _roomsBefore.remove(userId);
+        _markClosed(_session, userId, roomId);
+      }
     }
     final now = clock();
     for (final MapEntry(key: roomId, value: due) in [..._unfiled.entries]) {
@@ -478,6 +504,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
       if (_made[userId] case final roomId?) return roomId;
       if (encrypt) unawaited(_learnKeys(client, userId));
       final first = !_roomsBefore.containsKey(userId);
+      if (first) _waitedFor.remove(userId);
       _roomsBefore[userId] ??= {for (final room in client.rooms) room.id};
       made = _making[userId] = client.createRoom(
         invite: [userId],
@@ -510,7 +537,12 @@ class StartingChats extends Notifier<List<StartingChat>> {
             },
           )
           .whenComplete(() {
-            if (identical(_making[userId], made)) _making.remove(userId);
+            for (final making in [
+              _making,
+              for (final left in _kept.values) left.making,
+            ]) {
+              if (identical(making[userId], made)) making.remove(userId);
+            }
           })
           .ignore();
     }
@@ -526,7 +558,19 @@ class StartingChats extends Notifier<List<StartingChat>> {
   }
 
   void _madeRoom(_Session session, String userId, String roomId) {
-    if (_gone(session)) return;
+    if (!ref.mounted) return;
+    if (_gone(session)) {
+      // For when the account it was made in is there again, or if it is.
+      final made = identical(session, _session)
+          ? _made
+          : _kept[session._me]?.made;
+      if (made != null) {
+        made[userId] = roomId;
+        return;
+      }
+      if (_gone(_session) || _session._me != session._me) return;
+      session = _session;
+    }
     // An answer given up on that came after all, beside the next one.
     if (_made[userId] case final other? when other != roomId) {
       _markClosed(session, userId, other);
@@ -669,7 +713,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
             .read(liveComposersProvider)
             .all
             .any((composer) => composer.scope == roomId && !composer.closing);
-    if (typed.isNotEmpty && composing) {
+    if (composing && (typed.isNotEmpty || _typingIn == id)) {
       // It may hold text the drafts do not know of.
       ref
           .read(composerInsertProvider.notifier)
