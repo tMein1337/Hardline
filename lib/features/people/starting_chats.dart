@@ -401,8 +401,13 @@ class StartingChats extends Notifier<List<StartingChat>> {
     final before = _roomsBefore[userId];
     if (before == null) return null;
     if (_lostRoom(client, userId) case final roomId?) return roomId;
-    final joined = await client.getJoinedRooms().timeout(_kAnswerPatience);
-    final owed = joined.where((id) => !before.contains(id)).toList();
+    // It may still be at making the room when the connection just dropped.
+    var owed = const <String>[];
+    for (var asks = 0; asks < 3 && owed.isEmpty; asks++) {
+      if (asks > 0) await Future<void>.delayed(const Duration(seconds: 2));
+      final joined = await client.getJoinedRooms().timeout(_kAnswerPatience);
+      owed = joined.where((id) => !before.contains(id)).toList();
+    }
     try {
       await _until(
         client,
@@ -472,6 +477,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
       if (_gone(session)) throw StateError('The account was switched');
       if (_made[userId] case final roomId?) return roomId;
       if (encrypt) unawaited(_learnKeys(client, userId));
+      final first = !_roomsBefore.containsKey(userId);
       _roomsBefore[userId] ??= {for (final room in client.rooms) room.id};
       made = _making[userId] = client.createRoom(
         invite: [userId],
@@ -487,18 +493,29 @@ class StartingChats extends Notifier<List<StartingChat>> {
             ),
         ],
       );
-      made.then((roomId) => _madeRoom(session, userId, roomId)).whenComplete(
-        () {
-          if (identical(_making[userId], made)) _making.remove(userId);
-        },
-      ).ignore();
+      // Once answered there is no room to look for, unless an earlier try lost
+      // its answer.
+      void answered() {
+        if (first && !_gone(session)) _roomsBefore.remove(userId);
+      }
+
+      made
+          .then(
+            (roomId) {
+              answered();
+              _madeRoom(session, userId, roomId);
+            },
+            onError: (Object error) {
+              if (error is MatrixException) answered();
+            },
+          )
+          .whenComplete(() {
+            if (identical(_making[userId], made)) _making.remove(userId);
+          })
+          .ignore();
     }
     try {
       return await made.timeout(_kCreatePatience);
-    } on MatrixException {
-      // Refused, so there is no room to look for.
-      _roomsBefore.remove(userId);
-      rethrow;
     } on TimeoutException {
       // Trying again waits for the same answer once more, then gives it up.
       if (waiting != null && identical(_making[userId], made)) {

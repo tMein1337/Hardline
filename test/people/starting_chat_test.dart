@@ -790,6 +790,54 @@ void main() {
     expect(container.read(selectedRoomIdProvider), _made);
   });
 
+  testWidgets('finds a lost room the homeserver was still making', (
+    tester,
+  ) async {
+    const lost = '!lost:example.org';
+    client.refuse['create'] = Exception('connection closed');
+    await pump(tester);
+    await message(tester);
+    await step(tester);
+    client.refuse.clear();
+    await tester.tap(find.byKey(const Key('starting_chat_retry')));
+    await tester.pump(const Duration(seconds: 1));
+    client.joinedOnServer = [lost];
+    await tester.pump(const Duration(seconds: 2));
+    client.addRoom(lost, creator: client.me).summary = RoomSummary.fromJson({
+      'm.heroes': [_sofia],
+      'm.joined_member_count': 1,
+      'm.invited_member_count': 1,
+    });
+    client.synced();
+    await step(tester);
+    expect(client.created, isEmpty);
+    expect(container.read(selectedRoomIdProvider), lost);
+  });
+
+  testWidgets('still knows a lost room after a refusal', (tester) async {
+    const lost = '!lost:example.org';
+    client.refuse['create'] = Exception('504');
+    await pump(tester);
+    await message(tester);
+    await step(tester);
+    client.refuse['create'] = MatrixException.fromJson({
+      'errcode': 'M_LIMIT_EXCEEDED',
+    });
+    await tester.tap(find.byKey(const Key('starting_chat_retry')));
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(seconds: 3));
+    await step(tester);
+    expect(find.byKey(const Key('starting_chat_failed')), findsOneWidget);
+    client.addRoom(lost, creator: client.me).summary = RoomSummary.fromJson({
+      'm.heroes': [_sofia],
+      'm.joined_member_count': 1,
+      'm.invited_member_count': 1,
+    });
+    client.synced();
+    await step(tester);
+    expect(container.read(selectedRoomIdProvider), lost);
+  });
+
   testWidgets('waits for the invite of a room that was lost', (tester) async {
     const lost = '!lost:example.org';
     client.refuse['create'] = Exception('504');
