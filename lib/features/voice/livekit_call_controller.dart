@@ -1805,6 +1805,12 @@ class LiveKitCallController extends ChangeNotifier {
         stream.getAudioTracks().first,
         const lk.AudioCaptureOptions(),
       );
+      // Starting takes a while. Nothing is sent for a share that is over.
+      if (!_stillSharing(participant, video)) {
+        await _discardShareSound(participant, sourceId, sound);
+        await _disposeQuietly(stream);
+        return null;
+      }
       final published = await participant.publishAudioTrack(
         sound,
         publishOptions: kScreenAudioPublishOptions,
@@ -1830,6 +1836,11 @@ class LiveKitCallController extends ChangeNotifier {
     if (!_setShareAudio(video, sound)) {
       // Stopped in the meantime, and it did not know of this sound.
       await _discardShareSound(participant, sourceId, sound?.track);
+    } else if (sound == null &&
+        !_shares.any((s) => s.videoTrack == _soundShare)) {
+      // No other share to give the sound back to, so this one gets the next
+      // chance.
+      _soundShare = video;
     }
   }
 

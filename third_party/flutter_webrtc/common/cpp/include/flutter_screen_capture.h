@@ -147,9 +147,9 @@ class FlutterScreenCapture : public MediaListObserver,
   scoped_refptr<RTCAudioSource> loopback_audio_source_;
   // Hardline patch: the track StartLoopbackAudio made for it.
   std::string loopback_track_id_;
-  // Hardline patch: the sources whose sound was started, and whether each is
-  // a window. Only used on `worker_thread_`.
-  std::map<std::string, bool> loopback_windows_;
+  // Hardline patch: the sources shared so far, and whether each is a window.
+  // Under `loopback_mutex_`.
+  std::map<std::string, bool> shared_windows_;
 };
 
 }  // namespace flutter_webrtc_plugin
