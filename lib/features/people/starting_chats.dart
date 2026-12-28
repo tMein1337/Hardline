@@ -633,8 +633,28 @@ class StartingChats extends Notifier<List<StartingChat>> {
   /// Waits for the room, and for what it takes to write in it.
   Future<void> _arrive(Client client, String userId, String roomId) async {
     await _until(client, () => _isIn(client, roomId), _kArrivalPatience);
-    if (client.getRoomById(roomId)?.encrypted ?? false) {
-      await _learnKeys(client, userId);
+    bool encrypted() => client.getRoomById(roomId)?.encrypted ?? false;
+    // The room is there before its state is. Written in now, a message would
+    // go out in the clear.
+    if (!encrypted()) {
+      if (!await _isEncrypted(client, roomId)) return;
+      await _until(client, encrypted, _kArrivalPatience);
+    }
+    await _learnKeys(client, userId);
+  }
+
+  /// Whether the homeserver has the room encrypted. Assumed when it does not
+  /// say.
+  static Future<bool> _isEncrypted(Client client, String roomId) async {
+    try {
+      await client
+          .getRoomStateWithKey(roomId, EventTypes.Encryption, '')
+          .timeout(_kAnswerPatience);
+      return true;
+    } on MatrixException catch (error) {
+      return error.error != MatrixError.M_NOT_FOUND;
+    } catch (_) {
+      return true;
     }
   }
 

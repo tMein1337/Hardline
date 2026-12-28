@@ -170,6 +170,21 @@ void main() {
     expect(client.created.single.preset, CreateRoomPreset.trustedPrivateChat);
   });
 
+  testWidgets('does not open before the room is known to be encrypted', (
+    tester,
+  ) async {
+    client.withKeys.add(_sofia);
+    client.encryptionGate = Completer<void>();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    expect(client.getRoomById(_made)!.membership, Membership.join);
+    expect(container.read(selectedRoomIdProvider), _id);
+    client.encryptionGate!.complete();
+    await step(tester);
+    expect(container.read(selectedRoomIdProvider), _made);
+  });
+
   testWidgets('a refusal is said in the chat, and can be tried again', (
     tester,
   ) async {

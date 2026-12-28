@@ -307,6 +307,12 @@ class FakeMatrixClient extends Client {
     if (eventType == EventTypes.RoomCreate) {
       if (unsyncedCreate[roomId] case final content?) return content;
     }
+    if (eventType == EventTypes.Encryption) {
+      if (encryptionGate != null) return {'algorithm': 'm.megolm.v1.aes-sha2'};
+      if (getRoomById(roomId)?.getState(eventType) == null) {
+        throw MatrixException.fromJson({'errcode': 'M_NOT_FOUND'});
+      }
+    }
     return getRoomById(roomId)!.getState(eventType, stateKey)!.content;
   }
 
@@ -573,6 +579,9 @@ class FakeMatrixClient extends Client {
   /// Holds back the sync that brings a room made here until it completes.
   Completer<void>? arrivalGate;
 
+  /// Holds back the sync that says a room made here is encrypted.
+  Completer<void>? encryptionGate;
+
   /// Whether the answer to `/createRoom` gets lost, though the room is made.
   bool loseCreated = false;
 
@@ -611,7 +620,23 @@ class FakeMatrixClient extends Client {
         powerLevels: powerLevelContentOverride ?? const {},
       );
       for (final event in initialState ?? const <StateEvent>[]) {
-        state(id, event.type, event.content, stateKey: event.stateKey ?? '');
+        void bring() => state(
+          id,
+          event.type,
+          event.content,
+          stateKey: event.stateKey ?? '',
+        );
+        if (encryptionGate case final gate?
+            when event.type == EventTypes.Encryption) {
+          unawaited(
+            gate.future.then((_) {
+              bring();
+              synced();
+            }),
+          );
+        } else {
+          bring();
+        }
       }
       getRoomById(id)!.summary = RoomSummary.fromJson({
         'm.heroes': [...?invite],
