@@ -559,6 +559,22 @@ void main() {
     expect(client.directChats[_sofia], [_made]);
   });
 
+  testWidgets('waits for a lost room the homeserver knows of', (tester) async {
+    client
+      ..loseCreated = true
+      ..arrivalGate = Completer<void>();
+    await pump(tester);
+    await message(tester);
+    await step(tester);
+    await tester.tap(find.byKey(const Key('starting_chat_retry')));
+    await step(tester);
+    expect(client.created, hasLength(1));
+    client.arrivalGate!.complete();
+    await step(tester);
+    expect(client.created, hasLength(1));
+    expect(container.read(selectedRoomIdProvider), _made);
+  });
+
   testWidgets('does not take a group for the room that was lost', (
     tester,
   ) async {

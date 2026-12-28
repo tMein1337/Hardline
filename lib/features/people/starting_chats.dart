@@ -265,9 +265,9 @@ class StartingChats extends Notifier<List<StartingChat>> {
   /// The room an earlier try has made for [chat], unless it was left.
   Future<String?> _madeBefore(_Session session, StartingChat chat) async {
     final client = session.client;
-    final roomId =
-        chat.roomId ?? _made[chat.userId] ?? _lostRoom(client, chat.userId);
-    if (roomId == null || _isIn(client, roomId)) return roomId;
+    final roomId = chat.roomId ?? _made[chat.userId];
+    if (roomId == null) return _findLost(client, chat.userId);
+    if (_isIn(client, roomId)) return roomId;
     // Left, or not come down sync yet.
     final joined = await client.getJoinedRooms().timeout(_kAnswerPatience);
     if (joined.contains(roomId)) return roomId;
@@ -275,7 +275,27 @@ class StartingChats extends Notifier<List<StartingChat>> {
     _made.remove(chat.userId);
     _filed.remove(roomId);
     _put(chat._withoutRoom());
-    return _lostRoom(client, chat.userId);
+    return _findLost(client, chat.userId);
+  }
+
+  /// As [_lostRoom], but asks the homeserver for rooms the sync still owes.
+  Future<String?> _findLost(Client client, String userId) async {
+    final before = _roomsBefore[userId];
+    if (before == null) return null;
+    if (_lostRoom(client, userId) case final roomId?) return roomId;
+    final joined = await client.getJoinedRooms().timeout(_kAnswerPatience);
+    final owed = joined.where((id) => !before.contains(id)).toList();
+    try {
+      await _until(
+        client,
+        () => owed.every((id) => _isIn(client, id)),
+        _kArrivalPatience,
+      );
+    } on TimeoutException {
+      // One of them may be it: better no room than a second one.
+      if (_lostRoom(client, userId) == null) rethrow;
+    }
+    return _lostRoom(client, userId);
   }
 
   /// The room the homeserver has made for [userId] although its answer was
