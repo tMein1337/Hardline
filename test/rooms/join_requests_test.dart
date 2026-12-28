@@ -85,7 +85,7 @@ void main() {
     Iterable<String> asked() =>
         client.calls.where((call) => call.startsWith('members'));
 
-    test('asks for those already waiting, newest first', () async {
+    test('asks for those already waiting, longest waiting first', () async {
       waiting([
         member(_kai, Membership.knock, name: 'Kai', reason: ' Hi '),
         member(_mara, Membership.knock, minute: 5),
@@ -94,8 +94,8 @@ void main() {
       final c = container();
       await pumpEventQueue();
 
-      expect(asking(c), [_mara, _kai]);
-      final kai = c.read(joinRequestsProvider).items.last;
+      expect(asking(c), [_kai, _mara]);
+      final kai = c.read(joinRequestsProvider).items.first;
       expect((kai.roomName, kai.knock.name), ('Studio', 'Kai'));
       expect(kai.knock.reason, 'Hi');
       expect(c.read(joinRequestCountProvider(_space)), 2);
@@ -505,8 +505,8 @@ void main() {
       tester,
     ) async {
       waiting([
-        member(_kai, Membership.knock, name: 'Kai'),
-        member(_mara, Membership.knock, name: 'Mara', reason: 'Hi', minute: 1),
+        member(_kai, Membership.knock, name: 'Kai', minute: 1),
+        member(_mara, Membership.knock, name: 'Mara', reason: 'Hi'),
       ]);
       await pump(tester, const HomeView());
 
@@ -555,6 +555,27 @@ void main() {
       client.stateEvent(space, member(_kai, Membership.knock, minute: 9));
       await tester.pumpAndSettle();
       expect(tester.widget<FilledButton>(admit).onPressed, isNotNull);
+    });
+
+    testWidgets('a click does not hit who moves up', (tester) async {
+      waiting([
+        member(_kai, Membership.knock),
+        member(_mara, Membership.knock, minute: 1),
+      ]);
+      await pump(tester, const HomeView());
+      client.stateEvent(space, member(_kai, Membership.invite));
+      await tester.pumpAndSettle();
+      final mara = find.byKey(const Key('join_request_admit_$_mara'));
+      await tester.tap(mara);
+      await tester.pumpAndSettle();
+      expect(client.calls, isNot(contains('invite $_space $_mara')));
+
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 700)),
+      );
+      await tester.tap(mara);
+      await tester.pumpAndSettle();
+      expect(client.calls, contains('invite $_space $_mara'));
     });
 
     testWidgets('a row fits on a phone', (tester) async {

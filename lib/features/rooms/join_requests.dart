@@ -118,6 +118,9 @@ class JoinRequestLog extends Notifier<Knocks> {
   /// Rooms where sync left something out, not asked about since.
   final _gaps = <String>{};
 
+  /// Rooms this account was in when this was built.
+  final _atStart = <String>{};
+
   /// When the latest message of an earlier run was sent: what is newer than
   /// that may have happened since.
   DateTime? _lastSeen;
@@ -154,6 +157,9 @@ class JoinRequestLog extends Notifier<Knocks> {
         for (final room in _client.rooms)
           if (room.membership == Membership.join) room.id,
       ]);
+    _atStart
+      ..clear()
+      ..addAll(_joined);
     final listening = [
       _client.onSync.stream.listen((update) {
         // Without it, a page of history, which the SDK sends the same way.
@@ -271,6 +277,8 @@ class JoinRequestLog extends Notifier<Knocks> {
     if (_loading || !ref.mounted) return;
     _loading = true;
     final run = _run;
+    // Not the field: that is another account's after a switch.
+    final client = _client;
     bool stale() => !ref.mounted || run != _run;
     try {
       bool due(String roomId) =>
@@ -279,7 +287,7 @@ class JoinRequestLog extends Notifier<Knocks> {
         final roomId = _queue.where(due).firstOrNull;
         if (roomId == null) break;
         _queue.remove(roomId);
-        final room = _client.getRoomById(roomId);
+        final room = client.getRoomById(roomId);
         if (room == null || !canInvite(room)) continue;
         try {
           final asked = await _canBeAsked(room);
@@ -290,7 +298,7 @@ class JoinRequestLog extends Notifier<Knocks> {
           _asked = roomId;
           _changed.clear();
           final events = await waitingOutLimits(
-            () => _client
+            () => client
                 .getMembersByRoom(roomId, membership: Membership.knock)
                 // The SDK waits for the start of an answer without end.
                 .timeout(const Duration(minutes: 1)),
@@ -325,7 +333,8 @@ class JoinRequestLog extends Notifier<Knocks> {
             final waiting = _unsynced.where((r) => r.$1 == roomId).toList();
             _unsynced.removeAll(waiting);
             for (final request in waiting) {
-              if (_lastSeen?.isBefore(request.$2.askedAt) ?? false) {
+              if (_atStart.contains(roomId) &&
+                  (_lastSeen?.isBefore(request.$2.askedAt) ?? false)) {
                 _arrivals.add(request);
               }
             }
@@ -371,7 +380,7 @@ class JoinRequestLog extends Notifier<Knocks> {
     final event =
         room.getState(EventTypes.RoomJoinRules) ??
         (room.partial
-            ? (await _client.database.getUnimportantRoomEventStatesForRoom(
+            ? (await room.client.database.getUnimportantRoomEventStatesForRoom(
                 const [],
                 room,
               )).where((e) => e.type == EventTypes.RoomJoinRules).firstOrNull
@@ -419,8 +428,8 @@ class JoinRequest {
   int get hashCode => Object.hash(roomId, roomName, knock, canDecline);
 }
 
-/// Every request this account can answer, newest first. Somebody ignored asks
-/// in vain.
+/// Every request this account can answer, longest waiting first: a new one then
+/// takes no other's place under the pointer. Somebody ignored asks in vain.
 final joinRequestsProvider = Provider<ListSnapshot<JoinRequest>>((ref) {
   ref.watch(matrixTickProvider);
   final client = ref.watch(clientProvider);
@@ -441,7 +450,7 @@ final joinRequestsProvider = Provider<ListSnapshot<JoinRequest>>((ref) {
                     room.getPowerLevelByUserId(knock.userId) <
                         room.ownPowerLevel,
               ),
-    ]..sort((a, b) => b.knock.askedAt.compareTo(a.knock.askedAt)),
+    ]..sort((a, b) => a.knock.askedAt.compareTo(b.knock.askedAt)),
   );
 });
 

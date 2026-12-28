@@ -16,7 +16,7 @@ import '../room_admin.dart';
 
 /// Who is asking to join, each with the two answers.
 ///
-/// On Home, which is about every room, only the newest of each room shows
+/// On Home, which is about every room, only the first of each room shows
 /// until the rest is asked for.
 class JoinRequestList extends StatefulWidget {
   const JoinRequestList({super.key, required this.requests, this.spaceId});
@@ -33,6 +33,28 @@ class JoinRequestList extends StatefulWidget {
 class _JoinRequestListState extends State<JoinRequestList> {
   /// The rooms whose requests all show.
   final _open = <String>{};
+
+  /// When one went and the ones below moved up.
+  DateTime? _moved;
+
+  /// Whether a click is meant for the row it lands on, and not for the one
+  /// that was there a moment ago.
+  bool _settled() =>
+      _moved == null ||
+      DateTime.now().difference(_moved!) > const Duration(milliseconds: 600);
+
+  @override
+  void didUpdateWidget(JoinRequestList old) {
+    super.didUpdateWidget(old);
+    final still = {
+      for (final request in widget.requests)
+        (request.roomId, request.knock.userId),
+    };
+    final gone = old.requests.any(
+      (request) => !still.contains((request.roomId, request.knock.userId)),
+    );
+    if (gone) _moved = DateTime.now();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -76,6 +98,7 @@ class _JoinRequestListState extends State<JoinRequestList> {
   Widget _row(JoinRequest request) => _JoinRequestRow(
     key: ValueKey((request.roomId, request.knock.userId)),
     request: request,
+    settled: _settled,
     namesRoom: request.roomId != widget.spaceId,
   );
 }
@@ -84,10 +107,12 @@ class _JoinRequestRow extends ConsumerStatefulWidget {
   const _JoinRequestRow({
     super.key,
     required this.request,
+    required this.settled,
     required this.namesRoom,
   });
 
   final JoinRequest request;
+  final bool Function() settled;
   final bool namesRoom;
 
   @override
@@ -109,7 +134,7 @@ class _JoinRequestRowState extends ConsumerState<_JoinRequestRow> {
   }
 
   Future<void> _answer({required bool letIn}) async {
-    if (_busy) return;
+    if (_busy || !widget.settled()) return;
     setState(() {
       _busy = true;
       _error = null;
