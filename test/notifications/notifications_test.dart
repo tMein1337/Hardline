@@ -280,6 +280,15 @@ void main() {
       expect(sink.cancelled, [joinRequestsKey(_room)]);
     });
 
+    test('raises no other while they are answered here', () async {
+      await knock(Membership.knock);
+      await knock(Membership.knock, user: '@mara:x', name: 'Mara');
+      focused = true;
+      await knock(Membership.invite, user: '@mara:x', name: 'Mara');
+      expect(sink.shown, hasLength(2));
+      expect(sink.cancelled, [joinRequestsKey(_room)]);
+    });
+
     test('says nothing of a request nobody here can answer', () async {
       client.state(_room, EventTypes.RoomPowerLevels, {'invite': 50});
       client.synced();

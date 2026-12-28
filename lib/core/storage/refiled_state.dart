@@ -31,7 +31,9 @@ mixin RefilesState on MatrixSdkDatabase {
     final kept = <Event>[];
     for (final state in states) {
       if (kRefiledStateTypes.contains(state.type)) {
-        // Filed again since: what is left here is out of date.
+        // Filed again since: what is left here is out of date. It cannot be
+        // removed, so its time is no help: that is the sender's, and would be
+        // compared with every opening.
         if (room.getState(state.type) != null) continue;
         await storeEventUpdate(
           room.id,

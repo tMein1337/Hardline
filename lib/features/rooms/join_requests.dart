@@ -243,7 +243,13 @@ class JoinRequestLog extends Notifier<Knocks> {
       if (room.timeline?.limited ?? false) {
         _queue.add(roomId);
         if (announce && (!_caughtUp || !_loaded.contains(roomId))) {
-          _gaps.putIfAbsent(roomId, () => _caughtUp ? _lastSync : _lastSeen);
+          _gaps.putIfAbsent(
+            roomId,
+            // This clock and the server's need not agree.
+            () => _caughtUp
+                ? _lastSync?.subtract(const Duration(minutes: 15))
+                : _lastSeen,
+          );
         }
       }
       // The state is what changed in a gap before the timeline.

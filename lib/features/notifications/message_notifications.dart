@@ -172,24 +172,24 @@ final messageNotificationsProvider = Provider<void>((ref) {
     ),
   );
 
+  bool mayShow(String roomId, Room room, Knock knock) =>
+      canAnswerRequests(room) &&
+      !client.ignoredUsers.contains(knock.userId) &&
+      !client.allPushNotificationsMuted &&
+      ref.read(roomNotifyLevelProvider(roomId)) != RoomNotifyLevel.off &&
+      shouldNotify(
+        roomId: roomId,
+        prefs: ref.read(chatPrefsProvider),
+        appFocused: focused(),
+        // The chat does not show them.
+        openRoomIds: const {},
+        doNotDisturb: wantsQuiet(),
+      );
+
   void onRequest((String, Knock) request) {
     final (roomId, knock) = request;
     final room = client.getRoomById(roomId);
-    if (room == null ||
-        !canAnswerRequests(room) ||
-        client.ignoredUsers.contains(knock.userId) ||
-        client.allPushNotificationsMuted ||
-        ref.read(roomNotifyLevelProvider(roomId)) == RoomNotifyLevel.off ||
-        !shouldNotify(
-          roomId: roomId,
-          prefs: ref.read(chatPrefsProvider),
-          appFocused: focused(),
-          // The chat does not show them.
-          openRoomIds: const {},
-          doNotDisturb: wantsQuiet(),
-        )) {
-      return;
-    }
+    if (room == null || !mayShow(roomId, room, knock)) return;
     showingRequests[roomId] = [
       for (final other in showingRequests[roomId] ?? const <Knock>[])
         if (other.userId != knock.userId) other,
@@ -212,13 +212,18 @@ final messageNotificationsProvider = Provider<void>((ref) {
           if (knocks[roomId]?.containsKey(knock.userId) ?? false) knock,
       ];
       final room = client.getRoomById(roomId);
-      if (waiting.isEmpty || room == null) {
+      final renamed =
+          waiting.isNotEmpty && waiting.last.userId != asked.last.userId;
+      if (waiting.isEmpty ||
+          room == null ||
+          // Not while this is being looked at, or answered right here.
+          (renamed && (focused() || !mayShow(roomId, room, waiting.last)))) {
         showingRequests.remove(roomId);
         unawaited(sink.cancelRoom(joinRequestsKey(roomId)));
         continue;
       }
       showingRequests[roomId] = waiting;
-      if (waiting.last.userId != asked.last.userId) {
+      if (renamed) {
         // Whoever it named is gone, and it hid that others wait.
         showRequest(roomId, room, waiting.last);
       }
