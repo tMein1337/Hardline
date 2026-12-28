@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' show SemanticsAction;
 
@@ -120,11 +121,27 @@ class _JoinLog extends LiveKitCallController {
   Future<void> join(String matrixRoomId) async => joined.add(matrixRoomId);
 }
 
+/// Makes a new direct chat only when the test says so.
+class _Client extends FakeMatrixClient {
+  Completer<String>? directChat;
+
+  @override
+  Future<String> startDirectChat(
+    String mxid, {
+    bool? enableEncryption,
+    List<StateEvent>? initialState,
+    bool waitForSync = true,
+    Map<String, dynamic>? powerLevelContentOverride,
+    CreateRoomPreset? preset = CreateRoomPreset.trustedPrivateChat,
+    bool skipExistingChat = false,
+  }) => directChat!.future;
+}
+
 void main() {
-  late FakeMatrixClient client;
+  late _Client client;
 
   setUp(() {
-    client = FakeMatrixClient();
+    client = _Client();
     client.addRoom(_space, name: 'Games', space: true);
     client.addRoom(_inSpace, name: 'Lobby');
     client.child(_space, _inSpace);
@@ -738,6 +755,41 @@ void main() {
         await pick(tester, 'Lobby');
         expect(caretIn(tester, _inSpace), isTrue);
       });
+
+      testWidgets('without new lines from an Enter held on', (tester) async {
+        await start(tester);
+        await chord(tester, LogicalKeyboardKey.keyK, control: true);
+        await tester.enterText(find.byKey(const Key('search_input')), 'Lobby');
+        await tester.pump(const Duration(milliseconds: 200));
+        await tester.pumpAndSettle();
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(caretIn(tester, _inSpace), isTrue);
+        expect(await tester.sendKeyRepeatEvent(LogicalKeyboardKey.enter), true);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+      });
+
+      for (final typing in [false, true]) {
+        testWidgets(
+          'of a new direct chat${typing ? ', but not while typing' : ''}',
+          (tester) async {
+            const newcomer = '@nora:example.org';
+            const newDm = '!newdm:example.org';
+            client.member(_loose, newcomer, displayName: 'Nora');
+            final made = Completer<String>();
+            client.directChat = made;
+            await start(tester);
+            await tester.tap(field(_loose));
+            await pick(tester, 'Nora');
+            expect(caretIn(tester, _loose), isTrue);
+            if (typing) await tester.enterText(field(_loose), 'half a sen');
+            client.addRoom(newDm, members: [newcomer]);
+            made.complete(newDm);
+            await tester.pumpAndSettle();
+            expect(caretIn(tester, newDm), !typing);
+          },
+        );
+      }
 
       testWidgets('but a room opened otherwise does not', (tester) async {
         final container = await start(tester);

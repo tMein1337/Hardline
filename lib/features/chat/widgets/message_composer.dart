@@ -215,6 +215,13 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     // server's own timeout.
     _focus.addListener(() {
       if (_focus.hasFocus) {
+        // Held down since it picked in the search card, say: its repeats are
+        // not new lines.
+        final held = HardwareKeyboard.instance.logicalKeysPressed;
+        _pickedWith = const [
+          LogicalKeyboardKey.enter,
+          LogicalKeyboardKey.numpadEnter,
+        ].where(held.contains).firstOrNull;
         if (_closedByBlur) _refreshSuggestions();
         _closedByBlur = false;
         return;
@@ -820,7 +827,8 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     _focus.requestFocus();
   }
 
-  /// The key that picked from the list, for as long as it is held down.
+  /// The key that picked from the list, or brought the caret here, for as long
+  /// as it is held down.
   LogicalKeyboardKey? _pickedWith;
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
