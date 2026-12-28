@@ -60,6 +60,9 @@ Future<String?> messagePerson(
   return roomId;
 }
 
+/// How long after asking for a call it is still joined.
+const _kCallPatience = Duration(minutes: 3);
+
 /// Opens the direct chat with [userId] and joins its call, with the same
 /// consent step as every other way into a call.
 Future<void> callPerson(
@@ -71,14 +74,18 @@ Future<void> callPerson(
   // Opening the chat may close the page this was asked from, and joining may
   // have a question to ask after that.
   final host = Navigator.of(context, rootNavigator: true).context;
-  final roomId = await messagePerson(
+  final providers = ProviderScope.containerOf(host, listen: false);
+  final asked = DateTime.now();
+  var roomId = await messagePerson(
     context,
     userId,
     name: name,
     avatarMxc: avatarMxc,
   );
+  // Late, or by trying again. Not after long: nobody expects a call then.
+  roomId ??= await providers.read(startingChatsProvider.notifier).made(userId);
+  if (DateTime.now().difference(asked) > _kCallPatience) return;
   if (roomId == null || !host.mounted) return;
-  final providers = ProviderScope.containerOf(host, listen: false);
   // Making the chat took a while, and they have gone somewhere else.
   if (!providers.read(visibleRoomIdsProvider).contains(roomId) &&
       !providers.read(roomsInWindowsProvider).contains(roomId)) {

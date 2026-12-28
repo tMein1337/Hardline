@@ -403,6 +403,40 @@ void main() {
     );
   });
 
+  testWidgets('says when it is there after a failure', (tester) async {
+    client.refuse['create'] = FakeMatrixClient.forbidden();
+    await pump(tester);
+    await message(tester);
+    await step(tester);
+    final starting = container.read(startingChatsProvider.notifier);
+    final made = starting.made(_sofia);
+    client.refuse.clear();
+    await tester.tap(find.byKey(const Key('starting_chat_retry')));
+    await step(tester);
+    expect(await made, _made);
+    expect(await starting.made(_sofia), isNull);
+  });
+
+  testWidgets('nothing of it is left for whoever signs in next', (
+    tester,
+  ) async {
+    client.refuse['create'] = FakeMatrixClient.forbidden();
+    await pump(tester);
+    await message(tester);
+    await step(tester);
+    await tester.enterText(find.byKey(_field), 'Hey');
+    client.onLoginStateChanged.add(LoginState.softLoggedOut);
+    await step(tester);
+    expect(find.byKey(_tile), findsOneWidget);
+    client.loggedOut = true;
+    client.onLoginStateChanged.add(LoginState.loggedOut);
+    await tester.pump();
+    expect(container.read(startingChatsProvider), isEmpty);
+    await tester.pump();
+    expect(container.read(messageDraftsProvider), isEmpty);
+    client.loggedOut = false;
+  });
+
   testWidgets('makes a new room when the first one was left', (tester) async {
     client.refuse['account-data'] = FakeMatrixClient.forbidden();
     await pump(tester);

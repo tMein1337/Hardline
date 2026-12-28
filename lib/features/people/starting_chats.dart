@@ -102,6 +102,12 @@ class StartingChats extends Notifier<List<StartingChat>> {
   /// Whose direct chat a room is, until a sync says so as well.
   final _filed = <String, String>{};
 
+  /// Told of the room of each person once it is there, see [made].
+  final _waiting = <String, Completer<String?>>{};
+
+  /// Who the chats are of.
+  String? _me;
+
   /// The one after the other: each writes the whole list of direct chats.
   Future<void> _marking = Future.value();
 
@@ -117,6 +123,13 @@ class StartingChats extends Notifier<List<StartingChat>> {
     final client = ref.watch(clientProvider);
     final syncs = client.onSync.stream.listen((_) => _settle(client));
     ref.onDispose(syncs.cancel);
+    // Signing out of the last account keeps the client for the next one. The
+    // state also changes when only a token is renewed.
+    final logins = client.onLoginStateChanged.stream.listen((_) {
+      if (client.userID != _me) ref.invalidateSelf();
+    }, onError: (_) {});
+    ref.onDispose(logins.cancel);
+    _me = client.userID;
     // Nor is what was typed for them, and the stand-in ids are the same.
     scheduleMicrotask(() {
       if (ref.mounted) ref.read(messageDraftsProvider.notifier).clearStarting();
@@ -127,6 +140,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
     _making.clear();
     _made.clear();
     _filed.clear();
+    _toldOf(null);
     _marking = Future.value();
     _typingIn = _focusNext = null;
     return const [];
@@ -183,7 +197,9 @@ class StartingChats extends Notifier<List<StartingChat>> {
   }
 
   bool _gone(Client client) =>
-      !ref.mounted || !identical(ref.read(clientProvider), client);
+      !ref.mounted ||
+      !identical(ref.read(clientProvider), client) ||
+      client.userID != _me;
 
   /// Opens the chats that failed but are there after all: the room came later
   /// than expected, was made from another device, or the other person has asked
@@ -255,6 +271,10 @@ class StartingChats extends Notifier<List<StartingChat>> {
 
   void _madeRoom(Client client, String userId, String roomId) {
     if (_gone(client)) return;
+    // An answer given up on that came after all, beside the next one.
+    if (_made[userId] case final other? when other != roomId) {
+      _markClosed(client, userId, other);
+    }
     _made[userId] = roomId;
     // Too late for the first try: go on from here.
     if (_of(userId) case final chat? when chat.failed) {
@@ -360,7 +380,9 @@ class StartingChats extends Notifier<List<StartingChat>> {
         composing &&
         !ref.read(chatPrefsProvider).keepDrafts) {
       // Its composer is open and does not follow the drafts.
-      ref.read(composerInsertProvider.notifier).insert(roomId, typed);
+      ref
+          .read(composerInsertProvider.notifier)
+          .insert(roomId, typed, unsent: true);
     } else if (typed.isNotEmpty) {
       // The room may have been found in the list and written in already.
       final there = drafts.forRoom(roomId);
@@ -370,6 +392,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
     if (_typingIn == id && !composing) _focusNext = roomId;
     _became[id] = roomId;
     _made.removeWhere((_, made) => made == roomId);
+    _toldOf(roomId, id: id);
     ref.read(splitViewProvider.notifier).replace(id, roomId);
     _remove(id);
   }
@@ -379,6 +402,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
     ref.read(messageDraftsProvider.notifier).clear(chat.id);
     ref.read(splitViewProvider.notifier).replace(chat.id, null);
     _remove(chat.id);
+    _toldOf(null, id: chat.id);
     if (chat.roomId ?? _made[chat.userId] case final roomId?) {
       _markClosed(ref.read(clientProvider), chat.userId, roomId);
     }
@@ -389,6 +413,19 @@ class StartingChats extends Notifier<List<StartingChat>> {
     final roomId = _became[startingChatId(userId)];
     if (roomId == null || !_filed.containsKey(roomId)) return null;
     return _isIn(ref.read(clientProvider), roomId) ? roomId : null;
+  }
+
+  /// The room of the chat with [userId] once it is there, also after a failure:
+  /// late, or by trying again. Null when the chat is closed, or not being made.
+  Future<String?> made(String userId) => _of(userId) == null
+      ? Future.value()
+      : (_waiting[startingChatId(userId)] ??= Completer()).future;
+
+  /// Tells those waiting for the chat [id], or for any.
+  void _toldOf(String? roomId, {String? id}) {
+    for (final key in id == null ? _waiting.keys.toList() : [id]) {
+      _waiting.remove(key)?.complete(roomId);
+    }
   }
 
   /// The room the chat [id] has become, if it has.

@@ -12,10 +12,15 @@ class ComposerInsertion {
     required this.roomId,
     required this.text,
     required this.serial,
+    this.unsent = false,
   });
 
   final String roomId;
   final String text;
+
+  /// Whether it is part of a message that was begun elsewhere, and so must not
+  /// end up in one that is being edited.
+  final bool unsent;
 
   /// Distinguishes two identical requests in a row.
   final int serial;
@@ -27,11 +32,13 @@ class ComposerInsert extends Notifier<ComposerInsertion?> {
   @override
   ComposerInsertion? build() => null;
 
-  void insert(String roomId, String text) => state = ComposerInsertion(
-    roomId: roomId,
-    text: text,
-    serial: (state?.serial ?? 0) + 1,
-  );
+  void insert(String roomId, String text, {bool unsent = false}) =>
+      state = ComposerInsertion(
+        roomId: roomId,
+        text: text,
+        serial: (state?.serial ?? 0) + 1,
+        unsent: unsent,
+      );
 }
 
 final composerInsertProvider =

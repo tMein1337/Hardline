@@ -900,7 +900,13 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     );
     ref.listen(roomDraftProvider(_scope), _onDraftChanged);
     ref.listen<ComposerInsertion?>(composerInsertProvider, (_, next) {
-      if (next != null && next.roomId == _scope) _insert(next.text);
+      if (next == null || next.roomId != _scope) return;
+      if (next.unsent && _editing) {
+        final stashed = _stashedDraft ?? '';
+        _stashedDraft = stashed.isEmpty ? next.text : '$stashed\n${next.text}';
+      } else {
+        _insert(next.text);
+      }
     });
 
     return UnsavedInput(

@@ -32,9 +32,10 @@ class FakeMatrixClient extends Client {
 
   /// Who this client is signed in as.
   final String me;
+  bool loggedOut = false;
 
   @override
-  String? get userID => me;
+  String? get userID => loggedOut ? null : me;
 
   /// This device, where a test needs one.
   String? device;
