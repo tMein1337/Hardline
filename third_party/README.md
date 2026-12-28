@@ -6,7 +6,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 # Patched third-party packages
 
 Copies of two pub packages, in the exact versions `pubspec.lock` would
-otherwise resolve, with small changes of Hardline's own. `pubspec.yaml` points
+otherwise resolve, with small changes of Hardline's own (and, inside
+flutter_webrtc, one C library: RNNoise, see below). `pubspec.yaml` points
 at them through `dependency_overrides`. Each keeps its upstream license
 (`LICENSE`, and `NOTICE` for livekit_client); every changed spot is marked
 `Hardline patch`.
@@ -71,6 +72,25 @@ itself, because the plugin keeps one process-wide instance.
   from the picture, with the microphone's options, so that Hardline can start
   it again when they change (`common/cpp/src/flutter_screen_capture.cc`).
 
+## Why: strong noise suppression
+
+- **flutter_webrtc**'s prebuilt libwebrtc has one noise suppressor at one
+  strength, and it takes out steady noise only. The patch adds RNNoise, a
+  small neural network that tells a voice from everything else, as a filter
+  on the microphone after WebRTC's own processing
+  (`common/cpp/src/flutter_noise_filter.cc`, switched with
+  `hardlineSetNoiseFilter`). Windows and Linux; macOS uses Apple's voice
+  processing. libwebrtc hands such a filter only the first channel; the
+  second of a stereo microphone is read from the same block of memory, as
+  `webrtc::ChannelBuffer` lays it out.
+- RNNoise 0.1.1 is in `third_party/flutter_webrtc/third_party/rnnoise`
+  (BSD-3-Clause, https://github.com/xiph/rnnoise, tag `v0.1.1`, without
+  its build files, examples and training code), built by the plugin's
+  `linux/` and `windows/CMakeLists.txt`. Changed in it, for MSVC:
+  variable-length arrays are `_alloca` (`RNN_STACK` in `src/common.h`), and
+  `M_PI` is defined where it is missing. Its notice is appended to the
+  plugin's `LICENSE`, which is how it reaches the licenses shown in the app.
+
 ## Why: the default microphone on Windows
 
 - **flutter_webrtc** opens the first microphone in the list when none was
@@ -116,5 +136,7 @@ itself, because the plugin keeps one process-wide instance.
 To move to a newer upstream version: replace the directory with the new
 release from pub.dev (without `example/`, `test/`, `doc/`), re-apply the
 `Hardline patch` changes, and update the version above. For flutter_webrtc
-also re-pin libwebrtc in `nix/source-builders/flutter_webrtc.nix`. Once
+also re-pin libwebrtc in `nix/source-builders/flutter_webrtc.nix`, and check
+that `webrtc::ChannelBuffer` still keeps its channels one after the other
+(`common_audio/channel_buffer.h`), which the noise filter relies on. Once
 upstream supports stereo itself, drop the copy and the override.

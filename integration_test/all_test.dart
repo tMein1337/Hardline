@@ -12,6 +12,7 @@ import 'hotkeys_flow.dart' as hotkeys;
 import 'locked_launch_flow.dart' as locked;
 import 'login_flow.dart' as login;
 import 'microphone_rate_flow.dart' as microphone_rate;
+import 'noise_filter_flow.dart' as noise_filter;
 import 'overlay_window_flow.dart' as overlay;
 import 'push_to_talk_flow.dart' as push_to_talk;
 import 'room_admin_flow.dart' as rooms;
@@ -68,6 +69,7 @@ void main() {
   group('hotkeys', hotkeys.main);
   group('push to talk', push_to_talk.main);
   group('microphone rate', microphone_rate.main);
+  group('noise filter', noise_filter.main);
   group('rooms', rooms.main);
   group('floating shell', floating.main);
   group('chat windows', chat_windows.main);

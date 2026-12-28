@@ -130,6 +130,18 @@ class VoicePrefsController extends Notifier<VoicePrefsState> {
   Future<void> setNoiseSuppression(bool enabled) =>
       _persist(state.copyWith(noiseSuppression: enabled));
 
+  Future<void> setNoiseSuppressionLevel(NoiseSuppressionLevel level) =>
+      _persist(
+        state.copyWith(
+          noiseSuppression: level != NoiseSuppressionLevel.off,
+          // Off keeps which of the two it was, for switching it back on
+          // where there is only a switch.
+          strongNoiseSuppression: level == NoiseSuppressionLevel.off
+              ? null
+              : level == NoiseSuppressionLevel.strong,
+        ),
+      );
+
   Future<void> setAutoGainControl(bool enabled) =>
       _persist(state.copyWith(autoGainControl: enabled));
 

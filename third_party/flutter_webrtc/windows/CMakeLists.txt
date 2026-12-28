@@ -29,6 +29,7 @@ add_library(${PLUGIN_NAME} SHARED
   "../common/cpp/src/flutter_screen_capture.cc"
   "../common/cpp/src/flutter_webrtc.cc"
   "../common/cpp/src/flutter_webrtc_base.cc"
+  "../common/cpp/src/flutter_noise_filter.cc"
   "application_loopback_capturer.cc"
   "default_capture_device.cc"
   "loopback_capturer_factory.cc"
@@ -65,6 +66,30 @@ target_link_libraries(${PLUGIN_NAME} PRIVATE
   uuid.lib
   winmm.lib
 )
+
+# Hardline patch: RNNoise, for the microphone's stronger noise suppression
+# (common/cpp/src/flutter_noise_filter.cc). A static library of its own so
+# that it is compiled as C, with its symbols hidden: libwebrtc carries Opus,
+# which shares function names with it.
+enable_language(C)
+set(RNNOISE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/rnnoise")
+add_library(hardline_rnnoise STATIC
+  "${RNNOISE_DIR}/src/celt_lpc.c"
+  "${RNNOISE_DIR}/src/denoise.c"
+  "${RNNOISE_DIR}/src/kiss_fft.c"
+  "${RNNOISE_DIR}/src/pitch.c"
+  "${RNNOISE_DIR}/src/rnn.c"
+  "${RNNOISE_DIR}/src/rnn_data.c"
+)
+target_include_directories(hardline_rnnoise PUBLIC "${RNNOISE_DIR}/include")
+set_target_properties(hardline_rnnoise PROPERTIES
+  C_VISIBILITY_PRESET hidden
+  POSITION_INDEPENDENT_CODE ON)
+target_compile_definitions(hardline_rnnoise PRIVATE _USE_MATH_DEFINES)
+if(NOT WIN32)
+  target_link_libraries(hardline_rnnoise PUBLIC m)
+endif()
+target_link_libraries(${PLUGIN_NAME} PRIVATE hardline_rnnoise)
 
 # List of absolute paths to libraries that should be bundled with the plugin
 set(flutter_webrtc_bundled_libraries
