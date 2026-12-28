@@ -17,6 +17,7 @@ import 'call_encryption_manager.dart';
 import 'call_sounds.dart';
 import 'call_logging.dart';
 import 'live_participant.dart';
+import 'loopback_audio.dart';
 import 'stream_bandwidth.dart';
 import 'delayed_leave.dart';
 import 'livekit_token_service.dart';
@@ -1398,12 +1399,13 @@ class LiveKitCallController extends ChangeNotifier {
   /// through it does not fail — it silently re-shares the first. Publishing the
   /// track directly is the only way to have more than one.
   ///
-  /// [withSystemAudio] becomes `audio: true` in the underlying
-  /// `getDisplayMedia` call, which flutter_webrtc turns into a WASAPI loopback
-  /// track on Windows. It is published as a separate `screenShareAudio` track,
-  /// which is what the second per-user volume slider acts on. Windows does not
-  /// always produce one — a source with nothing playing yields video alone — so
-  /// its absence is normal rather than a failure.
+  /// [withSystemAudio] starts the sound beside the picture (see
+  /// [LoopbackAudio]), a WASAPI loopback track on Windows; on macOS it becomes
+  /// `audio: true` in the `getDisplayMedia` call. It is published as a
+  /// separate `screenShareAudio` track, which is what the second per-user
+  /// volume slider acts on. Windows does not always produce one — a source
+  /// with nothing playing yields video alone — so its absence is normal
+  /// rather than a failure.
   ///
   /// Media encryption still applies: `E2EEManager` attaches a frame cryptor
   /// from `LocalTrackPublishedEvent`, which this path fires exactly as the
@@ -1420,10 +1422,14 @@ class LiveKitCallController extends ChangeNotifier {
     // everybody else two identical tiles.
     if (_shares.any((share) => share.sourceId == sourceId)) return;
 
+    var soundTaken = false;
     try {
       final options = _screenCaptureOptions(sourceId: sourceId);
       final publishOptions = _screenPublishOptions;
-      final tracks = withSystemAudio
+      // Apart from the picture where it can be started again on its own.
+      final ownSound = withSystemAudio && LoopbackAudio.applies;
+      if (ownSound) soundTaken = _shareSoundTaken = true;
+      final tracks = withSystemAudio && !ownSound
           ? await lk.LocalVideoTrack.createScreenShareTracksWithAudio(options)
           : <lk.LocalTrack>[
               await lk.LocalVideoTrack.createScreenShareTrack(options),
@@ -1453,6 +1459,7 @@ class LiveKitCallController extends ChangeNotifier {
         if (audio != null) await participant.removePublishedTrack(audio.sid);
         throw StateError('screen share produced no video track');
       }
+      if (ownSound) audio = await _publishShareSound(participant, sourceId);
 
       // [name] comes from the picker, which is the only place the window
       // title is ever visible.
@@ -1479,6 +1486,12 @@ class LiveKitCallController extends ChangeNotifier {
       _error = l10n.couldNotStartSharing;
       _errorDetail = null;
       notifyListeners();
+    } finally {
+      if (soundTaken) {
+        _shareSoundTaken = false;
+        // The switches may have changed while the sound was being published.
+        unawaited(_refreshShareSound());
+      }
     }
   }
 
@@ -1608,14 +1621,14 @@ class LiveKitCallController extends ChangeNotifier {
       // it is still open.
       withAudio =
           withSystemAudio &&
-          !_waylandAudioTaken &&
+          !_shareSoundTaken &&
           !_shares.any(
             (s) =>
                 s.audioSid != null ||
                 // Without one only until its restart is through.
-                (_waylandSoundRestarting && s.sourceId == _waylandSoundShare),
+                (_shareSoundRestarting && s.sourceId == _soundShare),
           );
-      if (withAudio) _waylandAudioTaken = true;
+      if (withAudio) _shareSoundTaken = true;
       // Read before the picker opens, so capture and encoder agree even if
       // the setting changes while it is open.
       final captureOptions = _screenCaptureOptions();
@@ -1648,9 +1661,8 @@ class LiveKitCallController extends ChangeNotifier {
       );
 
       final audio = withAudio
-          ? await _publishWaylandSound(participant, share.sessionId)
+          ? await _publishShareSound(participant, share.sessionId)
           : null;
-      if (audio != null) _waylandSoundShare = share.sessionId;
 
       // The portal does not say what was picked, so there is no window title
       // to show, only a number.
@@ -1682,32 +1694,35 @@ class LiveKitCallController extends ChangeNotifier {
     } finally {
       // Once published, the share's audioSid says so; if it was not, the
       // sound is free for the next share.
-      if (withAudio) _waylandAudioTaken = false;
+      if (withAudio) _shareSoundTaken = false;
       final started = share;
       if (started != null) _portalEndedEarly.remove(started.sessionId);
       // The switches may have changed while the sound was being published.
-      if (withAudio) unawaited(_refreshWaylandSound());
+      if (withAudio) unawaited(_refreshShareSound());
     }
   }
 
-  /// How the microphone was processed when the sound of the Wayland share was
-  /// last started.
-  lk.AudioCaptureOptions? _waylandSoundProcessing;
+  /// How the microphone was processed when the sound of a share was last
+  /// started.
+  lk.AudioCaptureOptions? _shareSoundProcessing;
 
-  /// Starts the sound of the Wayland share [sessionId] and publishes it.
+  /// Starts the sound of the share [sourceId] and publishes it.
   ///
   /// Null when it could not be: the picture is up already, and a share without
   /// sound beats none. Its recording stops, so the next share may take the
   /// sound.
-  Future<lk.LocalTrackPublication<lk.LocalAudioTrack>?> _publishWaylandSound(
+  Future<lk.LocalTrackPublication<lk.LocalAudioTrack>?> _publishShareSound(
     lk.LocalParticipant participant,
-    String sessionId,
+    String sourceId,
   ) async {
     try {
       final processing = _currentMicProcessing(participant);
-      _waylandSoundProcessing = processing;
-      final stream = await WaylandScreencast.startAudio(
-        sessionId,
+      _shareSoundProcessing = processing;
+      final start = WaylandScreencast.isPortalSource(sourceId)
+          ? WaylandScreencast.startAudio
+          : LoopbackAudio.start;
+      final stream = await start(
+        sourceId,
         echoCancellation: processing.echoCancellation,
         noiseSuppression: processing.noiseSuppression,
         autoGainControl: processing.autoGainControl,
@@ -1723,13 +1738,16 @@ class LiveKitCallController extends ChangeNotifier {
         stream.getAudioTracks().first,
         const lk.AudioCaptureOptions(),
       );
-      return await participant.publishAudioTrack(
+      final published = await participant.publishAudioTrack(
         sound,
         publishOptions: kScreenAudioPublishOptions,
       );
+      _soundShare = sourceId;
+      _shareSound = sound;
+      return published;
     } catch (error, stack) {
-      debugPrint('[voice] Wayland share audio failed: $error\n$stack');
-      await WaylandScreencast.stopAudio(sessionId);
+      debugPrint('[voice] share audio failed: $error\n$stack');
+      await WaylandScreencast.stopAudio(sourceId);
       return null;
     }
   }
@@ -1744,32 +1762,32 @@ class LiveKitCallController extends ChangeNotifier {
         : _micProcessing();
   }
 
-  /// Starts the sound of a running Wayland share again when the microphone's
+  /// Starts the sound of a running share again when the microphone's
   /// processing has changed since.
   ///
   /// The sound carries the microphone's switches (see
   /// [WaylandScreencast.startAudio]) and WebRTC applies them again whenever
   /// the connection is renegotiated, so an old set would come back over the
   /// new one.
-  Future<void> _refreshWaylandSound() async {
-    if (_waylandSoundRestarting) {
-      _waylandSoundRetry = true;
+  Future<void> _refreshShareSound() async {
+    if (_shareSoundRestarting) {
+      _shareSoundRetry = true;
       return;
     }
     while (true) {
-      _waylandSoundRetry = false;
+      _shareSoundRetry = false;
       // Asked again once that share is up, or was cancelled.
-      if (_waylandAudioTaken) return;
+      if (_shareSoundTaken) return;
       final room = _room;
       final participant = room?.localParticipant;
-      final index = _shares.indexWhere((s) => s.sourceId == _waylandSoundShare);
+      final index = _shares.indexWhere((s) => s.sourceId == _soundShare);
       if (_disposed || participant == null || index < 0) return;
       // Left to [lk.RoomReconnectedEvent].
       if (_roomRestarting ||
           room?.connectionState != lk.ConnectionState.connected) {
         return;
       }
-      final used = _waylandSoundProcessing;
+      final used = _shareSoundProcessing;
       if (_shares[index].audioSid != null &&
           used != null &&
           sameMicProcessing(used, _currentMicProcessing(participant))) {
@@ -1777,17 +1795,20 @@ class LiveKitCallController extends ChangeNotifier {
       }
 
       final share = _shares[index];
-      _waylandSoundRestarting = true;
+      _shareSoundRestarting = true;
       try {
-        // Looked up, since a reconnect gives it another sid. Missing while
-        // LiveKit publishes it again after one, and then left to
-        // [lk.RoomReconnectedEvent] too.
-        final old = participant.getTrackPublicationBySource(
-          lk.TrackSource.screenShareAudio,
-        );
+        // Looked up by its track, since a reconnect gives it another sid.
+        // Missing while LiveKit publishes it again after one, and then left
+        // to [lk.RoomReconnectedEvent] too.
+        final old = participant.audioTrackPublications
+            .where((p) => p.track != null && p.track == _shareSound)
+            .firstOrNull;
         if (old == null && share.audioSid != null) return;
         if (old != null) await participant.removePublishedTrack(old.sid);
-        final sound = await _publishWaylandSound(participant, share.sourceId);
+        // Not once another share has begun to take it.
+        final sound = _shareSoundTaken
+            ? null
+            : await _publishShareSound(participant, share.sourceId);
 
         final now = _shares.indexWhere((s) => s.sourceId == share.sourceId);
         if (now < 0) {
@@ -1804,22 +1825,25 @@ class LiveKitCallController extends ChangeNotifier {
         _safeNotify();
         // Could not be started again. A reconnect or change of the switches,
         // in the meantime or later, tries once more.
-        if (sound == null && !_waylandSoundRetry) return;
+        if (sound == null && !_shareSoundRetry) return;
       } catch (error, stack) {
         debugPrint('[voice] restarting share audio failed: $error\n$stack');
-        if (!_waylandSoundRetry) return;
+        if (!_shareSoundRetry) return;
       } finally {
-        _waylandSoundRestarting = false;
+        _shareSoundRestarting = false;
       }
     }
   }
 
-  /// The Wayland share that carries sound, by session id. Still set when the
+  /// The share that carries sound, by [LocalShare.sourceId]. Still set when the
   /// sound could not be started again, so that the next chance is taken.
-  String? _waylandSoundShare;
+  String? _soundShare;
 
-  /// Whether the sound of a running Wayland share is being started again.
-  bool _waylandSoundRestarting = false;
+  /// Its sound, as last published.
+  lk.LocalAudioTrack? _shareSound;
+
+  /// Whether the sound of a running share is being started again.
+  bool _shareSoundRestarting = false;
 
   /// Whether LiveKit is setting the connection up anew and has not begun to
   /// publish our tracks again. The connection state says connected before
@@ -1829,7 +1853,7 @@ class LiveKitCallController extends ChangeNotifier {
   bool _roomRestarting = false;
 
   /// Whether another restart was asked for while one was under way.
-  bool _waylandSoundRetry = false;
+  bool _shareSoundRetry = false;
 
   /// Portal shares that ended before they were in [_shares].
   final Set<String> _portalEndedEarly = {};
@@ -1843,8 +1867,8 @@ class LiveKitCallController extends ChangeNotifier {
     }
   }
 
-  /// Whether a Wayland share that will carry sound is being started.
-  bool _waylandAudioTaken = false;
+  /// Whether a share that will carry sound is being started.
+  bool _shareSoundTaken = false;
 
   /// Portal shares that ended outside the app: the desktop's own "stop
   /// sharing" control, or the window being shared closing.
@@ -2737,7 +2761,7 @@ class LiveKitCallController extends ChangeNotifier {
       ..on<lk.RoomReconnectingEvent>((_) => _roomRestarting = true)
       ..on<lk.RoomReconnectedEvent>((_) {
         _roomRestarting = false;
-        unawaited(_refreshWaylandSound());
+        unawaited(_refreshShareSound());
       })
       ..on<lk.LocalTrackPublishedEvent>((event) {
         _roomRestarting = false;
@@ -2893,7 +2917,7 @@ class LiveKitCallController extends ChangeNotifier {
   /// from them.
   Future<void> applyMicProcessing() async {
     await _restartMicWithProcessing();
-    await _refreshWaylandSound();
+    await _refreshShareSound();
   }
 
   Future<void> _restartMicWithProcessing() async {

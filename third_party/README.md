@@ -66,7 +66,10 @@ itself, because the plugin keeps one process-wide instance.
   hidden.
 - Sharing a screen with sound turned the microphone's echo cancellation, noise
   suppression and gain control off, because libwebrtc has one set of these
-  options for all tracks. The shared sound now asks for the microphone's.
+  options for all tracks and applies each track's again on every
+  renegotiation. `hardlineStartLoopbackAudio` starts the shared sound apart
+  from the picture, with the microphone's options, so that Hardline can start
+  it again when they change (`common/cpp/src/flutter_screen_capture.cc`).
 
 ## Why: the default microphone on Windows
 

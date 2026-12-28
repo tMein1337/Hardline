@@ -83,6 +83,15 @@ void FlutterWebRTC::HandleMethodCall(
     const EncodableMap constraints = findMap(params, "constraints");
 
     GetDisplayMedia(constraints, std::move(result));
+  } else if (method_call.method_name().compare("hardlineStartLoopbackAudio") ==
+             0) {
+    // Hardline patch, see FlutterScreenCapture::StartLoopbackAudio.
+    if (!method_call.arguments()) {
+      result->Error("Bad Arguments", "Null arguments received");
+      return;
+    }
+    StartLoopbackAudio(GetValue<EncodableMap>(*method_call.arguments()),
+                       std::move(result));
   } else if (method_call.method_name().compare("getDesktopSources") == 0) {
     // types: ["screen", "window"]
     if (!method_call.arguments()) {
