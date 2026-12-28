@@ -336,6 +336,73 @@ void main() {
     expect(client.created, hasLength(1));
   });
 
+  testWidgets('a room that comes after closing is filed all the same', (
+    tester,
+  ) async {
+    final gate = client.createGate = Completer<void>();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    await tester.pump(const Duration(seconds: 61));
+    await step(tester);
+    await tester.tap(find.byKey(const Key('starting_chat_close')));
+    await step(tester);
+    gate.complete();
+    await step(tester);
+    expect(client.directChats[_sofia], [_made]);
+    expect(find.byKey(_tile), findsNothing);
+    expect(container.read(selectedRoomIdProvider), isNull);
+  });
+
+  testWidgets('an invite from the person ends a chat that failed', (
+    tester,
+  ) async {
+    const theirs = '!theirs:example.org';
+    client.refuse['create'] = FakeMatrixClient.forbidden();
+    await pump(tester);
+    await message(tester);
+    await step(tester);
+    client.addRoom(theirs, membership: Membership.invite);
+    client.state(
+      theirs,
+      EventTypes.RoomMember,
+      {'membership': 'invite', 'is_direct': true},
+      stateKey: client.userID!,
+      sender: _sofia,
+    );
+    client.synced();
+    await step(tester);
+    expect(find.byKey(_tile), findsNothing);
+    expect(container.read(selectedRoomIdProvider), theirs);
+  });
+
+  testWidgets('has the focus again after a look at another app', (
+    tester,
+  ) async {
+    final gate = client.createGate = Completer<void>();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    addTearDown(
+      () => tester.binding.handleAppLifecycleStateChanged(
+        AppLifecycleState.resumed,
+      ),
+    );
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await step(tester);
+    gate.complete();
+    await step(tester);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await step(tester);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('composer_field')))
+          .focusNode!
+          .hasFocus,
+      isTrue,
+    );
+  });
+
   testWidgets('makes a new room when the first one was left', (tester) async {
     client.refuse['account-data'] = FakeMatrixClient.forbidden();
     await pump(tester);

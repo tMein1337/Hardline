@@ -3,7 +3,7 @@
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
@@ -12,8 +12,8 @@ import '../../core/util/display_name.dart';
 import '../../l10n/l10n.dart';
 import '../chat/chat_prefs.dart';
 import '../chat/composer_insert.dart';
+import '../chat/jump_answer.dart';
 import '../chat/message_drafts.dart';
-import '../shell/chat_windows.dart';
 import '../shell/selection_providers.dart';
 import '../shell/split_view.dart';
 
@@ -186,12 +186,13 @@ class StartingChats extends Notifier<List<StartingChat>> {
       !ref.mounted || !identical(ref.read(clientProvider), client);
 
   /// Opens the chats that failed but are there after all: the room came later
-  /// than expected, or was made from another device.
+  /// than expected, was made from another device, or the other person has asked
+  /// for one meanwhile.
   void _settle(Client client) {
     _filed.removeWhere((roomId, userId) => _isFiled(client, userId, roomId));
     for (final chat in state.where((chat) => chat.failed).toList()) {
       final roomId = client.getDirectChatFromUserId(chat.userId);
-      if (roomId != null && _isIn(client, roomId)) _handOver(chat.id, roomId);
+      if (roomId != null) _handOver(chat.id, roomId);
     }
   }
 
@@ -259,8 +260,15 @@ class StartingChats extends Notifier<List<StartingChat>> {
     if (_of(userId) case final chat? when chat.failed) {
       _put(chat._with(roomId: roomId, error: chat.error));
       unawaited(start(userId));
+    } else if (_of(userId) == null) {
+      _markClosed(client, userId, roomId);
     }
   }
+
+  /// Files a room nobody waits for any more: it has the person invited, and is
+  /// where the next chat with them goes on.
+  void _markClosed(Client client, String userId, String roomId) =>
+      _mark(client, userId, roomId).ignore();
 
   static bool _known(Client client, String userId) =>
       client.userDeviceKeys[userId]?.deviceKeys.isNotEmpty ?? false;
@@ -344,10 +352,13 @@ class StartingChats extends Notifier<List<StartingChat>> {
   void _handOver(String id, String roomId) {
     final drafts = ref.read(messageDraftsProvider.notifier);
     final typed = drafts.forRoom(id);
-    final shown =
-        ref.read(visibleRoomIdsProvider).contains(roomId) ||
-        ref.read(roomsInWindowsProvider).contains(roomId);
-    if (typed.isNotEmpty && shown && !ref.read(chatPrefsProvider).keepDrafts) {
+    final composing = ref
+        .read(liveComposersProvider)
+        .all
+        .any((composer) => composer.scope == roomId && !composer.closing);
+    if (typed.isNotEmpty &&
+        composing &&
+        !ref.read(chatPrefsProvider).keepDrafts) {
       // Its composer is open and does not follow the drafts.
       ref.read(composerInsertProvider.notifier).insert(roomId, typed);
     } else if (typed.isNotEmpty) {
@@ -356,7 +367,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
       drafts.set(roomId, there.isEmpty ? typed : '$there\n$typed');
     }
     drafts.clear(id);
-    if (_typingIn == id && !shown) _focusNext = roomId;
+    if (_typingIn == id && !composing) _focusNext = roomId;
     _became[id] = roomId;
     _made.removeWhere((_, made) => made == roomId);
     ref.read(splitViewProvider.notifier).replace(id, roomId);
@@ -368,6 +379,9 @@ class StartingChats extends Notifier<List<StartingChat>> {
     ref.read(messageDraftsProvider.notifier).clear(chat.id);
     ref.read(splitViewProvider.notifier).replace(chat.id, null);
     _remove(chat.id);
+    if (chat.roomId ?? _made[chat.userId] case final roomId?) {
+      _markClosed(ref.read(clientProvider), chat.userId, roomId);
+    }
   }
 
   /// The direct chat made for [userId] that the sync does not call one yet.
@@ -389,10 +403,17 @@ class StartingChats extends Notifier<List<StartingChat>> {
   void typingIn(String id, {required bool focused}) {
     if (focused) {
       _typingIn = id;
-    } else if (_typingIn == id) {
+    } else if (_typingIn == id && _inFront) {
       _typingIn = null;
     }
   }
+
+  /// Whether the app has the focus. Without, no field has, but the one that
+  /// had it gets it back.
+  static bool get _inFront => switch (WidgetsBinding.instance.lifecycleState) {
+    null || AppLifecycleState.resumed => true,
+    _ => false,
+  };
 
   /// Whether the composer of [roomId] goes on where the text field of the
   /// chat it was before had the focus.
