@@ -106,9 +106,12 @@ class ClickGuard {
   /// To be called with what is listed, in order, whenever it is built.
   void show(List<Object> rows) {
     // Also when the first appears: it pushes away what was there.
-    if (!listEquals(rows, _rows)) _changed = DateTime.now();
+    if (!listEquals(rows, _rows)) moved();
     _rows = rows;
   }
+
+  /// The rows have moved for another reason.
+  void moved() => _changed = DateTime.now();
 
   bool get settled => switch (_changed) {
     null => true,
@@ -162,6 +165,8 @@ class _JoinRequestRowState extends ConsumerState<_JoinRequestRow> {
     } catch (error) {
       if (!mounted) return;
       final text = error.toString();
+      // The line takes up space.
+      widget.clicks.moved();
       setState(() {
         _busy = false;
         _error = text.contains('M_FORBIDDEN')

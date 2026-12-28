@@ -162,6 +162,8 @@ class _RoomMembersSectionState extends ConsumerState<RoomMembersSection> {
     final everybody = ref.watch(roomMembersProvider(widget.roomId));
     final shown = everybody.matching(_search.text);
     _clicks.show([
+      // The note about it is above them.
+      load.isLoading || load.hasError,
       for (final member in shown.members)
         if (member.standing == MemberStanding.knocking) member.userId,
     ]);

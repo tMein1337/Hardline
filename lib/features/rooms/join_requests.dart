@@ -135,14 +135,15 @@ class JoinRequestLog extends Notifier<Knocks> {
   /// made just now can come that way first, and is new when sync brings it.
   final _unsynced = <(String roomId, Knock knock)>{};
 
-  /// Rooms where sync left something out, not asked about since.
+  /// Rooms where catching up left something out, not asked about since.
   final _gaps = <String>{};
 
-  /// Rooms this account was in when this was built.
-  final _atStart = <String>{};
+  /// Whether the sync that catches up on the time before the start is through.
+  bool _caughtUp = false;
 
   /// When the latest message of an earlier run was sent: what is newer than
-  /// that may have happened since.
+  /// that may have happened since. One already announced after it may be so
+  /// again, which is better than never.
   DateTime? _lastSeen;
 
   /// Counts the accounts this was built for, so that an answer for an earlier
@@ -177,9 +178,7 @@ class JoinRequestLog extends Notifier<Knocks> {
         for (final room in _client.rooms)
           if (room.membership == Membership.join) room.id,
       ]);
-    _atStart
-      ..clear()
-      ..addAll(_joined);
+    _caughtUp = false;
     final listening = [
       _client.onSync.stream.listen((update) {
         // Without it, a page of history, which the SDK sends the same way.
@@ -234,7 +233,7 @@ class JoinRequestLog extends Notifier<Knocks> {
       // What a gap left out is not in the sync.
       if (room.timeline?.limited ?? false) {
         _queue.add(roomId);
-        if (announce) _gaps.add(roomId);
+        if (announce && !_caughtUp) _gaps.add(roomId);
       }
       // The state is what changed in a gap before the timeline.
       for (final event in [...?room.state, ...timeline]) {
@@ -278,6 +277,7 @@ class JoinRequestLog extends Notifier<Knocks> {
       _loaded.remove(roomId);
       _joined.remove(roomId);
     }
+    _caughtUp = true;
     next.removeWhere((_, knocks) => knocks.isEmpty);
     _set(next);
     arrived.forEach(_arrivals.add);
@@ -358,7 +358,7 @@ class JoinRequestLog extends Notifier<Knocks> {
             final waiting = _unsynced.where((r) => r.$1 == roomId).toList();
             _unsynced.removeAll(waiting);
             for (final request in waiting) {
-              if (_atStart.contains(roomId) &&
+              if (knocks[request.$2.userId] == request.$2 &&
                   (_lastSeen?.isBefore(request.$2.askedAt) ?? false)) {
                 _arrivals.add(request);
               }

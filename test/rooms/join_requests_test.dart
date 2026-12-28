@@ -316,6 +316,32 @@ void main() {
       expect(arrived, [_mara]);
     });
 
+    test('a gap does not announce who has had an answer', () async {
+      space.lastEvent = Event(
+        content: {},
+        type: EventTypes.Message,
+        eventId: r'$last',
+        senderId: _me,
+        originServerTs: DateTime(2026),
+        room: space,
+      );
+      waiting([member(_mara, Membership.knock)]);
+      final c = container();
+      final arrived = <String>[];
+      c
+          .read(joinRequestLogProvider.notifier)
+          .arrivals
+          .listen((a) => arrived.add(a.$2.userId));
+      await pumpEventQueue();
+      expect(asking(c), [_mara]);
+
+      waiting([]);
+      client.stateEvent(space, member(_kai, Membership.join), limited: true);
+      await pumpEventQueue();
+      expect(asking(c), isEmpty);
+      expect(arrived, isEmpty);
+    });
+
     test('a failing homeserver is asked again', () async {
       waiting([member(_kai, Membership.knock)]);
       final gate = client.membersGate = Completer();
