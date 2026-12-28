@@ -755,6 +755,46 @@ void main() {
     expect(container.read(selectedRoomIdProvider), _made);
   });
 
+  testWidgets('does not wait forever for a room the sync never brings', (
+    tester,
+  ) async {
+    client.refuse['create'] = FakeMatrixClient.forbidden();
+    await pump(tester);
+    await message(tester);
+    await step(tester);
+    client
+      ..refuse.clear()
+      ..joinedOnServer = ['!stuck:example.org'];
+    final retry = find.byKey(const Key('starting_chat_retry'));
+    await tester.tap(retry);
+    await step(tester);
+    await tester.pump(const Duration(seconds: 31));
+    await step(tester);
+    expect(client.created, isEmpty);
+    await tester.tap(retry);
+    await step(tester);
+    await tester.pump(const Duration(seconds: 31));
+    await step(tester);
+    expect(container.read(selectedRoomIdProvider), _made);
+  });
+
+  testWidgets('files an invite joined after its chat was closed', (
+    tester,
+  ) async {
+    const theirs = '!theirs:example.org';
+    client.refuse['join'] = MatrixException.fromJson({'errcode': 'M_UNKNOWN'});
+    await pump(tester);
+    invited(theirs);
+    await message(tester);
+    await step(tester);
+    await tester.tap(find.byKey(const Key('starting_chat_close')));
+    await step(tester);
+    client.getRoomById(theirs)!.membership = Membership.join;
+    client.synced();
+    await step(tester);
+    expect(client.directChats[_sofia], [theirs]);
+  });
+
   testWidgets('does not take a group for the room that was lost', (
     tester,
   ) async {

@@ -131,6 +131,9 @@ class StartingChats extends Notifier<List<StartingChat>> {
   /// The rooms there were before one was first asked for, by person.
   final _roomsBefore = <String, Set<String>>{};
 
+  /// Whom such a room was waited for in vain.
+  final _waitedFor = <String>{};
+
   /// Whose direct chat a room is, until a sync says so as well.
   final _filed = <String, String>{};
 
@@ -182,6 +185,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
     _making.clear();
     _made.clear();
     _roomsBefore.clear();
+    _waitedFor.clear();
     _invites.clear();
     _refusals.clear();
     _calls.clear();
@@ -267,6 +271,12 @@ class StartingChats extends Notifier<List<StartingChat>> {
       (roomId, _) =>
           client.getRoomById(roomId)?.membership != Membership.invite,
     );
+    // Joined after its chat was closed.
+    for (final MapEntry(key: roomId, value: userId) in [..._invites.entries]) {
+      if (!_isIn(client, roomId) || _of(userId) != null) continue;
+      _invites.remove(roomId);
+      _markClosed(_session, userId, roomId);
+    }
     final now = clock();
     for (final MapEntry(key: roomId, value: due) in [..._unfiled.entries]) {
       if (now.isBefore(due) || !_isIn(client, roomId)) continue;
@@ -350,8 +360,9 @@ class StartingChats extends Notifier<List<StartingChat>> {
         _kArrivalPatience,
       );
     } on TimeoutException {
-      // One of them may be it: better no room than a second one.
-      if (_lostRoom(client, userId) == null) rethrow;
+      // One of them may be it, so not a second one yet. But only once: it may
+      // as well be a room the sync never brings.
+      if (_lostRoom(client, userId) == null && _waitedFor.add(userId)) rethrow;
     }
     return _lostRoom(client, userId);
   }
