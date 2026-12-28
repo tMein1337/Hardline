@@ -443,6 +443,7 @@ class _MemberRow extends StatelessWidget {
       userId: member.userId,
       displayName: member.name,
       avatarMxc: member.avatarMxc,
+      roomId: roomId,
     );
 
     return Hoverable(

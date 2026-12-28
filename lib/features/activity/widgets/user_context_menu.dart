@@ -14,12 +14,15 @@ abstract final class UserContextMenu {
   /// [roomId] is the direct chat the row stands for, if any. A chat row is a
   /// person *and* a room, and right-click can only mean one of them. It means
   /// the person, so the room's settings are offered in the card too.
+  ///
+  /// [seenIn] is the room they were met in, where they can be moderated.
   static Future<void> show(
     BuildContext context, {
     required String userId,
     required String displayName,
     String? avatarMxc,
     String? roomId,
+    String? seenIn,
   }) => showPersonMenu(
     context,
     PersonRef(
@@ -27,6 +30,7 @@ abstract final class UserContextMenu {
       displayName: displayName,
       avatarMxc: avatarMxc,
       directRoomId: roomId,
+      roomId: seenIn,
     ),
   );
 }

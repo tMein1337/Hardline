@@ -277,6 +277,10 @@ class FakeMatrixClient extends Client {
   /// Create events of rooms only the server knows, by room id.
   final unsyncedCreate = <String, Map<String, Object?>>{};
 
+  /// What the server says about a member this client has not loaded, by room
+  /// and user id: a [Membership], or what the request fails with.
+  final memberAnswers = <String, Object>{};
+
   @override
   Future<Map<String, Object?>> getRoomStateWithKey(
     String roomId,
@@ -286,6 +290,11 @@ class FakeMatrixClient extends Client {
   }) async {
     // Asked for by the SDK itself, for whoever it does not know yet.
     if (eventType == EventTypes.RoomMember) {
+      final answer = memberAnswers['$roomId $stateKey'];
+      if (answer is Membership) return {'membership': answer.name};
+      if (answer != null) throw answer;
+      final loaded = getRoomById(roomId)?.getState(eventType, stateKey);
+      if (loaded != null) return loaded.content;
       return super.getRoomStateWithKey(
         roomId,
         eventType,
@@ -397,9 +406,12 @@ class FakeMatrixClient extends Client {
     _request('read $roomId $mFullyRead');
   }
 
+  static String _because(String? reason) =>
+      reason == null ? '' : ' because $reason';
+
   @override
   Future<void> kick(String roomId, String userId, {String? reason}) async {
-    _request('kick $roomId $userId');
+    _request('kick $roomId $userId${_because(reason)}');
     _membership(roomId, userId, Membership.leave);
   }
 
@@ -443,7 +455,7 @@ class FakeMatrixClient extends Client {
 
   @override
   Future<void> ban(String roomId, String userId, {String? reason}) async {
-    _request('ban $roomId $userId');
+    _request('ban $roomId $userId${_because(reason)}');
     _membership(roomId, userId, Membership.ban);
   }
 

@@ -17,6 +17,7 @@ import '../common/context_card.dart';
 import '../common/hoverable.dart';
 import '../common/mx_avatar.dart';
 import '../rooms/widgets/room_manage_dialog.dart';
+import '../rooms/widgets/moderation_rows.dart';
 import '../rooms/widgets/room_menu.dart';
 import '../settings/settings_screen.dart';
 import '../shell/chat_windows.dart';
@@ -34,6 +35,7 @@ class PersonRef {
     required this.displayName,
     this.avatarMxc,
     this.directRoomId,
+    this.roomId,
   });
 
   final String userId;
@@ -43,6 +45,10 @@ class PersonRef {
   /// The direct chat the person was opened from, if any: its settings are
   /// offered too, since a chat row is a person and a room at once.
   final String? directRoomId;
+
+  /// The room they were met in, if any: a member of its list, the sender of a
+  /// message. Moderating them means in there, whatever else is on screen.
+  final String? roomId;
 }
 
 /// A left click on a person: the profile card.
@@ -189,6 +195,14 @@ class _PersonMenu extends ConsumerWidget {
           ),
         ],
       ],
+      footer: switch (person.roomId) {
+        final roomId? => ModerationRows(
+          roomId: roomId,
+          userId: person.userId,
+          name: person.displayName,
+        ),
+        null => null,
+      },
     );
   }
 }

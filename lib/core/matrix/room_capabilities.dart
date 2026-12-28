@@ -96,6 +96,11 @@ bool canPinMessages(Room room) =>
 bool canChangePermissions(Room room) =>
     room.membership == Membership.join && room.canChangePowerLevel;
 
+/// Whether this account ranks above [userId] in [room]. Whatever is done to
+/// somebody else there needs that, on top of its own level.
+bool outranks(Room room, String userId) =>
+    room.getPowerLevelByUserId(userId) < room.ownPowerLevel;
+
 /// Whether this account can remove [userId] from [room].
 ///
 /// Three things have to hold and the last is the one that surprises people:
@@ -117,7 +122,7 @@ bool canBanMember(Room room, String userId) {
   if (userId == room.client.userID) return false;
   final member = room.getState(EventTypes.RoomMember, userId)?.asUser(room);
   if (member != null && member.membership == Membership.ban) return false;
-  return room.canBan && room.getPowerLevelByUserId(userId) < room.ownPowerLevel;
+  return room.canBan && outranks(room, userId);
 }
 
 /// Whether this account can lift a ban on [userId].
@@ -128,9 +133,7 @@ bool canBanMember(Room room, String userId) {
 bool canUnbanMember(Room room, String userId) {
   final member = room.getState(EventTypes.RoomMember, userId)?.asUser(room);
   if (member == null || member.membership != Membership.ban) return false;
-  return room.canBan &&
-      room.canKick &&
-      room.getPowerLevelByUserId(userId) < room.ownPowerLevel;
+  return room.canBan && room.canKick && outranks(room, userId);
 }
 
 /// Whether this account can give [userId] the level [level] in [room].

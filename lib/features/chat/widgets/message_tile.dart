@@ -347,6 +347,7 @@ class _SenderTarget extends StatelessWidget {
       userId: event.senderId,
       displayName: senderName,
       avatarMxc: sender.avatarUrl?.toString(),
+      roomId: event.room.id,
     );
     return RightClickRegion(
       onRightClick: (_) => UserContextMenu.show(
@@ -354,6 +355,7 @@ class _SenderTarget extends StatelessWidget {
         userId: event.senderId,
         displayName: senderName,
         avatarMxc: sender.avatarUrl?.toString(),
+        seenIn: event.room.id,
       ),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,

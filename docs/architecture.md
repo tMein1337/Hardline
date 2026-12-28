@@ -202,6 +202,20 @@ way to invite, for rooms, groups and spaces. It shares its field and list with
 - **An email address is looked up first.** A failed lookup must fail the
   invitation: taking it for "no account" would send the address in the clear.
 
+## Moderating people
+
+`ModerationRows` (`rooms/widgets/moderation_rows.dart`) adds role, remove and ban
+to a person's right-click card. They need the room the person was clicked in: a
+new place that opens the card passes it as `PersonRef.roomId`, or gets no rows.
+
+- **Only what is allowed is listed.** `room_capabilities.dart` decides, and
+  `outranks` rules out people of the same or a higher power level.
+- **A whole space is done room by room** (`rooms/space_moderation.dart`), spaces
+  first, or a room open to a space's members would let them back in. Direct and
+  group chats filed in the space are left alone.
+- **Who is still in a room is asked of the server.** Loaded members can be out of
+  date, and somebody passed over would stay without a word about it.
+
 ## The spaces dock
 
 "Other rooms" (`kOtherRoomsId`, `@other`) is an entry like any space.
