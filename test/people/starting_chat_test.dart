@@ -437,6 +437,65 @@ void main() {
     client.loggedOut = false;
   });
 
+  testWidgets('goes no further in the name of whoever signs in next', (
+    tester,
+  ) async {
+    final gate = client.createGate = Completer<void>();
+    await pump(tester);
+    final done = message(tester);
+    await step(tester);
+    client.loggedOut = true;
+    client.onLoginStateChanged.add(LoginState.loggedOut);
+    await step(tester);
+    client.loggedOut = false;
+    client.onLoginStateChanged.add(LoginState.loggedIn);
+    await step(tester);
+    gate.complete();
+    await step(tester);
+    expect(await done, isNull);
+    expect(client.directChats.containsKey(_sofia), isFalse);
+  });
+
+  testWidgets('writing to them later is not taken for the call', (
+    tester,
+  ) async {
+    client.refuse['create'] = FakeMatrixClient.forbidden();
+    await pump(tester);
+    await message(tester);
+    await step(tester);
+    final made = container.read(startingChatsProvider.notifier).made(_sofia);
+    client.refuse.clear();
+    unawaited(message(tester));
+    await step(tester);
+    expect(await made, isNull);
+    expect(container.read(selectedRoomIdProvider), _made);
+  });
+
+  testWidgets('goes below what is in the room without drafts being kept', (
+    tester,
+  ) async {
+    client.refuse['account-data'] = FakeMatrixClient.forbidden();
+    await pump(tester);
+    container
+        .read(chatPrefsProvider.notifier)
+        .update((prefs) => prefs.copyWith(keepDrafts: false));
+    await message(tester);
+    await step(tester);
+    await tester.enterText(find.byKey(_field), 'Hey');
+    container.read(splitViewProvider.notifier)
+      ..openBeside(_id)
+      ..openFromList(spaceId: kHomeSpaceId, roomId: _made);
+    await step(tester);
+    final field = find.byKey(const Key('composer_field'));
+    await tester.enterText(field, 'Hi');
+    final text = tester.widget<TextField>(field).controller!;
+    text.selection = const TextSelection(baseOffset: 0, extentOffset: 2);
+    client.refuse.clear();
+    await tester.tap(find.byKey(const Key('starting_chat_retry')));
+    await step(tester);
+    expect(text.text, 'Hi\nHey');
+  });
+
   testWidgets('makes a new room when the first one was left', (tester) async {
     client.refuse['account-data'] = FakeMatrixClient.forbidden();
     await pump(tester);

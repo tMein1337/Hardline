@@ -84,6 +84,17 @@ class StartingChat {
   );
 }
 
+/// One account being signed in. What was begun in it goes no further once it
+/// is over, even when the next one has the same [client].
+class _Session {
+  _Session(this.client) : _me = client.userID;
+
+  final Client client;
+  final String? _me;
+
+  bool get isOver => client.userID != _me;
+}
+
 /// The direct chats being made, newest first.
 ///
 /// Making one takes several answers from the homeserver, so the chat is shown
@@ -105,8 +116,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
   /// Told of the room of each person once it is there, see [made].
   final _waiting = <String, Completer<String?>>{};
 
-  /// Who the chats are of.
-  String? _me;
+  late _Session _session;
 
   /// The one after the other: each writes the whole list of direct chats.
   Future<void> _marking = Future.value();
@@ -126,10 +136,10 @@ class StartingChats extends Notifier<List<StartingChat>> {
     // Signing out of the last account keeps the client for the next one. The
     // state also changes when only a token is renewed.
     final logins = client.onLoginStateChanged.stream.listen((_) {
-      if (client.userID != _me) ref.invalidateSelf();
+      if (_session.isOver) ref.invalidateSelf();
     }, onError: (_) {});
     ref.onDispose(logins.cancel);
-    _me = client.userID;
+    _session = _Session(client);
     // Nor is what was typed for them, and the stand-in ids are the same.
     scheduleMicrotask(() {
       if (ref.mounted) ref.read(messageDraftsProvider.notifier).clearStarting();
@@ -167,27 +177,28 @@ class StartingChats extends Notifier<List<StartingChat>> {
     } else {
       _put(chat);
     }
-    return _running[userId] = _run(ref.read(clientProvider), chat);
+    return _running[userId] = _run(_session, chat);
   }
 
-  Future<String?> _run(Client client, StartingChat chat) async {
+  Future<String?> _run(_Session session, StartingChat chat) async {
+    final client = session.client;
     final userId = chat.userId;
     try {
-      final before = await _madeBefore(client, chat);
-      if (_gone(client)) return null;
-      final roomId = before ?? await _create(client, userId);
-      if (_gone(client)) return null;
+      final before = await _madeBefore(session, chat);
+      if (_gone(session)) return null;
+      final roomId = before ?? await _create(session, userId);
+      if (_gone(session)) return null;
       _put(chat._with(roomId: roomId));
       await Future.wait([
-        _mark(client, userId, roomId),
+        _mark(session, userId, roomId),
         _arrive(client, userId, roomId),
       ]);
-      if (_gone(client)) return null;
+      if (_gone(session)) return null;
       _running.remove(userId);
       _handOver(chat.id, roomId);
       return roomId;
     } catch (error) {
-      if (_gone(client)) return null;
+      if (_gone(session)) return null;
       _running.remove(userId);
       if (_of(userId) case final now?) _put(now._with(error: error));
       // It may have worked all the same, with only the answer lost.
@@ -196,10 +207,11 @@ class StartingChats extends Notifier<List<StartingChat>> {
     }
   }
 
-  bool _gone(Client client) =>
+  bool _gone(_Session session) =>
       !ref.mounted ||
-      !identical(ref.read(clientProvider), client) ||
-      client.userID != _me;
+      !identical(session, _session) ||
+      session.isOver ||
+      !identical(session.client, ref.read(clientProvider));
 
   /// Opens the chats that failed but are there after all: the room came later
   /// than expected, was made from another device, or the other person has asked
@@ -213,13 +225,14 @@ class StartingChats extends Notifier<List<StartingChat>> {
   }
 
   /// The room an earlier try has made for [chat], unless it was left.
-  Future<String?> _madeBefore(Client client, StartingChat chat) async {
+  Future<String?> _madeBefore(_Session session, StartingChat chat) async {
+    final client = session.client;
     final roomId = chat.roomId ?? _made[chat.userId];
     if (roomId == null || _isIn(client, roomId)) return roomId;
     // Left, or not come down sync yet.
     final joined = await client.getJoinedRooms().timeout(_kAnswerPatience);
     if (joined.contains(roomId)) return roomId;
-    if (_gone(client)) return null;
+    if (_gone(session)) return null;
     _made.remove(chat.userId);
     _filed.remove(roomId);
     return null;
@@ -230,7 +243,8 @@ class StartingChats extends Notifier<List<StartingChat>> {
 
   /// As the SDK's `startDirectChat`, which also waits for everything a sync
   /// brings on, such as the device keys of everybody in all rooms.
-  Future<String> _create(Client client, String userId) async {
+  Future<String> _create(_Session session, String userId) async {
+    final client = session.client;
     final waiting = _making[userId];
     final Future<String> made;
     if (waiting != null) {
@@ -238,7 +252,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
     } else {
       final encrypt = await _canRead(client, userId).timeout(_kAnswerPatience);
       // Another account by now, whose person was not to be invited.
-      if (_gone(client)) throw StateError('The account was switched');
+      if (_gone(session)) throw StateError('The account was switched');
       if (encrypt) unawaited(_learnKeys(client, userId));
       made = _making[userId] = client.createRoom(
         invite: [userId],
@@ -254,9 +268,11 @@ class StartingChats extends Notifier<List<StartingChat>> {
             ),
         ],
       );
-      made.then((roomId) => _madeRoom(client, userId, roomId)).whenComplete(() {
-        if (identical(_making[userId], made)) _making.remove(userId);
-      }).ignore();
+      made.then((roomId) => _madeRoom(session, userId, roomId)).whenComplete(
+        () {
+          if (identical(_making[userId], made)) _making.remove(userId);
+        },
+      ).ignore();
     }
     try {
       return await made.timeout(_kCreatePatience);
@@ -269,11 +285,11 @@ class StartingChats extends Notifier<List<StartingChat>> {
     }
   }
 
-  void _madeRoom(Client client, String userId, String roomId) {
-    if (_gone(client)) return;
+  void _madeRoom(_Session session, String userId, String roomId) {
+    if (_gone(session)) return;
     // An answer given up on that came after all, beside the next one.
     if (_made[userId] case final other? when other != roomId) {
-      _markClosed(client, userId, other);
+      _markClosed(session, userId, other);
     }
     _made[userId] = roomId;
     // Too late for the first try: go on from here.
@@ -281,14 +297,14 @@ class StartingChats extends Notifier<List<StartingChat>> {
       _put(chat._with(roomId: roomId, error: chat.error));
       unawaited(start(userId));
     } else if (_of(userId) == null) {
-      _markClosed(client, userId, roomId);
+      _markClosed(session, userId, roomId);
     }
   }
 
   /// Files a room nobody waits for any more: it has the person invited, and is
   /// where the next chat with them goes on.
-  void _markClosed(Client client, String userId, String roomId) =>
-      _mark(client, userId, roomId).ignore();
+  void _markClosed(_Session session, String userId, String roomId) =>
+      _mark(session, userId, roomId).ignore();
 
   static bool _known(Client client, String userId) =>
       client.userDeviceKeys[userId]?.deviceKeys.isNotEmpty ?? false;
@@ -329,10 +345,11 @@ class StartingChats extends Notifier<List<StartingChat>> {
   }
 
   /// Files the room under direct messages, and waits for that to come back.
-  Future<void> _mark(Client client, String userId, String roomId) {
+  Future<void> _mark(_Session session, String userId, String roomId) {
+    final client = session.client;
     _filed[roomId] = userId;
     final marked = _marking.then((_) async {
-      if (_gone(client)) return;
+      if (_gone(session)) return;
       if (_isFiled(client, userId, roomId)) return;
       // The whole list is written, so with those a slow sync still owes.
       final chats = <String, Object?>{...client.directChats};
@@ -404,7 +421,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
     _remove(chat.id);
     _toldOf(null, id: chat.id);
     if (chat.roomId ?? _made[chat.userId] case final roomId?) {
-      _markClosed(ref.read(clientProvider), chat.userId, roomId);
+      _markClosed(_session, chat.userId, roomId);
     }
   }
 
@@ -420,6 +437,9 @@ class StartingChats extends Notifier<List<StartingChat>> {
   Future<String?> made(String userId) => _of(userId) == null
       ? Future.value()
       : (_waiting[startingChatId(userId)] ??= Completer()).future;
+
+  /// Has those waiting for the chat with [userId] wait no longer.
+  void stopWaiting(String userId) => _toldOf(null, id: startingChatId(userId));
 
   /// Tells those waiting for the chat [id], or for any.
   void _toldOf(String? roomId, {String? id}) {

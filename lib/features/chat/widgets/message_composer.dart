@@ -394,6 +394,17 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
 
   /// Puts [text] in at the cursor (or the end), with a space on either side
   /// where one is missing, and focuses the field.
+  /// Puts [text] below what is being written, or was before an edit.
+  void _addUnsent(String text) {
+    String below(String before) => before.isEmpty ? text : '$before\n$text';
+    if (_editing) {
+      _stashedDraft = below(_stashedDraft ?? '');
+    } else {
+      _setText(below(_controller.text));
+      _onChanged(_controller.text);
+    }
+  }
+
   void _insert(String text) {
     final value = _controller.value;
     final at = value.selection.isValid
@@ -901,12 +912,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     ref.listen(roomDraftProvider(_scope), _onDraftChanged);
     ref.listen<ComposerInsertion?>(composerInsertProvider, (_, next) {
       if (next == null || next.roomId != _scope) return;
-      if (next.unsent && _editing) {
-        final stashed = _stashedDraft ?? '';
-        _stashedDraft = stashed.isEmpty ? next.text : '$stashed\n${next.text}';
-      } else {
-        _insert(next.text);
-      }
+      next.unsent ? _addUnsent(next.text) : _insert(next.text);
     });
 
     return UnsavedInput(

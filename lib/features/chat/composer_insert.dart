@@ -18,8 +18,8 @@ class ComposerInsertion {
   final String roomId;
   final String text;
 
-  /// Whether it is part of a message that was begun elsewhere, and so must not
-  /// end up in one that is being edited.
+  /// Whether it is a message begun elsewhere, which goes below what is being
+  /// written here rather than to the cursor, and not into an edit.
   final bool unsent;
 
   /// Distinguishes two identical requests in a row.
