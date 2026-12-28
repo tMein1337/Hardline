@@ -69,6 +69,7 @@ void _openRoom(Ref ref, String roomId) {
 /// space, or of the one the room is in. Without one, that is Home.
 void openJoinRequests(Ref ref, String roomId) {
   final client = ref.read(clientProvider);
+  ref.read(openedJoinRequestProvider.notifier).open(roomId);
   final isSpace = client.getRoomById(roomId)?.isSpace ?? false;
   final place = isSpace ? roomId : placeOfRoom(client, roomId);
   ref.read(splitViewProvider.notifier)

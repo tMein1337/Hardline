@@ -359,3 +359,25 @@ final joinRequestCountProvider = Provider.family<int, String>(
     ),
   ),
 );
+
+/// The room or space whose request was opened from its notification, while
+/// somebody asks to join it: its card shows then, also where the user had it
+/// hidden.
+class OpenedJoinRequest extends Notifier<String?> {
+  @override
+  String? build() {
+    ref.watch(clientProvider);
+    ref.listen(joinRequestLogProvider, (_, knocks) {
+      if (!knocks.containsKey(state)) state = null;
+    });
+    return null;
+  }
+
+  void open(String roomId) {
+    if (ref.read(joinRequestLogProvider).containsKey(roomId)) state = roomId;
+  }
+}
+
+final openedJoinRequestProvider = NotifierProvider<OpenedJoinRequest, String?>(
+  OpenedJoinRequest.new,
+);

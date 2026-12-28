@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/home/home_prefs.dart';
 import 'package:hardline/features/home/home_view.dart';
 import 'package:hardline/features/rooms/join_requests.dart';
 import 'package:hardline/features/rooms/widgets/join_request_list.dart';
@@ -428,6 +429,28 @@ void main() {
       );
       expect(card, findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a hidden card shows for a request that was opened', (
+      tester,
+    ) async {
+      waiting([member(_kai, Membership.knock)]);
+      await pump(tester, const HomeView());
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(HomeView)),
+      );
+      container.read(homeLayoutProvider.notifier).hide(HomeCard.requests);
+      await tester.pumpAndSettle();
+      expect(card, findsNothing);
+
+      container.read(openedJoinRequestProvider.notifier).open(_space);
+      await tester.pumpAndSettle();
+      expect(card, findsOneWidget);
+
+      client.stateEvent(space, member(_kai, Membership.leave));
+      await tester.pumpAndSettle();
+      expect(container.read(openedJoinRequestProvider), isNull);
+      expect(card, findsNothing);
     });
 
     testWidgets('no card while nobody asks', (tester) async {

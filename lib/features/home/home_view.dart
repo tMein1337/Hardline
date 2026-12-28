@@ -159,9 +159,15 @@ class _HomeViewState extends ConsumerState<HomeView> {
     final noCalls =
         phone && !_editing && _liveIn(ref, _scope(ref, spaceId)).isEmpty;
     // Nor requests to join while nobody asks, anywhere.
-    final noRequests =
-        !_editing && _requestsIn(ref, _scope(ref, spaceId), spaceId).isEmpty;
+    final requests = _requestsIn(ref, _scope(ref, spaceId), spaceId);
+    final noRequests = !_editing && requests.isEmpty;
+    final opened = ref.watch(openedJoinRequestProvider);
     final visible = [
+      // Hidden, but a click on a notification led here.
+      if (!_editing &&
+          layout.hidden.contains(HomeCard.requests) &&
+          requests.any((request) => request.roomId == opened))
+        HomeCard.requests,
       for (final card in layout.visible)
         if (!(noCalls && card == HomeCard.live) &&
             !(noRequests && card == HomeCard.requests))
