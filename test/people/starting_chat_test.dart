@@ -322,6 +322,33 @@ void main() {
     expect(container.read(startingChatsProvider), isEmpty);
   });
 
+  testWidgets('asking again before the sync files it opens the same room', (
+    tester,
+  ) async {
+    client.directChatsSync = false;
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    await tester.pump(const Duration(seconds: 6));
+    await step(tester);
+    expect(container.read(selectedRoomIdProvider), _made);
+    expect(await message(tester), _made);
+    expect(client.created, hasLength(1));
+  });
+
+  testWidgets('makes a new room when the first one was left', (tester) async {
+    client.refuse['account-data'] = FakeMatrixClient.forbidden();
+    await pump(tester);
+    await message(tester);
+    await step(tester);
+    client.refuse.clear();
+    client.rooms.removeWhere((room) => room.id == _made);
+    await tester.tap(find.byKey(const Key('starting_chat_retry')));
+    await step(tester);
+    expect(container.read(selectedRoomIdProvider), '!created2:example.org');
+    expect(client.directChats[_sofia], ['!created2:example.org']);
+  });
+
   testWidgets('a second chat that fails is not taken for the first', (
     tester,
   ) async {

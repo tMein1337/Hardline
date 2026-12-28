@@ -13,6 +13,7 @@ import '../../l10n/l10n.dart';
 import '../chat/chat_prefs.dart';
 import '../chat/composer_insert.dart';
 import '../chat/message_drafts.dart';
+import '../shell/chat_windows.dart';
 import '../shell/selection_providers.dart';
 import '../shell/split_view.dart';
 
@@ -158,10 +159,9 @@ class StartingChats extends Notifier<List<StartingChat>> {
   Future<String?> _run(Client client, StartingChat chat) async {
     final userId = chat.userId;
     try {
-      final roomId =
-          chat.roomId ??
-          await _madeBefore(client, userId) ??
-          await _create(client, userId);
+      final before = await _madeBefore(client, chat);
+      if (_gone(client)) return null;
+      final roomId = before ?? await _create(client, userId);
       if (_gone(client)) return null;
       _put(chat._with(roomId: roomId));
       await Future.wait([
@@ -191,21 +191,25 @@ class StartingChats extends Notifier<List<StartingChat>> {
     _filed.removeWhere((roomId, userId) => _isFiled(client, userId, roomId));
     for (final chat in state.where((chat) => chat.failed).toList()) {
       final roomId = client.getDirectChatFromUserId(chat.userId);
-      if (client.getRoomById(roomId ?? '')?.membership == Membership.join) {
-        _handOver(chat.id, roomId!);
-      }
+      if (roomId != null && _isIn(client, roomId)) _handOver(chat.id, roomId);
     }
   }
 
-  /// The room made for a chat that failed and was closed, unless it was left.
-  Future<String?> _madeBefore(Client client, String userId) async {
-    final roomId = _made[userId];
-    if (roomId == null || client.getRoomById(roomId) != null) return roomId;
+  /// The room an earlier try has made for [chat], unless it was left.
+  Future<String?> _madeBefore(Client client, StartingChat chat) async {
+    final roomId = chat.roomId ?? _made[chat.userId];
+    if (roomId == null || _isIn(client, roomId)) return roomId;
+    // Left, or not come down sync yet.
     final joined = await client.getJoinedRooms().timeout(_kAnswerPatience);
     if (joined.contains(roomId)) return roomId;
-    _made.remove(userId);
+    if (_gone(client)) return null;
+    _made.remove(chat.userId);
+    _filed.remove(roomId);
     return null;
   }
+
+  static bool _isIn(Client client, String roomId) =>
+      client.getRoomById(roomId)?.membership == Membership.join;
 
   /// As the SDK's `startDirectChat`, which also waits for everything a sync
   /// brings on, such as the device keys of everybody in all rooms.
@@ -216,6 +220,8 @@ class StartingChats extends Notifier<List<StartingChat>> {
       made = waiting;
     } else {
       final encrypt = await _canRead(client, userId).timeout(_kAnswerPatience);
+      // Another account by now, whose person was not to be invited.
+      if (_gone(client)) throw StateError('The account was switched');
       if (encrypt) unawaited(_learnKeys(client, userId));
       made = _making[userId] = client.createRoom(
         invite: [userId],
@@ -239,7 +245,9 @@ class StartingChats extends Notifier<List<StartingChat>> {
       return await made.timeout(_kCreatePatience);
     } on TimeoutException {
       // Trying again waits for the same answer once more, then gives it up.
-      if (waiting != null) _making.remove(userId);
+      if (waiting != null && identical(_making[userId], made)) {
+        _making.remove(userId);
+      }
       rethrow;
     }
   }
@@ -286,11 +294,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
 
   /// Waits for the room, and for what it takes to write in it.
   Future<void> _arrive(Client client, String userId, String roomId) async {
-    await _until(
-      client,
-      () => client.getRoomById(roomId)?.membership == Membership.join,
-      _kArrivalPatience,
-    );
+    await _until(client, () => _isIn(client, roomId), _kArrivalPatience);
     if (client.getRoomById(roomId)?.encrypted ?? false) {
       await _learnKeys(client, userId);
     }
@@ -340,7 +344,9 @@ class StartingChats extends Notifier<List<StartingChat>> {
   void _handOver(String id, String roomId) {
     final drafts = ref.read(messageDraftsProvider.notifier);
     final typed = drafts.forRoom(id);
-    final shown = ref.read(visibleRoomIdsProvider).contains(roomId);
+    final shown =
+        ref.read(visibleRoomIdsProvider).contains(roomId) ||
+        ref.read(roomsInWindowsProvider).contains(roomId);
     if (typed.isNotEmpty && shown && !ref.read(chatPrefsProvider).keepDrafts) {
       // Its composer is open and does not follow the drafts.
       ref.read(composerInsertProvider.notifier).insert(roomId, typed);
@@ -362,6 +368,13 @@ class StartingChats extends Notifier<List<StartingChat>> {
     ref.read(messageDraftsProvider.notifier).clear(chat.id);
     ref.read(splitViewProvider.notifier).replace(chat.id, null);
     _remove(chat.id);
+  }
+
+  /// The direct chat made for [userId] that the sync does not call one yet.
+  String? justMade(String userId) {
+    final roomId = _became[startingChatId(userId)];
+    if (roomId == null || !_filed.containsKey(roomId)) return null;
+    return _isIn(ref.read(clientProvider), roomId) ? roomId : null;
   }
 
   /// The room the chat [id] has become, if it has.

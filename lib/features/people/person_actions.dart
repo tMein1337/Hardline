@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../shell/chat_windows.dart';
 import '../shell/selection_providers.dart';
 import '../shell/split_view.dart';
 import 'starting_chats.dart';
@@ -40,14 +41,14 @@ Future<String?> messagePerson(
   // Sync may not have said yet that it is a direct chat.
   void open(String roomId) =>
       openRoomIn(providers, roomId, spaceId: kHomeSpaceId);
-  if (client.getDirectChatFromUserId(userId) case final roomId?) {
+  final starting = providers.read(startingChatsProvider.notifier);
+  if (client.getDirectChatFromUserId(userId) ?? starting.justMade(userId)
+      case final roomId?) {
     open(roomId);
     return roomId;
   }
   final id = startingChatId(userId);
-  final started = providers
-      .read(startingChatsProvider.notifier)
-      .start(userId, name: name, avatarMxc: avatarMxc);
+  final started = starting.start(userId, name: name, avatarMxc: avatarMxc);
   open(id);
   final roomId = await started;
   // Somewhere else by now: the chat that says so is not on screen.
@@ -79,7 +80,10 @@ Future<void> callPerson(
   if (roomId == null || !host.mounted) return;
   final providers = ProviderScope.containerOf(host, listen: false);
   // Making the chat took a while, and they have gone somewhere else.
-  if (!providers.read(visibleRoomIdsProvider).contains(roomId)) return;
+  if (!providers.read(visibleRoomIdsProvider).contains(roomId) &&
+      !providers.read(roomsInWindowsProvider).contains(roomId)) {
+    return;
+  }
   final room = providers.read(clientProvider).getRoomById(roomId);
   if (room == null) return;
   await joinVoiceCall(host, roomId, RoomListItem.from(room).voiceJoinability);

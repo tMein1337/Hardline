@@ -578,6 +578,7 @@ class FakeMatrixClient extends Client {
     }
 
     if (arrivalGate case final gate?) {
+      joinedOnServer = [...joinedOnServer, id];
       unawaited(gate.future.then((_) => arrive()));
     } else {
       arrive();
