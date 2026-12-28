@@ -528,7 +528,7 @@ class _DragGhost extends ConsumerWidget {
                           color: colors.textHeader,
                         ),
                       ),
-                      Text(
+                      EmojiText(
                         hint,
                         key: const Key('dm_drag_hint'),
                         maxLines: 1,

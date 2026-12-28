@@ -284,7 +284,7 @@ class _MentionPill extends StatelessWidget {
             borderRadius: BorderRadius.circular(4),
             border: Border.all(color: colors.accent.withValues(alpha: 0.55)),
           ),
-          child: Text(label, style: style),
+          child: EmojiText(label, style: style),
         ),
       ),
     );

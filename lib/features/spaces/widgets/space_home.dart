@@ -312,7 +312,7 @@ class _RowState extends ConsumerState<_Row> {
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: colors.floatingSurface,
-        title: Text(
+        title: EmojiText(
           l10n.takeNameOutSpace(widget.room.name),
           style: context.text.title,
         ),
@@ -470,7 +470,7 @@ class _RowState extends ConsumerState<_Row> {
                   Row(
                     children: [
                       Flexible(
-                        child: Text(
+                        child: EmojiText(
                           room.name,
                           style: context.text.username.copyWith(
                             fontSize: context.text.sized(13),
@@ -485,7 +485,7 @@ class _RowState extends ConsumerState<_Row> {
                       ],
                     ],
                   ),
-                  Text(
+                  EmojiText(
                     [
                       if (room.isSpace) l10n.space,
                       members,

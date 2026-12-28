@@ -88,7 +88,7 @@ class SuggestionCard extends StatelessWidget {
                 if (header case final header?)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(10, 6, 10, 4),
-                    child: Text(
+                    child: EmojiText(
                       header,
                       style: context.text.timestamp.copyWith(
                         fontWeight: FontWeight.w600,
@@ -226,7 +226,7 @@ class _NameAndDetail extends StatelessWidget {
           Expanded(
             child: Padding(
               padding: const EdgeInsets.only(left: 10),
-              child: Text(
+              child: EmojiText(
                 detail,
                 style: context.text.timestamp,
                 maxLines: 1,

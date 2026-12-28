@@ -180,7 +180,7 @@ class OwnStatusButton extends ConsumerWidget {
             ),
             const SizedBox(width: 5),
             Flexible(
-              child: Text(
+              child: EmojiText(
                 text,
                 style: context.text.timestamp.copyWith(
                   color: hovered ? colors.textHeader : colors.textMuted,

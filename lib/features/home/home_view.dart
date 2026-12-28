@@ -307,7 +307,7 @@ class _Greeting extends ConsumerWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(
+            child: EmojiText(
               '${greetingFor(DateTime.now())}, $first',
               style: context.text.title.copyWith(
                 fontSize: context.text.sized(24),

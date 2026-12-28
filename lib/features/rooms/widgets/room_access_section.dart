@@ -12,6 +12,7 @@ import '../../settings/widgets/settings_layout.dart';
 import '../../settings/widgets/settings_menu_button.dart';
 import '../room_admin.dart';
 import 'room_manage_dialog.dart';
+import '../../common/emoji_text.dart';
 
 /// The option [info] amounts to, or null for a rule this app does not offer.
 ///
@@ -117,7 +118,7 @@ class RoomAccessSection extends ConsumerWidget {
       spacing: 10,
       children: [
         if (current == null)
-          Text(
+          EmojiText(
             rule,
             style: context.text.messageBody.copyWith(
               color: context.colors.textHeader,

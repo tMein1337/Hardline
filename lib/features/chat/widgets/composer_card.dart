@@ -101,8 +101,8 @@ class ComposerTargetBlock extends StatelessWidget {
                   TextSpan(
                     children: [
                       TextSpan(text: lead),
-                      TextSpan(
-                        text: who,
+                      ...emojiSpans(
+                        who,
                         style: TextStyle(
                           color: colors.textHeader,
                           fontWeight: FontWeight.w600,
@@ -188,7 +188,7 @@ class ComposerSendNote extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     key: const Key('composer_send_note'),
     padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
-    child: Text(
+    child: EmojiText(
       text,
       style: context.text.timestamp.copyWith(color: context.colors.textMuted),
     ),

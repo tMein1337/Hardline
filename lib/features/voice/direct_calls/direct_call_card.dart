@@ -332,7 +332,7 @@ class _DirectCallCardState extends State<DirectCallCard> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
+                      EmojiText(
                         phase == DirectCallPhase.incoming
                             ? l10n.nameCalling(_name)
                             : _name,
@@ -343,7 +343,7 @@ class _DirectCallCardState extends State<DirectCallCard> {
                         overflow: TextOverflow.ellipsis,
                       ),
                       const SizedBox(height: 2),
-                      Text(
+                      EmojiText(
                         status,
                         key: const Key('direct_call_status'),
                         style: text.timestamp.copyWith(color: colors.textMuted),
@@ -514,7 +514,7 @@ class _DirectCallCardState extends State<DirectCallCard> {
                     overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: 6),
-                  Text(
+                  EmojiText(
                     status,
                     key: const Key('direct_call_status'),
                     style: text.subtitle,

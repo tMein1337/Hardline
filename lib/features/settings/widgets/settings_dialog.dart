@@ -7,6 +7,7 @@ import '../../../theme/theme_context.dart';
 import '../../common/hoverable.dart';
 import '../../phone/phone_layout.dart';
 import '../settings_screen.dart' show FloatingSettingsTheme;
+import '../../common/emoji_text.dart';
 
 /// A small dialog in the look of the settings: a title, a body that scrolls
 /// when the window is too low for it, and the buttons at the bottom right.
@@ -156,7 +157,7 @@ class SettingsDialogText extends StatelessWidget {
   final bool small;
 
   @override
-  Widget build(BuildContext context) => Text(
+  Widget build(BuildContext context) => EmojiText(
     text,
     style: context.text.messageBody.copyWith(
       fontSize: context.text.sized(small ? 13 : 14),
@@ -265,14 +266,14 @@ class SettingsActionRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
+                EmojiText(
                   title,
                   style: context.text.messageBody.copyWith(
                     color: context.colors.textHeader,
                   ),
                 ),
                 if (subtitle case final line?)
-                  Text(line, style: settingsNoteStyle(context)),
+                  EmojiText(line, style: settingsNoteStyle(context)),
               ],
             ),
           ),
@@ -430,7 +431,7 @@ class SettingsValue extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Text(
+  Widget build(BuildContext context) => EmojiText(
     text,
     style: context.text.messageBody.copyWith(color: context.colors.textMuted),
   );

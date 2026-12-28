@@ -318,7 +318,7 @@ class _Zone extends StatelessWidget {
             child: Icon(Icons.view_sidebar_outlined, size: 26, color: color),
           ),
           const SizedBox(height: 10),
-          Text(
+          EmojiText(
             hint,
             textAlign: TextAlign.center,
             maxLines: 3,

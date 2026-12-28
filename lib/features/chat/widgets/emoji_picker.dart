@@ -396,8 +396,9 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
                       label: withSkinTone(emoji, tone),
                       onHover: () => _hoverEmoji(emoji, tone),
                       onTap: () => _pickEmoji(withSkinTone(emoji, tone)),
-                      child: Text(
+                      child: EmojiText(
                         withSkinTone(emoji, tone),
+                        symbolsToo: true,
                         style: const TextStyle(fontSize: 22),
                       ),
                     ),
@@ -571,7 +572,7 @@ class _CustomReaction extends StatelessWidget {
               color: colors.textMuted,
             ),
             Expanded(
-              child: Text(
+              child: EmojiText(
                 l10n.reactCustom(text),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -860,7 +861,7 @@ class _Footer extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
+                        EmojiText(
                           hover.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -869,7 +870,7 @@ class _Footer extends StatelessWidget {
                             fontWeight: FontWeight.w600,
                           ),
                         ),
-                        Text(
+                        EmojiText(
                           hover.detail,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,

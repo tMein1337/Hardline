@@ -667,7 +667,7 @@ class _FollowingPanel extends ConsumerWidget {
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                         ),
-                                        Text(
+                                        EmojiText(
                                           call == null
                                               ? person.userId
                                               : l10n.roomname(call.roomName),

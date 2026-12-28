@@ -108,7 +108,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   String get _scope =>
       composerScopeKey(widget.roomId, threadRootId: widget.threadRootId);
 
-  final _controller = EmojiEditingController();
+  final _controller = SpellingController();
   final _focus = FocusNode();
   bool _sending = false;
   bool _hadText = false;
@@ -916,6 +916,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
       chatPrefsProvider.select((p) => (p.spellCheck, p.spellCheckLanguage)),
     );
     return composerSpellCheck(
+      controller: _controller,
       enabled: enabled,
       language: language,
       underline: colors.danger,

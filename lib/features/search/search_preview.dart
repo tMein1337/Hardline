@@ -197,7 +197,7 @@ class _MessagePreviewState extends ConsumerState<_MessagePreview> {
           child: Row(
             children: [
               Expanded(
-                child: Text(
+                child: EmojiText(
                   '${r.place}  ·  ${searchDate(_message.timestamp)}',
                   style: text.username,
                   maxLines: 1,
@@ -407,7 +407,7 @@ class _PersonPreview extends ConsumerWidget {
                       ),
                       const SizedBox(width: 6),
                       Flexible(
-                        child: Text(
+                        child: EmojiText(
                           [
                             person.call != null ? l10n.call2 : presenceText,
                             if (status != null && status.isNotEmpty) status,
@@ -462,7 +462,7 @@ class _PersonPreview extends ConsumerWidget {
         ),
         const SizedBox(height: 12),
         if (common.isNotEmpty)
-          Text(
+          EmojiText(
             l10n.inCommonRooms(
               common.length > 4
                   ? '${common.take(4).join(l10n.listSeparator)} +${common.length - 4}'
@@ -511,7 +511,7 @@ class _CallPreview extends ConsumerWidget {
           call.room.name,
           style: text.title.copyWith(fontSize: text.sized(17)),
         ),
-        Text([?space, l10n.voiceRoom].join(' · '), style: text.timestamp),
+        EmojiText([?space, l10n.voiceRoom].join(' · '), style: text.timestamp),
         const SizedBox(height: 12),
         for (final p in people)
           Padding(
@@ -595,7 +595,7 @@ class _RoomPreview extends ConsumerWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  Text(
+                  EmojiText(
                     [
                       ?space,
                       if (members != null)

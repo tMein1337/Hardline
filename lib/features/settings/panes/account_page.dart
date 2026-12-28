@@ -708,7 +708,7 @@ class _HowOthersSeeYou extends StatelessWidget {
                     color: colors.textHeader.withValues(alpha: 0.05),
                     borderRadius: BorderRadius.circular(9),
                   ),
-                  child: Text(message, style: context.text.messageBody),
+                  child: EmojiText(message, style: context.text.messageBody),
                 ),
               const SizedBox(height: 4),
               // What the card offers others; inert here.

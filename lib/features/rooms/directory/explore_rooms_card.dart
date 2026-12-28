@@ -437,7 +437,7 @@ class _ExploreRoomsCardState extends ConsumerState<ExploreRoomsCard> {
 
     Widget note(String text, {Color? color}) => Padding(
       padding: const EdgeInsets.fromLTRB(24, 28, 24, 12),
-      child: Text(
+      child: EmojiText(
         text,
         textAlign: TextAlign.center,
         style: context.text.subtitle.copyWith(color: color),
@@ -1070,7 +1070,7 @@ class _Footer extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(
+            child: EmojiText(
               text,
               key: const Key('explore_footer'),
               style: context.text.timestamp,

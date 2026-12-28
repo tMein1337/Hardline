@@ -889,7 +889,7 @@ class _FullscreenState extends ConsumerState<_Fullscreen> {
                             horizontal: 12,
                             vertical: 6,
                           ),
-                          child: Text(
+                          child: EmojiText(
                             l10n.fullscreenLeaveHint(
                               tile.feed!.isScreenShare
                                   ? l10n.displaynameSScreen(

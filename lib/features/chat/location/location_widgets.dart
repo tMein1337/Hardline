@@ -58,7 +58,7 @@ class LocationCard extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
+                EmojiText(
                   location.description ??
                       (live ? l10n.theirLocation : l10n.location),
                   style: context.text.messageBody.copyWith(

@@ -443,7 +443,7 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
         : shown.isEmpty
         ? Padding(
             padding: const EdgeInsets.all(20),
-            child: Text(
+            child: EmojiText(
               l10n.noPinnedMessageContains(_search.text.trim()),
               textAlign: TextAlign.center,
               style: context.text.subtitle,

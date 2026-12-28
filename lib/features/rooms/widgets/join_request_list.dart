@@ -57,7 +57,7 @@ class _JoinRequestListState extends State<JoinRequestList> {
                 onTap: () => setState(() => _open.add(roomId)),
                 builder: (context, hovered) => Padding(
                   padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
-                  child: Text(
+                  child: EmojiText(
                     l10n.moreInRoom(
                       requests.length - 1,
                       requests.first.roomName,

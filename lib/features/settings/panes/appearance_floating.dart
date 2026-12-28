@@ -435,7 +435,7 @@ class _ThemeTile extends StatelessWidget {
             Row(
               children: [
                 Flexible(
-                  child: Text(
+                  child: EmojiText(
                     entry.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -507,7 +507,7 @@ class _ThemeActions extends ConsumerWidget {
           runSpacing: 8,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Text(
+            EmojiText(
               '${entry.name}:',
               style: context.text.timestamp.copyWith(color: colors.textMuted),
             ),

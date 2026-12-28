@@ -9,6 +9,7 @@ import '../../../core/util/open_link.dart';
 import '../../../theme/theme_context.dart';
 import 'room_widgets.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/emoji_text.dart';
 
 /// The room's widgets: Jitsi conferences, pads and pages that somebody
 /// pinned to it, as Element shows them beside the chat.
@@ -128,7 +129,7 @@ class _RoomWidgetsDialogState extends State<_RoomWidgetsDialog> {
     return showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(title),
+        title: EmojiText(title),
         content: SizedBox(
           width: 380,
           child: Column(
@@ -200,7 +201,10 @@ class _RoomWidgetsDialogState extends State<_RoomWidgetsDialog> {
                             : Icons.widgets_outlined,
                         color: colors.textMuted,
                       ),
-                      title: Text(item.label, style: context.text.messageBody),
+                      title: EmojiText(
+                        item.label,
+                        style: context.text.messageBody,
+                      ),
                       subtitle: Text(
                         [
                           (item.jitsiConference ?? Uri.tryParse(item.url))

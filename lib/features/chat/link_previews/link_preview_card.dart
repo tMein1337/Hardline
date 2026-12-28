@@ -193,7 +193,7 @@ class LinkPreviewCard extends ConsumerWidget {
                         mainAxisSize: MainAxisSize.min,
                         spacing: 2,
                         children: [
-                          Text(
+                          EmojiText(
                             preview.siteName ?? preview.url.host,
                             style: context.text.timestamp.copyWith(
                               color: colors.textMuted,

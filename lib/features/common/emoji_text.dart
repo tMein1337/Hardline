@@ -111,26 +111,40 @@ class EmojiText extends StatelessWidget {
 class EmojiEditingController extends TextEditingController {
   EmojiEditingController({super.text});
 
+  /// Parts of [text] with a look of their own, in order and not overlapping.
+  @protected
+  List<(TextRange, TextStyle)> get marks => const [];
+
   @override
   TextSpan buildTextSpan({
     required BuildContext context,
     TextStyle? style,
     required bool withComposing,
   }) {
-    final composing = value.composing;
-    if (!withComposing || !value.isComposingRangeValid) {
-      return TextSpan(style: style, children: emojiSpans(text));
+    final composing = withComposing && value.isComposingRangeValid
+        ? value.composing
+        : TextRange.empty;
+    final looks = [
+      for (final (range, look) in marks)
+        // What is being composed has its own underline.
+        if (range.end <= composing.start || range.start >= composing.end)
+          (range, look),
+      if (!composing.isCollapsed)
+        (composing, const TextStyle(decoration: TextDecoration.underline)),
+    ]..sort((a, b) => a.$1.start.compareTo(b.$1.start));
+
+    final children = <InlineSpan>[];
+    var done = 0;
+    for (final (range, look) in looks) {
+      if (range.start > done) {
+        children.addAll(emojiSpans(text.substring(done, range.start)));
+      }
+      children.addAll(emojiSpans(range.textInside(text), style: look));
+      done = range.end;
     }
-    return TextSpan(
-      style: style,
-      children: [
-        ...emojiSpans(composing.textBefore(text)),
-        ...emojiSpans(
-          composing.textInside(text),
-          style: const TextStyle(decoration: TextDecoration.underline),
-        ),
-        ...emojiSpans(composing.textAfter(text)),
-      ],
-    );
+    if (done < text.length || children.isEmpty) {
+      children.addAll(emojiSpans(text.substring(done)));
+    }
+    return TextSpan(style: style, children: children);
   }
 }

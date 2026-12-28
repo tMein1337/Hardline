@@ -17,6 +17,7 @@ import 'settings_layout.dart';
 import 'text_prompt.dart';
 import '../../../l10n/l10n.dart';
 import '../../common/notice.dart';
+import '../../common/emoji_text.dart';
 
 /// The theme list: one row per theme, with everything that can be done to one.
 ///
@@ -190,7 +191,7 @@ class _ThemeRow extends ConsumerWidget {
                   const SizedBox(width: 6),
                 ],
                 Expanded(
-                  child: Text(
+                  child: EmojiText(
                     entry.name,
                     style: active
                         ? context.text.channelNameActive
@@ -321,7 +322,7 @@ Future<void> deleteTheme(
     context: context,
     builder: (context) => AlertDialog(
       backgroundColor: colors.floatingSurface,
-      title: Text(l10n.deleteName2(entry.name), style: context.text.title),
+      title: EmojiText(l10n.deleteName2(entry.name), style: context.text.title),
       content: Text(
         [
           l10n.coloursLostUnlessHave,

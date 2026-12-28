@@ -107,7 +107,7 @@ class TemplateCardBody extends StatelessWidget {
             color: tint.withValues(alpha: 0.18),
             shape: context.shapes.rounded(8),
           ),
-          child: Text(
+          child: EmojiText(
             text.isEmpty ? text : text[0].toUpperCase() + text.substring(1),
             style: small.copyWith(color: tint, fontWeight: FontWeight.w700),
           ),
@@ -201,7 +201,7 @@ class TemplateThumbnail extends StatelessWidget {
                 color: colors.scrim,
                 shape: context.shapes.rounded(4),
               ),
-              child: Text(
+              child: EmojiText(
                 corner,
                 style: context.text.timestamp.copyWith(
                   color: colors.textHeader,
