@@ -647,6 +647,32 @@ void main() {
         expect(row.center.dy, inInclusiveRange(list.top, list.bottom));
       });
 
+      testWidgets('Tab scrolls back to the row it chooses', (tester) async {
+        await pumpLow(tester, 180);
+        await type(tester, ':al');
+        await tester.pump();
+        await tester.drag(find.byKey(card), const Offset(0, -150));
+        await tester.pumpAndSettle();
+        final row = find.byKey(
+          tester
+              .widget<SuggestionCard>(find.byKey(card))
+              .suggestions
+              .first
+              .key!,
+        );
+        final list = tester.getRect(find.byKey(card));
+        expect(tester.getRect(row).bottom, lessThan(list.top));
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        await tester.pump();
+        expect(selected(tester), 0);
+        expect(
+          tester.getRect(row).center.dy,
+          inInclusiveRange(list.top, list.bottom),
+        );
+      });
+
       testWidgets('Enter held after picking does nothing more', (tester) async {
         const key = LogicalKeyboardKey.enter;
         await pump(tester);

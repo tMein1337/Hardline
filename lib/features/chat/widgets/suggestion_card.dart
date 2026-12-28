@@ -141,9 +141,12 @@ class _SuggestionRowState extends State<_SuggestionRow> {
   @override
   void didUpdateWidget(_SuggestionRow oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // Typing on can move the chosen row, too.
+    // Typing on can move the chosen row, too, and the first may be scrolled away
+    // by the time it is chosen.
     if (widget.inView &&
-        (!oldWidget.inView || widget.index != oldWidget.index)) {
+        (!oldWidget.inView ||
+            widget.index != oldWidget.index ||
+            widget.selected && !oldWidget.selected)) {
       _scrollIntoView();
     }
   }
