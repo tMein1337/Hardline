@@ -15,6 +15,7 @@ import '../chat/chat_prefs.dart';
 import '../chat/composer_insert.dart';
 import '../chat/jump_answer.dart';
 import '../chat/message_drafts.dart';
+import '../shell/chat_windows.dart';
 import '../shell/selection_providers.dart';
 import '../shell/split_view.dart';
 
@@ -230,7 +231,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
       if (_of(userId) case final now?) _put(now._with(error: error));
       // It may have worked all the same, with only the answer lost.
       _settle(client);
-      return _became[chat.id];
+      return null;
     }
   }
 
@@ -253,13 +254,12 @@ class StartingChats extends Notifier<List<StartingChat>> {
       }
     }
     for (final chat in state.where((chat) => chat.failed).toList()) {
-      final roomId = client.getDirectChatFromUserId(chat.userId);
-      if (roomId != null && _isIn(client, roomId)) {
-        _handOver(chat.id, roomId);
-        continue;
-      }
-      final made = chat.roomId ?? _lostRoom(client, chat.userId);
-      if (made == null || !_isIn(client, made)) continue;
+      final made = [
+        client.getDirectChatFromUserId(chat.userId),
+        chat.roomId,
+        _lostRoom(client, chat.userId),
+      ].nonNulls.where((roomId) => _isIn(client, roomId)).firstOrNull;
+      if (made == null) continue;
       _put(chat._with(roomId: made, error: chat.error));
       unawaited(start(chat.userId));
     }
@@ -535,10 +535,16 @@ class StartingChats extends Notifier<List<StartingChat>> {
   void _handOver(String id, String roomId) {
     final drafts = ref.read(messageDraftsProvider.notifier);
     final typed = drafts.forRoom(id);
-    final composing = ref
-        .read(liveComposersProvider)
-        .all
-        .any((composer) => composer.scope == roomId && !composer.closing);
+    // Not counting the preview of the search, which is soon gone.
+    final open =
+        ref.read(visibleRoomIdsProvider).contains(roomId) ||
+        ref.read(roomsInWindowsProvider).contains(roomId);
+    final composing =
+        open &&
+        ref
+            .read(liveComposersProvider)
+            .all
+            .any((composer) => composer.scope == roomId && !composer.closing);
     if (typed.isNotEmpty &&
         composing &&
         !ref.read(chatPrefsProvider).keepDrafts) {

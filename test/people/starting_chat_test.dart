@@ -268,9 +268,10 @@ void main() {
     unawaited(message(tester));
     await step(tester);
     await tester.enterText(find.byKey(_field), 'Hey');
-    container.read(splitViewProvider.notifier)
-      ..openBeside(_id)
-      ..openFromList(spaceId: kHomeSpaceId, roomId: _made);
+    container.read(splitViewProvider.notifier).openBeside(_id);
+    container
+        .read(selectedRoomIdsProvider.notifier)
+        .select(spaceId: kHomeSpaceId, roomId: _made);
     await step(tester);
     await tester.enterText(find.byKey(const Key('composer_field')), 'Hi');
     await tester.pump(const Duration(seconds: 6));
@@ -375,6 +376,14 @@ void main() {
     unawaited(message(tester));
     await step(tester);
     openRoomIn(container, _made);
+    await step(tester);
+    expect(container.read(selectedRoomIdProvider), _id);
+    container.read(splitViewProvider.notifier)
+      ..openBeside(_made)
+      ..openFromList(spaceId: kHomeSpaceId, roomId: _lenaRoom);
+    await step(tester);
+    expect(container.read(splitViewProvider).roomId, _id);
+    container.read(splitViewProvider.notifier).moveToFirst();
     await step(tester);
     expect(container.read(selectedRoomIdProvider), _id);
     gate.complete();
@@ -613,9 +622,10 @@ void main() {
     unawaited(message(tester));
     await step(tester);
     await tester.enterText(find.byKey(_field), 'Hey');
-    container.read(splitViewProvider.notifier)
-      ..openBeside(_id)
-      ..openFromList(spaceId: kHomeSpaceId, roomId: _made);
+    container.read(splitViewProvider.notifier).openBeside(_id);
+    container
+        .read(selectedRoomIdsProvider.notifier)
+        .select(spaceId: kHomeSpaceId, roomId: _made);
     await step(tester);
     final field = find.byKey(const Key('composer_field'));
     await tester.enterText(field, 'Hi');

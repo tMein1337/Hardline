@@ -11,7 +11,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/app_layout.dart';
+import '../people/starting_chats.dart';
 import '../rooms/room_list_provider.dart';
+import '../spaces/space_summary.dart';
 import 'chat_windows.dart';
 import 'floating/dock_entries_provider.dart';
 import 'selection_providers.dart';
@@ -92,6 +94,7 @@ class SplitView extends Notifier<SplitViewState> {
   /// When the first pane shows it, it moves over: the first pane gets the
   /// room that was in the second, or the overview when there was none.
   void openBeside(String roomId) {
+    roomId = _standIn(roomId) ?? roomId;
     final wasFirst = roomId == ref.read(selectedRoomIdProvider);
     if (wasFirst && ref.read(phoneLayoutActiveProvider)) return;
     final before = state.roomId;
@@ -120,10 +123,17 @@ class SplitView extends Notifier<SplitViewState> {
     required String roomId,
     bool takeFocus = true,
   }) {
+    if (_standIn(roomId) case final id?) {
+      return open(spaceId: kHomeSpaceId, roomId: id, takeFocus: takeFocus);
+    }
     if (showIfSecond(roomId, takeFocus: takeFocus)) return;
     ref.read(selectedSpaceIdProvider.notifier).select(spaceId);
     openFromList(spaceId: spaceId, roomId: roomId, takeFocus: takeFocus);
   }
+
+  /// What stands for [roomId] while its direct chat is still being made.
+  String? _standIn(String roomId) =>
+      ref.read(startingRoomsProvider)[roomId]?.id;
 
   /// When [roomId] is the one in the second pane, gives that the focus and
   /// answers true: whoever wanted to open it has nothing left to do.
@@ -222,6 +232,7 @@ class SplitView extends Notifier<SplitViewState> {
     required String roomId,
     bool takeFocus = true,
   }) {
+    roomId = _standIn(roomId) ?? roomId;
     if (showIfSecond(roomId, takeFocus: takeFocus)) return;
     if (takeFocus) focus(second: false);
     ref
@@ -312,7 +323,8 @@ bool openAside(WidgetRef ref, String roomId) {
     return true;
   }
   // Where there are no chat windows (macOS), beside the current chat.
-  if (opensInWindow() && !kIsWeb) {
+  final starting = ref.read(startingRoomsProvider).containsKey(roomId);
+  if (opensInWindow() && !kIsWeb && !starting) {
     final name = ref.read(roomHeaderProvider(roomId))?.name ?? roomId;
     windows.open(roomId, roomName: name);
     return true;

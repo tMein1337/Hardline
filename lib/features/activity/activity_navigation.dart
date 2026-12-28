@@ -15,7 +15,6 @@ import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
 import '../../core/providers/injected_providers.dart';
 import '../chat/highlight_provider.dart';
-import '../people/starting_chats.dart';
 import '../shell/chat_windows.dart';
 import '../shell/selection_providers.dart';
 import '../shell/split_view.dart';
@@ -49,9 +48,6 @@ void _openRoom(
   String? listedIn,
   bool takeFocus = true,
 }) {
-  if (read(startingRoomsProvider)[roomId] case final chat?) {
-    return _openRoom(read, chat.id, takeFocus: takeFocus);
-  }
   // A room in a window of its own is read there; the main window keeps what
   // it shows.
   final windows = read(chatWindowsProvider.notifier);
