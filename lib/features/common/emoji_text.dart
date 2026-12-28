@@ -21,12 +21,15 @@ final _emoji = RegExp(
 );
 const _one =
     r'\p{Extended_Pictographic}'
-    r'(?:\u{FE0F}|\p{Emoji_Modifier})?[\u{E0020}-\u{E007F}]*';
+    '(?:\\u{FE0F}|$_skinTone)?'
+    r'[\u{E0020}-\u{E007F}]*';
+const _skinTone = r'[\u{1F3FB}-\u{1F3FF}]';
 
 /// What makes a match of [_emoji] a picture rather than a plain symbol: a lone
 /// ❤ or ▶ is text until U+FE0F or a skin tone follows.
 final _picture = RegExp(
-  '[\u{FE0F}\u{200D}\u{20E3}\u{1F3FB}-\u{1F3FF}]|\\p{Emoji_Presentation}',
+  r'[\u{FE0F}\u{200D}\u{20E3}]|\p{Emoji_Presentation}'
+  '|$_skinTone',
   unicode: true,
 );
 
