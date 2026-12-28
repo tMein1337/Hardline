@@ -103,6 +103,10 @@ timeline beside it.
 Picking a room or person in search puts the caret in the composer of that chat
 (`chat/composer_focus.dart`), except in the phone layout.
 
+The composer often appears only after the chat opens, so the search leaves a
+request that it picks up. The request lapses after five seconds, or once
+somebody types elsewhere.
+
 ## Answering after a jump
 
 Picking a message in search (Ctrl+K) also puts the caret in the composer, set
