@@ -203,8 +203,11 @@ class StartingChats extends Notifier<List<StartingChat>> {
     final client = session.client;
     final userId = chat.userId;
     try {
-      final before =
-          await _invitedTo(client, userId) ?? await _madeBefore(session, chat);
+      final ready = chat.roomId;
+      final before = ready != null && _isIn(client, ready)
+          ? ready
+          : await _invitedTo(client, userId) ??
+                await _madeBefore(session, chat);
       if (_gone(session)) return null;
       final roomId = before ?? await _create(session, userId);
       if (_gone(session)) return null;
@@ -445,7 +448,9 @@ class StartingChats extends Notifier<List<StartingChat>> {
     Future<void> learn() async {
       for (var tries = 0; tries < 3 && !_known(client, userId); tries++) {
         if (tries > 0) await Future<void>.delayed(const Duration(seconds: 2));
-        await client.updateUserDeviceKeys(additionalUsers: {userId});
+        try {
+          await client.updateUserDeviceKeys(additionalUsers: {userId});
+        } catch (_) {}
       }
     }
 
@@ -567,6 +572,8 @@ class StartingChats extends Notifier<List<StartingChat>> {
     }
   }
 
+  bool isStarting(String userId) => _running.containsKey(userId);
+
   /// The direct chat made for [userId] that the sync does not call one yet.
   String? justMade(String userId) {
     final roomId = _became[startingChatId(userId)];
@@ -640,6 +647,14 @@ class StartingChats extends Notifier<List<StartingChat>> {
 
 final startingChatsProvider =
     NotifierProvider<StartingChats, List<StartingChat>>(StartingChats.new);
+
+/// The rooms of chats still being made. Nobody is to write in one yet: the
+/// devices of the person may not be known, and it is listed as the chat.
+final startingRoomsProvider = Provider<Map<String, StartingChat>>(
+  (ref) => {
+    for (final chat in ref.watch(startingChatsProvider)) ?chat.roomId: chat,
+  },
+);
 
 /// The chat being made that [id] stands for, if any.
 final startingChatProvider = Provider.family<StartingChat?, String>(

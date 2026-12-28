@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/matrix/group_chats.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/activity/activity_navigation.dart';
 import 'package:hardline/features/chat/chat_prefs.dart';
 import 'package:hardline/features/chat/message_drafts.dart';
 import 'package:hardline/features/people/person_actions.dart';
@@ -17,6 +18,7 @@ import 'package:hardline/features/phone/phone_call.dart';
 import 'package:hardline/features/phone/phone_layout.dart';
 import 'package:hardline/features/phone/phone_shell.dart';
 import 'package:hardline/features/shell/app_shortcuts.dart';
+import 'package:hardline/features/shell/floating/dock_entries_provider.dart';
 import 'package:hardline/features/shell/floating/floating_shell.dart';
 import 'package:hardline/features/shell/recent_rooms.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
@@ -101,6 +103,19 @@ void main() {
     _sofia,
     name: 'Sofia',
   );
+
+  /// An invite to a direct chat, from [_sofia].
+  void invited(String theirs) {
+    client.addRoom(theirs, membership: Membership.invite);
+    client.state(
+      theirs,
+      EventTypes.RoomMember,
+      {'membership': 'invite', 'is_direct': true},
+      stateKey: client.userID!,
+      sender: _sofia,
+    );
+    client.synced();
+  }
 
   testWidgets('opens at once, and goes on as the room with what was typed', (
     tester,
@@ -341,6 +356,48 @@ void main() {
     expect(client.directChats[_sofia], [_made]);
   });
 
+  testWidgets('nothing leads into the room before the devices are known', (
+    tester,
+  ) async {
+    client.withKeys.add(_sofia);
+    final gate = client.keysGate = Completer<void>();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    expect(client.directChats[_sofia], [_made]);
+    expect(find.byKey(_tile), findsOneWidget);
+    expect(
+      container.read(floatingRoomListProvider(kHomeSpaceId)).items.map((r) {
+        return r.id;
+      }),
+      [_lenaRoom],
+    );
+    unawaited(message(tester));
+    await step(tester);
+    openRoomIn(container, _made);
+    await step(tester);
+    expect(container.read(selectedRoomIdProvider), _id);
+    gate.complete();
+    await step(tester);
+    expect(container.read(selectedRoomIdProvider), _made);
+  });
+
+  testWidgets('its own room goes before an invite that cannot be joined', (
+    tester,
+  ) async {
+    final gate = client.arrivalGate = Completer<void>();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    await tester.pump(const Duration(seconds: 31));
+    await step(tester);
+    client.refuse['join'] = FakeMatrixClient.forbidden();
+    invited('!theirs:example.org');
+    gate.complete();
+    await step(tester);
+    expect(container.read(selectedRoomIdProvider), _made);
+  });
+
   testWidgets('asks again for devices the SDK could not get', (tester) async {
     client
       ..withKeys.add(_sofia)
@@ -410,19 +467,6 @@ void main() {
     expect(find.byKey(_tile), findsNothing);
     expect(container.read(selectedRoomIdProvider), isNull);
   });
-
-  /// An invite to a direct chat, from [_sofia].
-  void invited(String theirs) {
-    client.addRoom(theirs, membership: Membership.invite);
-    client.state(
-      theirs,
-      EventTypes.RoomMember,
-      {'membership': 'invite', 'is_direct': true},
-      stateKey: client.userID!,
-      sender: _sofia,
-    );
-    client.synced();
-  }
 
   testWidgets('an invite that is dead does not stand in the way', (
     tester,

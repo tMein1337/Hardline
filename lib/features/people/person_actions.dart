@@ -45,8 +45,10 @@ Future<String?> messagePerson(
   void open(String roomId) =>
       openRoomIn(providers, roomId, spaceId: kHomeSpaceId);
   final starting = providers.read(startingChatsProvider.notifier);
-  if (client.getDirectChatFromUserId(userId) ?? starting.justMade(userId)
-      case final roomId?) {
+  final there = starting.isStarting(userId)
+      ? null
+      : client.getDirectChatFromUserId(userId) ?? starting.justMade(userId);
+  if (there case final roomId?) {
     open(roomId);
     return roomId;
   }
