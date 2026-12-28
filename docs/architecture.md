@@ -319,6 +319,12 @@ the key backup on the homeserver.
   person's own, up to 200% together (`playbackVolume`), and scales call sounds,
   ringing and direct calls. WebRTC measures remote levels after this gain, so
   `AudioLevelSampler` divides it out again for the speaking rings.
+- **Sound quality in the log:** `call_quality.dart` reads WebRTC's statistics
+  every ten seconds and logs `[voice] quality:` lines: the route (direct or
+  relayed, UDP or TCP, round trip) and per stream data rate, packet loss,
+  jitter, jitter buffer delay and concealment. Once in full early in a call,
+  then only streams with 2% loss or 150 ms in the buffer, each once a minute;
+  everything with "Log call connection details" on.
 - **Screen sharing:** through `flutter_webrtc`; on Windows with the shared
   app's audio, on Wayland through `linux/screencast/`, with the audio of every
   program but Hardline (`app_audio.cc`). WebRTC processes audio the way the
