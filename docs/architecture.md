@@ -291,6 +291,10 @@ the key backup on the homeserver.
   plus Hardline's own noise gate (`noise_gate.dart`) and push-to-talk.
   Changes apply to the running call, except the bitrate: it is read on joining,
   and the settings say so while the two differ (`callMicBitrateKbps`).
+- **Echo cancellation:** WebRTC's own, on Windows too, because the one built into
+  Windows only records at 16 kHz. It knows only the sound Hardline plays, so on
+  speakers the others can hear what other programs play. See
+  `third_party/README.md`.
 - **Audio devices:** WebRTC goes back to the system defaults each time its audio
   devices wake, so joining keeps them awake from selecting the chosen ones until
   the microphone is published (`audio_device_wake.dart`). On Windows, "System

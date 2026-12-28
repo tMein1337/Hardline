@@ -161,6 +161,10 @@ class FlutterWebRTCBase {
   scoped_refptr<RTCDesktopDevice> desktop_device_;
   scoped_refptr<RTCAudioProcessing> audio_processing_;
   RTCConfiguration configuration_;
+  // Hardline patch: how the microphone was last opened. libwebrtc processes
+  // audio in one place and lets the track published last decide how, so the
+  // sound of a shared screen has to ask for the same.
+  RTCAudioOptions microphone_options_;
 
   std::map<std::string, scoped_refptr<libwebrtc::KeyProvider>> key_providers_;
   std::map<std::string, scoped_refptr<RTCPeerConnection>> peerconnections_;
