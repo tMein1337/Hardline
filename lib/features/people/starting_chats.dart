@@ -116,6 +116,7 @@ class _Left {
     required this.invites,
     required this.roomsBefore,
     required this.filed,
+    required this.unsure,
   });
 
   final List<StartingChat> chats;
@@ -124,6 +125,7 @@ class _Left {
   final Map<String, String> invites;
   final Map<String, Set<String>> roomsBefore;
   final Map<String, String> filed;
+  final Set<String> unsure;
   final typed = <String, String>{};
 }
 
@@ -161,8 +163,12 @@ class StartingChats extends Notifier<List<StartingChat>> {
   /// Since when the chat such a room was for is closed.
   final _closed = <String, DateTime>{};
 
-  /// The rooms that may be encrypted, with no way to tell yet.
+  /// The rooms that are to be encrypted, or may be. Written in before the sync
+  /// says so, a message would go out in the clear.
   final _unsure = <String>{};
+
+  /// The chats closed before their room was there, by room.
+  final _closedEarly = <String, StartingChat>{};
 
   /// The rooms made without encryption.
   final _plain = <String>{};
@@ -213,6 +219,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
             invites: {..._invites},
             roomsBefore: {..._roomsBefore},
             filed: {..._filed},
+            unsure: {..._unsure},
           );
     if (last != null && left != null) _kept[last] = left;
     final syncs = client.onSync.stream.listen((_) => _settle(client));
@@ -251,12 +258,14 @@ class StartingChats extends Notifier<List<StartingChat>> {
     _waitedFor.clear();
     _closed.clear();
     _unsure.clear();
+    _closedEarly.clear();
     _plain.clear();
     _invites.clear();
     // A room may have been made or joined without its answer getting here.
     _making.addAll(kept?.making ?? const {});
     _invites.addAll(kept?.invites ?? const {});
     _made.addAll(kept?.made ?? const {});
+    _unsure.addAll(kept?.unsure ?? const {});
     _roomsBefore.addAll(kept?.roomsBefore ?? const {});
     _refusals.clear();
     _calls.clear();
@@ -358,6 +367,17 @@ class StartingChats extends Notifier<List<StartingChat>> {
       _invites.remove(roomId);
       _markClosed(_session, userId, roomId);
     }
+    _unsure.removeWhere((roomId) => _isEncryptedHere(client, roomId));
+    // Back in the list for as long as nobody is to write in the room.
+    for (final MapEntry(key: roomId, value: chat) in [
+      ..._closedEarly.entries,
+    ]) {
+      if (!_isIn(client, roomId)) continue;
+      _closedEarly.remove(roomId);
+      if (_unsure.contains(roomId) && _of(chat.userId) == null) {
+        state = [chat, ...state];
+      }
+    }
     final now = clock();
     // Made after its chat was closed, with the answer lost.
     for (final userId in [..._roomsBefore.keys]) {
@@ -388,7 +408,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
       final there = _there(client, chat);
       if (there == null) continue;
       // Would only fail the same way, and hide that it did.
-      if (_unsure.contains(there) && !_isEncryptedHere(client, there)) continue;
+      if (_unsure.contains(there)) continue;
       _put(chat._with(roomId: there, error: chat.error));
       unawaited(start(chat.userId));
     }
@@ -558,7 +578,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
           .then(
             (roomId) {
               answered();
-              if (!encrypt) _plain.add(roomId);
+              (encrypt ? _unsure : _plain).add(roomId);
               _madeRoom(session, userId, roomId);
             },
             onError: (Object error) {
@@ -815,8 +835,13 @@ class StartingChats extends Notifier<List<StartingChat>> {
   void dismiss(StartingChat chat) {
     ref.read(messageDraftsProvider.notifier).clear(chat.id);
     ref.read(splitViewProvider.notifier).replace(chat.id, null);
-    // Stays in the list: as an ordinary room, it could be written in.
-    if (_unsure.contains(chat.roomId)) return;
+    final client = ref.read(clientProvider);
+    if (chat.roomId case final roomId?
+        when _unsure.contains(roomId) && !_isEncryptedHere(client, roomId)) {
+      // Stays in the list: as an ordinary room, it could be written in.
+      if (_isIn(client, roomId)) return;
+      _closedEarly[roomId] = chat;
+    }
     _remove(chat.id);
     if (_roomsBefore.containsKey(chat.userId)) _closed[chat.userId] = clock();
     _toldOf(null, id: chat.id);

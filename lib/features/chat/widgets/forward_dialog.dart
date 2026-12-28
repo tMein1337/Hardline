@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../people/starting_chats.dart';
 import '../../rooms/widgets/room_avatar.dart';
 import '../../../core/matrix/group_chats.dart';
 import '../../../core/providers/injected_providers.dart';
@@ -70,11 +71,13 @@ class _ForwardDialogState extends ConsumerState<ForwardDialog> {
     final colors = context.colors;
     ref.watch(matrixTickProvider);
     final client = ref.watch(clientProvider);
+    final starting = ref.watch(startingRoomsProvider);
     final query = _query.trim().toLowerCase();
 
     final rooms = [
       for (final room in forwardTargets(client, widget.shown))
-        (room: room, name: displaySafeName(room.shownName())),
+        if (!starting.containsKey(room.id))
+          (room: room, name: displaySafeName(room.shownName())),
     ];
     final matches = [
       for (final entry in rooms)

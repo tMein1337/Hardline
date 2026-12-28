@@ -219,6 +219,29 @@ void main() {
     expect(container.read(selectedRoomIdProvider), _made);
   });
 
+  testWidgets('a room that comes unencrypted after Close is not offered', (
+    tester,
+  ) async {
+    client
+      ..withKeys.add(_sofia)
+      ..arrivalGate = Completer<void>()
+      ..encryptionGate = Completer<void>();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    await tester.pump(const Duration(seconds: 31));
+    await step(tester);
+    await tester.tap(find.byKey(const Key('starting_chat_close')));
+    await step(tester);
+    expect(container.read(startingChatsProvider), isEmpty);
+    client.arrivalGate!.complete();
+    await step(tester);
+    expect(container.read(startingRoomsProvider), contains(_made));
+    client.encryptionGate!.complete();
+    await step(tester);
+    expect(container.read(startingRoomsProvider), isEmpty);
+  });
+
   testWidgets('opens an unencrypted room without asking about it', (
     tester,
   ) async {
