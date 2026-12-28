@@ -146,7 +146,8 @@ class _JoinRequestRowState extends ConsumerState<_JoinRequestRow> {
     final text = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Anybody can call themselves anything; the id is who it is.
+        // Anybody can call themselves anything; the id is who it is. The line
+        // on Home is too long to name it as well.
         AppTooltip(
           message: knock.userId,
           child: Text.rich(

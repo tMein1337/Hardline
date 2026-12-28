@@ -344,6 +344,66 @@ void main() {
       expect(knock!.reason, 'evil lines');
     });
 
+    test('a renamed request that was waiting already is not new', () async {
+      final gate = client.membersGate = Completer();
+      final c = container();
+      final arrived = <String>[];
+      c
+          .read(joinRequestLogProvider.notifier)
+          .arrivals
+          .listen((a) => arrived.add(a.$2.userId));
+      await pumpEventQueue();
+      client.stateEvent(
+        space,
+        member(_kai, Membership.knock, before: Membership.knock),
+      );
+      await pumpEventQueue();
+      expect(asking(c), [_kai]);
+      expect(arrived, isEmpty);
+      gate.complete();
+    });
+
+    test(
+      'one asking anew is noticed without word of what was before',
+      () async {
+        waiting([member(_kai, Membership.knock)]);
+        final c = container();
+        final arrived = <String>[];
+        c
+            .read(joinRequestLogProvider.notifier)
+            .arrivals
+            .listen((a) => arrived.add(a.$2.userId));
+        await pumpEventQueue();
+        waiting([member(_kai, Membership.knock, minute: 9)]);
+        client.stateEvent(space, member(_mara, Membership.join), limited: true);
+        await pumpEventQueue();
+        expect(arrived, [_kai]);
+      },
+    );
+
+    test('who asked before the rule changed is found after a start', () async {
+      space.setState(
+        Event.fromMatrixEvent(
+          MatrixEvent(
+            type: EventTypes.RoomJoinRules,
+            content: {'join_rule': 'invite'},
+            senderId: _me,
+            stateKey: '',
+            eventId: r'$rule',
+            originServerTs: DateTime(2026),
+            unsigned: {
+              'prev_content': {'join_rule': 'knock'},
+            },
+          ),
+          space,
+        ),
+      );
+      waiting([member(_kai, Membership.knock)]);
+      final c = container();
+      await pumpEventQueue();
+      expect(asking(c), [_kai]);
+    });
+
     test('somebody ignored asks in vain', () async {
       client.accountData['m.ignored_user_list'] = BasicEvent(
         type: 'm.ignored_user_list',

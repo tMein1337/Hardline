@@ -6,6 +6,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' show ClientException;
 import 'package:matrix/matrix.dart';
 
 import '../../core/matrix/group_chats.dart';
@@ -162,16 +163,28 @@ class JoinRequestLog extends Notifier<Knocks> {
   }
 
   /// Whether [event], which is somebody asking, is a request of its own and
-  /// not a change to one, such as another name. [before] is the one on record,
-  /// whose end this client may have missed.
-  static bool _asksAnew(MatrixEvent event, Knock? before) {
-    if (before == null) return true;
-    final previous =
-        (event.prevContent ??
-                event.unsigned?.tryGetMap<String, Object?>('prev_content'))
-            ?.tryGet<String>('membership');
-    return previous != null && previous != Membership.knock.name;
+  /// not a change to one, such as another name.
+  ///
+  /// [before] is the one on record, whose end this client may have missed;
+  /// [unsynced] says that no sync brought it. With [allKnown], one that is not
+  /// on record was not there before.
+  static bool _asksAnew(
+    MatrixEvent event,
+    Knock knock,
+    Knock? before, {
+    required bool allKnown,
+    bool unsynced = false,
+  }) {
+    final previous = _previous(event)?.tryGet<String>('membership');
+    if (previous == Membership.knock.name) return before == null && allKnown;
+    if (previous != null || before == null || unsynced) return true;
+    // Not said, as homeservers may. Then it is a change if something changed.
+    return knock.name == before.name && knock.avatarMxc == before.avatarMxc;
   }
+
+  static Map<String, Object?>? _previous(MatrixEvent event) =>
+      event.prevContent ??
+      event.unsigned?.tryGetMap<String, Object?>('prev_content');
 
   void _onSync(SyncUpdate update) {
     final next = {...state};
@@ -205,7 +218,15 @@ class JoinRequestLog extends Notifier<Knocks> {
             final renamed = arrived.length < pending;
             if (knock == null) continue;
             next[roomId]![userId] = knock;
-            if (renamed || announce && _asksAnew(event, before)) {
+            if (renamed ||
+                announce &&
+                    _asksAnew(
+                      event,
+                      knock,
+                      before,
+                      allKnown: _loaded.contains(roomId),
+                      unsynced: unsynced,
+                    )) {
               arrived.add((roomId, knock));
             }
         }
@@ -246,12 +267,9 @@ class JoinRequestLog extends Notifier<Knocks> {
         final room = _client.getRoomById(roomId);
         if (room == null || room.isDirectChat || !canInvite(room)) continue;
         try {
-          final rule = await _joinRule(room);
+          final asked = await _canBeAsked(room);
           if (stale()) return;
-          // Who asked before the rule was changed may still be waiting.
-          if (rule != JoinRules.knock.text &&
-              rule != JoinRules.knockRestricted.text &&
-              !state.containsKey(roomId)) {
+          if (!asked && !state.containsKey(roomId)) {
             continue;
           }
           _asked = roomId;
@@ -272,7 +290,8 @@ class JoinRequestLog extends Notifier<Knocks> {
             if (knock == null || _changed.contains(knock.userId)) continue;
             knocks[knock.userId] = knock;
             final before = known[knock.userId];
-            if (knock != before && _asksAnew(event, before)) {
+            if (knock != before &&
+                _asksAnew(event, knock, before, allKnown: true)) {
               found.add((roomId, knock));
             }
           }
@@ -296,14 +315,16 @@ class JoinRequestLog extends Notifier<Knocks> {
             continue;
           }
           _queue.add(roomId);
-          if (error is! MatrixException) return;
+          // No connection, for any room.
+          if (error is ClientException || error is TimeoutException) return;
           final times = _failed[roomId]?.times ?? 0;
           _failed[roomId] = (
             times: times + 1,
             retry: now().add(
               Duration(
                 milliseconds:
-                    error.retryAfterMs ?? 10000 * (1 << min(times, 6)),
+                    (error is MatrixException ? error.retryAfterMs : null) ??
+                    10000 * (1 << min(times, 6)),
               ),
             ),
           );
@@ -316,9 +337,10 @@ class JoinRequestLog extends Notifier<Knocks> {
     }
   }
 
-  /// Who can join [room]. One that came in before Hardline had the SDK read
-  /// this at the start is only in the store.
-  Future<String?> _joinRule(Room room) async {
+  /// Whether people can ask to join [room], or could until its join rule was
+  /// last changed: they may still be waiting. A rule that came in before
+  /// Hardline had the SDK read it at the start is only in the store.
+  Future<bool> _canBeAsked(Room room) async {
     final event =
         room.getState(EventTypes.RoomJoinRules) ??
         (room.partial
@@ -327,7 +349,12 @@ class JoinRequestLog extends Notifier<Knocks> {
                 room,
               )).where((e) => e.type == EventTypes.RoomJoinRules).firstOrNull
             : null);
-    return event?.content.tryGet<String>('join_rule');
+    return [event?.content, if (event is MatrixEvent) _previous(event)].any(
+      (content) => const [
+        'knock',
+        'knock_restricted',
+      ].contains(content?.tryGet<String>('join_rule')),
+    );
   }
 }
 

@@ -541,7 +541,9 @@ class FakeMatrixClient extends Client {
           senderId: loaded.senderId,
           stateKey: loaded.stateKey,
           eventId: '\$member${++_events}',
-          originServerTs: DateTime(2026),
+          originServerTs: loaded is MatrixEvent
+              ? loaded.originServerTs
+              : DateTime(2026),
         ),
       ...?unloadedMembers[roomId],
     ];
