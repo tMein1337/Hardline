@@ -8,7 +8,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
 import '../../core/matrix/group_chats.dart';
-import '../../core/matrix/room_capabilities.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/util/display_name.dart';
 import '../../l10n/l10n.dart';
@@ -124,8 +123,8 @@ final messageNotificationsProvider = Provider<void>((ref) {
   /// were read elsewhere without asking the platform for every room.
   final showing = <String>{};
 
-  /// The same for requests to join, with the person who asked.
-  final showingRequests = <String, String>{};
+  /// The same for requests to join, with who asked. It names the last of them.
+  final showingRequests = <String, List<Knock>>{};
 
   // Quiet hours count even where they left the status alone ("Appear
   // offline").
@@ -162,11 +161,22 @@ final messageNotificationsProvider = Provider<void>((ref) {
 
   // No push rule is about requests to join, so these do not come with the
   // events above.
+  void showRequest(String roomId, Room room, Knock knock) => unawaited(
+    sink.show(
+      NotificationContent(
+        roomId: roomId,
+        title: displaySafeName(room.shownName(), fallback: roomId),
+        body: l10n.nameWantsToJoin(knock.name),
+        isJoinRequest: true,
+      ),
+    ),
+  );
+
   void onRequest((String, Knock) request) {
     final (roomId, knock) = request;
     final room = client.getRoomById(roomId);
     if (room == null ||
-        !canInvite(room) ||
+        !canAnswerRequests(room) ||
         client.ignoredUsers.contains(knock.userId) ||
         client.allPushNotificationsMuted ||
         ref.read(roomNotifyLevelProvider(roomId)) == RoomNotifyLevel.off ||
@@ -180,17 +190,12 @@ final messageNotificationsProvider = Provider<void>((ref) {
         )) {
       return;
     }
-    showingRequests[roomId] = knock.userId;
-    unawaited(
-      sink.show(
-        NotificationContent(
-          roomId: roomId,
-          title: displaySafeName(room.shownName(), fallback: roomId),
-          body: l10n.nameWantsToJoin(knock.name),
-          isJoinRequest: true,
-        ),
-      ),
-    );
+    showingRequests[roomId] = [
+      for (final other in showingRequests[roomId] ?? const <Knock>[])
+        if (other.userId != knock.userId) other,
+      knock,
+    ];
+    showRequest(roomId, room, knock);
   }
 
   final requests = ref
@@ -199,12 +204,24 @@ final messageNotificationsProvider = Provider<void>((ref) {
       .listen(onRequest);
   // Answered here or by somebody else.
   ref.listen(joinRequestLogProvider, (_, knocks) {
-    for (final MapEntry(key: roomId, value: userId) in [
+    for (final MapEntry(key: roomId, value: asked) in [
       ...showingRequests.entries,
     ]) {
-      if (knocks[roomId]?.containsKey(userId) ?? false) continue;
-      showingRequests.remove(roomId);
-      unawaited(sink.cancelRoom(joinRequestsKey(roomId)));
+      final waiting = <Knock>[
+        for (final knock in asked)
+          if (knocks[roomId]?.containsKey(knock.userId) ?? false) knock,
+      ];
+      final room = client.getRoomById(roomId);
+      if (waiting.isEmpty || room == null) {
+        showingRequests.remove(roomId);
+        unawaited(sink.cancelRoom(joinRequestsKey(roomId)));
+        continue;
+      }
+      showingRequests[roomId] = waiting;
+      if (waiting.last.userId != asked.last.userId) {
+        // Whoever it named is gone, and it hid that others wait.
+        showRequest(roomId, room, waiting.last);
+      }
     }
   });
 

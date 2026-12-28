@@ -96,6 +96,10 @@ class Knock {
       Object.hash(userId, name, avatarMxc, reason, askedAt, changedAt);
 }
 
+/// Whether this account can let people into [room]. Not into one that was
+/// upgraded: nobody is there any more.
+bool canAnswerRequests(Room room) => !room.isExtinct && canInvite(room);
+
 /// Who is asking to join, by room and then by user id.
 typedef Knocks = Map<String, Map<String, Knock>>;
 
@@ -316,7 +320,7 @@ class JoinRequestLog extends Notifier<Knocks> {
         if (roomId == null) break;
         _queue.remove(roomId);
         final room = client.getRoomById(roomId);
-        if (room == null || !canInvite(room)) continue;
+        if (room == null || !canAnswerRequests(room)) continue;
         try {
           final asked = await _canBeAsked(room);
           if (stale()) return;
@@ -472,7 +476,8 @@ final joinRequestsProvider = Provider<ListSnapshot<JoinRequest>>((ref) {
   return ListSnapshot(
     [
       for (final MapEntry(key: roomId, value: asking) in knocks.entries)
-        if (client.getRoomById(roomId) case final room? when canInvite(room))
+        if (client.getRoomById(roomId) case final room?
+            when canAnswerRequests(room))
           for (final knock in asking.values)
             if (!ignored.contains(knock.userId))
               JoinRequest(

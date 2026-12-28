@@ -238,15 +238,19 @@ void main() {
       expect(sink.shown, isEmpty);
     });
 
-    Future<void> knock(Membership membership) async {
+    Future<void> knock(
+      Membership membership, {
+      String user = '@kai:x',
+      String name = 'Kai',
+    }) async {
       client.stateEvent(
         room,
         MatrixEvent(
           type: EventTypes.RoomMember,
-          content: {'membership': membership.name, 'displayname': 'Kai'},
-          senderId: '@kai:x',
-          stateKey: '@kai:x',
-          eventId: '\$${membership.name}',
+          content: {'membership': membership.name, 'displayname': name},
+          senderId: user,
+          stateKey: user,
+          eventId: '\$${membership.name}$user',
           originServerTs: DateTime(2026),
         ),
       );
@@ -263,6 +267,16 @@ void main() {
       expect(shown.id, isNot(notificationIdForRoom(_room)));
 
       await knock(Membership.invite);
+      expect(sink.cancelled, [joinRequestsKey(_room)]);
+    });
+
+    test('goes on about who still waits', () async {
+      await knock(Membership.knock);
+      await knock(Membership.knock, user: '@mara:x', name: 'Mara');
+      await knock(Membership.invite, user: '@mara:x', name: 'Mara');
+      expect(sink.shown.last.body, 'Kai wants to join');
+      expect(sink.cancelled, isEmpty);
+      await knock(Membership.leave);
       expect(sink.cancelled, [joinRequestsKey(_room)]);
     });
 

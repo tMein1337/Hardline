@@ -10,10 +10,10 @@ import '../../activity/widgets/user_context_menu.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
 import '../../notifications/push_routes.dart';
-import '../../phone/phone_layout.dart';
 import '../../settings/widgets/settings_dialog.dart';
 import '../../settings/widgets/settings_layout.dart';
 import '../room_admin.dart';
+import '../join_requests.dart';
 import '../room_members.dart';
 import 'join_request_list.dart';
 import 'room_general_section.dart' show DangerTextButton;
@@ -103,18 +103,33 @@ class _RoomMembersSectionState extends ConsumerState<RoomMembersSection> {
   }
 
   /// Not asked about first: nothing is lost, they can ask again.
-  Future<void> _decline(RoomMember member) async {
-    await widget.run(
+  Future<void> _decline(RoomMember member) => _answer(
+    member,
+    () => widget.run(
       () => ref.read(roomAdminProvider).kick(widget.roomId, member.userId),
       done: l10n.nameDeclined(member.name),
-    );
-  }
+    ),
+  );
 
-  Future<void> _admit(RoomMember member) async {
-    await widget.run(
+  Future<void> _admit(RoomMember member) => _answer(
+    member,
+    () => widget.run(
       () => ref.read(roomAdminProvider).admit(widget.roomId, member.userId),
       done: l10n.nameLet(member.name),
-    );
+    ),
+  );
+
+  /// Requests with an answer that sync has not brought yet.
+  final _answered = <(String userId, DateTime? askedAt)>{};
+
+  (String, DateTime?) _requestOf(RoomMember member) => (
+    member.userId,
+    ref.read(joinRequestLogProvider)[widget.roomId]?[member.userId]?.askedAt,
+  );
+
+  Future<void> _answer(RoomMember member, Future<bool> Function() run) async {
+    final request = _requestOf(member);
+    if (await run() && mounted) setState(() => _answered.add(request));
   }
 
   Future<void> _unban(RoomMember member) => widget.run(
@@ -255,6 +270,7 @@ class _RoomMembersSectionState extends ConsumerState<RoomMembersSection> {
                             member: member,
                             open: _openUserId == member.userId,
                             busy: widget.busy,
+                            answered: _answered.contains(_requestOf(member)),
                             onToggle: () => setState(
                               () => _openUserId = _openUserId == member.userId
                                   ? null
@@ -282,6 +298,7 @@ class _MemberRow extends StatelessWidget {
     required this.member,
     required this.open,
     required this.busy,
+    required this.answered,
     required this.onToggle,
     required this.onKick,
     required this.onAdmit,
@@ -294,6 +311,7 @@ class _MemberRow extends StatelessWidget {
   final RoomMember member;
   final bool open;
   final bool busy;
+  final bool answered;
   final VoidCallback onToggle;
   final VoidCallback onKick;
   final VoidCallback onAdmit;
@@ -304,19 +322,25 @@ class _MemberRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     final buttons = member.standing == MemberStanding.knocking
         ? JoinRequestButtons(
             userId: member.userId,
             canLetIn: member.canAdmit,
             canDecline: member.canKick,
-            onLetIn: busy ? null : onAdmit,
-            onDecline: busy ? null : onDecline,
+            onLetIn: busy || answered ? null : onAdmit,
+            onDecline: busy || answered ? null : onDecline,
           )
         : null;
+    if (buttons == null) return _row(context, null, narrow: false);
     // Under the name where that would be left with too little.
-    final narrow = MediaQuery.sizeOf(context).width < kPhoneLayoutWidth;
+    return LayoutBuilder(
+      builder: (context, box) =>
+          _row(context, buttons, narrow: box.maxWidth < 440),
+    );
+  }
 
+  Widget _row(BuildContext context, Widget? buttons, {required bool narrow}) {
+    final colors = context.colors;
     return AnimatedContainer(
       duration: const Duration(milliseconds: 160),
       margin: const EdgeInsets.only(bottom: 2),

@@ -480,6 +480,17 @@ void main() {
       expect(asking(c), [_kai]);
     });
 
+    test('nobody is let into a room that was upgraded', () async {
+      client.state(_space, EventTypes.RoomTombstone, {
+        'body': '',
+        'replacement_room': '!new:example.org',
+      });
+      waiting([member(_kai, Membership.knock)]);
+      final c = container();
+      await pumpEventQueue();
+      expect(asking(c), isEmpty);
+    });
+
     test('somebody ignored asks in vain', () async {
       client.accountData['m.ignored_user_list'] = BasicEvent(
         type: 'm.ignored_user_list',
@@ -765,6 +776,18 @@ void main() {
       await tester.tap(find.byKey(const Key('join_request_decline_$_kai')));
       await tester.pumpAndSettle();
       expect(client.calls.any((c) => c.startsWith('kick $_space')), isTrue);
+      // Not a second time while sync has not brought it.
+      if (find
+          .byKey(const Key('join_request_decline_$_kai'))
+          .evaluate()
+          .isNotEmpty) {
+        await tester.tap(find.byKey(const Key('join_request_decline_$_kai')));
+        await tester.pumpAndSettle();
+      }
+      expect(
+        client.calls.where((c) => c.startsWith('kick $_space')),
+        hasLength(1),
+      );
     });
   });
 }
