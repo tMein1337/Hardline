@@ -105,6 +105,10 @@ individual rule below.
 - **Text that people write or name is an `EmojiText`**, or `emojiSpans` inside a
   `Text.rich`. A plain `Text` draws ❤️ or ⚠️ in black and white wherever the text
   font has a symbol of its own.
+- **A field that sends messages has an `EmojiEditingController`**, or a
+  `SpellingController` if it checks spelling. Flutter draws spelling results
+  without asking the controller, so that one takes them and underlines the words
+  itself.
 - **Corners come from the theme**, through `context.shapes`. A dialog, text field
   or filled button needs no shape of its own: the app theme already gives it
   the card or row radius. A dialog whose content runs to the edge sets
