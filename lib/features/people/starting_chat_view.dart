@@ -15,6 +15,7 @@ import '../chat/widgets/composer_card.dart';
 import '../common/hoverable.dart';
 import '../common/mx_avatar.dart';
 import '../notifications/push_routes.dart';
+import '../phone/phone_call.dart';
 import '../phone/phone_chat.dart';
 import '../phone/phone_layout.dart';
 import '../shell/floating/floating_card.dart';
@@ -51,6 +52,8 @@ class StartingChatView extends StatelessWidget {
           FloatingCard(
             child: _Header(chat: chat, onClose: onClose, onSwap: onSwap),
           ),
+          // The way back to a running call, whose bar the chat covers.
+          if (phone) PhoneCallStrip(roomId: chat.id),
           Expanded(
             child: Center(
               child: SingleChildScrollView(

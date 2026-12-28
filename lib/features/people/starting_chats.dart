@@ -224,11 +224,26 @@ class StartingChats extends Notifier<List<StartingChat>> {
     }
   }
 
+  /// What joining is refused with once the person has left the room they asked
+  /// us into; Synapse says it does not know.
+  static const _deadInvite = {
+    MatrixError.M_UNKNOWN,
+    MatrixError.M_NOT_FOUND,
+    MatrixError.M_FORBIDDEN,
+  };
+
   /// The direct chat [userId] has asked for meanwhile, joined.
   Future<String?> _invitedTo(Client client, String userId) async {
     final roomId = client.getDirectChatFromUserId(userId);
     if (roomId == null || _isIn(client, roomId)) return roomId;
-    return client.joinRoom(roomId).timeout(_kAnswerPatience);
+    try {
+      return await client.joinRoom(roomId).timeout(_kAnswerPatience);
+    } on MatrixException catch (error) {
+      if (!_deadInvite.contains(error.error)) rethrow;
+      // It would be found again every time.
+      await client.leaveRoom(roomId).timeout(_kAnswerPatience);
+      return null;
+    }
   }
 
   /// The room an earlier try has made for [chat], unless it was left.

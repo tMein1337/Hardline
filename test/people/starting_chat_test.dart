@@ -12,6 +12,7 @@ import 'package:hardline/features/chat/chat_prefs.dart';
 import 'package:hardline/features/chat/message_drafts.dart';
 import 'package:hardline/features/people/person_actions.dart';
 import 'package:hardline/features/people/starting_chats.dart';
+import 'package:hardline/features/phone/phone_call.dart';
 import 'package:hardline/features/phone/phone_layout.dart';
 import 'package:hardline/features/phone/phone_shell.dart';
 import 'package:hardline/features/shell/app_shortcuts.dart';
@@ -354,14 +355,8 @@ void main() {
     expect(container.read(selectedRoomIdProvider), isNull);
   });
 
-  testWidgets('trying again joins the chat the person has asked for', (
-    tester,
-  ) async {
-    const theirs = '!theirs:example.org';
-    client.refuse['create'] = FakeMatrixClient.forbidden();
-    await pump(tester);
-    await message(tester);
-    await step(tester);
+  /// An invite to a direct chat, from [_sofia].
+  void invited(String theirs) {
     client.addRoom(theirs, membership: Membership.invite);
     client.state(
       theirs,
@@ -371,6 +366,34 @@ void main() {
       sender: _sofia,
     );
     client.synced();
+  }
+
+  testWidgets('an invite that is dead does not stand in the way', (
+    tester,
+  ) async {
+    client.refuse['create'] = FakeMatrixClient.forbidden();
+    await pump(tester);
+    await message(tester);
+    await step(tester);
+    invited('!theirs:example.org');
+    client.refuse
+      ..clear()
+      ..['join'] = FakeMatrixClient.forbidden();
+    await tester.tap(find.byKey(const Key('starting_chat_retry')));
+    await step(tester);
+    expect(client.calls, contains('leave !theirs:example.org'));
+    expect(container.read(selectedRoomIdProvider), _made);
+  });
+
+  testWidgets('trying again joins the chat the person has asked for', (
+    tester,
+  ) async {
+    const theirs = '!theirs:example.org';
+    client.refuse['create'] = FakeMatrixClient.forbidden();
+    await pump(tester);
+    await message(tester);
+    await step(tester);
+    invited(theirs);
     await step(tester);
     expect(container.read(selectedRoomIdProvider), _id);
     client.refuse.clear();
@@ -694,6 +717,7 @@ void main() {
     await step(tester);
     expect(find.byKey(_view), findsOneWidget);
     expect(find.byKey(const Key('phone_chat_back')), findsOneWidget);
+    expect(find.byType(PhoneCallStrip), findsOneWidget);
     final layer = tester.element(find.byKey(const Key('phone_chat')));
     gate.complete();
     await step(tester);
