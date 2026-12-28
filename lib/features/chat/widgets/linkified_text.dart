@@ -15,6 +15,7 @@ import '../message_links.dart';
 import 'link_menu.dart';
 import 'message_menu.dart';
 import 'message_link_opener.dart';
+import '../../common/emoji_text.dart';
 
 /// Message text whose links can be clicked, and which is still selectable.
 ///
@@ -239,7 +240,7 @@ class _LinkifiedTextState extends ConsumerState<LinkifiedText> {
         );
         continue;
       }
-      children.add(TextSpan(text: span.text));
+      children.addAll(emojiSpans(span.text));
     }
     final suffix = widget.suffix;
     if (suffix != null) {

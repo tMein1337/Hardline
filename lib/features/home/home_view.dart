@@ -52,6 +52,7 @@ import 'for_you.dart';
 import 'home_prefs.dart';
 import '../../l10n/l10n.dart';
 import '../common/notice.dart';
+import '../common/emoji_text.dart';
 
 /// Widest the cards get, however wide the window.
 const kHomeMaxWidth = 720.0;
@@ -925,7 +926,7 @@ class _LiveRow extends ConsumerWidget {
       key: Key('home_live_${room.id}'),
       onTap: () => openRoom(ref, room.id),
       leading: Icon(Icons.graphic_eq, size: 20, color: colors.voiceConnected),
-      title: Text(room.name),
+      title: EmojiText(room.name),
       subtitle: Row(
         children: [
           Flexible(
@@ -1015,7 +1016,7 @@ class _ForYouRowState extends ConsumerState<_ForYouRow> {
   bool _replying = false;
   bool _menuOpen = false;
   bool _sending = false;
-  final _reply = TextEditingController();
+  final _reply = EmojiEditingController();
   final _replyFocus = FocusNode();
   late final _shortcodes = EmojiShortcodeFormatter(
     controller: _reply,
@@ -1148,7 +1149,7 @@ class _ForYouRowState extends ConsumerState<_ForYouRow> {
       title: Text.rich(
         TextSpan(
           children: [
-            TextSpan(text: name),
+            ...emojiSpans(name),
             TextSpan(
               text:
                   ' ${entry.what}${room == null ? '' : ' in ${_roomName(room)}'}',
@@ -1157,7 +1158,7 @@ class _ForYouRowState extends ConsumerState<_ForYouRow> {
           ],
         ),
       ),
-      subtitle: Text(
+      subtitle: EmojiText(
         entry.text,
         style: TextStyle(color: read ? colors.textMuted : colors.textPrimary),
       ),
@@ -1309,10 +1310,10 @@ class _UnreadBody extends ConsumerWidget {
                     ),
                   )
                 : SpacePicture(space: group.entry, size: 32),
-            title: Text(
+            title: EmojiText(
               group.entry.isHome ? l10n.directMessages : group.entry.name,
             ),
-            subtitle: Text(
+            subtitle: EmojiText(
               group.rooms.map((r) => r.name).join(', '),
               maxLines: 1,
             ),
@@ -1370,7 +1371,7 @@ class _SpaceUnreadBody extends ConsumerWidget {
               mxcUri: room.avatarMxc,
               size: 32,
             ),
-            title: Text(room.name),
+            title: EmojiText(room.name),
             trailing: _UnreadMark(
               count: room.notificationCount,
               marked: room.markedUnread,

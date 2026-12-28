@@ -12,6 +12,7 @@ import '../activity_navigation.dart';
 import 'activity_section.dart';
 import 'user_context_menu.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/emoji_text.dart';
 
 /// One recent message, and the click that scrolls the channel to it.
 class MessageActivityRow extends ConsumerWidget {
@@ -34,11 +35,11 @@ class MessageActivityRow extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.baseline,
         textBaseline: TextBaseline.alphabetic,
         children: [
-          Flexible(child: Text(activity.displayName)),
+          Flexible(child: EmojiText(activity.displayName)),
           const SizedBox(width: 6),
           Icon(Icons.tag, size: 12, color: colors.textFaint),
           Flexible(
-            child: Text(
+            child: EmojiText(
               activity.roomName,
               style: context.text.timestamp,
               maxLines: 1,
@@ -49,7 +50,7 @@ class MessageActivityRow extends ConsumerWidget {
       ),
       // The preview is already one truncated line — see `previewOf` — so this
       // cannot grow the row however long the message was.
-      subtitle: Text(activity.preview, style: context.text.subtitle),
+      subtitle: EmojiText(activity.preview, style: context.text.subtitle),
       trailing: Text(
         formatRelativeTime(activity.timestamp.toLocal()),
         style: context.text.timestamp,

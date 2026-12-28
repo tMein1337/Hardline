@@ -21,6 +21,7 @@ import '../../spaces/widgets/space_picture.dart';
 import 'dock_entries_provider.dart';
 import 'pinned_dms.dart';
 import '../../common/notice.dart';
+import '../../common/emoji_text.dart';
 
 /// A direct chat on its way to a pin zone, or a space on its way to another
 /// place in the dock.
@@ -518,7 +519,7 @@ class _DragGhost extends ConsumerWidget {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
+                      EmojiText(
                         data.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,

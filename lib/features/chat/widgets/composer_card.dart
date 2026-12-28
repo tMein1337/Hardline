@@ -11,6 +11,7 @@ import '../../../theme/theme_context.dart';
 import '../../common/app_tooltip.dart';
 import '../composer_target.dart';
 import 'reply_preview.dart';
+import '../../common/emoji_text.dart';
 
 /// The pieces of the composer card in the floating layouts: blocks for what
 /// goes out with the next send (reply, poll, files), a line saying what that
@@ -113,7 +114,7 @@ class ComposerTargetBlock extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                Text(
+                EmojiText(
                   messageSnippet(event),
                   style: small.copyWith(color: colors.textPrimary),
                   maxLines: 1,

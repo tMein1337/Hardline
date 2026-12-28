@@ -19,6 +19,7 @@ import 'sas_display.dart';
 import 'verification_session.dart';
 import '../../../l10n/l10n.dart';
 import '../../common/notice.dart';
+import '../../common/emoji_text.dart';
 
 part 'verification_floating.dart';
 

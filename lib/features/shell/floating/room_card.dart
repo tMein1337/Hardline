@@ -36,6 +36,7 @@ import '../../hotkeys/hotkey_keys.dart';
 import '../../search/search_card.dart';
 import '../../search/search_prefs.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/emoji_text.dart';
 
 /// Width of the room card.
 /// The room card's default width; it can be dragged wider or narrower.
@@ -275,7 +276,7 @@ class _RoomCardHeader extends ConsumerWidget {
                         const SizedBox(width: 8),
                       ],
                       Flexible(
-                        child: Text(
+                        child: EmojiText(
                           name,
                           style: context.text.title.copyWith(
                             fontSize: context.text.sized(16),

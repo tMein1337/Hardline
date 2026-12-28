@@ -17,6 +17,7 @@ import '../emoji_data.dart';
 import '../emoji_shortcodes.dart';
 import '../../../l10n/l10n.dart';
 import '../../phone/phone_layout.dart';
+import '../../common/emoji_text.dart';
 
 /// A sticker from an image pack, ready to send.
 @immutable
@@ -522,7 +523,11 @@ class _QuickReactions extends StatelessWidget {
                   label: emoji,
                   onHover: () => onHover(emoji),
                   onTap: () => onPick(emoji),
-                  child: Text(emoji, style: const TextStyle(fontSize: 20)),
+                  child: EmojiText(
+                    emoji,
+                    symbolsToo: true,
+                    style: const TextStyle(fontSize: 20),
+                  ),
                 ),
               ),
             ),
@@ -728,7 +733,11 @@ class _CategoryButton extends StatelessWidget {
           ),
           child: Opacity(
             opacity: selected || hovered ? 1 : 0.6,
-            child: Text(glyph, style: const TextStyle(fontSize: 15)),
+            child: EmojiText(
+              glyph,
+              symbolsToo: true,
+              style: const TextStyle(fontSize: 15),
+            ),
           ),
         ),
       ),
@@ -831,8 +840,9 @@ class _Footer extends StatelessWidget {
                   ? null
                   : hover.mxc != null
                   ? MxcThumbnail(mxc: hover.mxc!, size: 30)
-                  : Text(
+                  : EmojiText(
                       hover.preview,
+                      symbolsToo: true,
                       textAlign: TextAlign.center,
                       style: const TextStyle(fontSize: 24),
                     ),
@@ -884,7 +894,7 @@ class _Footer extends StatelessWidget {
                       color: hovered ? colors.listItemHover : null,
                       shape: context.shapes.rounded(9),
                     ),
-                    child: Text(
+                    child: EmojiText(
                       withSkinTone('✋', tone),
                       style: const TextStyle(fontSize: 18),
                     ),

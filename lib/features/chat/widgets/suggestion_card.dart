@@ -9,6 +9,7 @@ import '../../../theme/theme_context.dart';
 import '../../common/context_card.dart';
 import '../../common/hoverable.dart';
 import '../../phone/phone_layout.dart';
+import '../../common/emoji_text.dart';
 
 /// One row of a [SuggestionCard].
 @immutable
@@ -37,7 +38,9 @@ class Suggestion {
 /// [text] with the [length] characters from [start] in bold: what was typed.
 /// Nothing is bold when [start] is negative.
 TextSpan highlightMatch(String text, {int start = -1, int length = 0}) {
-  if (start < 0 || length <= 0) return TextSpan(text: text);
+  if (start < 0 || length <= 0) {
+    return TextSpan(children: emojiSpans(text));
+  }
   return TextSpan(
     children: [
       TextSpan(text: text.substring(0, start)),

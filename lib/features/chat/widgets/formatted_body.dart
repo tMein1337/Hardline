@@ -25,6 +25,7 @@ import 'maths.dart';
 import 'message_link_opener.dart';
 import '../../../l10n/l10n.dart';
 import '../../common/homeserver_image.dart';
+import '../../common/emoji_text.dart';
 
 /// A message's `formatted_body`, drawn.
 ///
@@ -583,14 +584,12 @@ class _Renderer {
     required bool literal,
   }) {
     if (tap != null || literal) {
-      return [
-        TextSpan(
-          text: text,
-          style: style,
-          recognizer: tap,
-          mouseCursor: tap == null ? null : SystemMouseCursors.click,
-        ),
-      ];
+      return emojiSpans(
+        text,
+        style: style,
+        recognizer: tap,
+        mouseCursor: tap == null ? null : SystemMouseCursors.click,
+      );
     }
     return [
       for (final span in splitBodyLinks(text))
@@ -606,7 +605,7 @@ class _Renderer {
             mouseCursor: SystemMouseCursors.click,
           )
         else
-          TextSpan(text: span.text, style: style),
+          ...emojiSpans(span.text, style: style),
     ];
   }
 
@@ -630,8 +629,8 @@ class _Renderer {
       // to someone else would read as a real mention of Ole.
       final name = mentions[userId] ?? userId.substring(1);
       return [
-        TextSpan(
-          text: '@$name',
+        ...emojiSpans(
+          '@$name',
           style: style.copyWith(
             color: colors.accent,
             fontWeight: FontWeight.w600,

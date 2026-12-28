@@ -13,6 +13,7 @@ import '../../common/hoverable.dart';
 import '../timeline_provider.dart';
 import '../../../l10n/l10n.dart';
 import '../../../l10n/matrix_localizations.dart';
+import '../../common/emoji_text.dart';
 
 const _localizations = HardlineMatrixLocalizations();
 
@@ -108,7 +109,7 @@ class ReplyPreview extends ConsumerWidget {
       barColor: colors.avatarColorAwayFromAccent(event.senderId),
       semanticLabel: l10n.jumpToMessageFromName(name),
       header: name,
-      snippet: Text(
+      snippet: EmojiText(
         event.redacted ? l10n.messageDeleted : messageSnippet(event),
         style: event.redacted
             ? _snippetStyle(
@@ -201,7 +202,7 @@ class _ReplyCard extends StatelessWidget {
                       const SizedBox(width: 5),
                       Text(l10n.replyToLead, style: labelStyle),
                       Flexible(
-                        child: Text(
+                        child: EmojiText(
                           name,
                           style: labelStyle.copyWith(
                             color: colors.textHeader,

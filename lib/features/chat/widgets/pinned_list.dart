@@ -38,6 +38,7 @@ import 'attachment_image.dart';
 import 'forward_dialog.dart';
 import 'reply_preview.dart';
 import '../../common/notice.dart';
+import '../../common/emoji_text.dart';
 
 /// How many pins it takes before the list gets a search field. Below that the
 /// whole list fits on screen and a field would only push it down.
@@ -776,7 +777,7 @@ class PinnedEntry extends ConsumerWidget {
                             const SizedBox(width: 8),
                           ],
                           Flexible(
-                            child: Text(
+                            child: EmojiText(
                               name,
                               style: context.text.username.copyWith(
                                 fontSize: context.text.sized(13),
@@ -804,7 +805,7 @@ class PinnedEntry extends ConsumerWidget {
                       else if (kind != null)
                         _Attachment(event: event, kind: kind)
                       else
-                        Text(
+                        EmojiText(
                           text,
                           style: context.text.messageBody.copyWith(
                             fontSize: context.text.sized(13),

@@ -102,6 +102,9 @@ individual rule below.
 - **A field that sends messages turns `:name:` into emoji** with
   `EmojiShortcodeFormatter`, and calls its `finish` before sending for names
   that were pasted.
+- **Text that people write or name is an `EmojiText`**, or `emojiSpans` inside a
+  `Text.rich`. A plain `Text` draws ❤️ or ⚠️ in black and white wherever the text
+  font has a symbol of its own.
 - **Corners come from the theme**, through `context.shapes`. A dialog, text field
   or filled button needs no shape of its own: the app theme already gives it
   the card or row radius. A dialog whose content runs to the edge sets

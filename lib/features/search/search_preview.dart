@@ -31,6 +31,7 @@ import 'search_indexer.dart';
 import 'search_query.dart';
 import 'search_text.dart';
 import '../../l10n/l10n.dart';
+import '../common/emoji_text.dart';
 
 /// The right half of the search card: what the chosen result is, before it is
 /// opened.
@@ -314,7 +315,7 @@ class _ContextLine extends ConsumerWidget {
                   Row(
                     children: [
                       Flexible(
-                        child: Text(
+                        child: EmojiText(
                           name,
                           style: text.username,
                           maxLines: 1,
@@ -334,7 +335,7 @@ class _ContextLine extends ConsumerWidget {
                       style: text.messageBody,
                     )
                   else
-                    Text(
+                    EmojiText(
                       message.body,
                       style: text.messageBody,
                       maxLines: 3,
@@ -384,7 +385,7 @@ class _PersonPreview extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  EmojiText(
                     person.displayName,
                     style: text.title.copyWith(fontSize: text.sized(17)),
                     maxLines: 1,
@@ -436,7 +437,7 @@ class _PersonPreview extends ConsumerWidget {
                 Icon(Icons.graphic_eq, size: 18, color: colors.voiceConnected),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(
+                  child: EmojiText(
                     call.name,
                     style: text.messageBody,
                     maxLines: 1,
@@ -506,7 +507,7 @@ class _CallPreview extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Text(
+        EmojiText(
           call.room.name,
           style: text.title.copyWith(fontSize: text.sized(17)),
         ),
@@ -588,7 +589,7 @@ class _RoomPreview extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  EmojiText(
                     result.room.name,
                     style: text.title.copyWith(fontSize: text.sized(17)),
                     maxLines: 1,
@@ -701,7 +702,7 @@ class _RecentMessages extends ConsumerWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      Text(
+                      EmojiText(
                         hit.message.body,
                         style: text.messageBody,
                         maxLines: 2,
