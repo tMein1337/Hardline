@@ -287,7 +287,8 @@ the key backup on the homeserver.
   `AudioLevelSampler` divides it out again for the speaking rings.
 - **Screen sharing:** through `flutter_webrtc`; on Windows with the shared
   app's audio, on Wayland through `linux/screencast/`, with the audio of every
-  program but Hardline (`app_audio.cc`).
+  program but Hardline (`app_audio.cc`). WebRTC processes audio the way the
+  track published last asks for, so that sound carries the microphone's settings.
 - **Stream quality:** a share goes out in up to three layers at 15, 30 (the
   default) or 60 fps, and each viewer limits the resolution and frame rate they
   receive, in the settings or per person in the tile's right-click menu. The

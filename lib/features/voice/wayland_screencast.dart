@@ -78,16 +78,29 @@ class WaylandScreencast {
   /// sound, the call itself, is left out. A share whose sound could not be
   /// started still starts, silent, as one on Windows with nothing playing.
   ///
+  /// The four switches say how the call's microphone is processed, not the
+  /// share's sound, which goes out as it is. WebRTC keeps one such setting for
+  /// everything sent and takes the one published last, so the sound has to
+  /// carry the microphone's or it would change it.
+  ///
   /// At most [fps] frames a second are captured.
   ///
   /// Null when the user cancelled the picker. Throws [PlatformException] when
   /// the portal or PipeWire failed.
   static Future<WaylandShare?> start({
     bool withAudio = false,
+    bool echoCancellation = true,
+    bool noiseSuppression = true,
+    bool autoGainControl = true,
+    bool highPassFilter = false,
     int fps = 30,
   }) async {
     final answer = await _methods.invokeMapMethod<String, dynamic>('start', {
       'audio': withAudio,
+      'echoCancellation': echoCancellation,
+      'noiseSuppression': noiseSuppression,
+      'autoGainControl': autoGainControl,
+      'highPassFilter': highPassFilter,
       'fps': fps,
     });
     if (answer == null) return null;

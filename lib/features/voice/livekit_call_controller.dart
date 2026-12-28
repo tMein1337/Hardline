@@ -1616,8 +1616,19 @@ class LiveKitCallController extends ChangeNotifier {
       // the setting changes while it is open.
       final captureOptions = _screenCaptureOptions();
       final publishOptions = _screenPublishOptions;
+      // What the microphone runs with, or will once it is opened.
+      final published = participant
+          .getTrackPublicationBySource(lk.TrackSource.microphone)
+          ?.track;
+      final microphone = published is lk.LocalAudioTrack
+          ? published.currentOptions
+          : _micProcessing();
       share = await WaylandScreencast.start(
         withAudio: withAudio,
+        echoCancellation: microphone.echoCancellation,
+        noiseSuppression: microphone.noiseSuppression,
+        autoGainControl: microphone.autoGainControl,
+        highPassFilter: microphone.highPassFilter,
         fps: screenShareFps.value,
       );
       if (share == null) return;
@@ -2734,6 +2745,12 @@ class LiveKitCallController extends ChangeNotifier {
     }
     // Null means "no constraint", which is the right behaviour when the user
     // has not chosen a device yet.
+    return _micProcessing(deviceId: deviceId);
+  }
+
+  /// The microphone processing switches, as capture options.
+  lk.AudioCaptureOptions _micProcessing({String? deviceId}) {
+    final prefs = readPrefs();
     return lk.AudioCaptureOptions(
       deviceId: deviceId,
       echoCancellation: debugMicAudioProcessing && prefs.echoCancellation,

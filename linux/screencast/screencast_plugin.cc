@@ -125,14 +125,30 @@ void EndShareSoon(const std::string& session_id, bool notify = true) {
       pending);
 }
 
-// Whether the call to "start" asked for the sound of other programs.
-bool WantsAudio(FlMethodCall* call) {
+// A true or false argument of the call to "start", or `fallback` without it.
+bool BoolArg(FlMethodCall* call, const char* name, bool fallback) {
   FlValue* args = fl_method_call_get_args(call);
-  FlValue* audio = args && fl_value_get_type(args) == FL_VALUE_TYPE_MAP
-                       ? fl_value_lookup_string(args, "audio")
+  FlValue* value = args && fl_value_get_type(args) == FL_VALUE_TYPE_MAP
+                       ? fl_value_lookup_string(args, name)
                        : nullptr;
-  return audio != nullptr && fl_value_get_type(audio) == FL_VALUE_TYPE_BOOL &&
-         fl_value_get_bool(audio);
+  if (value == nullptr || fl_value_get_type(value) != FL_VALUE_TYPE_BOOL) {
+    return fallback;
+  }
+  return fl_value_get_bool(value);
+}
+
+// How the call to "start" says the microphone is processed.
+libwebrtc::RTCAudioOptions MicrophoneOptions(FlMethodCall* call) {
+  libwebrtc::RTCAudioOptions options;
+  options.echo_cancellation =
+      BoolArg(call, "echoCancellation", options.echo_cancellation);
+  options.noise_suppression =
+      BoolArg(call, "noiseSuppression", options.noise_suppression);
+  options.auto_gain_control =
+      BoolArg(call, "autoGainControl", options.auto_gain_control);
+  options.highpass_filter =
+      BoolArg(call, "highPassFilter", options.highpass_filter);
+  return options;
 }
 
 // How many frames a second the call to "start" asked for.
@@ -149,10 +165,11 @@ uint32_t WantedFps(FlMethodCall* call) {
 // Adds the sound of other programs to a started share. A share without
 // sound is still a share, so a failure here is only logged: the picture
 // goes out either way, as on Windows when nothing plays.
-void StartAudio(Share* share) {
+void StartAudio(Share* share, const libwebrtc::RTCAudioOptions& microphone) {
 #ifdef HARDLINE_SCREENCAST_AUDIO
   std::string error;
-  if (!hardline_screencast::AddInjectedAudio(&share->track, &error)) {
+  if (!hardline_screencast::AddInjectedAudio(&share->track, microphone,
+                                             &error)) {
     g_warning("[screencast] no audio: %s", error.c_str());
     return;
   }
@@ -165,6 +182,7 @@ void StartAudio(Share* share) {
   }
 #else
   (void)share;
+  (void)microphone;
 #endif
 }
 
@@ -173,7 +191,8 @@ void HandleStart(FlMethodCall* call) {
     RespondError(call, "unavailable", "not a Wayland session");
     return;
   }
-  const bool with_audio = WantsAudio(call);
+  const bool with_audio = BoolArg(call, "audio", false);
+  const libwebrtc::RTCAudioOptions microphone = MicrophoneOptions(call);
   const uint32_t fps = WantedFps(call);
   const std::string session_id = NewSessionId();
   auto share = std::make_unique<Share>();
@@ -183,7 +202,7 @@ void HandleStart(FlMethodCall* call) {
   Shares()[session_id] = std::move(share);
 
   g_object_ref(call);
-  portal->Start([call, session_id, with_audio, fps](
+  portal->Start([call, session_id, with_audio, microphone, fps](
                     PortalSession::Result result) {
     auto it = Shares().find(session_id);
     if (it == Shares().end()) {
@@ -226,7 +245,7 @@ void HandleStart(FlMethodCall* call) {
       g_object_unref(call);
       return;
     }
-    if (with_audio) StartAudio(share);
+    if (with_audio) StartAudio(share, microphone);
 
     g_autoptr(FlValue) value = fl_value_new_map();
     fl_value_set_string_take(value, "sessionId",

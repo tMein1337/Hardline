@@ -7,6 +7,7 @@
 #include <string>
 
 #include "rtc_audio_source.h"
+#include "rtc_types.h"
 #include "rtc_video_frame.h"
 #include "rtc_video_source.h"
 
@@ -35,10 +36,17 @@ struct InjectedTrack {
 bool CreateInjectedTrack(InjectedTrack* out, std::string* error);
 
 // Adds an audio track, fed through `audio_source`, to a track made by
-// CreateInjectedTrack, in a stream of its own. Its sound goes out as it is,
-// and the microphone keeps its echo cancellation, gain control and noise
-// suppression. Call on the platform thread.
-bool AddInjectedAudio(InjectedTrack* track, std::string* error);
+// CreateInjectedTrack, in a stream of its own. Its sound goes out as it is:
+// kCustom audio goes around WebRTC's echo cancellation, gain control and noise
+// suppression.
+//
+// `microphone` is how the call's microphone is processed. libwebrtc has one
+// set of these options for all tracks and takes the one published last, so
+// asking for anything else here would change the microphone. Call on the
+// platform thread.
+bool AddInjectedAudio(InjectedTrack* track,
+                      const libwebrtc::RTCAudioOptions& microphone,
+                      std::string* error);
 
 // Takes back what AddInjectedAudio added, when its sound never reached Dart
 // (which would otherwise be the one to dispose it). Call on the platform

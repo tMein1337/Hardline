@@ -29,7 +29,6 @@ using flutter_webrtc_plugin::FlutterWebRTCBase;
 // exported to link against.
 struct Access : FlutterWebRTCBase {
   static constexpr auto factory = &Access::factory_;
-  static constexpr auto microphone_options = &Access::microphone_options_;
   static constexpr auto local_streams = &Access::local_streams_;
   static constexpr auto local_tracks = &Access::local_tracks_;
 };
@@ -89,7 +88,9 @@ bool CreateInjectedTrack(InjectedTrack* out, std::string* error) {
   return true;
 }
 
-bool AddInjectedAudio(InjectedTrack* track, std::string* error) {
+bool AddInjectedAudio(InjectedTrack* track,
+                      const libwebrtc::RTCAudioOptions& microphone,
+                      std::string* error) {
   flutter_webrtc_plugin::FlutterWebRTC* webrtc =
       flutter_webrtc_plugin_get_shared_instance();
   if (webrtc == nullptr) {
@@ -103,15 +104,10 @@ bool AddInjectedAudio(InjectedTrack* track, std::string* error) {
     return false;
   }
 
-  // These never reach this sound, which goes around WebRTC's audio processing
-  // (kCustom). They reach the microphone: libwebrtc has one set of them for
-  // all tracks and takes the one published last. So ask for what the
-  // microphone asked for.
-  const libwebrtc::RTCAudioOptions options = base->*Access::microphone_options;
   const std::string track_id = NewUuid();
   auto source = factory->CreateAudioSource(
       ("hardline_wayland_screencast_audio_" + track_id).c_str(),
-      libwebrtc::RTCAudioSource::SourceType::kCustom, options);
+      libwebrtc::RTCAudioSource::SourceType::kCustom, microphone);
   if (source.get() == nullptr) {
     *error = "could not create an audio source";
     return false;

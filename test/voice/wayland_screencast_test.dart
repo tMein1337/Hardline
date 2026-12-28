@@ -58,6 +58,25 @@ void main() {
     expect((call!.arguments as Map)['fps'], 60);
   });
 
+  test("the sound carries the microphone's processing", () async {
+    answer((_) => null);
+    await WaylandScreencast.start(
+      withAudio: true,
+      echoCancellation: false,
+      noiseSuppression: true,
+      autoGainControl: false,
+      highPassFilter: true,
+    );
+    expect(calls.single.arguments, {
+      'audio': true,
+      'echoCancellation': false,
+      'noiseSuppression': true,
+      'autoGainControl': false,
+      'highPassFilter': true,
+      'fps': 30,
+    });
+  });
+
   test('a cancelled picker is null, not an error', () async {
     answer((_) => null);
     expect(await WaylandScreencast.start(), isNull);
