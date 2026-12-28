@@ -154,6 +154,7 @@ final messageNotificationsProvider = Provider<void>((ref) {
     final room = client.getRoomById(roomId);
     if (room == null ||
         !canInvite(room) ||
+        client.ignoredUsers.contains(knock.userId) ||
         ref.read(roomNotifyLevelProvider(roomId)) == RoomNotifyLevel.off ||
         !shouldNotify(
           roomId: roomId,

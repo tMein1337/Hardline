@@ -124,12 +124,26 @@ class JoinRequestLog extends Notifier<Knocks> {
     // The first sync of a new session brings what is long past.
     var first = _client.prevBatch == null;
     final syncs = _client.onSync.stream.listen((update) {
+      // A page of history, which the SDK sends the same way.
+      if (update.nextBatch.isEmpty) return;
       _onSync(update, announce: !first);
       first = false;
     });
     ref.onDispose(() => unawaited(syncs.cancel()));
     scheduleMicrotask(_load);
     return const {};
+  }
+
+  /// Whether [event], which is somebody asking, is a request of its own and
+  /// not a change to one, such as another name. [before] is the one on record,
+  /// whose end this client may have missed.
+  static bool _asksAnew(MatrixEvent event, Knock? before) {
+    if (before == null) return true;
+    final previous =
+        (event.prevContent ??
+                event.unsigned?.tryGetMap<String, Object?>('prev_content'))
+            ?.tryGet<String>('membership');
+    return previous != null && previous != Membership.knock.name;
   }
 
   void _onSync(SyncUpdate update, {required bool announce}) {
@@ -140,6 +154,9 @@ class JoinRequestLog extends Notifier<Knocks> {
       final timeline = room.timeline?.events ?? const <MatrixEvent>[];
       // What a gap left out is not in the sync.
       if (room.timeline?.limited ?? false) _queue.add(roomId);
+      // What came before the timeline is new too where all that were waiting
+      // are known.
+      final loaded = _loaded.contains(roomId);
       for (final (event, live) in [
         for (final event in room.state ?? const <MatrixEvent>[]) (event, false),
         for (final event in timeline) (event, true),
@@ -160,10 +177,14 @@ class JoinRequestLog extends Notifier<Knocks> {
               continue;
             }
             next[roomId] = {...?next[roomId]}..remove(userId);
+            final pending = arrived.length;
             arrived.removeWhere((a) => a.$1 == roomId && a.$2.userId == userId);
+            final renamed = arrived.length < pending;
             if (knock == null) continue;
             next[roomId]![userId] = knock;
-            if (live && before == null) arrived.add((roomId, knock));
+            if (renamed || (live || loaded) && _asksAnew(event, before)) {
+              arrived.add((roomId, knock));
+            }
         }
       }
     }
@@ -213,16 +234,18 @@ class JoinRequestLog extends Notifier<Knocks> {
           if (stale()) return;
           final known = state[roomId] ?? const <String, Knock>{};
           final knocks = {
-            for (final event in events ?? const <MatrixEvent>[])
-              if (Knock.of(event) case final knock?
-                  when !_changed.contains(knock.userId))
-                knock.userId: knock,
             for (final userId in _changed) userId: ?known[userId],
           };
-          final found = [
-            for (final knock in knocks.values)
-              if (!known.containsKey(knock.userId)) (roomId, knock),
-          ];
+          final found = <(String, Knock)>[];
+          for (final event in events ?? const <MatrixEvent>[]) {
+            final knock = Knock.of(event);
+            if (knock == null || _changed.contains(knock.userId)) continue;
+            knocks[knock.userId] = knock;
+            final before = known[knock.userId];
+            if (knock != before && _asksAnew(event, before)) {
+              found.add((roomId, knock));
+            }
+          }
           _set(
             {...state, roomId: knocks}
               ..removeWhere((_, knocks) => knocks.isEmpty),
@@ -302,24 +325,28 @@ class JoinRequest {
   int get hashCode => Object.hash(roomId, roomName, knock, canDecline);
 }
 
-/// Every request this account can answer, newest first.
+/// Every request this account can answer, newest first. Somebody ignored asks
+/// in vain.
 final joinRequestsProvider = Provider<ListSnapshot<JoinRequest>>((ref) {
   ref.watch(matrixTickProvider);
   final client = ref.watch(clientProvider);
   final knocks = ref.watch(joinRequestLogProvider);
+  final ignored = client.ignoredUsers.toSet();
   return ListSnapshot(
     [
       for (final MapEntry(key: roomId, value: asking) in knocks.entries)
         if (client.getRoomById(roomId) case final room? when canInvite(room))
           for (final knock in asking.values)
-            JoinRequest(
-              roomId: roomId,
-              roomName: displaySafeName(room.shownName(), fallback: roomId),
-              knock: knock,
-              canDecline:
-                  room.canKick &&
-                  room.getPowerLevelByUserId(knock.userId) < room.ownPowerLevel,
-            ),
+            if (!ignored.contains(knock.userId))
+              JoinRequest(
+                roomId: roomId,
+                roomName: displaySafeName(room.shownName(), fallback: roomId),
+                knock: knock,
+                canDecline:
+                    room.canKick &&
+                    room.getPowerLevelByUserId(knock.userId) <
+                        room.ownPowerLevel,
+              ),
     ]..sort((a, b) => b.knock.askedAt.compareTo(a.knock.askedAt)),
   );
 });
