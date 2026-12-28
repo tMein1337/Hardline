@@ -102,7 +102,9 @@ Future<void> callPerson(
   final providers = ProviderScope.containerOf(host, listen: false);
   final asked = DateTime.now();
   Object? inCall() {
-    if (providers.read(directCallsProvider).call case final call?) return call;
+    // Not one that only rings.
+    final direct = providers.read(directCallsProvider).call;
+    if (direct != null && !direct.isRinging) return direct;
     final call = providers.read(callControllerProvider);
     return switch (call.status) {
       CallStatus.joining || CallStatus.connected => call.roomId,

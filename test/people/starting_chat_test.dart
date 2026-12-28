@@ -755,6 +755,32 @@ void main() {
     expect(container.read(selectedRoomIdProvider), _made);
   });
 
+  testWidgets('waits for the invite of a room that was lost', (tester) async {
+    const lost = '!lost:example.org';
+    client.refuse['create'] = Exception('504');
+    await pump(tester);
+    await message(tester);
+    await step(tester);
+    client
+      ..refuse.clear()
+      ..joinedOnServer = [lost];
+    final room = client.addRoom(lost, creator: client.me)
+      ..summary = RoomSummary.fromJson({'m.joined_member_count': 1});
+    client.synced();
+    await tester.tap(find.byKey(const Key('starting_chat_retry')));
+    await step(tester);
+    expect(client.created, isEmpty);
+    room.summary = RoomSummary.fromJson({
+      'm.heroes': [_sofia],
+      'm.joined_member_count': 1,
+      'm.invited_member_count': 1,
+    });
+    client.synced();
+    await step(tester);
+    expect(client.created, isEmpty);
+    expect(container.read(selectedRoomIdProvider), lost);
+  });
+
   testWidgets('does not wait forever for a room the sync never brings', (
     tester,
   ) async {

@@ -356,7 +356,9 @@ class StartingChats extends Notifier<List<StartingChat>> {
     try {
       await _until(
         client,
-        () => owed.every((id) => _isIn(client, id)),
+        () =>
+            _lostRoom(client, userId) != null ||
+            owed.every((id) => _isIn(client, id) && !_awaitsInvite(client, id)),
         _kArrivalPatience,
       );
     } on TimeoutException {
@@ -374,23 +376,32 @@ class StartingChats extends Notifier<List<StartingChat>> {
     if (before == null) return null;
     for (final room in client.rooms) {
       if (before.contains(room.id) || !_isIn(client, room.id)) continue;
-      // Not by the member events, which the SDK keeps back until a room is
-      // opened.
-      final RoomSummary(:mHeroes, :mJoinedMemberCount, :mInvitedMemberCount) =
-          room.summary;
-      final people = (mJoinedMemberCount ?? 0) + (mInvitedMemberCount ?? 0);
-      if (room.getState(EventTypes.RoomCreate)?.senderId == client.userID &&
-          room.getState(EventTypes.RoomName) == null &&
-          !room.isSpace &&
-          // One is empty at first, and has its people invited one by one.
-          !isGroupChat(room) &&
-          people == 2 &&
-          (mHeroes ?? const []).contains(userId)) {
+      final heroes = room.summary.mHeroes ?? const [];
+      if (_mayBeOurs(room) && _people(room) == 2 && heroes.contains(userId)) {
         return room.id;
       }
     }
     return null;
   }
+
+  /// Whether the room may be a lost one whose invite is still on its way.
+  static bool _awaitsInvite(Client client, String roomId) {
+    final room = client.getRoomById(roomId);
+    return room != null && _mayBeOurs(room) && _people(room) < 2;
+  }
+
+  static bool _mayBeOurs(Room room) =>
+      room.getState(EventTypes.RoomCreate)?.senderId == room.client.userID &&
+      room.getState(EventTypes.RoomName) == null &&
+      !room.isSpace &&
+      // One is empty at first, and has its people invited one by one.
+      !isGroupChat(room);
+
+  /// By the summary: the SDK keeps the member events back until a room is
+  /// opened.
+  static int _people(Room room) =>
+      (room.summary.mJoinedMemberCount ?? 0) +
+      (room.summary.mInvitedMemberCount ?? 0);
 
   static bool _isIn(Client client, String roomId) =>
       client.getRoomById(roomId)?.membership == Membership.join;
