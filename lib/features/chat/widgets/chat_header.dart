@@ -27,6 +27,7 @@ import '../pinned_messages.dart';
 import '../../voice/floating/pip_card.dart';
 import '../../voice/floating/side_call.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/emoji_text.dart';
 
 /// Narrower than this inside, as in a slim pane of two chats, the header saves
 /// room for the name: smaller buttons, no @, # or group picture, and no button
@@ -119,7 +120,7 @@ class ChatHeader extends ConsumerWidget {
                         mainAxisAlignment: MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
+                          EmojiText(
                             header.name,
                             style: context.text.title,
                             maxLines: 1,
@@ -164,7 +165,7 @@ class ChatHeader extends ConsumerWidget {
                       const SizedBox(width: 12),
                       Expanded(
                         flex: 3,
-                        child: Text(
+                        child: EmojiText(
                           header.topic.replaceAll('\n', ' '),
                           style: context.text.subtitle,
                           maxLines: 1,

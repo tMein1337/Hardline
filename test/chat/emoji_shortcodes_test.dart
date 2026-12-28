@@ -19,8 +19,9 @@ void main() {
     ({String query, int start})? query(String text) =>
         emojiQuery(text, text.length);
 
-    test('starts with two characters after a colon', () {
-      expect(query(':s'), isNull);
+    test('starts with the first character after a colon', () {
+      expect(query(':'), isNull);
+      expect(query(':s'), (query: 's', start: 0));
       expect(query(':sm'), (query: 'sm', start: 0));
       expect(query('hey :Smi'), (query: 'smi', start: 4));
       expect(query('(:+1'), (query: '+1', start: 1));
@@ -31,12 +32,11 @@ void main() {
       expect(query('a\n:smi'), (query: 'smi', start: 2));
     });
 
-    test('leaves times, smileys, addresses and scopes alone', () {
+    test('leaves times, addresses and scopes alone', () {
       for (final text in [
         '12:30',
         ':)',
         ':-)',
-        ':D',
         'https://example.org',
         'localhost:8080',
         'std::map',

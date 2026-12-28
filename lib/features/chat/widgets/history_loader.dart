@@ -7,6 +7,7 @@ import '../../rooms/room_list_provider.dart';
 import '../../rooms/widgets/room_avatar.dart';
 import '../../../theme/theme_context.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/emoji_text.dart';
 
 /// Spinner shown at the top of the list while older messages are fetched.
 class HistoryLoader extends StatelessWidget {
@@ -94,7 +95,7 @@ class ChannelWelcome extends StatelessWidget {
               child: Icon(Icons.tag, size: 40, color: colors.textHeader),
             ),
           const SizedBox(height: 12),
-          Text(
+          EmojiText(
             group?.name ?? l10n.welcomeRoomName(roomName),
             style: context.text.title.copyWith(
               fontSize: context.text.sized(28),

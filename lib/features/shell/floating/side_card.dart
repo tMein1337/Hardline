@@ -34,6 +34,7 @@ import 'floating_card.dart';
 import 'shell_prefs.dart';
 import 'user_card.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/emoji_text.dart';
 
 /// Width of the side card.
 /// The side card's default width; it can be dragged wider or narrower.
@@ -468,7 +469,7 @@ class _MemberRow extends StatelessWidget {
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: Text(
+              child: EmojiText(
                 member.name,
                 style: context.text.channelNameActive,
                 maxLines: 1,
@@ -658,7 +659,7 @@ class _FollowingPanel extends ConsumerWidget {
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
-                                        Text(
+                                        EmojiText(
                                           person.displayName,
                                           style: context.text.username.copyWith(
                                             fontSize: context.text.sized(13),
@@ -666,7 +667,7 @@ class _FollowingPanel extends ConsumerWidget {
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                         ),
-                                        Text(
+                                        EmojiText(
                                           call == null
                                               ? person.userId
                                               : l10n.roomname(call.roomName),

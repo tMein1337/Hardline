@@ -25,6 +25,7 @@ import 'room_menu.dart';
 import '../../voice/voice_participants_provider.dart';
 import '../room_list_item.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/emoji_text.dart';
 
 /// One row in the channel column.
 ///
@@ -127,7 +128,7 @@ class RoomListTile extends ConsumerWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
+                      EmojiText(
                         room.name,
                         style: labelStyle.copyWith(
                           fontWeight: room.hasUnread

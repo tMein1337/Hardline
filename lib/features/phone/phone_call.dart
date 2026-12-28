@@ -45,6 +45,7 @@ import '../../l10n/l10n.dart';
 import 'phone_chat.dart' show closePhoneChat;
 import 'phone_layout.dart';
 import 'phone_sheet.dart';
+import '../common/emoji_text.dart';
 
 /// Size of a call button on a phone.
 const kPhoneCallButton = 56.0;
@@ -240,7 +241,7 @@ class _Header extends ConsumerWidget {
                 Row(
                   children: [
                     Flexible(
-                      child: Text(
+                      child: EmojiText(
                         name,
                         style: text.title.copyWith(
                           fontSize: text.sized(17),
@@ -1023,7 +1024,7 @@ class _PeopleSheet extends ConsumerWidget {
                             ),
                             const SizedBox(width: 12),
                             Expanded(
-                              child: Text(
+                              child: EmojiText(
                                 person.isLocal
                                     ? l10n.you
                                     : displaySafeName(person.displayName),
@@ -1137,7 +1138,7 @@ class _PhoneCallBarState extends ConsumerState<PhoneCallBar> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    EmojiText(
                       name,
                       style: text.username.copyWith(
                         fontSize: text.sized(14),
@@ -1146,7 +1147,7 @@ class _PhoneCallBarState extends ConsumerState<PhoneCallBar> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    Text(
+                    EmojiText(
                       speaker != null
                           ? l10n.nameIsSpeaking(
                               displaySafeName(speaker.displayName),
@@ -1391,7 +1392,7 @@ class PhoneCallStrip extends ConsumerWidget {
                         ),
                       ),
                       if (names.isNotEmpty)
-                        Text(
+                        EmojiText(
                           [names, if (more > 0) '+$more'].join(' '),
                           style: text.timestamp,
                           maxLines: 1,

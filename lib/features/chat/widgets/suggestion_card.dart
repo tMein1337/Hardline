@@ -9,6 +9,7 @@ import '../../../theme/theme_context.dart';
 import '../../common/context_card.dart';
 import '../../common/hoverable.dart';
 import '../../phone/phone_layout.dart';
+import '../../common/emoji_text.dart';
 
 /// One row of a [SuggestionCard].
 @immutable
@@ -37,15 +38,17 @@ class Suggestion {
 /// [text] with the [length] characters from [start] in bold: what was typed.
 /// Nothing is bold when [start] is negative.
 TextSpan highlightMatch(String text, {int start = -1, int length = 0}) {
-  if (start < 0 || length <= 0) return TextSpan(text: text);
+  if (start < 0 || length <= 0) {
+    return TextSpan(children: emojiSpans(text));
+  }
   return TextSpan(
     children: [
-      TextSpan(text: text.substring(0, start)),
-      TextSpan(
-        text: text.substring(start, start + length),
+      ...emojiSpans(text.substring(0, start)),
+      ...emojiSpans(
+        text.substring(start, start + length),
         style: const TextStyle(fontWeight: FontWeight.w700),
       ),
-      TextSpan(text: text.substring(start + length)),
+      ...emojiSpans(text.substring(start + length)),
     ],
   );
 }
@@ -53,9 +56,8 @@ TextSpan highlightMatch(String text, {int start = -1, int length = 0}) {
 /// What the composer offers while something is being typed: people after `@`,
 /// emoji after `:`. Drawn above the composer and as wide as it.
 ///
-/// Keyboard-first: the composer moves [selected] with the arrow keys and picks
-/// with Tab or Enter, which is what people type without being told. Clicking
-/// works too, for the people who look.
+/// Keyboard-first: the composer moves [selected] and picks. Clicking works too,
+/// for the people who look.
 class SuggestionCard extends StatelessWidget {
   const SuggestionCard({
     super.key,
@@ -66,7 +68,9 @@ class SuggestionCard extends StatelessWidget {
 
   final String? header;
   final List<Suggestion> suggestions;
-  final int selected;
+
+  /// The row Enter picks, or null while there is none.
+  final int? selected;
 
   @override
   Widget build(BuildContext context) {
@@ -85,7 +89,7 @@ class SuggestionCard extends StatelessWidget {
                 if (header case final header?)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(10, 6, 10, 4),
-                    child: Text(
+                    child: EmojiText(
                       header,
                       style: context.text.timestamp.copyWith(
                         fontWeight: FontWeight.w600,
@@ -98,6 +102,7 @@ class SuggestionCard extends StatelessWidget {
                     suggestion: suggestion,
                     index: index,
                     selected: index == selected,
+                    inView: index == (selected ?? 0),
                   ),
               ],
             ),
@@ -114,11 +119,15 @@ class _SuggestionRow extends StatefulWidget {
     required this.suggestion,
     required this.index,
     required this.selected,
+    required this.inView,
   });
 
   final Suggestion suggestion;
   final int index;
   final bool selected;
+
+  /// Whether the list scrolls to this row: the chosen one, or else the first.
+  final bool inView;
 
   @override
   State<_SuggestionRow> createState() => _SuggestionRowState();
@@ -129,15 +138,18 @@ class _SuggestionRowState extends State<_SuggestionRow> {
   void initState() {
     super.initState();
     // Typing on puts a new row first while the list may still be scrolled.
-    if (widget.selected) _scrollIntoView();
+    if (widget.inView) _scrollIntoView();
   }
 
   @override
   void didUpdateWidget(_SuggestionRow oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // Typing on can move the chosen row, too.
-    if (widget.selected &&
-        (!oldWidget.selected || widget.index != oldWidget.index)) {
+    // Typing on can move the chosen row, too, and the first may be scrolled away
+    // by the time it is chosen.
+    if (widget.inView &&
+        (!oldWidget.inView ||
+            widget.index != oldWidget.index ||
+            widget.selected && !oldWidget.selected)) {
       _scrollIntoView();
     }
   }
@@ -223,7 +235,7 @@ class _NameAndDetail extends StatelessWidget {
           Expanded(
             child: Padding(
               padding: const EdgeInsets.only(left: 10),
-              child: Text(
+              child: EmojiText(
                 detail,
                 style: context.text.timestamp,
                 maxLines: 1,

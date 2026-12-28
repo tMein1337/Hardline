@@ -18,6 +18,7 @@ import '../common/context_card.dart';
 import '../../l10n/l10n.dart';
 import 'phone_layout.dart';
 import 'phone_sheet.dart';
+import '../common/emoji_text.dart';
 
 /// The reactions a phone offers at once, before the full picker.
 const kQuickReactions = ['👍', '❤️', '😂', '🎉', '😮', '👀'];
@@ -262,7 +263,11 @@ class _QuickReactions extends StatelessWidget {
                 label: key,
                 mine: reactions.any((r) => r.key == key && r.mine),
                 onTap: () => onPick(key),
-                child: Text(key, style: const TextStyle(fontSize: 22)),
+                child: EmojiText(
+                  key,
+                  symbolsToo: true,
+                  style: const TextStyle(fontSize: 22),
+                ),
               ),
             button(
               key: const Key('message_sheet_react_more'),

@@ -10,6 +10,7 @@ import '../rooms/room_list_provider.dart';
 import 'chat_windows.dart';
 import 'floating/floating_card.dart';
 import 'floating/side_card_button.dart';
+import '../common/emoji_text.dart';
 
 /// What the main window shows where a chat was that is now in a window of
 /// its own: a way to that window, and a way to bring the chat back.
@@ -57,7 +58,7 @@ class ChatInWindowNote extends ConsumerWidget {
                         color: colors.textMuted,
                       ),
                       const SizedBox(height: 10),
-                      Text(
+                      EmojiText(
                         l10n.chatInWindowNote(name),
                         style: context.text.channelNameActive.copyWith(
                           fontWeight: FontWeight.w600,

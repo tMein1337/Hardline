@@ -38,6 +38,7 @@ import 'side_call.dart' show callInSideCardProvider;
 import 'stage_layout.dart';
 import 'tile_menu.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/emoji_text.dart';
 
 /// When each call started on this computer, for the clock in the top bar.
 final Map<String, DateTime> _callStarts = {};
@@ -677,7 +678,7 @@ class _HiddenBody extends ConsumerWidget {
                 color: colors.textMuted,
               ),
               const SizedBox(height: 6),
-              Text(
+              EmojiText(
                 l10n.nameSWhatHidden(entry.name, what),
                 style: context.text.timestamp,
                 textAlign: TextAlign.center,
@@ -736,7 +737,7 @@ class NameChip extends StatelessWidget {
           const SizedBox(width: 6),
         ],
         Flexible(
-          child: Text(
+          child: EmojiText(
             person.isLocal
                 ? '${person.displayName} (you)'
                 : screen
@@ -888,7 +889,7 @@ class _FullscreenState extends ConsumerState<_Fullscreen> {
                             horizontal: 12,
                             vertical: 6,
                           ),
-                          child: Text(
+                          child: EmojiText(
                             l10n.fullscreenLeaveHint(
                               tile.feed!.isScreenShare
                                   ? l10n.displaynameSScreen(
@@ -969,7 +970,7 @@ class _TopBar extends ConsumerWidget {
                 child: Row(
                   children: [
                     Flexible(
-                      child: Text(
+                      child: EmojiText(
                         name,
                         style: text.username.copyWith(
                           fontSize: text.sized(15),

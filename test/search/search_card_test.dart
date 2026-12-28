@@ -262,7 +262,7 @@ void main() {
 
       // Walking through it keeps the chosen row in view.
       for (var i = 0; i < 5; i++) {
-        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
         await tester.pump();
         await tester.pump();
         final card = tester.getRect(find.byType(SuggestionCard));

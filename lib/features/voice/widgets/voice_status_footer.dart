@@ -23,6 +23,7 @@ import 'screen_share_menu.dart';
 import 'screen_source_picker.dart';
 import '../../../l10n/l10n.dart';
 import '../../common/notice.dart';
+import '../../common/emoji_text.dart';
 
 /// Connection status and call controls, above the user footer.
 ///
@@ -280,8 +281,8 @@ class _FloatingCallTile extends ConsumerWidget {
                           ),
                         ),
                         if (roomName != null)
-                          TextSpan(
-                            text: ' · $roomName',
+                          ...emojiSpans(
+                            ' · $roomName',
                             style: TextStyle(color: colors.textMuted),
                           ),
                       ],

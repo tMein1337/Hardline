@@ -12,6 +12,7 @@ import 'floating/floating_card.dart';
 import 'floating/shell_prefs.dart';
 import 'split_chat_area.dart';
 import 'split_view.dart';
+import '../common/emoji_text.dart';
 
 /// How wide the zone at the right edge is until the chat is over it.
 const _restingZoneWidth = 200.0;
@@ -185,7 +186,7 @@ class _PaneGhost extends StatelessWidget {
               Icon(data.icon, size: 20, color: colors.textMuted),
               const SizedBox(width: 8),
               Flexible(
-                child: Text(
+                child: EmojiText(
                   data.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -317,7 +318,7 @@ class _Zone extends StatelessWidget {
             child: Icon(Icons.view_sidebar_outlined, size: 26, color: color),
           ),
           const SizedBox(height: 10),
-          Text(
+          EmojiText(
             hint,
             textAlign: TextAlign.center,
             maxLines: 3,

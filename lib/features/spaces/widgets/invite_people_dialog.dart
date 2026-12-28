@@ -18,6 +18,7 @@ import '../../rooms/room_members.dart';
 import '../../settings/identity_server.dart';
 import '../../settings/widgets/identity_server_ui.dart';
 import '../../settings/widgets/settings_dialog.dart';
+import '../../common/emoji_text.dart';
 
 /// Invites people to a room or a space: several are picked, then all of them
 /// are invited at once.
@@ -455,7 +456,7 @@ class _InviteRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
+                EmojiText(
                   name,
                   style: context.text.messageBody.copyWith(
                     fontWeight: FontWeight.w500,
@@ -465,7 +466,7 @@ class _InviteRow extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
                 if (subtitle case final line? when line != name)
-                  Text(
+                  EmojiText(
                     line,
                     style: failed
                         ? settingsNoteStyle(

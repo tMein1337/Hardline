@@ -43,6 +43,7 @@ import 'phone_layout.dart';
 import 'phone_sheet.dart';
 import 'still_backdrop.dart';
 import 'push_ask_card.dart';
+import '../common/emoji_text.dart';
 
 /// The Chats tab: the rooms of the space you are in, as one card, with the
 /// search above it. The space's name at the top opens the spaces.
@@ -323,7 +324,7 @@ class _SpaceButton extends ConsumerWidget {
                 const SizedBox(width: 10),
               ],
               Flexible(
-                child: Text(
+                child: EmojiText(
                   space?.name ?? l10n.home,
                   style: context.text.title.copyWith(
                     fontSize: context.text.sized(20),
@@ -818,7 +819,7 @@ class _SpaceCell extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          Text(
+          EmojiText(
             space.name,
             style: context.text.timestamp.copyWith(
               color: selected ? colors.textHeader : colors.textPrimary,
@@ -891,7 +892,7 @@ class _PinnedDmCell extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 6),
-          Text(
+          EmojiText(
             room.name,
             style: context.text.timestamp.copyWith(
               color: selected || room.hasUnread

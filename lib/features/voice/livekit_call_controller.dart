@@ -16,6 +16,7 @@ import 'audio_devices_provider.dart';
 import 'call_encryption_manager.dart';
 import 'call_sounds.dart';
 import 'call_logging.dart';
+import 'call_quality.dart';
 import 'live_participant.dart';
 import 'loopback_audio.dart';
 import 'stream_bandwidth.dart';
@@ -324,6 +325,11 @@ class LiveKitCallController extends ChangeNotifier {
   lk.Room? _room;
   lk.EventsListener<lk.RoomEvent>? _listener;
   Timer? _refreshTimer;
+
+  /// Logs how the call sounds while it runs. See [CallQualityLog].
+  late final _quality = CallQualityLog(
+    verbose: () => readPrefs().verboseCallLog,
+  );
   bool _disposed = false;
 
   /// Null when no call is up, or when the homeserver has no MSC4140 support.
@@ -598,6 +604,7 @@ class LiveKitCallController extends ChangeNotifier {
       // disconnects it — along with the encryption assigned below.
       _room = lkRoom;
       adopted = true;
+      _quality.start(lkRoom);
       timer.step('connecting to the SFU');
 
       // Completes when it is safe to publish audio. Already complete in an
@@ -941,6 +948,7 @@ class LiveKitCallController extends ChangeNotifier {
     _connectedSince = null;
     _refreshTimer?.cancel();
     _refreshTimer = null;
+    _quality.stop();
     _outliveOldLeave?.cancel();
     _muteAnnouncer.stop();
 
@@ -3541,6 +3549,7 @@ class LiveKitCallController extends ChangeNotifier {
     _outliveOldLeave?.cancel();
     _muteAnnouncer.stop();
     _refreshTimer?.cancel();
+    _quality.stop();
     // Stops the heartbeat but deliberately leaves the scheduled withdrawal
     // standing. `_teardown` below cancels it properly if it gets that far; if
     // it does not, having the server withdraw us is precisely what we want.

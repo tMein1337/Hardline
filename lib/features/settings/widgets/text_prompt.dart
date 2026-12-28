@@ -7,6 +7,7 @@ import '../../../theme/theme_context.dart';
 import '../../../l10n/l10n.dart';
 import '../../phone/phone_layout.dart';
 import '../settings_screen.dart';
+import '../../common/emoji_text.dart';
 
 /// A one-field dialog. Returns the trimmed text, or null if cancelled.
 ///
@@ -126,7 +127,7 @@ class _TextPromptState extends State<_TextPrompt> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
+                  EmojiText(
                     widget.title,
                     style: text.title.copyWith(
                       fontSize: text.sized(18),
@@ -136,7 +137,7 @@ class _TextPromptState extends State<_TextPrompt> {
                   ),
                   if (widget.description case final description?) ...[
                     const SizedBox(height: 4),
-                    Text(
+                    EmojiText(
                       description,
                       style: text.subtitle.copyWith(
                         fontSize: text.sized(13),

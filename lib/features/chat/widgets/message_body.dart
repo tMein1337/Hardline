@@ -29,6 +29,7 @@ import 'verification_request_row.dart';
 import '../verification_request.dart';
 import '../../../l10n/l10n.dart';
 import '../../../l10n/matrix_localizations.dart';
+import '../../common/emoji_text.dart';
 
 const _localizations = HardlineMatrixLocalizations();
 
@@ -350,7 +351,7 @@ class _FailedUploadState extends State<_FailedUpload> {
               Icon(Icons.error_outline, size: 20, color: colors.danger),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(
+                child: EmojiText(
                   error ?? l10n.couldNotUploadName(name),
                   style: context.text.subtitle.copyWith(color: colors.danger),
                   maxLines: 3,

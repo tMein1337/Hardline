@@ -16,6 +16,7 @@ import '../../settings/settings_screen.dart';
 import '../../voice/widgets/speaking_ring.dart';
 import 'first_start_tour.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/emoji_text.dart';
 
 /// The signed-in account: avatar, name, and the way into settings.
 ///
@@ -62,7 +63,7 @@ class UserCard extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                EmojiText(
                   displayName,
                   style: context.text.username.copyWith(
                     fontSize: context.text.sized(13),
@@ -179,7 +180,7 @@ class OwnStatusButton extends ConsumerWidget {
             ),
             const SizedBox(width: 5),
             Flexible(
-              child: Text(
+              child: EmojiText(
                 text,
                 style: context.text.timestamp.copyWith(
                   color: hovered ? colors.textHeader : colors.textMuted,

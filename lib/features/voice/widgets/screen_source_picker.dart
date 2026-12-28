@@ -9,6 +9,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import '../../../theme/theme_context.dart';
 import '../screen_sources.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/emoji_text.dart';
 
 /// What is being shared, chosen here rather than by livekit_client.
 ///
@@ -358,7 +359,7 @@ class _SourceTile extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 6),
-          Text(
+          EmojiText(
             source.name,
             style: context.text.timestamp.copyWith(
               color: selected ? colors.accent : colors.textPrimary,

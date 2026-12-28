@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -11,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'windows_speller.dart'
     if (dart.library.js_interop) 'windows_speller_web.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/emoji_text.dart';
 
 /// Spell checking in the composer, by asking the system's own checker:
 /// `ISpellChecker` on Windows, `NSSpellChecker` on macOS. Its dictionaries
@@ -52,50 +54,138 @@ abstract class Speller {
 String systemLanguageTag() =>
     PlatformDispatcher.instance.locale.toLanguageTag();
 
-/// What Flutter's text field asks, answered by a [Speller].
+final _letter = RegExp(r"[\p{L}\p{M}\p{N}'’]", unicode: true);
+
+/// The composer's controller, which underlines what is misspelt itself.
+///
+/// Flutter draws a field with spelling results without asking its controller,
+/// and the emoji would lose their font. So the results come here instead.
+class SpellingController extends EmojiEditingController {
+  String _checkedText = '';
+  List<SuggestionSpan> _found = const [];
+  TextStyle _look = const TextStyle();
+  bool _disposed = false;
+
+  /// Takes what the checker [found] in [checkedText].
+  void showSpelling(String checkedText, List<SuggestionSpan> found) {
+    if (_disposed) return;
+    final changed = _found.isNotEmpty || found.isNotEmpty;
+    _checkedText = checkedText;
+    _found = found;
+    if (changed) notifyListeners();
+  }
+
+  /// What is misspelt in [text]. A word that was edited since the last check
+  /// is left out, and the words after an edit move along with it.
+  List<SuggestionSpan> get misspelt {
+    if (_found.isEmpty || text == _checkedText) return _found;
+    final before = _checkedText;
+    final shorter = math.min(before.length, text.length);
+    var head = 0;
+    while (head < shorter && before[head] == text[head]) {
+      head++;
+    }
+    var tail = 0;
+    while (tail < shorter - head &&
+        before[before.length - 1 - tail] == text[text.length - 1 - tail]) {
+      tail++;
+    }
+    final moved = text.length - before.length;
+    // An edit right beside a word belongs to it when it leaves a letter there.
+    bool letterAt(int i) =>
+        i >= 0 && i < text.length && _letter.hasMatch(text[i]);
+    return [
+      for (final span in _found)
+        if (span.range.end < head || span.range.end == head && !letterAt(head))
+          span
+        else if (span.range.start > before.length - tail ||
+            span.range.start == before.length - tail &&
+                !letterAt(text.length - tail - 1))
+          SuggestionSpan(
+            TextRange(
+              start: span.range.start + moved,
+              end: span.range.end + moved,
+            ),
+            span.suggestions,
+          ),
+    ];
+  }
+
+  /// The misspelt word the cursor is in or beside.
+  SuggestionSpan? get misspeltAtCursor {
+    final cursor = selection.baseOffset;
+    for (final span in misspelt) {
+      if (span.range.start <= cursor && cursor <= span.range.end) return span;
+    }
+    return null;
+  }
+
+  /// The word being written is not underlined yet.
+  @override
+  List<(TextRange, TextStyle)> get marks {
+    final writing = misspeltAtCursor;
+    return [
+      for (final span in misspelt)
+        if (span != writing) (span.range, _look),
+    ];
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}
+
+/// What Flutter's text field asks, answered by a [Speller] to [controller].
 ///
 /// The locale Flutter passes is the app's (English, as the app is not
 /// translated yet), not the one the person writes in, so it is ignored for
 /// [language].
 class SystemSpellCheckService extends SpellCheckService {
-  SystemSpellCheckService(this.speller, this.language);
+  SystemSpellCheckService(this.speller, this.language, this.controller);
 
   final Speller speller;
   final String language;
+  final SpellingController controller;
 
+  /// Always null: the results are the [controller]'s to draw.
   @override
   Future<List<SuggestionSpan>?> fetchSpellCheckSuggestions(
     Locale locale,
     String text,
   ) async {
     try {
-      return await speller.check(text, language);
+      controller.showSpelling(text, await speller.check(text, language));
     } catch (error) {
       debugPrint('[spellcheck] $error');
-      return null;
     }
+    return null;
   }
 }
 
 /// The text field setting for the composer: underlined in the palette's
-/// danger colour, or off.
+/// danger colour, or off. [controller] is the field's own.
 SpellCheckConfiguration composerSpellCheck({
+  required SpellingController controller,
   required bool enabled,
   required String language,
   required Color underline,
 }) {
   final speller = Speller.system;
   if (!enabled || speller == null) {
+    controller._found = const [];
     return const SpellCheckConfiguration.disabled();
   }
+  controller._look = TextStyle(
+    decoration: TextDecoration.underline,
+    decorationStyle: TextDecorationStyle.wavy,
+    decorationColor: underline,
+    decorationThickness: 1.5,
+  );
   return SpellCheckConfiguration(
-    spellCheckService: SystemSpellCheckService(speller, language),
-    misspelledTextStyle: TextStyle(
-      decoration: TextDecoration.underline,
-      decorationStyle: TextDecorationStyle.wavy,
-      decorationColor: underline,
-      decorationThickness: 1.5,
-    ),
+    spellCheckService: SystemSpellCheckService(speller, language, controller),
+    misspelledTextStyle: controller._look,
   );
 }
 
@@ -104,15 +194,13 @@ SpellCheckConfiguration composerSpellCheck({
 /// spelt right or spell checking is off.
 List<ContextMenuButtonItem> spellingMenuItems(EditableTextState state) {
   final speller = Speller.system;
-  if (speller == null || !state.spellCheckEnabled) return const [];
-  final value = state.textEditingValue;
-  final span = state.findSuggestionSpanAtCursorIndex(
-    value.selection.baseOffset,
-  );
-  if (span == null || span.range.end > value.text.length) return const [];
-  final word = span.range.textInside(value.text);
   final service = state.widget.spellCheckConfiguration?.spellCheckService;
-  final language = service is SystemSpellCheckService ? service.language : '';
+  if (speller == null || service is! SystemSpellCheckService) return const [];
+  final controller = service.controller;
+  final value = state.textEditingValue;
+  final span = controller.misspeltAtCursor;
+  if (span == null) return const [];
+  final word = span.range.textInside(value.text);
 
   void replace(String with_) {
     final next = value.replaced(span.range, with_);
@@ -138,20 +226,12 @@ List<ContextMenuButtonItem> spellingMenuItems(EditableTextState state) {
     ContextMenuButtonItem(
       label: l10n.addWordDictionary(word),
       onPressed: () {
-        // The underline goes with the next keystroke, when the text is
-        // checked again; until then the word stays out of the menu.
-        final results = state.spellCheckResults;
-        if (results != null) {
-          state.spellCheckResults = SpellCheckResults(
-            results.spellCheckedText,
-            [
-              for (final other in results.suggestionSpans)
-                if (other != span) other,
-            ],
-          );
-        }
+        controller.showSpelling(value.text, [
+          for (final other in controller.misspelt)
+            if (other.range != span.range) other,
+        ]);
         state.hideToolbar();
-        speller.learn(word, language).catchError((Object error) {
+        speller.learn(word, service.language).catchError((Object error) {
           debugPrint('[spellcheck] $error');
         });
       },
