@@ -98,6 +98,16 @@ class _JoinRequestRowState extends ConsumerState<_JoinRequestRow> {
   bool _busy = false;
   String? _error;
 
+  @override
+  void didUpdateWidget(_JoinRequestRow old) {
+    super.didUpdateWidget(old);
+    // Answered, and asking again before the row was gone.
+    if (widget.request.knock.askedAt != old.request.knock.askedAt) {
+      _busy = false;
+      _error = null;
+    }
+  }
+
   Future<void> _answer({required bool letIn}) async {
     if (_busy) return;
     setState(() {

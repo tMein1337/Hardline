@@ -70,6 +70,12 @@ class FakeMatrixClient extends Client {
   /// state already in the room.
   final Map<String, List<MatrixEvent>> unloadedMembers = {};
 
+  /// Where an earlier run had synced to; null for a new session.
+  String? savedBatch;
+
+  @override
+  String? get prevBatch => savedBatch ?? super.prevBatch;
+
   /// What `/hierarchy` returns for a space, one entry per page.
   final Map<String, List<List<SpaceRoomsChunk$2>>> hierarchyPages = {};
 

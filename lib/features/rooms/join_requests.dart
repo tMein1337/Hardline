@@ -34,7 +34,11 @@ class Knock {
     if (content.tryGet<String>('membership') != Membership.knock.name) {
       return null;
     }
-    final reason = content.tryGet<String>('reason')?.trim();
+    final reason = displaySafeName(
+      content.tryGet<String>('reason'),
+      fallback: '',
+      maxLength: 300,
+    );
     return Knock(
       userId: userId,
       name: displaySafeName(
@@ -42,7 +46,7 @@ class Knock {
         fallback: userId,
       ),
       avatarMxc: content.tryGet<String>('avatar_url'),
-      reason: reason == null || reason.isEmpty ? null : reason,
+      reason: reason.isEmpty ? null : reason,
       askedAt: event.originServerTs,
     );
   }
@@ -90,6 +94,13 @@ class JoinRequestLog extends Notifier<Knocks> {
   String? _asked;
   final _changed = <String>{};
 
+  /// Rooms whose waiting requests are known: one that turns up later is new.
+  final _loaded = <String>{};
+
+  /// Requests that came with an answer to [_load] and not with a sync. One
+  /// made just now can come that way first, and is new when sync brings it.
+  final _unsynced = <(String roomId, Knock knock)>{};
+
   /// Counts the accounts this was built for, so that an answer for an earlier
   /// one is dropped.
   int _run = 0;
@@ -105,6 +116,8 @@ class JoinRequestLog extends Notifier<Knocks> {
     _run++;
     _loading = false;
     _asked = null;
+    _loaded.clear();
+    _unsynced.clear();
     _queue
       ..clear()
       ..addAll([for (final room in _client.rooms) room.id]);
@@ -140,7 +153,12 @@ class JoinRequestLog extends Notifier<Knocks> {
             if (roomId == _asked) _changed.add(userId);
             final knock = Knock.of(event);
             final before = next[roomId]?[userId];
-            if (knock == before) continue;
+            final unsynced =
+                before != null && _unsynced.remove((roomId, before));
+            if (knock == before) {
+              if (live && unsynced) arrived.add((roomId, before));
+              continue;
+            }
             next[roomId] = {...?next[roomId]}..remove(userId);
             arrived.removeWhere((a) => a.$1 == roomId && a.$2.userId == userId);
             if (knock == null) continue;
@@ -151,6 +169,7 @@ class JoinRequestLog extends Notifier<Knocks> {
     }
     for (final roomId in update.rooms?.leave?.keys ?? const <String>[]) {
       next.remove(roomId);
+      _loaded.remove(roomId);
     }
     next.removeWhere((_, knocks) => knocks.isEmpty);
     _set(next);
@@ -200,16 +219,27 @@ class JoinRequestLog extends Notifier<Knocks> {
                 knock.userId: knock,
             for (final userId in _changed) userId: ?known[userId],
           };
+          final found = [
+            for (final knock in knocks.values)
+              if (!known.containsKey(knock.userId)) (roomId, knock),
+          ];
           _set(
             {...state, roomId: knocks}
               ..removeWhere((_, knocks) => knocks.isEmpty),
           );
+          // Added only now: before that, they were waiting already.
+          _loaded.add(roomId)
+              ? _unsynced.addAll(found)
+              : found.forEach(_arrivals.add);
         } catch (error) {
           if (stale()) return;
           debugPrint('Could not load requests to join: $error');
           // A refusal is an answer; asking again gets the same one.
           if (error is MatrixException &&
-              error.error != MatrixError.M_LIMIT_EXCEEDED) {
+              const {
+                MatrixError.M_FORBIDDEN,
+                MatrixError.M_NOT_FOUND,
+              }.contains(error.error)) {
             continue;
           }
           _queue.add(roomId);
@@ -284,7 +314,7 @@ final joinRequestsProvider = Provider<ListSnapshot<JoinRequest>>((ref) {
           for (final knock in asking.values)
             JoinRequest(
               roomId: roomId,
-              roomName: room.shownName(),
+              roomName: displaySafeName(room.shownName(), fallback: roomId),
               knock: knock,
               canDecline:
                   room.canKick &&

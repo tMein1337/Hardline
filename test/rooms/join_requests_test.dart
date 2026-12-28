@@ -163,6 +163,62 @@ void main() {
       expect(asking(c), [_mara]);
     });
 
+    test('one that is loaded before its sync is still announced', () async {
+      client.savedBatch = 's1'; // Not a new session.
+      waiting([member(_kai, Membership.knock)]);
+      final c = container();
+      final arrived = <String>[];
+      c
+          .read(joinRequestLogProvider.notifier)
+          .arrivals
+          .listen((a) => arrived.add(a.$2.userId));
+      await pumpEventQueue();
+      expect(asking(c), [_kai]);
+      expect(arrived, isEmpty);
+
+      client.stateEvent(space, member(_kai, Membership.knock));
+      client.stateEvent(space, member(_kai, Membership.knock));
+      await pumpEventQueue();
+      expect(arrived, [_kai]);
+
+      // Left out of a gap in the timeline.
+      waiting([
+        member(_kai, Membership.knock),
+        member(_mara, Membership.knock),
+      ]);
+      client.stateEvent(
+        space,
+        member('@other:example.org', Membership.join),
+        limited: true,
+      );
+      await pumpEventQueue();
+      expect(arrived, [_kai, _mara]);
+    });
+
+    test('a failing homeserver is asked again', () async {
+      waiting([member(_kai, Membership.knock)]);
+      final gate = client.membersGate = Completer();
+      final c = container();
+      await pumpEventQueue();
+      client.membersGate = null;
+      gate.completeError(
+        MatrixException.fromJson({'errcode': 'M_UNKNOWN', 'error': 'Busy'}),
+      );
+      await pumpEventQueue();
+      expect(asking(c), isEmpty);
+
+      client.synced();
+      await pumpEventQueue();
+      expect(asking(c), [_kai]);
+    });
+
+    test('what a stranger wrote is safe to draw', () {
+      final knock = Knock.of(
+        member(_kai, Membership.knock, reason: '\u202Eevil\n\n\nlines'),
+      );
+      expect(knock!.reason, 'evil lines');
+    });
+
     test('losing the right to invite hides them', () async {
       waiting([member(_kai, Membership.knock)]);
       final c = container();
@@ -250,6 +306,21 @@ void main() {
       await tester.tap(find.byKey(const Key('join_request_decline_$_mara')));
       await tester.pumpAndSettle();
       expect(client.calls.any((c) => c.startsWith('kick $_space')), isTrue);
+    });
+
+    testWidgets('who asks again after an answer can be answered', (
+      tester,
+    ) async {
+      waiting([member(_kai, Membership.knock)]);
+      await pump(tester, const HomeView(spaceId: _space));
+      final admit = find.byKey(const Key('join_request_admit_$_kai'));
+      await tester.tap(admit);
+      await tester.pumpAndSettle();
+
+      client.stateEvent(space, member(_kai, Membership.leave));
+      client.stateEvent(space, member(_kai, Membership.knock, minute: 9));
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(admit).onPressed, isNotNull);
     });
 
     testWidgets('a row fits on a phone', (tester) async {

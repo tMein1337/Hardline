@@ -111,8 +111,8 @@ final messageNotificationsProvider = Provider<void>((ref) {
   /// were read elsewhere without asking the platform for every room.
   final showing = <String>{};
 
-  /// The same for requests to join.
-  final showingRequests = <String>{};
+  /// The same for requests to join, with the person who asked.
+  final showingRequests = <String, String>{};
 
   // Quiet hours count even where they left the status alone ("Appear
   // offline").
@@ -165,7 +165,7 @@ final messageNotificationsProvider = Provider<void>((ref) {
         )) {
       return;
     }
-    showingRequests.add(roomId);
+    showingRequests[roomId] = knock.userId;
     unawaited(
       sink.show(
         NotificationContent(
@@ -184,8 +184,10 @@ final messageNotificationsProvider = Provider<void>((ref) {
       .listen(onRequest);
   // Answered here or by somebody else.
   ref.listen(joinRequestLogProvider, (_, knocks) {
-    for (final roomId in [...showingRequests]) {
-      if (knocks.containsKey(roomId)) continue;
+    for (final MapEntry(key: roomId, value: userId) in [
+      ...showingRequests.entries,
+    ]) {
+      if (knocks[roomId]?.containsKey(userId) ?? false) continue;
       showingRequests.remove(roomId);
       unawaited(sink.cancelRoom(joinRequestsKey(roomId)));
     }
