@@ -484,15 +484,6 @@ void FlutterScreenCapture::StartLoopbackAudio(
       }
     }
 #ifdef _WIN32
-    if (is_window) {
-      HWND window = nullptr;
-      try {
-        window = reinterpret_cast<HWND>(
-            static_cast<uintptr_t>(std::stoull(source_id)));
-      } catch (...) {
-      }
-      allowed = window && IsWindow(window);
-    }
     // The capturer activates the audio client on this thread.
     static thread_local const HRESULT com =
         CoInitializeEx(nullptr, COINIT_MULTITHREADED);
@@ -519,6 +510,19 @@ void FlutterScreenCapture::StartLoopbackAudio(
           label.c_str(), RTCAudioSource::SourceType::kCustom, microphone);
       capturer = CreateLoopbackCapturer(source_id);
     }
+#ifdef _WIN32
+    if (is_window) {
+      // Asked after the capturer looked its program up: there now, it was
+      // there then.
+      HWND window = nullptr;
+      try {
+        window = reinterpret_cast<HWND>(
+            static_cast<uintptr_t>(std::stoull(source_id)));
+      } catch (...) {
+      }
+      if (!window || !IsWindow(window)) capturer.reset();
+    }
+#endif
     if (!source.get() || !capturer || !capturer->Start(source)) {
       // Not supported here, or it did not start: the share stays silent.
       PostResult([shared_result]() { shared_result->Success(); });
