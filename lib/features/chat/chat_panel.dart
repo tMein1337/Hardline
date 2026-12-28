@@ -207,6 +207,7 @@ class _FloatingChatState extends ConsumerState<_FloatingChat> {
                           jumpAnswers: _jumpAnswers,
                           // Somebody was typing here while it was being made.
                           autofocus: starting.takesFocus(roomId),
+                          cursor: starting.cursorIn(roomId),
                           onAutofocus: () => starting.focusTaken(roomId),
                           // Not in a chat window: the tour's card is in the main
                           // window, and the ring would show there without it.

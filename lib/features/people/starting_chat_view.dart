@@ -20,6 +20,7 @@ import '../phone/phone_chat.dart';
 import '../phone/phone_layout.dart';
 import '../shell/floating/floating_card.dart';
 import '../shell/floating/side_card_button.dart';
+import 'person_actions.dart';
 import 'starting_chats.dart';
 
 /// A direct chat while it is being made: laid out like the chat it is about
@@ -210,7 +211,7 @@ class _Status extends ConsumerWidget {
               ),
               FilledButton(
                 key: const Key('starting_chat_retry'),
-                onPressed: () => unawaited(starting.start(chat.userId)),
+                onPressed: () => unawaited(startAgain(context, chat)),
                 child: Text(l10n.tryAgain),
               ),
             ],
@@ -245,7 +246,10 @@ class _ComposerState extends ConsumerState<_Composer> {
     // For [dispose], which may not use `ref` any more.
     _starting = ref.read(startingChatsProvider.notifier);
     _focus.addListener(
-      () => _starting.typingIn(widget.chat.id, focused: _focus.hasFocus),
+      () => _starting.typingIn(
+        widget.chat.id,
+        cursor: _focus.hasFocus ? () => _text.selection : null,
+      ),
     );
     if (!_starting.takesFocus(widget.chat.id)) return;
     _starting.focusTaken(widget.chat.id);
@@ -258,7 +262,7 @@ class _ComposerState extends ConsumerState<_Composer> {
 
   @override
   void dispose() {
-    _starting.typingIn(widget.chat.id, focused: false);
+    _starting.typingIn(widget.chat.id);
     _text.dispose();
     _focus.dispose();
     super.dispose();

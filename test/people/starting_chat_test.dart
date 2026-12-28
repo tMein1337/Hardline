@@ -860,6 +860,41 @@ void main() {
     await tester.pump(const Duration(seconds: 30));
   });
 
+  testWidgets('so does one after trying again', (tester) async {
+    client.refuse['create'] = FakeMatrixClient.forbidden();
+    await pump(tester);
+    await message(tester);
+    await step(tester);
+    final gate = client.createGate = Completer<void>();
+    await tester.tap(find.byKey(const Key('starting_chat_retry')));
+    await step(tester);
+    container
+        .read(splitViewProvider.notifier)
+        .openFromList(spaceId: kHomeSpaceId, roomId: _lenaRoom);
+    await step(tester);
+    gate.complete();
+    await step(tester);
+    expect(find.textContaining('Could not start a chat'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 30));
+  });
+
+  testWidgets('the cursor stays where it was', (tester) async {
+    final gate = client.createGate = Completer<void>();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    await tester.enterText(find.byKey(_field), 'Helo Sofia');
+    tester.widget<TextField>(find.byKey(_field)).controller!.selection =
+        const TextSelection.collapsed(offset: 3);
+    gate.complete();
+    await step(tester);
+    final text = tester
+        .widget<TextField>(find.byKey(const Key('composer_field')))
+        .controller!;
+    expect(text.text, 'Helo Sofia');
+    expect(text.selection, const TextSelection.collapsed(offset: 3));
+  });
+
   testWidgets('asking twice makes one chat', (tester) async {
     final gate = client.createGate = Completer<void>();
     await pump(tester);

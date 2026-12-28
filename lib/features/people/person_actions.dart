@@ -61,13 +61,26 @@ Future<String?> messagePerson(
   }
   open(id);
   final roomId = await started;
-  // Somewhere else by now: the chat that says so is not on screen.
-  if (roomId == null && !providers.read(visibleRoomIdsProvider).contains(id)) {
-    if (providers.read(startingChatProvider(id))?.error case final error?) {
-      notices?.failed(l10n.couldNotStartChat(startingChatReason(error)));
-    }
-  }
+  if (roomId == null) _sayIfUnseen(providers, notices, id);
   return roomId;
+}
+
+/// Tries [chat], which failed, once more.
+Future<void> startAgain(BuildContext context, StartingChat chat) async {
+  final providers = ProviderScope.containerOf(context, listen: false);
+  final notices = Notices.maybeOf(context);
+  final starting = providers.read(startingChatsProvider.notifier);
+  if (await starting.start(chat.userId) != null) return;
+  _sayIfUnseen(providers, notices, chat.id);
+}
+
+/// Says that the chat [id] failed to whoever is somewhere else by now: the
+/// chat that says so itself is not on screen.
+void _sayIfUnseen(ProviderContainer providers, Notices? notices, String id) {
+  if (providers.read(visibleRoomIdsProvider).contains(id)) return;
+  if (providers.read(startingChatProvider(id))?.error case final error?) {
+    notices?.failed(l10n.couldNotStartChat(startingChatReason(error)));
+  }
 }
 
 /// How long after asking for a call it is still joined.

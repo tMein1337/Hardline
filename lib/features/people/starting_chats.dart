@@ -149,8 +149,12 @@ class StartingChats extends Notifier<List<StartingChat>> {
   /// The chat whose text field has the focus.
   String? _typingIn;
 
+  /// Where the cursor is in it.
+  TextSelection Function()? _cursor;
+
   /// The room that takes the focus over from it, or a chat just opened.
   String? _focusNext;
+  TextSelection? _cursorNext;
 
   @override
   List<StartingChat> build() {
@@ -182,6 +186,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
     _toldOf(null);
     _marking = Future.value();
     _typingIn = _focusNext = null;
+    _cursor = _cursorNext = null;
     return const [];
   }
 
@@ -572,7 +577,17 @@ class StartingChats extends Notifier<List<StartingChat>> {
       drafts.set(roomId, there.isEmpty ? typed : '$there\n$typed');
     }
     drafts.clear(id);
-    if (_typingIn == id && !composing) _focusNext = roomId;
+    if (_typingIn == id && !composing) {
+      _focusNext = roomId;
+      // Counted from the end: something may be above it by now.
+      final below = drafts.forRoom(roomId).length - typed.length;
+      if (_cursor?.call() case final cursor? when cursor.isValid) {
+        _cursorNext = TextSelection(
+          baseOffset: below + cursor.baseOffset,
+          extentOffset: below + cursor.extentOffset,
+        );
+      }
+    }
     _became[id] = roomId;
     _made.removeWhere((_, made) => made == roomId);
     _roomsBefore.removeWhere((userId, _) => startingChatId(userId) == id);
@@ -625,10 +640,12 @@ class StartingChats extends Notifier<List<StartingChat>> {
   bool isSame(String? before, String? now) =>
       now == before || now != null && becameOf(before) == now;
 
-  /// Told by the text field of the chat [id].
-  void typingIn(String id, {required bool focused}) {
-    if (focused) {
+  /// Told by the text field of the chat [id], with a way to ask for its
+  /// [cursor] while it has the focus.
+  void typingIn(String id, {TextSelection Function()? cursor}) {
+    if (cursor != null) {
       _typingIn = id;
+      _cursor = cursor;
     } else if (_typingIn == id && _inFront) {
       _typingIn = null;
     }
@@ -642,14 +659,24 @@ class StartingChats extends Notifier<List<StartingChat>> {
   };
 
   /// Has the text field of the chat [id] take the focus as it appears.
-  void focusOnOpen(String id) => _focusNext = id;
+  void focusOnOpen(String id) {
+    _focusNext = id;
+    _cursorNext = null;
+  }
 
   /// Whether the composer of [roomId] goes on where the text field of the
   /// chat it was before had the focus, or that chat was just opened.
   bool takesFocus(String roomId) => _focusNext == roomId;
 
+  /// Where the cursor was, for the composer that [takesFocus].
+  TextSelection? cursorIn(String roomId) =>
+      takesFocus(roomId) ? _cursorNext : null;
+
   void focusTaken(String roomId) {
-    if (_focusNext == roomId) _focusNext = null;
+    if (_focusNext == roomId) {
+      _focusNext = null;
+      _cursorNext = null;
+    }
   }
 
   StartingChat? _of(String userId) =>

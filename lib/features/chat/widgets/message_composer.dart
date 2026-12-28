@@ -74,6 +74,7 @@ class MessageComposer extends ConsumerStatefulWidget {
     this.threadRootId,
     this.autofocus = false,
     this.onAutofocus,
+    this.cursor,
     this.tourTarget = false,
     this.jumpAnswers,
   });
@@ -86,6 +87,9 @@ class MessageComposer extends ConsumerStatefulWidget {
 
   /// Called once [autofocus] has been acted on.
   final VoidCallback? onAutofocus;
+
+  /// Where the cursor starts in the draft; at its end when null.
+  final TextSelection? cursor;
 
   /// Whether the first-start tour points at this composer's plus: the room's
   /// own chat, not a thread, a call's chat or a search preview beside it.
@@ -245,7 +249,10 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     } else if (draft.isNotEmpty) {
       _shortcodes.kept = {...?names};
       _controller.text = draft;
-      _controller.selection = TextSelection.collapsed(offset: draft.length);
+      final cursor = widget.cursor;
+      _controller.selection = cursor != null && cursor.end <= draft.length
+          ? cursor
+          : TextSelection.collapsed(offset: draft.length);
     }
   }
 
