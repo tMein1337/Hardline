@@ -201,6 +201,12 @@
   "askBeforeOpeningLink": "Ask before opening a link",
   "askEachTime": "Ask each time",
   "askEachTimeOpens": "Ask each time opens the picker.",
+  "askedWhen": "Asked {when}",
+  "@askedWhen": {
+    "placeholders": {
+      "when": {}
+    }
+  },
   "askJoin": "Ask to join",
   "askQuestion": "Ask a question",
   "askedJoin": "Asked to join",
@@ -2127,8 +2133,29 @@
       "name": {}
     }
   },
+  "moreInRoom": "{count} more in {room}",
+  "@moreInRoom": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "room": {}
+    }
+  },
+  "nameDeclined": "{name} was declined.",
+  "@nameDeclined": {
+    "placeholders": {
+      "name": {}
+    }
+  },
   "nameUserID": "Name or user ID",
   "nameUserIDEmail": "Name, user ID or email",
+  "nameWantsToJoin": "{name} wants to join",
+  "@nameWantsToJoin": {
+    "placeholders": {
+      "name": {}
+    }
+  },
   "nameYou": "{name} (you)",
   "@nameYou": {
     "placeholders": {
@@ -2138,6 +2165,7 @@
   "newGroup": "New group",
   "newMessageOrRoom": "New message or room",
   "no": "No",
+  "nobodyAsking": "Nobody is asking to join.",
   "nobodyByThatName": "Nobody here by that name. Type the full user ID, like @name:server.",
   "nobodyByThatNameInvite": "Nobody by that name. Type the full user ID, like @name:server, or an email address.",
   "notEverybodyInvited": "Not everybody could be invited.",
@@ -2165,6 +2193,7 @@
   },
   "optionalNote": "optional",
   "paused": "Paused",
+  "peopleAskingToJoin": "People asking to join your rooms and spaces",
   "pingMs": "{ms} ms",
   "@pingMs": {
     "placeholders": {
@@ -2175,6 +2204,12 @@
   "@pingTooltip": {
     "placeholders": {
       "ms": {}
+    }
+  },
+  "quotedText": "“{text}”",
+  "@quotedText": {
+    "placeholders": {
+      "text": {}
     }
   },
   "recommendedVersion": "{version} (recommended)",
@@ -2198,6 +2233,15 @@
   "@replyToName": {
     "placeholders": {
       "name": {}
+    }
+  },
+  "requestsToJoin": "Requests to join",
+  "requestsToJoinCount": "{count, plural, =1{1 request to join} other{{count} requests to join}}",
+  "@requestsToJoinCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
     }
   },
   "resume": "Resume",
@@ -4861,6 +4905,13 @@
   "@waitingPeerConfirm": {
     "placeholders": {
       "peer": {}
+    }
+  },
+  "wantsJoinRoom": "{name} wants to join {room}",
+  "@wantsJoinRoom": {
+    "placeholders": {
+      "name": {},
+      "room": {}
     }
   },
   "weAskedHomeserverSend": "We asked your homeserver to send a link to {email}. Open it, then choose a new password here.",

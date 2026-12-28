@@ -6,14 +6,14 @@ import 'dart:async';
 import 'package:matrix/matrix.dart';
 
 import '../matrix/media_cache.dart';
-import 'group_marker_state.dart';
 import 'nested_transactions.dart';
+import 'refiled_state.dart';
 
 /// The web build's store: the SDK's own IndexedDB one, with nested
 /// transactions made safe (see [JoinsNestedTransactions]), and the account's
 /// [media] beside it, emptied whenever the store is.
 class BrowserStore extends MatrixSdkDatabase
-    with JoinsNestedTransactions, RefilesGroupMarkers {
+    with JoinsNestedTransactions, RefilesState {
   BrowserStore._(super.name, {required this.media, super.maxFileSize})
     : super.buildWithoutOpen();
 

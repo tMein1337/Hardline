@@ -19,6 +19,8 @@ import '../../shell/split_view.dart';
 import '../../voice/call_controller_provider.dart';
 import '../../voice/join_voice_action.dart';
 import '../../activity/widgets/user_context_menu.dart';
+import 'join_request_list.dart';
+import 'room_manage_dialog.dart';
 import 'room_menu.dart';
 import '../../voice/voice_participants_provider.dart';
 import '../room_list_item.dart';
@@ -170,6 +172,14 @@ class RoomListTile extends ConsumerWidget {
                     ),
                   ),
                 ],
+                JoinRequestIcon(
+                  roomId: room.id,
+                  onTap: () => RoomManageDialog.show(
+                    context,
+                    room.id,
+                    section: RoomManageSection.members,
+                  ),
+                ),
                 const SizedBox(width: 4),
                 _JoinCallIcon(room: room, rowHovered: hovered),
                 // Every unread message counts, as a number like the dock has.

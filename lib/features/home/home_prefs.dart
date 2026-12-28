@@ -12,6 +12,7 @@ import '../../l10n/l10n.dart';
 
 /// The cards Home and a space's overview can show, in their default order.
 enum HomeCard {
+  requests(Icons.person_add_alt_1),
   live(Icons.graphic_eq),
   forYou(Icons.alternate_email),
   invites(Icons.mail_outline, inSpace: false),
@@ -22,6 +23,7 @@ enum HomeCard {
   const HomeCard(this.icon, {this.onHome = true, this.inSpace = true});
 
   String get title => switch (this) {
+    HomeCard.requests => l10n.requestsToJoin,
     HomeCard.live => l10n.liveNow,
     HomeCard.forYou => l10n.forYou,
     HomeCard.invites => l10n.invites,
@@ -31,6 +33,7 @@ enum HomeCard {
   };
 
   String get description => switch (this) {
+    HomeCard.requests => l10n.peopleAskingToJoin,
     HomeCard.live => l10n.callsRunningRooms,
     HomeCard.forYou => l10n.repliesMentionsReactions,
     HomeCard.invites => l10n.roomsSpacesInvited,
@@ -66,6 +69,7 @@ final homeCards = [
 /// before what comes from people you follow, because they are what the
 /// overview used to be.
 final spaceCards = [
+  HomeCard.requests,
   HomeCard.live,
   HomeCard.forYou,
   HomeCard.unread,
@@ -126,7 +130,11 @@ class HomeLayoutPrefs extends Notifier<HomeLayout> {
       final order = <HomeCard>[
         for (final name in (json['order'] as List? ?? const [])) ?byName(name),
       ];
-      // Cards added in a later version go to the end, shown.
+      // Cards added in a later version go to the end, shown. Requests to join
+      // wait for an answer, and are only there while somebody asks: first.
+      if (!order.contains(HomeCard.requests)) {
+        order.insert(0, HomeCard.requests);
+      }
       for (final card in all) {
         if (!order.contains(card)) order.add(card);
       }

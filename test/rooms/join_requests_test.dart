@@ -1,0 +1,327 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/home/home_view.dart';
+import 'package:hardline/features/rooms/join_requests.dart';
+import 'package:hardline/features/rooms/widgets/join_request_list.dart';
+import 'package:hardline/features/rooms/widgets/room_manage_dialog.dart';
+import 'package:hardline/theme/metrics.dart';
+import 'package:hardline/theme/palettes.dart';
+import 'package:hardline/theme/theme_builder.dart';
+import 'package:matrix/matrix.dart' hide Visibility;
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/fake_matrix.dart';
+
+const _me = '@me:example.org';
+const _kai = '@kai:example.org';
+const _mara = '@mara:example.org';
+const _space = '!studio:example.org';
+
+void main() {
+  late FakeMatrixClient client;
+  late Room space;
+
+  setUp(() {
+    client = FakeMatrixClient(me: _me);
+    space = client.addRoom(
+      _space,
+      name: 'Studio',
+      space: true,
+      levels: {_me: 100},
+    );
+    client.state(_space, EventTypes.RoomJoinRules, {'join_rule': 'knock'});
+  });
+
+  MatrixEvent member(
+    String userId,
+    Membership membership, {
+    String? name,
+    String? reason,
+    int minute = 0,
+  }) => MatrixEvent(
+    type: EventTypes.RoomMember,
+    content: {
+      'membership': membership.name,
+      'displayname': ?name,
+      'reason': ?reason,
+    },
+    senderId: userId,
+    stateKey: userId,
+    eventId: '\$${membership.name}$userId$minute',
+    originServerTs: DateTime(2026, 12, 1, 12, minute),
+  );
+
+  void waiting(List<MatrixEvent> events) =>
+      client.unloadedMembers[_space] = events;
+
+  group('the log', () {
+    ProviderContainer container() {
+      final c = ProviderContainer(
+        overrides: [clientProvider.overrideWithValue(client)],
+      );
+      addTearDown(c.dispose);
+      c.listen(joinRequestsProvider, (_, _) {});
+      return c;
+    }
+
+    List<String> asking(ProviderContainer c) => [
+      for (final request in c.read(joinRequestsProvider).items)
+        request.knock.userId,
+    ];
+
+    Iterable<String> asked() =>
+        client.calls.where((call) => call.startsWith('members'));
+
+    test('asks for those already waiting, newest first', () async {
+      waiting([
+        member(_kai, Membership.knock, name: 'Kai', reason: ' Hi '),
+        member(_mara, Membership.knock, minute: 5),
+        member('@joined:example.org', Membership.join),
+      ]);
+      final c = container();
+      await pumpEventQueue();
+
+      expect(asking(c), [_mara, _kai]);
+      final kai = c.read(joinRequestsProvider).items.last;
+      expect((kai.roomName, kai.knock.name), ('Studio', 'Kai'));
+      expect(kai.knock.reason, 'Hi');
+      expect(c.read(joinRequestCountProvider(_space)), 2);
+    });
+
+    test('asks only where people can ask and be let in', () async {
+      client.addRoom('!invited:example.org', levels: {_me: 100});
+      client.addRoom('!member:example.org', powerLevels: {'invite': 50});
+      client.state('!member:example.org', EventTypes.RoomJoinRules, {
+        'join_rule': 'knock',
+      });
+      container();
+      await pumpEventQueue();
+
+      expect(asked(), ['members $_space']);
+    });
+
+    test('finds a join rule that is only in the store', () async {
+      const other = '!old:example.org';
+      client.addRoom(other, levels: {_me: 100});
+      client.storedState(other, EventTypes.RoomJoinRules, {
+        'join_rule': 'knock_restricted',
+      });
+      container();
+      await pumpEventQueue();
+
+      expect(asked(), contains('members $other'));
+    });
+
+    test('follows sync, and announces only what is new', () async {
+      final c = container();
+      final arrived = <String>[];
+      c
+          .read(joinRequestLogProvider.notifier)
+          .arrivals
+          .listen((a) => arrived.add(a.$2.userId));
+      await pumpEventQueue();
+
+      // The first sync of a session is history.
+      client.stateEvent(space, member(_mara, Membership.knock));
+      await pumpEventQueue();
+      expect(asking(c), [_mara]);
+      expect(arrived, isEmpty);
+
+      client.stateEvent(space, member(_kai, Membership.knock, minute: 1));
+      // The same person with another name is no second request.
+      client.stateEvent(
+        space,
+        member(_kai, Membership.knock, name: 'Kai', minute: 2),
+      );
+      await pumpEventQueue();
+      expect(arrived, [_kai]);
+
+      client.stateEvent(space, member(_kai, Membership.invite));
+      client.stateEvent(space, member(_mara, Membership.leave));
+      await pumpEventQueue();
+      expect(asking(c), isEmpty);
+    });
+
+    test('an answer older than sync does not bring a request back', () async {
+      waiting([member(_kai, Membership.knock)]);
+      final gate = client.membersGate = Completer();
+      final c = container();
+      await pumpEventQueue();
+      client.stateEvent(space, member(_kai, Membership.leave));
+      client.stateEvent(space, member(_mara, Membership.knock));
+      await pumpEventQueue();
+      gate.complete();
+      await pumpEventQueue();
+
+      expect(asking(c), [_mara]);
+    });
+
+    test('losing the right to invite hides them', () async {
+      waiting([member(_kai, Membership.knock)]);
+      final c = container();
+      await pumpEventQueue();
+      expect(asking(c), [_kai]);
+
+      client.stateEvent(
+        space,
+        MatrixEvent(
+          type: EventTypes.RoomPowerLevels,
+          content: {
+            'users': {_me: 0},
+            'invite': 50,
+          },
+          senderId: _me,
+          stateKey: '',
+          eventId: r'$levels',
+          originServerTs: DateTime(2026),
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      expect(asking(c), isEmpty);
+    });
+  });
+
+  group('on screen', () {
+    Future<void> pump(
+      WidgetTester tester,
+      Widget child, {
+      Size size = const Size(1100, 1000),
+    }) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            prefsProvider.overrideWithValue(prefs),
+            clientProvider.overrideWithValue(client),
+          ],
+          child: MaterialApp(
+            theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+            home: Scaffold(body: child),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    final card = find.byKey(const Key('home_card_requests'));
+
+    testWidgets('Home names the room, one each until asked for the rest', (
+      tester,
+    ) async {
+      waiting([
+        member(_kai, Membership.knock, name: 'Kai'),
+        member(_mara, Membership.knock, name: 'Mara', reason: 'Hi', minute: 1),
+      ]);
+      await pump(tester, const HomeView());
+
+      expect(card, findsOneWidget);
+      expect(find.textContaining('Mara wants to join Studio'), findsOneWidget);
+      expect(find.text('“Hi”'), findsOneWidget);
+      expect(find.textContaining('Kai wants'), findsNothing);
+
+      await tester.tap(find.text('1 more in Studio'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Kai wants to join Studio'), findsOneWidget);
+    });
+
+    testWidgets('the overview answers them, and the card goes', (tester) async {
+      waiting([
+        member(_kai, Membership.knock, name: 'Kai'),
+        member(_mara, Membership.knock, name: 'Mara'),
+      ]);
+      await pump(tester, const HomeView(spaceId: _space));
+      expect(find.textContaining(_kai), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('join_request_admit_$_kai')));
+      await tester.pumpAndSettle();
+      expect(client.calls, contains('invite $_space $_kai'));
+
+      await tester.tap(find.byKey(const Key('join_request_decline_$_mara')));
+      await tester.pumpAndSettle();
+      expect(client.calls.any((c) => c.startsWith('kick $_space')), isTrue);
+    });
+
+    testWidgets('a row fits on a phone', (tester) async {
+      waiting([
+        member(
+          _kai,
+          Membership.knock,
+          name: 'Somebody with quite a long name indeed',
+          reason: 'A long reason that needs more than the one line it gets',
+        ),
+      ]);
+      await pump(
+        tester,
+        const HomeView(spaceId: _space),
+        size: const Size(400, 780),
+      );
+      expect(card, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('no card while nobody asks', (tester) async {
+      await pump(tester, const HomeView());
+      expect(card, findsNothing);
+    });
+
+    testWidgets('no way to decline without the right to', (tester) async {
+      client.state(_space, EventTypes.RoomPowerLevels, {
+        'users': {_me: 10},
+        'invite': 0,
+        'kick': 50,
+      });
+      waiting([member(_kai, Membership.knock)]);
+      await pump(tester, const HomeView(spaceId: _space));
+      expect(find.byKey(const Key('join_request_admit_$_kai')), findsOneWidget);
+      expect(find.byKey(const Key('join_request_decline_$_kai')), findsNothing);
+    });
+
+    testWidgets('the mark is there only while somebody asks', (tester) async {
+      waiting([member(_kai, Membership.knock)]);
+      await pump(
+        tester,
+        const JoinRequestMark(roomId: _space, surface: Colors.black),
+      );
+      expect(find.byIcon(Icons.person_add_alt_1), findsOneWidget);
+
+      client.stateEvent(space, member(_kai, Membership.leave));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.person_add_alt_1), findsNothing);
+    });
+
+    testWidgets('Members lists them first, answered in the row', (
+      tester,
+    ) async {
+      client.stateEvent(space, member(_kai, Membership.knock, name: 'Kai'));
+      waiting([member(_kai, Membership.knock, name: 'Kai')]);
+      await pump(
+        tester,
+        const RoomManageDialog(
+          roomId: _space,
+          initialSection: RoomManageSection.members,
+        ),
+      );
+      expect(find.byKey(const Key('room_manage_requests')), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Kai')).dy,
+        lessThan(tester.getTopLeft(find.text(_me)).dy),
+      );
+
+      // No question first.
+      await tester.tap(find.byKey(const Key('join_request_decline_$_kai')));
+      await tester.pumpAndSettle();
+      expect(client.calls.any((c) => c.startsWith('kick $_space')), isTrue);
+    });
+  });
+}

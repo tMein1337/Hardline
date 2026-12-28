@@ -15,7 +15,6 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import '../core/matrix/group_chats.dart';
 import '../core/matrix/media_cache.dart';
 import '../core/matrix/media_limit.dart';
 import '../core/matrix/transfers.dart';
@@ -26,6 +25,7 @@ import '../core/platform/browser_media_cache.dart'
 import '../core/storage/account_values.dart';
 import '../core/storage/browser_store.dart';
 import '../core/storage/hardline_store.dart';
+import '../core/storage/refiled_state.dart';
 import '../core/storage/store_cipher.dart';
 import '../features/accounts/account_entry.dart';
 import '../features/accounts/account_lock.dart';
@@ -233,7 +233,7 @@ Client _client(
     // this list (`client.dart`, `_updateRoomsByEventUpdate`), and the database
     // only writes listed types to its preload table (`matrix_sdk_database.dart`)
     // — so an unlisted type is invisible until `postLoad()` runs. That matters
-    // for two events:
+    // for these events:
     //
     //  * the MatrixRTC membership, or we could not show who is in a call in any
     //    room the user has not opened, which is the whole point of the voice
@@ -244,6 +244,8 @@ Client _client(
     //    until opened.
     //  * `m.room.pinned_events`, or the pinned-message banner would only turn
     //    up once the rest of a room's state had been loaded after opening it.
+    //  * `m.room.join_rules`, or it would take opening a room to know whether
+    //    people can ask to join it (`join_requests.dart`).
     //
     // Note this is deliberately NOT `EventTypes.GroupCallMember`: that constant
     // is `com.famedly.call.member`, a Famedly-only parallel implementation that
@@ -255,7 +257,7 @@ Client _client(
       kCallMemberEventType,
       EventTypes.RoomPowerLevels,
       EventTypes.RoomPinnedEvents,
-      kGroupChatType,
+      ...kRefiledStateTypes,
     },
     // Not optional, and silent when missing: `KeyVerificationManager` returns
     // early on every `m.key.verification.*` to-device event while this set is

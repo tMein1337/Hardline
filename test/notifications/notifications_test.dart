@@ -236,6 +236,42 @@ void main() {
       expect(sink.shown, isEmpty);
     });
 
+    Future<void> knock(Membership membership) async {
+      client.stateEvent(
+        room,
+        MatrixEvent(
+          type: EventTypes.RoomMember,
+          content: {'membership': membership.name, 'displayname': 'Kai'},
+          senderId: '@kai:x',
+          stateKey: '@kai:x',
+          eventId: '\$${membership.name}',
+          originServerTs: DateTime(2026),
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+    }
+
+    test('shows who asks to join, until they have an answer', () async {
+      client.synced();
+      await knock(Membership.knock);
+
+      final shown = sink.shown.single;
+      expect(shown.body, 'Kai wants to join');
+      expect(parseJoinRequestsPayload(shown.payload), _room);
+      expect(shown.id, isNot(notificationIdForRoom(_room)));
+
+      await knock(Membership.invite);
+      expect(sink.cancelled, [joinRequestsKey(_room)]);
+    });
+
+    test('says nothing of a request nobody here can answer', () async {
+      client.state(_room, EventTypes.RoomPowerLevels, {'invite': 50});
+      client.synced();
+      await knock(Membership.knock);
+
+      expect(sink.shown, isEmpty);
+    });
+
     test('opening the room withdraws its notification', () async {
       await deliver(_message(room, 'hi'));
 

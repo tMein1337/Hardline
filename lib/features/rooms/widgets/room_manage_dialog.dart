@@ -19,6 +19,7 @@ import '../../shell/selection_providers.dart';
 import '../../spaces/space_summary.dart';
 import '../../spaces/widgets/invite_people_dialog.dart';
 import '../../notifications/push_routes.dart';
+import '../join_requests.dart';
 import '../room_admin.dart';
 import '../room_upgrade.dart';
 import 'room_access_section.dart';
@@ -1019,18 +1020,27 @@ class _Nav extends StatelessWidget {
                             ),
                             shape: context.shapes.row(),
                           ),
-                          child: Text(
-                            section.label,
-                            style: context.text.messageBody.copyWith(
-                              fontWeight: section == selected
-                                  ? FontWeight.w600
-                                  : FontWeight.w400,
-                              color: section == selected || hovered
-                                  ? colors.textHeader
-                                  : colors.textPrimary,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                          child: Row(
+                            spacing: 6,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  section.label,
+                                  style: context.text.messageBody.copyWith(
+                                    fontWeight: section == selected
+                                        ? FontWeight.w600
+                                        : FontWeight.w400,
+                                    color: section == selected || hovered
+                                        ? colors.textHeader
+                                        : colors.textPrimary,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              if (section == RoomManageSection.members)
+                                _RequestCount(roomId: roomId),
+                            ],
                           ),
                         ),
                       ),
@@ -1040,6 +1050,35 @@ class _Nav extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// How many are asking to join, beside "Members".
+class _RequestCount extends ConsumerWidget {
+  const _RequestCount({required this.roomId});
+
+  final String roomId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final count = ref.watch(joinRequestCountProvider(roomId));
+    if (count == 0) return const SizedBox.shrink();
+    final colors = context.colors;
+    return Container(
+      key: const Key('room_manage_requests'),
+      constraints: const BoxConstraints(minWidth: 20),
+      height: 20,
+      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      decoration: ShapeDecoration(
+        color: colors.textHeader,
+        shape: const StadiumBorder(),
+      ),
+      child: Text(
+        '$count',
+        style: context.text.badge.copyWith(color: colors.floatingSurface),
       ),
     );
   }
@@ -1097,6 +1136,7 @@ class _Overview extends StatelessWidget {
       String label, {
       Key? key,
       String? value,
+      Widget? mark,
       bool danger = false,
       VoidCallback? onTap,
     }) => Semantics(
@@ -1120,6 +1160,7 @@ class _Overview extends StatelessWidget {
                   ),
                 ),
               ),
+              ?mark,
               if (value != null) SettingsValue(value),
               if (!danger)
                 Icon(Icons.chevron_right, size: 18, color: colors.textMuted),
@@ -1163,6 +1204,9 @@ class _Overview extends StatelessWidget {
               section.label,
               key: Key('room_manage_nav_${section.name}'),
               value: _value(section),
+              mark: section == RoomManageSection.members
+                  ? _RequestCount(roomId: roomId)
+                  : null,
               onTap: () => onSelected(section),
             ),
         ]),

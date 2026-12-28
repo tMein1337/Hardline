@@ -14,6 +14,7 @@ import '../../settings/widgets/settings_dialog.dart';
 import '../../settings/widgets/settings_layout.dart';
 import '../room_admin.dart';
 import '../room_members.dart';
+import 'join_request_list.dart';
 import 'room_general_section.dart' show DangerTextButton;
 import 'room_manage_dialog.dart';
 import '../../../l10n/l10n.dart';
@@ -99,6 +100,12 @@ class _RoomMembersSectionState extends ConsumerState<RoomMembersSection> {
       done: l10n.nameBanned(member.name),
     );
   }
+
+  /// Not asked about first: nothing is lost, they can ask again.
+  Future<void> _decline(RoomMember member) => widget.run(
+    () => ref.read(roomAdminProvider).kick(widget.roomId, member.userId),
+    done: l10n.nameDeclined(member.name),
+  );
 
   Future<void> _admit(RoomMember member) => widget.run(
     () => ref.read(roomAdminProvider).admit(widget.roomId, member.userId),
@@ -250,6 +257,7 @@ class _RoomMembersSectionState extends ConsumerState<RoomMembersSection> {
                             ),
                             onKick: () => _kick(member),
                             onAdmit: () => _admit(member),
+                            onDecline: () => _decline(member),
                             onBan: () => _ban(member),
                             onUnban: () => _unban(member),
                             onRole: (role) => _setRole(member, role, ownLevel),
@@ -272,6 +280,7 @@ class _MemberRow extends StatelessWidget {
     required this.onToggle,
     required this.onKick,
     required this.onAdmit,
+    required this.onDecline,
     required this.onBan,
     required this.onUnban,
     required this.onRole,
@@ -283,6 +292,7 @@ class _MemberRow extends StatelessWidget {
   final VoidCallback onToggle;
   final VoidCallback onKick;
   final VoidCallback onAdmit;
+  final VoidCallback onDecline;
   final VoidCallback onBan;
   final VoidCallback onUnban;
   final ValueChanged<RoomRole> onRole;
@@ -360,6 +370,14 @@ class _MemberRow extends StatelessWidget {
                         color: colors.textMuted,
                       ),
                     ),
+                  if (member.standing == MemberStanding.knocking)
+                    JoinRequestButtons(
+                      userId: member.userId,
+                      canLetIn: member.canAdmit,
+                      canDecline: member.canKick,
+                      onLetIn: busy ? null : onAdmit,
+                      onDecline: busy ? null : onDecline,
+                    ),
                 ],
               ),
             ),
@@ -417,19 +435,12 @@ class _MemberRow extends StatelessWidget {
             ),
             child: Text(l10n.profile),
           ),
-          if (member.canAdmit)
-            TextButton(
-              key: Key('room_member_admit_${member.userId}'),
-              onPressed: busy ? null : onAdmit,
-              child: Text(l10n.let),
-            ),
-          if (member.canKick)
+          if (member.canKick && member.standing != MemberStanding.knocking)
             DangerTextButton(
               key: Key('room_member_kick_${member.userId}'),
               onPressed: busy ? null : onKick,
               label: switch (member.standing) {
                 MemberStanding.invited => l10n.withdrawInvitation,
-                MemberStanding.knocking => l10n.decline,
                 _ => l10n.removeEllipsis,
               },
             ),

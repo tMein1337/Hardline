@@ -29,9 +29,11 @@ import '../common/mx_avatar.dart';
 import '../common/unread_badge.dart';
 import '../notifications/push_routes.dart';
 import '../rooms/invites_provider.dart';
+import '../rooms/join_requests.dart';
 import '../../core/matrix/room_capabilities.dart' show canInvite;
 import '../rooms/room_list_item.dart';
 import '../rooms/widgets/invite_card.dart';
+import '../rooms/widgets/join_request_list.dart';
 import '../search/search_card.dart' show JoinPill;
 import '../shell/floating/dock_entries_provider.dart';
 import '../shell/floating/fill_cards.dart' show liveCallRoomsProvider;
@@ -156,9 +158,14 @@ class _HomeViewState extends ConsumerState<HomeView> {
     // there to be moved or hidden.
     final noCalls =
         phone && !_editing && _liveIn(ref, _scope(ref, spaceId)).isEmpty;
+    // Nor requests to join while nobody asks, anywhere.
+    final noRequests =
+        !_editing && _requestsIn(ref, _scope(ref, spaceId), spaceId).isEmpty;
     final visible = [
       for (final card in layout.visible)
-        if (!(noCalls && card == HomeCard.live)) card,
+        if (!(noCalls && card == HomeCard.live) &&
+            !(noRequests && card == HomeCard.requests))
+          card,
     ];
     final listPadding = phone
         ? EdgeInsets.fromLTRB(
@@ -472,7 +479,13 @@ class _Chips extends ConsumerWidget {
         : ref.watch(spaceHierarchyProvider(spaceId!)).value?.children.length ??
               0;
 
+    final requests = _requestsIn(ref, scope, spaceId).length;
+
     (String, Color?) chip(HomeCard card) => switch (card) {
+      HomeCard.requests => (
+        l10n.requestsToJoinCount(requests),
+        colors.textHeader,
+      ),
       HomeCard.live => (
         calls == 0 ? l10n.noCalls : l10n.callsRunning(calls),
         calls == 0 ? null : colors.voiceConnected,
@@ -574,6 +587,7 @@ class _HomeCardFrame extends ConsumerWidget {
     final forYou = _forYouIn(ref, scope).where((e) => !e.$2).length;
 
     final (int count, Widget? action) = switch (card) {
+      HomeCard.requests => (_requestsIn(ref, scope, spaceId).length, null),
       HomeCard.live => (_liveIn(ref, scope).length, null),
       HomeCard.forYou => (
         forYou,
@@ -681,6 +695,13 @@ class _HomeCardFrame extends ConsumerWidget {
           children: [
             head,
             switch (card) {
+              HomeCard.requests => switch (_requestsIn(ref, scope, spaceId)) {
+                [] => _Empty(l10n.nobodyAsking),
+                final requests => JoinRequestList(
+                  requests: requests,
+                  spaceId: spaceId,
+                ),
+              },
               HomeCard.live => _LiveBody(spaceId: spaceId),
               HomeCard.forYou => _ForYouBody(spaceId: spaceId),
               HomeCard.invites => const _InvitesBody(),
@@ -821,6 +842,16 @@ class _Row extends StatelessWidget {
 List<RoomListItem> _liveIn(WidgetRef ref, Set<String>? scope) => [
   for (final room in ref.watch(liveCallRoomsProvider).items)
     if (_within(scope, room.id)) room,
+];
+
+/// Requests to join [spaceId] or a room in [scope], or anything.
+List<JoinRequest> _requestsIn(
+  WidgetRef ref,
+  Set<String>? scope,
+  String? spaceId,
+) => [
+  for (final request in ref.watch(joinRequestsProvider).items)
+    if (request.roomId == spaceId || _within(scope, request.roomId)) request,
 ];
 
 /// What is for you from [scope], each with whether it was read.

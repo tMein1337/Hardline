@@ -7,20 +7,33 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../core/matrix/group_chats.dart';
+import '../../core/matrix/room_capabilities.dart';
 import '../../core/providers/injected_providers.dart';
+import '../../core/util/display_name.dart';
+import '../../l10n/l10n.dart';
 import '../chat/chat_prefs.dart';
 import '../people/own_status.dart';
+import '../rooms/join_requests.dart';
+import '../spaces/space_summary.dart';
 import '../shell/selection_providers.dart';
 import '../shell/split_view.dart';
 import '../shell/chat_windows.dart';
 import 'desktop_notifications.dart';
 import 'notification_content.dart';
+import 'notification_rules.dart';
 import 'quiet_hours.dart';
 
 /// Where notifications are shown. Overridden in tests.
 final notificationSinkProvider = Provider<NotificationSink>((ref) {
   return DesktopNotifications(
     onOpen: (payload) {
+      if (parseJoinRequestsPayload(payload) case final roomId?) {
+        openJoinRequests(ref, roomId);
+        final windows = ref.read(chatWindowsProvider.notifier);
+        if (ref.read(chatWindowsProvider).isNotEmpty) windows.showMain();
+        return;
+      }
       final target = parseNotificationPayload(payload);
       if (target == null) return;
       // A room in a window of its own is read there.
@@ -50,6 +63,17 @@ final appFocusedProvider = Provider<bool Function()>(
 void _openRoom(Ref ref, String roomId) {
   final spaceId = placeOfRoom(ref.read(clientProvider), roomId);
   ref.read(splitViewProvider.notifier).open(spaceId: spaceId, roomId: roomId);
+}
+
+/// Goes to where a request to join [roomId] is answered: the overview of that
+/// space, or of the one the room is in. Without one, that is Home.
+void openJoinRequests(Ref ref, String roomId) {
+  final client = ref.read(clientProvider);
+  final isSpace = client.getRoomById(roomId)?.isSpace ?? false;
+  final place = isSpace ? roomId : placeOfRoom(client, roomId);
+  ref.read(splitViewProvider.notifier)
+    ..showPlace(place == kOtherRoomsId ? kHomeSpaceId : place)
+    ..showOverview();
 }
 
 /// Whether a message in [roomId] deserves a notification right now.
@@ -87,6 +111,15 @@ final messageNotificationsProvider = Provider<void>((ref) {
   /// were read elsewhere without asking the platform for every room.
   final showing = <String>{};
 
+  /// The same for requests to join.
+  final showingRequests = <String>{};
+
+  // Quiet hours count even where they left the status alone ("Appear
+  // offline").
+  bool wantsQuiet() =>
+      ref.read(ownStatusProvider).kind == StatusKind.doNotDisturb ||
+      quietHoursActive(ref);
+
   void onEvent(Event event) {
     final roomId = event.roomId;
     if (roomId == null || event.senderId == client.userID) return;
@@ -96,11 +129,7 @@ final messageNotificationsProvider = Provider<void>((ref) {
       prefs: prefs,
       appFocused: focused(),
       openRoomIds: ref.read(roomsInFrontProvider),
-      // Quiet hours count even where they left the status alone ("Appear
-      // offline").
-      doNotDisturb:
-          ref.read(ownStatusProvider).kind == StatusKind.doNotDisturb ||
-          quietHoursActive(ref),
+      doNotDisturb: wantsQuiet(),
     )) {
       return;
     }
@@ -117,6 +146,50 @@ final messageNotificationsProvider = Provider<void>((ref) {
     if (!showing.remove(roomId)) return;
     unawaited(sink.cancelRoom(roomId));
   }
+
+  // No push rule is about requests to join, so these do not come with the
+  // events above.
+  void onRequest((String, Knock) request) {
+    final (roomId, knock) = request;
+    final room = client.getRoomById(roomId);
+    if (room == null ||
+        !canInvite(room) ||
+        ref.read(roomNotifyLevelProvider(roomId)) == RoomNotifyLevel.off ||
+        !shouldNotify(
+          roomId: roomId,
+          prefs: ref.read(chatPrefsProvider),
+          appFocused: focused(),
+          // The chat does not show them.
+          openRoomIds: const {},
+          doNotDisturb: wantsQuiet(),
+        )) {
+      return;
+    }
+    showingRequests.add(roomId);
+    unawaited(
+      sink.show(
+        NotificationContent(
+          roomId: roomId,
+          title: displaySafeName(room.shownName(), fallback: roomId),
+          body: l10n.nameWantsToJoin(knock.name),
+          isJoinRequest: true,
+        ),
+      ),
+    );
+  }
+
+  final requests = ref
+      .watch(joinRequestLogProvider.notifier)
+      .arrivals
+      .listen(onRequest);
+  // Answered here or by somebody else.
+  ref.listen(joinRequestLogProvider, (_, knocks) {
+    for (final roomId in [...showingRequests]) {
+      if (knocks.containsKey(roomId)) continue;
+      showingRequests.remove(roomId);
+      unawaited(sink.cancelRoom(joinRequestsKey(roomId)));
+    }
+  });
 
   final events = client.onNotification.stream.listen(onEvent);
   final syncs = client.onSync.stream.listen((_) {
@@ -136,6 +209,7 @@ final messageNotificationsProvider = Provider<void>((ref) {
   });
 
   ref.onDispose(() {
+    unawaited(requests.cancel());
     unawaited(events.cancel());
     unawaited(syncs.cancel());
   });
