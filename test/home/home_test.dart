@@ -60,8 +60,9 @@ void main() {
       final prefs = c.read(homeLayoutProvider.notifier);
       expect(c.read(homeLayoutProvider.notifier).isStandard, isTrue);
 
-      prefs.move(0, 2);
-      expect(c.read(homeLayoutProvider).visible.take(3), [
+      prefs.move(1, 3);
+      expect(c.read(homeLayoutProvider).visible.take(4), [
+        HomeCard.requests,
         HomeCard.forYou,
         HomeCard.invites,
         HomeCard.live,
@@ -85,7 +86,12 @@ void main() {
         'home_cards_v1': '{"order":["unread","live"],"hidden":["live"]}',
       });
       final layout = c.read(homeLayoutProvider);
-      expect(layout.order.first, HomeCard.unread);
+      // Requests to join go first, the other new ones last.
+      expect(layout.order.take(3), [
+        HomeCard.requests,
+        HomeCard.unread,
+        HomeCard.live,
+      ]);
       expect(layout.hidden, {HomeCard.live});
       expect(layout.order.toSet(), homeCards.toSet());
     });
@@ -586,6 +592,7 @@ void main() {
         findsOneWidget,
       );
       for (final card in homeCards) {
+        if (card == HomeCard.requests) continue; // Nobody is asking.
         expect(find.byKey(Key('home_card_${card.name}')), findsOneWidget);
         expect(find.byKey(Key('home_chip_${card.name}')), findsOneWidget);
       }
@@ -872,6 +879,7 @@ void main() {
       expect(find.text('Crew'), findsOneWidget);
       expect(find.text('2 rooms · 1 member'), findsOneWidget);
       for (final card in spaceCards) {
+        if (card == HomeCard.requests) continue; // Nobody is asking.
         expect(find.byKey(Key('home_card_${card.name}')), findsOneWidget);
       }
       // Invites have nothing to do with one space.

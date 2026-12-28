@@ -4,11 +4,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../l10n/l10n.dart';
 import '../../../theme/theme_context.dart';
 import '../../chat/backgrounds/background_picker.dart';
 import '../../common/app_tooltip.dart';
 import '../../common/hoverable.dart';
 import '../../common/unread_badge.dart';
+import '../../rooms/join_requests.dart';
+import '../../rooms/widgets/join_request_list.dart';
 import '../../rooms/widgets/room_menu.dart';
 import '../../spaces/space_summary.dart';
 import '../../spaces/widgets/space_picture.dart';
@@ -162,7 +165,10 @@ class DockButton extends ConsumerWidget {
 
     return AppTooltip(
       side: TooltipSide.right,
-      message: space.name,
+      message: switch (ref.watch(spaceRequestCountProvider(space.id))) {
+        0 => space.name,
+        final asking => '${space.name}\n${l10n.requestsToJoinCount(asking)}',
+      },
       // Holding one that can be dragged picks it up, and that names it.
       triggerMode: space.isHome || space.depth > 0
           ? null
@@ -215,6 +221,14 @@ class DockButton extends ConsumerWidget {
                         borderColor: colors.cardSurface,
                       ),
                     ),
+                  Positioned(
+                    right: -7,
+                    bottom: -6,
+                    child: JoinRequestMark(
+                      spaceId: space.id,
+                      surface: colors.cardSurface,
+                    ),
+                  ),
                 ],
               ),
             ),

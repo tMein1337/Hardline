@@ -61,8 +61,12 @@ String _range(int from, int to) => '${_char(from)}-${_char(to)}';
 /// [raw] reduced to a single line that is safe to draw.
 ///
 /// Returns [fallback] when nothing legible survives, so a caller never has to
-/// render an empty row.
-String displaySafeName(String? raw, {String? fallback}) {
+/// render an empty row. [maxLength] is for what may say more than a name.
+String displaySafeName(
+  String? raw, {
+  String? fallback,
+  int maxLength = kMaxDisplayNameLength,
+}) {
   if (raw == null) return fallback ?? l10n.unknown;
 
   var name = raw.replaceAll(_dangerous, '');
@@ -72,10 +76,14 @@ String displaySafeName(String? raw, {String? fallback}) {
 
   if (name.isEmpty) return fallback ?? l10n.unknown;
 
-  if (name.length > kMaxDisplayNameLength) {
+  if (name.length > maxLength) {
     // A trailing ellipsis rather than a hard cut, so a truncated name is
     // visibly truncated instead of looking like somebody's actual name.
-    name = '${name.substring(0, kMaxDisplayNameLength - 1).trimRight()}…';
+    var end = maxLength - 1;
+    // Not through the middle of an emoji: half a one is not drawable, and
+    // takes the whole text with it.
+    if (name.codeUnitAt(end - 1) & 0xFC00 == 0xD800) end--;
+    name = '${name.substring(0, end).trimRight()}…';
   }
   return name;
 }

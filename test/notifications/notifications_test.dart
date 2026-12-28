@@ -8,7 +8,9 @@ import 'package:hardline/features/chat/chat_prefs.dart';
 import 'package:hardline/features/notifications/desktop_notifications.dart';
 import 'package:hardline/features/notifications/message_notifications.dart';
 import 'package:hardline/features/notifications/notification_content.dart';
+import 'package:hardline/features/phone/phone_shell.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
+import 'package:hardline/theme/app_layout.dart';
 import 'package:hardline/features/spaces/space_summary.dart';
 import 'package:matrix/matrix.dart' hide Visibility;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -234,6 +236,81 @@ void main() {
       await deliver(_message(room, 'hi', sender: client.me));
 
       expect(sink.shown, isEmpty);
+    });
+
+    Future<void> knock(
+      Membership membership, {
+      String user = '@kai:x',
+      String name = 'Kai',
+    }) async {
+      client.stateEvent(
+        room,
+        MatrixEvent(
+          type: EventTypes.RoomMember,
+          content: {'membership': membership.name, 'displayname': name},
+          senderId: user,
+          stateKey: user,
+          eventId: '\$${membership.name}$user',
+          originServerTs: DateTime(2026),
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+    }
+
+    test('shows who asks to join, until they have an answer', () async {
+      client.synced();
+      await knock(Membership.knock);
+
+      final shown = sink.shown.single;
+      expect(shown.body, 'Kai wants to join');
+      expect(parseJoinRequestsPayload(shown.payload), _room);
+      expect(shown.id, isNot(notificationIdForRoom(_room)));
+
+      await knock(Membership.invite);
+      expect(sink.cancelled, [joinRequestsKey(_room)]);
+    });
+
+    test('goes on about who still waits', () async {
+      await knock(Membership.knock);
+      await knock(Membership.knock, user: '@mara:x', name: 'Mara');
+      await knock(Membership.invite, user: '@mara:x', name: 'Mara');
+      expect(sink.shown.last.body, 'Kai wants to join');
+      expect(sink.cancelled, isEmpty);
+      await knock(Membership.leave);
+      expect(sink.cancelled, [joinRequestsKey(_room)]);
+    });
+
+    test('raises no other while they are answered here', () async {
+      await knock(Membership.knock);
+      await knock(Membership.knock, user: '@mara:x', name: 'Mara');
+      focused = true;
+      await knock(Membership.invite, user: '@mara:x', name: 'Mara');
+      expect(sink.shown, hasLength(2));
+      expect(sink.cancelled, [joinRequestsKey(_room)]);
+    });
+
+    test('says nothing of a request nobody here can answer', () async {
+      client.state(_room, EventTypes.RoomPowerLevels, {'invite': 50});
+      client.synced();
+      await knock(Membership.knock);
+
+      expect(sink.shown, isEmpty);
+    });
+
+    test('a request leads to the overview, on a phone to Home', () async {
+      const space = '!space:example.org';
+      client.addRoom(space, name: 'Studio', space: true);
+      final open = Provider(
+        (ref) =>
+            () => openJoinRequests(ref, space),
+      );
+      container.read(open)();
+      expect(container.read(selectedSpaceIdProvider), space);
+
+      container.read(phoneLayoutActiveProvider.notifier).enter();
+      container.read(open)();
+      expect(container.read(selectedSpaceIdProvider), kHomeSpaceId);
+      expect(container.read(phoneTabProvider), PhoneTab.home);
     });
 
     test('opening the room withdraws its notification', () async {

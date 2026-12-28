@@ -5,14 +5,19 @@ import 'package:matrix/matrix.dart';
 
 import '../matrix/group_chats.dart';
 
-/// Files a group chat's marker with the state that is read at the start, when
-/// its room is opened and it was not.
+/// State that Hardline has the SDK read at the start, but did not always.
 ///
 /// The SDK files an event by the `importantStateEvents` of the moment, so one
-/// that came in before Hardline listed the marker there would never be read.
+/// that came in before Hardline listed its type there would never be read at
+/// the start. A type added to that list later belongs here too.
+const kRefiledStateTypes = {kGroupChatType, EventTypes.RoomJoinRules};
+
+/// Files the [kRefiledStateTypes] of a room with the state that is read at the
+/// start, when the rest of its state is loaded and they were not.
+///
 /// For the browser's store: `HardlineStore` looks for all of them when it
 /// opens, which IndexedDB has no quick way to.
-mixin RefilesGroupMarkers on MatrixSdkDatabase {
+mixin RefilesState on MatrixSdkDatabase {
   @override
   Future<List<Event>> getUnimportantRoomEventStatesForRoom(
     List<String> events,
@@ -21,14 +26,15 @@ mixin RefilesGroupMarkers on MatrixSdkDatabase {
     final states = await super.getUnimportantRoomEventStatesForRoom([
       // The SDK leaves out what is named here, as it should be elsewhere.
       for (final type in events)
-        if (type != kGroupChatType) type,
+        if (!kRefiledStateTypes.contains(type)) type,
     ], room);
-    // Filed again since: what is left here is out of date.
-    final filed = room.getState(kGroupChatType) != null;
     final kept = <Event>[];
     for (final state in states) {
-      if (state.type == kGroupChatType) {
-        if (filed) continue;
+      if (kRefiledStateTypes.contains(state.type)) {
+        // Filed again since: what is left here is out of date. It cannot be
+        // removed, so its time is no help: that is the sender's, and would be
+        // compared with every opening.
+        if (room.getState(state.type) != null) continue;
         await storeEventUpdate(
           room.id,
           state,

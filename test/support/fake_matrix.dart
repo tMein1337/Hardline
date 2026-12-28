@@ -543,7 +543,7 @@ class FakeMatrixClient extends Client {
     _request('members $roomId');
     await membersGate?.future;
     final room = getRoomById(roomId)!;
-    return [
+    final all = [
       for (final loaded
           in room.states[EventTypes.RoomMember]?.values ??
               const <StrippedStateEvent>[])
@@ -553,9 +553,17 @@ class FakeMatrixClient extends Client {
           senderId: loaded.senderId,
           stateKey: loaded.stateKey,
           eventId: '\$member${++_events}',
-          originServerTs: DateTime(2026),
+          originServerTs: loaded is MatrixEvent
+              ? loaded.originServerTs
+              : DateTime(2026),
         ),
       ...?unloadedMembers[roomId],
+    ];
+    return [
+      for (final event in all)
+        if (membership == null ||
+            event.content['membership'] == membership.name)
+          event,
     ];
   }
 

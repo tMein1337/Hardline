@@ -16,7 +16,8 @@ import '../../l10n/l10n.dart';
 abstract interface class NotificationSink {
   Future<void> show(NotificationContent content);
 
-  /// Withdraws the notification for [roomId], if one is showing.
+  /// Withdraws the notification for [roomId], if one is showing. For the one
+  /// about requests to join it, that is its [joinRequestsKey].
   Future<void> cancelRoom(String roomId);
 }
 

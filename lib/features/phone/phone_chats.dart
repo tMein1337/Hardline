@@ -21,6 +21,7 @@ import '../rooms/invites_provider.dart';
 import '../rooms/room_list_item.dart';
 import '../rooms/room_tags.dart';
 import '../rooms/widgets/avatar_unread_mark.dart';
+import '../rooms/widgets/join_request_list.dart';
 import '../rooms/widgets/invite_card.dart';
 import '../rooms/widgets/room_list_tile.dart';
 import '../rooms/widgets/room_menu.dart';
@@ -806,6 +807,14 @@ class _SpaceCell extends StatelessWidget {
                   top: -4,
                   child: UnreadBadge(count: space.highlightCount),
                 ),
+              Positioned(
+                right: -4,
+                bottom: -4,
+                child: JoinRequestMark(
+                  spaceId: space.id,
+                  surface: colors.floatingSurface,
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 6),

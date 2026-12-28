@@ -27,6 +27,7 @@ class NotificationContent {
     required this.title,
     required this.body,
     this.eventId,
+    this.isJoinRequest = false,
   });
 
   final String roomId;
@@ -34,23 +35,33 @@ class NotificationContent {
   final String title;
   final String body;
 
+  /// Somebody is asking to join: answered in an overview, not in the room.
+  final bool isJoinRequest;
+
   /// The platform id: one per room, so a newer message replaces the
   /// notification for the older one instead of stacking a tower of them.
-  int get id => notificationIdForRoom(roomId);
+  /// Requests to join have one of their own beside it.
+  int get id =>
+      notificationIdForRoom(isJoinRequest ? joinRequestsKey(roomId) : roomId);
 
   /// What clicking it hands back: where to go.
-  String get payload => eventId == null ? roomId : '$roomId|$eventId';
+  String get payload => isJoinRequest
+      ? joinRequestsKey(roomId)
+      : eventId == null
+      ? roomId
+      : '$roomId|$eventId';
 
   @override
   bool operator ==(Object other) =>
       other is NotificationContent &&
       roomId == other.roomId &&
       eventId == other.eventId &&
+      isJoinRequest == other.isJoinRequest &&
       title == other.title &&
       body == other.body;
 
   @override
-  int get hashCode => Object.hash(roomId, eventId, title, body);
+  int get hashCode => Object.hash(roomId, eventId, isJoinRequest, title, body);
 }
 
 /// A stable, positive 31-bit id for [roomId].
@@ -66,6 +77,18 @@ int notificationIdForRoom(String roomId) {
   }
   return hash & 0x7fffffff;
 }
+
+const _joinRequestsPrefix = 'join-requests ';
+
+/// What the notification about requests to join [roomId] goes by, where one
+/// about its messages goes by the room id. Room ids hold no space.
+String joinRequestsKey(String roomId) => '$_joinRequestsPrefix$roomId';
+
+/// The room of a payload that is about requests to join it, else null.
+String? parseJoinRequestsPayload(String? payload) =>
+    payload != null && payload.startsWith(_joinRequestsPrefix)
+    ? payload.substring(_joinRequestsPrefix.length)
+    : null;
 
 /// Splits a payload back into (room, event).
 ({String roomId, String? eventId})? parseNotificationPayload(String? payload) {

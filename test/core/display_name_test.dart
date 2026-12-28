@@ -95,6 +95,10 @@ void main() {
       expect(safe.length, lessThanOrEqualTo(kMaxDisplayNameLength));
       expect(safe.endsWith('…'), isTrue);
     });
+
+    test('a cut does not leave half an emoji', () {
+      expect(displaySafeName('abc\u{1F600}def', maxLength: 5), 'abc…');
+    });
   });
 
   group('always returns something drawable', () {

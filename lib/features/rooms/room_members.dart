@@ -14,9 +14,10 @@ import '../../l10n/l10n.dart';
 
 /// How somebody stands in a room, in the order the list groups them.
 enum MemberStanding {
+  /// First: they are waiting for an answer.
+  knocking,
   joined,
   invited,
-  knocking,
   banned;
 
   const MemberStanding();
@@ -128,7 +129,7 @@ class RoomMember {
 class RoomMemberList {
   const RoomMemberList(this.members);
 
-  /// Joined first, then invited, then knocking, then banned; within each,
+  /// Knocking first, then joined, then invited, then banned; within each,
   /// highest power level first and by name after that.
   final List<RoomMember> members;
 

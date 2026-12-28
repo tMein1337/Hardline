@@ -5,8 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import '../matrix/group_chats.dart';
 import 'nested_transactions.dart';
+import 'refiled_state.dart';
 
 /// The Matrix SDK store, with the attachment cache moved inside the database.
 ///
@@ -66,29 +66,34 @@ class HardlineStore extends MatrixSdkDatabase with JoinsNestedTransactions {
     await store._createFileTable();
     await store._createValueTable();
     await store.open();
-    await store._preloadGroupMarkers();
+    await store._refileState();
     return store;
   }
 
-  /// Moves group chat markers to the state the SDK reads at the start.
-  ///
-  /// It files an event by the `importantStateEvents` of the moment, so one
-  /// that came in before Hardline listed the marker there would never be read,
-  /// and the group stay listed among the rooms.
-  Future<void> _preloadGroupMarkers() async {
+  /// Moves [kRefiledStateTypes] to the state the SDK reads at the start.
+  Future<void> _refileState() async {
     const from = 'box_non_preload_room_states';
-    const where = "WHERE k LIKE '%|$kGroupChatType|'";
+    const to = 'box_preload_room_states';
+    const sent = "'\$.origin_server_ts'";
+    final where = [
+      for (final type in kRefiledStateTypes) "k LIKE '%|$type|'",
+    ].join(' OR ');
     try {
       await connection.transaction((transaction) async {
         await transaction.execute(
-          'INSERT OR IGNORE INTO box_preload_room_states (k, v) '
-          'SELECT k, v FROM $from $where',
+          // An older version of Hardline may have filed a newer one there.
+          'INSERT OR REPLACE INTO $to (k, v) '
+          'SELECT k, v FROM $from AS old WHERE ($where) AND NOT EXISTS ('
+          'SELECT 1 FROM $to AS filed WHERE filed.k = old.k '
+          'AND ifnull(json_extract(filed.v, $sent), 0) '
+          '>= ifnull(json_extract(old.v, $sent), 0))',
         );
-        await transaction.execute('DELETE FROM $from $where');
+        await transaction.execute('DELETE FROM $from WHERE $where');
       });
     } catch (error) {
-      // Tables of the SDK's own. Without this the group is only misplaced.
-      debugPrint('Could not move the group chat markers: $error');
+      // Tables of the SDK's own. Without this a group is misplaced and
+      // requests to join a room show up late.
+      debugPrint('Could not move state to be read at the start: $error');
     }
   }
 

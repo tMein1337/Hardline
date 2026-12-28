@@ -13,7 +13,9 @@ import '../../notifications/push_routes.dart';
 import '../../settings/widgets/settings_dialog.dart';
 import '../../settings/widgets/settings_layout.dart';
 import '../room_admin.dart';
+import '../join_requests.dart';
 import '../room_members.dart';
+import 'join_request_list.dart';
 import 'moderation_rows.dart' show confirmRole;
 import 'room_general_section.dart' show DangerTextButton;
 import 'room_manage_dialog.dart';
@@ -101,10 +103,35 @@ class _RoomMembersSectionState extends ConsumerState<RoomMembersSection> {
     );
   }
 
-  Future<void> _admit(RoomMember member) => widget.run(
-    () => ref.read(roomAdminProvider).admit(widget.roomId, member.userId),
-    done: l10n.nameLet(member.name),
+  /// Not asked about first: nothing is lost, they can ask again.
+  Future<void> _decline(RoomMember member) => _answer(
+    member,
+    () => widget.run(
+      () => ref.read(roomAdminProvider).kick(widget.roomId, member.userId),
+      done: l10n.nameDeclined(member.name),
+    ),
   );
+
+  Future<void> _admit(RoomMember member) => _answer(
+    member,
+    () => widget.run(
+      () => ref.read(roomAdminProvider).admit(widget.roomId, member.userId),
+      done: l10n.nameLet(member.name),
+    ),
+  );
+
+  /// Requests with an answer that sync has not brought yet.
+  final _answered = <(String userId, DateTime? askedAt)>{};
+
+  (String, DateTime?) _requestOf(RoomMember member) => (
+    member.userId,
+    ref.read(joinRequestLogProvider)[widget.roomId]?[member.userId]?.askedAt,
+  );
+
+  Future<void> _answer(RoomMember member, Future<bool> Function() run) async {
+    final request = _requestOf(member);
+    if (await run() && mounted) setState(() => _answered.add(request));
+  }
 
   Future<void> _unban(RoomMember member) => widget.run(
     () => ref.read(roomAdminProvider).unban(widget.roomId, member.userId),
@@ -233,6 +260,7 @@ class _RoomMembersSectionState extends ConsumerState<RoomMembersSection> {
                             member: member,
                             open: _openUserId == member.userId,
                             busy: widget.busy,
+                            answered: _answered.contains(_requestOf(member)),
                             onToggle: () => setState(
                               () => _openUserId = _openUserId == member.userId
                                   ? null
@@ -240,6 +268,7 @@ class _RoomMembersSectionState extends ConsumerState<RoomMembersSection> {
                             ),
                             onKick: () => _kick(member),
                             onAdmit: () => _admit(member),
+                            onDecline: () => _decline(member),
                             onBan: () => _ban(member),
                             onUnban: () => _unban(member),
                             onRole: (role) => _setRole(member, role, ownLevel),
@@ -259,9 +288,11 @@ class _MemberRow extends StatelessWidget {
     required this.member,
     required this.open,
     required this.busy,
+    required this.answered,
     required this.onToggle,
     required this.onKick,
     required this.onAdmit,
+    required this.onDecline,
     required this.onBan,
     required this.onUnban,
     required this.onRole,
@@ -270,17 +301,36 @@ class _MemberRow extends StatelessWidget {
   final RoomMember member;
   final bool open;
   final bool busy;
+  final bool answered;
   final VoidCallback onToggle;
   final VoidCallback onKick;
   final VoidCallback onAdmit;
+  final VoidCallback onDecline;
   final VoidCallback onBan;
   final VoidCallback onUnban;
   final ValueChanged<RoomRole> onRole;
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
+    final buttons = member.standing == MemberStanding.knocking
+        ? JoinRequestButtons(
+            userId: member.userId,
+            canLetIn: member.canAdmit,
+            canDecline: member.canKick,
+            onLetIn: busy || answered ? null : onAdmit,
+            onDecline: busy || answered ? null : onDecline,
+          )
+        : null;
+    if (buttons == null) return _row(context, null, narrow: false);
+    // Under the name where that would be left with too little.
+    return LayoutBuilder(
+      builder: (context, box) =>
+          _row(context, buttons, narrow: box.maxWidth < 440),
+    );
+  }
 
+  Widget _row(BuildContext context, Widget? buttons, {required bool narrow}) {
+    final colors = context.colors;
     return AnimatedContainer(
       duration: const Duration(milliseconds: 160),
       margin: const EdgeInsets.only(bottom: 2),
@@ -335,6 +385,11 @@ class _MemberRow extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
+                        if (narrow && buttons != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: buttons,
+                          ),
                       ],
                     ),
                   ),
@@ -350,6 +405,7 @@ class _MemberRow extends StatelessWidget {
                         color: colors.textMuted,
                       ),
                     ),
+                  if (!narrow) ?buttons,
                 ],
               ),
             ),
@@ -407,19 +463,12 @@ class _MemberRow extends StatelessWidget {
             ),
             child: Text(l10n.profile),
           ),
-          if (member.canAdmit)
-            TextButton(
-              key: Key('room_member_admit_${member.userId}'),
-              onPressed: busy ? null : onAdmit,
-              child: Text(l10n.let),
-            ),
-          if (member.canKick)
+          if (member.canKick && member.standing != MemberStanding.knocking)
             DangerTextButton(
               key: Key('room_member_kick_${member.userId}'),
               onPressed: busy ? null : onKick,
               label: switch (member.standing) {
                 MemberStanding.invited => l10n.withdrawInvitation,
-                MemberStanding.knocking => l10n.decline,
                 _ => l10n.removeEllipsis,
               },
             ),

@@ -7,8 +7,8 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/matrix/group_chats.dart';
-import 'package:hardline/core/storage/group_marker_state.dart';
 import 'package:hardline/core/storage/hardline_store.dart';
+import 'package:hardline/core/storage/refiled_state.dart';
 import 'package:hardline/core/storage/store_cipher.dart';
 import 'package:matrix/matrix.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -76,23 +76,46 @@ void main() {
     await store.close();
   });
 
-  test('a group marker filed before its type was known is preloaded', () async {
+  test('state filed before its type was known is preloaded', () async {
     const old = 'box_non_preload_room_states';
     Future<List<Object?>> keys(HardlineStore store, String table) async => [
       for (final row in await store.connection.query(table)) row['k'],
     ];
     var store = await openAt();
-    for (final type in [kGroupChatType, 'm.room.topic']) {
+    for (final type in [...kRefiledStateTypes, 'm.room.topic']) {
       await store.connection.insert(old, {'k': '!a:x|$type|', 'v': '{}'});
     }
     await store.close();
 
     store = await openAt();
-    expect(await keys(store, 'box_preload_room_states'), [
-      '!a:x|$kGroupChatType|',
-    ]);
+    expect(
+      await keys(store, 'box_preload_room_states'),
+      unorderedEquals(['!a:x|$kGroupChatType|', '!a:x|m.room.join_rules|']),
+    );
     expect(await keys(store, old), ['!a:x|m.room.topic|']);
     await store.close();
+  });
+
+  test('of state filed twice, the newer one is kept', () async {
+    const key = '!a:x|m.room.join_rules|';
+    for (final (filed, old, kept) in [(1, 2, 2), (2, 1, 2)]) {
+      var store = await openAt();
+      for (final (table, sent) in [
+        ('box_preload_room_states', filed),
+        ('box_non_preload_room_states', old),
+      ]) {
+        await store.connection.insert(table, {
+          'k': key,
+          'v': '{"origin_server_ts":$sent}',
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      await store.close();
+
+      store = await openAt();
+      final rows = await store.connection.query('box_preload_room_states');
+      expect(rows.single['v'], '{"origin_server_ts":$kept}');
+      await store.close();
+    }
   });
 
   test('in the browser store it is refiled when the room is opened', () async {
@@ -270,7 +293,7 @@ void main() {
 }
 
 /// The part of the browser's store under test, on SQLite.
-class _RefilingStore extends MatrixSdkDatabase with RefilesGroupMarkers {
+class _RefilingStore extends MatrixSdkDatabase with RefilesState {
   _RefilingStore(Database database)
     : super.buildWithoutOpen('test_client', database: database);
 }
