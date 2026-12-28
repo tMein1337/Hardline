@@ -447,6 +447,54 @@ void FlutterScreenCapture::GetDesktopSourceThumbnail(
   });
 }
 
+// Hardline patch, see the header.
+void FlutterScreenCapture::StartLoopbackAudio(
+    const EncodableMap& params,
+    std::unique_ptr<MethodResultProxy> result) {
+  if (loopback_capturer_) {
+    loopback_capturer_->Stop();
+    loopback_capturer_.reset();
+    loopback_audio_source_ = nullptr;
+  }
+
+  // These never reach this sound, which goes around WebRTC's audio processing
+  // (kCustom). They reach the microphone: libwebrtc has one set of them for
+  // all tracks and takes the one published last.
+  RTCAudioOptions microphone;
+  microphone.echo_cancellation = findBoolean(params, "echoCancellation");
+  microphone.noise_suppression = findBoolean(params, "noiseSuppression");
+  microphone.auto_gain_control = findBoolean(params, "autoGainControl");
+  microphone.highpass_filter = findBoolean(params, "highPassFilter");
+
+  const std::string label = "screen_loopback_input_" + base_->GenerateUUID();
+  scoped_refptr<RTCAudioSource> source = base_->factory_->CreateAudioSource(
+      label.c_str(), RTCAudioSource::SourceType::kCustom, microphone);
+  std::unique_ptr<LoopbackCapturer> capturer =
+      CreateLoopbackCapturer(findString(params, "sourceId"));
+  if (!source.get() || !capturer || !capturer->Start(source)) {
+    // Not supported here, or it did not start: the share stays silent.
+    result->Success();
+    return;
+  }
+  loopback_capturer_ = std::move(capturer);
+  loopback_audio_source_ = source;
+
+  const std::string stream_id = base_->GenerateUUID();
+  const std::string track_id = base_->GenerateUUID();
+  scoped_refptr<RTCMediaStream> stream =
+      base_->factory_->CreateStream(stream_id.c_str());
+  scoped_refptr<RTCAudioTrack> track =
+      base_->factory_->CreateAudioTrack(source, track_id.c_str());
+  stream->AddTrack(track);
+  base_->local_streams_[stream_id] = stream;
+  base_->local_tracks_[track_id] = track;
+
+  EncodableMap answer;
+  answer[EncodableValue("streamId")] = EncodableValue(stream_id);
+  answer[EncodableValue("trackId")] = EncodableValue(track_id);
+  result->Success(EncodableValue(answer));
+}
+
 void FlutterScreenCapture::GetDisplayMedia(
     const EncodableMap& constraints,
     std::unique_ptr<MethodResultProxy> result) {
@@ -518,12 +566,13 @@ void FlutterScreenCapture::GetDisplayMedia(
       loopback_capturer_.reset();
     }
 
-    // Hardline patch: upstream asks for no processing here. These options
-    // never reach this sound, which goes around WebRTC's audio processing
-    // (kCustom). They reach the microphone instead, and turned its echo
-    // cancellation, gain control and noise suppression off for the rest of
-    // the call. See microphone_options_.
-    const RTCAudioOptions loopback_opts = base_->microphone_options_;
+    // Disable all audio processing for loopback capture.  Echo cancellation,
+    // AGC, and noise suppression are designed for microphone input; applied to
+    // system audio they treat the captured content as echo/noise and destroy it.
+    RTCAudioOptions loopback_opts;
+    loopback_opts.echo_cancellation = false;
+    loopback_opts.auto_gain_control = false;
+    loopback_opts.noise_suppression = false;
     const std::string loopback_source_label =
       "screen_loopback_input_" + base_->GenerateUUID();
     loopback_audio_source_ = base_->factory_->CreateAudioSource(

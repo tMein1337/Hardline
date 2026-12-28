@@ -27,6 +27,21 @@ class WaylandShare {
   final MediaStream stream;
 }
 
+/// Wraps an audio track that native code registered with flutter_webrtc, in a
+/// stream of its own. [answer] holds its `streamId` and `trackId`.
+MediaStream localAudioStream(Map<String, dynamic> answer) {
+  final trackId = answer['trackId'] as String;
+  return MediaStreamNative(answer['streamId'] as String, 'local')
+    ..setMediaTracks(<dynamic>[
+      <String, dynamic>{
+        'id': trackId,
+        'label': trackId,
+        'kind': 'audio',
+        'enabled': true,
+      },
+    ], const <dynamic>[]);
+}
+
 /// Screen sharing on Linux Wayland, through `linux/screencast/`.
 ///
 /// flutter_webrtc's bundled libwebrtc can only capture X11 screens, and on a
@@ -115,16 +130,7 @@ class WaylandScreencast {
           'highPassFilter': highPassFilter,
         });
     if (answer == null) return null;
-    final trackId = answer['trackId'] as String;
-    return MediaStreamNative(answer['streamId'] as String, 'local')
-      ..setMediaTracks(<dynamic>[
-        <String, dynamic>{
-          'id': trackId,
-          'label': trackId,
-          'kind': 'audio',
-          'enabled': true,
-        },
-      ], const <dynamic>[]);
+    return localAudioStream(answer);
   }
 
   /// Stops the capture of [sessionId]. Unknown ids are ignored, so this is

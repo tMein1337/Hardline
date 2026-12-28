@@ -30,6 +30,13 @@ class FlutterScreenCapture : public MediaListObserver,
   void GetDisplayMedia(const EncodableMap& constraints,
                        std::unique_ptr<MethodResultProxy> result);
 
+  // Hardline patch: starts the sound of a shared screen or window on its own,
+  // in place of one already running. `params` names the source and how the
+  // call's microphone is processed. Apart from getDisplayMedia, so that it can
+  // start again with other options while the picture goes on.
+  void StartLoopbackAudio(const EncodableMap& params,
+                          std::unique_ptr<MethodResultProxy> result);
+
   void GetDesktopSources(const EncodableList& types,
                          std::unique_ptr<MethodResultProxy> result);
 
