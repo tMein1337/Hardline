@@ -3168,12 +3168,13 @@ class LiveKitCallController extends ChangeNotifier {
   /// suppressor is asked to stand down there.
   ///
   /// Never taken without a call, which [_teardown] relies on.
-  Future<void> _holdNoiseFilter() => NoiseFilter.hold(
-    this,
-    _room != null &&
-        debugMicAudioProcessing &&
-        NoiseFilter.wantedBy(readPrefs()),
-  );
+  Future<void> _holdNoiseFilter() async {
+    final inCall = _room != null && debugMicAudioProcessing;
+    final wanted = inCall && NoiseFilter.wantedBy(readPrefs());
+    await NoiseFilter.hold(this, wanted);
+    // With WebRTC's suppressor, or none: see [NoiseFilter.attend].
+    if (inCall && !wanted && _room != null) NoiseFilter.attend(this);
+  }
 
   /// The microphone processing switches, as capture options.
   lk.AudioCaptureOptions _micProcessing({String? deviceId}) {

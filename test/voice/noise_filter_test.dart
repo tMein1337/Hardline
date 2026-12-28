@@ -103,6 +103,28 @@ void main() {
     expect(sent, [true, false]);
   });
 
+  test('a call beside one that takes it holds it from then on', () async {
+    const directCall = 'a one-to-one call, on standard';
+    const channelCall = 'a voice channel, on strong';
+    NoiseFilter.attend(directCall);
+    expect(sent, isEmpty);
+
+    // Switches the suppressor of WebRTC off for both.
+    await NoiseFilter.hold(channelCall, true);
+    await NoiseFilter.release(channelCall);
+    expect(sent, [true]);
+
+    await NoiseFilter.release(directCall);
+    expect(sent, [true, false]);
+
+    // And one that is over is no longer beside anything.
+    NoiseFilter.attend(directCall);
+    await NoiseFilter.release(directCall);
+    await NoiseFilter.hold(channelCall, true);
+    await NoiseFilter.release(channelCall);
+    expect(sent, [true, false, true, false]);
+  });
+
   test('a switch that failed is tried again', () async {
     const call = 'a call';
     var fail = true;

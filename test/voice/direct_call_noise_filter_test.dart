@@ -143,4 +143,21 @@ void main() {
     expect(switched, isEmpty);
     expect(suppression, [true]);
   });
+
+  test('a call on standard keeps the filter a voice channel brought', () async {
+    strong = false;
+    final call = session();
+    await calls.registerListeners(call);
+    await calls.mediaDevices.getUserMedia(asked);
+
+    // On strong: WebRTC's suppressor is off for both from here.
+    const voiceChannel = 'a voice channel';
+    await NoiseFilter.hold(voiceChannel, true);
+    await NoiseFilter.release(voiceChannel);
+    expect(switched, [true]);
+
+    call.setCallState(CallState.kEnded);
+    await pumpEventQueue();
+    expect(switched, [true, false]);
+  });
 }
