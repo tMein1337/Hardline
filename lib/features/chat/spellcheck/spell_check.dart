@@ -54,6 +54,8 @@ abstract class Speller {
 String systemLanguageTag() =>
     PlatformDispatcher.instance.locale.toLanguageTag();
 
+final _letter = RegExp(r"[\p{L}\p{M}\p{N}'’]", unicode: true);
+
 /// The composer's controller, which underlines what is misspelt itself.
 ///
 /// Flutter draws a field with spelling results without asking its controller,
@@ -89,11 +91,16 @@ class SpellingController extends EmojiEditingController {
       tail++;
     }
     final moved = text.length - before.length;
+    // An edit right beside a word belongs to it when it leaves a letter there.
+    bool letterAt(int i) =>
+        i >= 0 && i < text.length && _letter.hasMatch(text[i]);
     return [
       for (final span in _found)
-        if (span.range.end <= head)
+        if (span.range.end < head || span.range.end == head && !letterAt(head))
           span
-        else if (span.range.start >= before.length - tail)
+        else if (span.range.start > before.length - tail ||
+            span.range.start == before.length - tail &&
+                !letterAt(text.length - tail - 1))
           SuggestionSpan(
             TextRange(
               start: span.range.start + moved,

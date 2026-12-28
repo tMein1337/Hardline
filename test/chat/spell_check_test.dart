@@ -124,6 +124,28 @@ void main() {
     expect(controller.misspelt, isEmpty);
   });
 
+  test('a word written further is no longer the one that was checked', () {
+    List<String> after(String checked, String now) {
+      controller
+        ..text = checked
+        ..showSpelling(checked, [
+          for (final word in RegExp(r'\w+').allMatches(checked))
+            SuggestionSpan(
+              TextRange(start: word.start, end: word.end),
+              const [],
+            ),
+        ])
+        ..text = now;
+      return [for (final s in controller.misspelt) s.range.textInside(now)];
+    }
+
+    expect(after('Hardl', 'Hardli'), isEmpty);
+    expect(after('Hardl', 'Hardl '), ['Hardl']);
+    expect(after('helo wrld', 'helowrld'), isEmpty);
+    expect(after('wrld', 'xwrld'), isEmpty);
+    expect(after('wrld', 'x wrld'), ['wrld']);
+  });
+
   testWidgets('a word added to the dictionary leaves the menu', (tester) async {
     final state = await pump(tester);
     state.userUpdateTextEditingValue(
