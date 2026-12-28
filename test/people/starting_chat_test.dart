@@ -522,6 +522,32 @@ void main() {
     expect(client.directChats[_sofia], [theirs]);
   });
 
+  testWidgets('the chat made goes before an invite that is still there', (
+    tester,
+  ) async {
+    client.directChatsSync = false;
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    await tester.pump(const Duration(seconds: 6));
+    await step(tester);
+    invited('!theirs:example.org');
+    expect(await message(tester), _made);
+    expect(client.calls, isNot(contains(startsWith('join !theirs'))));
+  });
+
+  testWidgets('messaging somebody who has asked for a chat joins it', (
+    tester,
+  ) async {
+    const theirs = '!theirs:example.org';
+    await pump(tester);
+    invited(theirs);
+    unawaited(message(tester));
+    await step(tester);
+    expect(client.created, isEmpty);
+    expect(container.read(selectedRoomIdProvider), theirs);
+  });
+
   testWidgets('trying again joins the chat the person has asked for', (
     tester,
   ) async {

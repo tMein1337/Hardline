@@ -47,10 +47,12 @@ Future<String?> messagePerson(
   final starting = providers.read(startingChatsProvider.notifier);
   final there = starting.isStarting(userId)
       ? null
-      : client.getDirectChatFromUserId(userId) ?? starting.justMade(userId);
-  if (there case final roomId?) {
-    open(roomId);
-    return roomId;
+      : starting.justMade(userId) ?? client.getDirectChatFromUserId(userId);
+  // One they have asked for is joined first, as part of starting.
+  if (there != null &&
+      client.getRoomById(there)?.membership == Membership.join) {
+    open(there);
+    return there;
   }
   final id = startingChatId(userId);
   // A call asked for before it failed; now it may be only about writing.
