@@ -11,6 +11,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+
+#include <objbase.h>
 #endif
 
 namespace flutter_webrtc_plugin {
@@ -461,75 +463,102 @@ void FlutterScreenCapture::StopLoopback() {
 void FlutterScreenCapture::StartLoopbackAudio(
     const EncodableMap& params,
     std::unique_ptr<MethodResultProxy> result) {
-  StopLoopback();
+  std::shared_ptr<MethodResultProxy> shared_result(std::move(result));
+  // Stopping joins the capture threads and starting waits for the audio
+  // system, which can take seconds.
+  PostToWorker([this, params, shared_result]() {
+    StopLoopback();
 
-  // The sound of a window is that of its program. Once the window is gone, the
-  // capturer would take the sound of the whole computer instead, so a window
-  // that was closed since the share started gets none.
-  const std::string source_id = findString(params, "sourceId");
-  scoped_refptr<MediaSource> media = FindSource(source_id);
-  if (media.get()) {
-    loopback_source_id_ = source_id;
-    loopback_source_is_window_ = media->type() == DesktopType::kWindow;
-  } else if (source_id != loopback_source_id_) {
-    // The list was built anew without it, and it was not shared before.
-    result->Success();
-    return;
-  }
+    // The sound of a window is that of its program. Once the window is gone,
+    // the capturer would take the sound of the whole computer instead, so a
+    // window that was closed since the share started gets none.
+    const std::string source_id = findString(params, "sourceId");
+    scoped_refptr<MediaSource> media = FindSource(source_id);
+    if (media.get()) {
+      loopback_windows_[source_id] = media->type() == DesktopType::kWindow;
+    }
+    // The list may have been built anew without it, but then it was here once.
+    const auto known = loopback_windows_.find(source_id);
+    bool allowed = known != loopback_windows_.end();
 #ifdef _WIN32
-  if (loopback_source_is_window_) {
-    HWND window = nullptr;
-    try {
-      window = reinterpret_cast<HWND>(
-          static_cast<uintptr_t>(std::stoull(source_id)));
-    } catch (...) {
+    if (allowed && known->second) {
+      HWND window = nullptr;
+      try {
+        window = reinterpret_cast<HWND>(
+            static_cast<uintptr_t>(std::stoull(source_id)));
+      } catch (...) {
+      }
+      allowed = window && IsWindow(window);
     }
-    if (!window || !IsWindow(window)) {
-      result->Success();
-      return;
-    }
-  }
+    // The capturer activates the audio client on this thread.
+    static thread_local const HRESULT com =
+        CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    (void)com;
 #endif
 
-  // These never reach this sound, which goes around WebRTC's audio processing
-  // (kCustom). They reach the microphone: libwebrtc has one set of them for
-  // all tracks and takes the one published last.
-  RTCAudioOptions microphone;
-  microphone.echo_cancellation = findBoolean(params, "echoCancellation");
-  microphone.noise_suppression = findBoolean(params, "noiseSuppression");
-  microphone.auto_gain_control = findBoolean(params, "autoGainControl");
-  microphone.highpass_filter = findBoolean(params, "highPassFilter");
+    // These never reach this sound, which goes around WebRTC's audio
+    // processing (kCustom). They reach the microphone: libwebrtc has one set
+    // of them for all tracks and takes the one published last.
+    RTCAudioOptions microphone;
+    microphone.echo_cancellation = findBoolean(params, "echoCancellation");
+    microphone.noise_suppression = findBoolean(params, "noiseSuppression");
+    microphone.auto_gain_control = findBoolean(params, "autoGainControl");
+    microphone.highpass_filter = findBoolean(params, "highPassFilter");
 
-  const std::string label = "screen_loopback_input_" + base_->GenerateUUID();
-  scoped_refptr<RTCAudioSource> source = base_->factory_->CreateAudioSource(
-      label.c_str(), RTCAudioSource::SourceType::kCustom, microphone);
-  std::unique_ptr<LoopbackCapturer> capturer =
-      CreateLoopbackCapturer(source_id);
-  if (!source.get() || !capturer || !capturer->Start(source)) {
-    // Not supported here, or it did not start: the share stays silent.
-    result->Success();
-    return;
-  }
-  {
-    std::lock_guard<std::mutex> lock(loopback_mutex_);
-    loopback_capturer_ = std::move(capturer);
-    loopback_audio_source_ = source;
-  }
+    const std::string track_id = base_->GenerateUUID();
+    scoped_refptr<RTCAudioSource> source;
+    std::unique_ptr<LoopbackCapturer> capturer;
+    if (allowed) {
+      const std::string label = "screen_loopback_input_" + track_id;
+      source = base_->factory_->CreateAudioSource(
+          label.c_str(), RTCAudioSource::SourceType::kCustom, microphone);
+      capturer = CreateLoopbackCapturer(source_id);
+    }
+    if (!source.get() || !capturer || !capturer->Start(source)) {
+      // Not supported here, or it did not start: the share stays silent.
+      PostResult([shared_result]() { shared_result->Success(); });
+      return;
+    }
+    {
+      std::lock_guard<std::mutex> lock(loopback_mutex_);
+      loopback_capturer_ = std::move(capturer);
+      loopback_audio_source_ = source;
+      loopback_track_id_ = track_id;
+    }
 
-  const std::string stream_id = base_->GenerateUUID();
-  const std::string track_id = base_->GenerateUUID();
-  scoped_refptr<RTCMediaStream> stream =
-      base_->factory_->CreateStream(stream_id.c_str());
-  scoped_refptr<RTCAudioTrack> track =
-      base_->factory_->CreateAudioTrack(source, track_id.c_str());
-  stream->AddTrack(track);
-  base_->local_streams_[stream_id] = stream;
-  base_->local_tracks_[track_id] = track;
+    PostResult([this, shared_result, source, track_id]() {
+      const std::string stream_id = base_->GenerateUUID();
+      scoped_refptr<RTCMediaStream> stream =
+          base_->factory_->CreateStream(stream_id.c_str());
+      scoped_refptr<RTCAudioTrack> track =
+          base_->factory_->CreateAudioTrack(source, track_id.c_str());
+      stream->AddTrack(track);
+      base_->local_streams_[stream_id] = stream;
+      base_->local_tracks_[track_id] = track;
 
-  EncodableMap answer;
-  answer[EncodableValue("streamId")] = EncodableValue(stream_id);
-  answer[EncodableValue("trackId")] = EncodableValue(track_id);
-  result->Success(EncodableValue(answer));
+      EncodableMap answer;
+      answer[EncodableValue("streamId")] = EncodableValue(stream_id);
+      answer[EncodableValue("trackId")] = EncodableValue(track_id);
+      shared_result->Success(EncodableValue(answer));
+    });
+  });
+}
+
+// Hardline patch, see the header.
+void FlutterScreenCapture::StopLoopbackAudio(
+    const std::string& track_id,
+    std::unique_ptr<MethodResultProxy> result) {
+  std::shared_ptr<MethodResultProxy> shared_result(std::move(result));
+  PostToWorker([this, track_id, shared_result]() {
+    bool current;
+    {
+      std::lock_guard<std::mutex> lock(loopback_mutex_);
+      current = loopback_track_id_ == track_id;
+    }
+    // Only this thread starts one, so it is still the same.
+    if (current) StopLoopback();
+    PostResult([shared_result]() { shared_result->Success(); });
+  });
 }
 
 void FlutterScreenCapture::GetDisplayMedia(

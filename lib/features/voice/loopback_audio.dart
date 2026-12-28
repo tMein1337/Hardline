@@ -47,13 +47,14 @@ class LoopbackAudio {
     return answer == null ? null : localAudioStream(answer.cast());
   }
 
-  /// Stops the recording, when its sound started too late or could not be
-  /// sent. It stops by itself with the picture.
-  static Future<void> stop() async {
+  /// Stops the recording behind the track [trackId], when it started too late
+  /// or could not be sent. It stops by itself with the picture. One started
+  /// since goes on.
+  static Future<void> stop(String trackId) async {
     if (!applies) return;
     await rtc.WebRTC.invokeMethod<void, Object>(
       'hardlineStopLoopbackAudio',
-      <String, dynamic>{},
+      <String, dynamic>{'trackId': trackId},
     );
   }
 }

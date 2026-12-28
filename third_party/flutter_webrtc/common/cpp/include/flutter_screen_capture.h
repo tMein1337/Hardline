@@ -37,6 +37,10 @@ class FlutterScreenCapture : public MediaListObserver,
   void StartLoopbackAudio(const EncodableMap& params,
                           std::unique_ptr<MethodResultProxy> result);
 
+  // Hardline patch: stops the sound of `track_id`, if it is the one running.
+  void StopLoopbackAudio(const std::string& track_id,
+                         std::unique_ptr<MethodResultProxy> result);
+
   // Hardline patch: stops the sound, if any. From any thread.
   void StopLoopback();
 
@@ -141,10 +145,11 @@ class FlutterScreenCapture : public MediaListObserver,
   std::unique_ptr<LoopbackCapturer> loopback_capturer_;
   // The custom audio source fed by the loopback capturer.
   scoped_refptr<RTCAudioSource> loopback_audio_source_;
-  // Hardline patch: what StartLoopbackAudio was last asked for. Only used on
-  // the platform thread.
-  std::string loopback_source_id_;
-  bool loopback_source_is_window_ = false;
+  // Hardline patch: the track StartLoopbackAudio made for it.
+  std::string loopback_track_id_;
+  // Hardline patch: the sources whose sound was started, and whether each is
+  // a window. Only used on `worker_thread_`.
+  std::map<std::string, bool> loopback_windows_;
 };
 
 }  // namespace flutter_webrtc_plugin

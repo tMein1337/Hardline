@@ -41,6 +41,19 @@ void main() {
     expect(stream.getVideoTracks(), isEmpty);
   });
 
+  test('stopping names the recording', () async {
+    MethodCall? stopped;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'hardlineStopLoopbackAudio') stopped = call;
+      return null;
+    });
+    await LoopbackAudio.stop('track-a');
+    expect(
+      stopped?.arguments,
+      LoopbackAudio.applies ? {'trackId': 'track-a'} : isNull,
+    );
+  });
+
   test('a source without sound is null', () async {
     messenger.setMockMethodCallHandler(channel, (_) async => null);
     expect(
