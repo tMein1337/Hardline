@@ -378,7 +378,7 @@ void main() {
     invited('!theirs:example.org');
     client.refuse
       ..clear()
-      ..['join'] = FakeMatrixClient.forbidden()
+      ..['join'] = MatrixException.fromJson({'errcode': 'M_UNKNOWN'})
       ..['leave'] = FakeMatrixClient.forbidden();
     await tester.tap(find.byKey(const Key('starting_chat_retry')));
     await step(tester);

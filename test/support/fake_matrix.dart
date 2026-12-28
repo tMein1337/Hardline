@@ -589,11 +589,6 @@ class FakeMatrixClient extends Client {
         state(id, event.type, event.content, stateKey: event.stateKey ?? '');
       }
       for (final userId in invite ?? const <String>[]) {
-        if (isDirect ?? false) {
-          state(id, EventTypes.RoomMember, {
-            'is_direct': true,
-          }, stateKey: userId);
-        }
         _membership(id, userId, Membership.invite);
       }
       synced();

@@ -16,6 +16,7 @@ import '../chat/composer_insert.dart';
 import '../rooms/room_list_item.dart';
 import '../spaces/space_summary.dart';
 import '../voice/call_controller_provider.dart';
+import '../voice/direct_calls/direct_calls.dart';
 import '../voice/floating/side_call.dart';
 import '../voice/join_voice_action.dart';
 import '../voice/livekit_call_controller.dart';
@@ -80,7 +81,8 @@ Future<void> callPerson(
   final host = Navigator.of(context, rootNavigator: true).context;
   final providers = ProviderScope.containerOf(host, listen: false);
   final asked = DateTime.now();
-  String? inCall() {
+  Object? inCall() {
+    if (providers.read(directCallsProvider).call case final call?) return call;
     final call = providers.read(callControllerProvider);
     return switch (call.status) {
       CallStatus.joining || CallStatus.connected => call.roomId,

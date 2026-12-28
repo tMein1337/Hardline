@@ -237,11 +237,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
 
   /// What joining is refused with once the person has left the room they asked
   /// us into; Synapse says it does not know.
-  static const _deadInvite = {
-    MatrixError.M_UNKNOWN,
-    MatrixError.M_NOT_FOUND,
-    MatrixError.M_FORBIDDEN,
-  };
+  static const _deadInvite = {'M_UNKNOWN', 'M_NOT_FOUND'};
 
   /// The direct chat [userId] has asked for meanwhile, joined.
   Future<String?> _invitedTo(Client client, String userId) async {
@@ -251,7 +247,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
       return await client.joinRoom(roomId).timeout(_kAnswerPatience);
     } on MatrixException catch (error) {
       final itsOwnFault = (error.response?.statusCode ?? 0) >= 500;
-      if (itsOwnFault || !_deadInvite.contains(error.error)) rethrow;
+      if (itsOwnFault || !_deadInvite.contains(error.errcode)) rethrow;
       // It would be found again every time.
       try {
         await client.getRoomById(roomId)?.leave().timeout(_kAnswerPatience);
@@ -284,9 +280,13 @@ class StartingChats extends Notifier<List<StartingChat>> {
     if (before == null) return null;
     for (final room in client.rooms) {
       if (before.contains(room.id) || !_isIn(client, room.id)) continue;
-      final creator = room.getState(EventTypes.RoomCreate)?.senderId;
-      final member = room.getState(EventTypes.RoomMember, userId)?.content;
-      if (creator == client.userID && member?['is_direct'] == true) {
+      // Not by `is_direct`, which is gone once they have accepted.
+      final members = room.states[EventTypes.RoomMember]?.keys.toSet() ?? {};
+      if (room.getState(EventTypes.RoomCreate)?.senderId == client.userID &&
+          room.getState(EventTypes.RoomName) == null &&
+          !room.isSpace &&
+          members.contains(userId) &&
+          members.difference({userId, client.userID}).isEmpty) {
         return room.id;
       }
     }
