@@ -28,6 +28,7 @@ import 'package:hardline/theme/app_layout.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
+import 'package:http/http.dart' as http;
 import 'package:matrix/matrix.dart' hide Visibility;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -487,7 +488,7 @@ void main() {
     invited('!theirs:example.org');
     client.refuse
       ..clear()
-      ..['join'] = Exception('offline');
+      ..['join'] = http.ClientException('offline');
     final retry = find.byKey(const Key('starting_chat_retry'));
     await tester.tap(retry);
     await step(tester);

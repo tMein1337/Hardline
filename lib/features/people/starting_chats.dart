@@ -5,13 +5,13 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' show ClientException;
 import 'package:matrix/matrix.dart';
 
 import '../../core/matrix/group_chats.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/util/display_name.dart';
 import '../../l10n/l10n.dart';
-import '../chat/chat_prefs.dart';
 import '../chat/composer_insert.dart';
 import '../chat/jump_answer.dart';
 import '../chat/message_drafts.dart';
@@ -317,9 +317,9 @@ class StartingChats extends Notifier<List<StartingChat>> {
     } catch (error) {
       // Not when we are the ones out of reach, or were only told to wait.
       final answered = switch (error) {
-        TimeoutException() => true,
+        ClientException() => false,
         MatrixException(:final error) => error != MatrixError.M_LIMIT_EXCEEDED,
-        _ => false,
+        _ => true,
       };
       if (answered) _refusals.update(roomId, (n) => n + 1, ifAbsent: () => 1);
       rethrow;
@@ -598,10 +598,8 @@ class StartingChats extends Notifier<List<StartingChat>> {
             .read(liveComposersProvider)
             .all
             .any((composer) => composer.scope == roomId && !composer.closing);
-    if (typed.isNotEmpty &&
-        composing &&
-        !ref.read(chatPrefsProvider).keepDrafts) {
-      // Its composer is open and does not follow the drafts.
+    if (typed.isNotEmpty && composing) {
+      // It may hold text the drafts do not know of.
       ref
           .read(composerInsertProvider.notifier)
           .insert(roomId, typed, unsent: true);
@@ -636,7 +634,6 @@ class StartingChats extends Notifier<List<StartingChat>> {
     ref.read(splitViewProvider.notifier).replace(chat.id, null);
     _remove(chat.id);
     _toldOf(null, id: chat.id);
-    _refusals.removeWhere((roomId, _) => _invites[roomId] == chat.userId);
     if (chat.roomId ?? _made[chat.userId] case final roomId?) {
       _markClosed(_session, chat.userId, roomId);
     }
