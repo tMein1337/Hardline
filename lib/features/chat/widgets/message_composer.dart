@@ -649,12 +649,12 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   final _listKey = GlobalKey();
 
   /// Whether the list is open and has room for a row at least. Without one,
-  /// Enter would pick something nobody sees.
+  /// the keys would choose something nobody sees.
   bool get _listInSight {
     if (_suggestions.isEmpty) return false;
     final list = _listKey.currentContext?.findRenderObject();
     if (list is! RenderBox || !list.hasSize) return true;
-    return list.size.height >= (_emoji == null ? 44 : 70);
+    return list.size.height >= 44;
   }
 
   void _closeSuggestions() => setState(() {
