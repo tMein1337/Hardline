@@ -135,8 +135,11 @@ class JoinRequestLog extends Notifier<Knocks> {
   /// made just now can come that way first, and is new when sync brings it.
   final _unsynced = <(String roomId, Knock knock)>{};
 
-  /// Rooms where catching up left something out, not asked about since.
-  final _gaps = <String>{};
+  /// Rooms where a sync left something out before the first answer about them,
+  /// with the time from which on that may have happened.
+  final _gaps = <String, DateTime?>{};
+
+  DateTime? _lastSync;
 
   /// Whether the sync that catches up on the time before the start is through.
   bool _caughtUp = false;
@@ -168,6 +171,8 @@ class JoinRequestLog extends Notifier<Knocks> {
     _lastSeen = _client.rooms
         .map((room) => room.lastEvent?.originServerTs)
         .nonNulls
+        // The server of whoever sent it may have the time wrong.
+        .where((sent) => !sent.isAfter(now()))
         .fold(null, (a, b) => a == null || b.isAfter(a) ? b : a);
     _queue
       ..clear()
@@ -233,7 +238,9 @@ class JoinRequestLog extends Notifier<Knocks> {
       // What a gap left out is not in the sync.
       if (room.timeline?.limited ?? false) {
         _queue.add(roomId);
-        if (announce && !_caughtUp) _gaps.add(roomId);
+        if (announce && (!_caughtUp || !_loaded.contains(roomId))) {
+          _gaps.putIfAbsent(roomId, () => _caughtUp ? _lastSync : _lastSeen);
+        }
       }
       // The state is what changed in a gap before the timeline.
       for (final event in [...?room.state, ...timeline]) {
@@ -278,6 +285,7 @@ class JoinRequestLog extends Notifier<Knocks> {
       _joined.remove(roomId);
     }
     _caughtUp = true;
+    _lastSync = now();
     next.removeWhere((_, knocks) => knocks.isEmpty);
     _set(next);
     arrived.forEach(_arrivals.add);
@@ -353,13 +361,14 @@ class JoinRequestLog extends Notifier<Knocks> {
           _loaded.add(roomId)
               ? _unsynced.addAll(found)
               : found.forEach(_arrivals.add);
-          if (_gaps.remove(roomId)) {
+          if (_gaps.containsKey(roomId)) {
+            final since = _gaps.remove(roomId);
             // No sync will bring these any more.
             final waiting = _unsynced.where((r) => r.$1 == roomId).toList();
             _unsynced.removeAll(waiting);
             for (final request in waiting) {
               if (knocks[request.$2.userId] == request.$2 &&
-                  (_lastSeen?.isBefore(request.$2.askedAt) ?? false)) {
+                  (since?.isBefore(request.$2.askedAt) ?? false)) {
                 _arrivals.add(request);
               }
             }

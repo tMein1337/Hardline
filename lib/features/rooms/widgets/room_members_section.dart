@@ -64,8 +64,6 @@ class _RoomMembersSectionState extends ConsumerState<RoomMembersSection> {
   /// of expanded rows is a form.
   String? _openUserId;
 
-  final _clicks = ClickGuard();
-
   @override
   void dispose() {
     _search.dispose();
@@ -106,7 +104,6 @@ class _RoomMembersSectionState extends ConsumerState<RoomMembersSection> {
 
   /// Not asked about first: nothing is lost, they can ask again.
   Future<void> _decline(RoomMember member) async {
-    if (!_clicks.settled) return;
     await widget.run(
       () => ref.read(roomAdminProvider).kick(widget.roomId, member.userId),
       done: l10n.nameDeclined(member.name),
@@ -114,7 +111,6 @@ class _RoomMembersSectionState extends ConsumerState<RoomMembersSection> {
   }
 
   Future<void> _admit(RoomMember member) async {
-    if (!_clicks.settled) return;
     await widget.run(
       () => ref.read(roomAdminProvider).admit(widget.roomId, member.userId),
       done: l10n.nameLet(member.name),
@@ -161,12 +157,6 @@ class _RoomMembersSectionState extends ConsumerState<RoomMembersSection> {
     final load = ref.watch(roomMembersLoadProvider(widget.roomId));
     final everybody = ref.watch(roomMembersProvider(widget.roomId));
     final shown = everybody.matching(_search.text);
-    _clicks.show([
-      // The note about it is above them.
-      load.isLoading || load.hasError,
-      for (final member in shown.members)
-        if (member.standing == MemberStanding.knocking) member.userId,
-    ]);
     final ownLevel =
         ref.watch(roomAdminInfoProvider(widget.roomId))?.ownLevel ?? 0;
 

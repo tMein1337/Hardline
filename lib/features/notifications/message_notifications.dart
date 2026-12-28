@@ -12,8 +12,10 @@ import '../../core/matrix/room_capabilities.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/util/display_name.dart';
 import '../../l10n/l10n.dart';
+import '../../theme/app_layout.dart';
 import '../chat/chat_prefs.dart';
 import '../people/own_status.dart';
+import '../phone/phone_shell.dart';
 import '../rooms/join_requests.dart';
 import '../spaces/space_summary.dart';
 import '../shell/selection_providers.dart';
@@ -71,12 +73,20 @@ void openJoinRequests(Ref ref, String roomId) {
   final client = ref.read(clientProvider);
   ref.read(openedJoinRequestProvider.notifier).open(roomId);
   final isSpace = client.getRoomById(roomId)?.isSpace ?? false;
-  final place = isSpace ? roomId : placeOfRoom(client, roomId);
+  // A phone has a page of its own for the overview of a space, and requests
+  // for all of them on Home.
+  final phone = ref.read(phoneLayoutActiveProvider);
+  final place = phone
+      ? kHomeSpaceId
+      : isSpace
+      ? roomId
+      : placeOfRoom(client, roomId);
   // Closes what covers the window, as opening a room does.
   ref.read(roomsOpenedProvider.notifier).add();
   ref.read(splitViewProvider.notifier)
     ..showPlace(place == kOtherRoomsId ? kHomeSpaceId : place)
     ..showOverview();
+  if (phone) ref.read(phoneTabProvider.notifier).show(PhoneTab.home);
 }
 
 /// Whether a message in [roomId] deserves a notification right now.

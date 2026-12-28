@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -35,8 +34,6 @@ class _JoinRequestListState extends State<JoinRequestList> {
   /// The rooms whose requests all show.
   final _open = <String>{};
 
-  final _clicks = ClickGuard();
-
   @override
   Widget build(BuildContext context) {
     final byRoom = <String, List<JoinRequest>>{};
@@ -44,15 +41,6 @@ class _JoinRequestListState extends State<JoinRequestList> {
       byRoom.putIfAbsent(request.roomId, () => []).add(request);
     }
     final all = widget.spaceId != null;
-    _clicks.show([
-      for (final MapEntry(key: roomId, value: requests) in byRoom.entries) ...[
-        for (final request
-            in all || _open.contains(roomId) ? requests : requests.take(1))
-          (roomId, request.knock.userId),
-        // "More" takes up a line as well.
-        if (!all && !_open.contains(roomId) && requests.length > 1) roomId,
-      ],
-    ]);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -89,46 +77,18 @@ class _JoinRequestListState extends State<JoinRequestList> {
   Widget _row(JoinRequest request) => _JoinRequestRow(
     key: ValueKey((request.roomId, request.knock.userId)),
     request: request,
-    clicks: _clicks,
     namesRoom: request.roomId != widget.spaceId,
   );
-}
-
-/// Tells whether a click is meant for the row it lands on, and not for the one
-/// that was there a moment ago: one click lets somebody in.
-class ClickGuard {
-  @visibleForTesting
-  static Duration pause = const Duration(milliseconds: 600);
-
-  List<Object> _rows = const [];
-  DateTime? _changed;
-
-  /// To be called with what is listed, in order, whenever it is built.
-  void show(List<Object> rows) {
-    // Also when the first appears: it pushes away what was there.
-    if (!listEquals(rows, _rows)) moved();
-    _rows = rows;
-  }
-
-  /// The rows have moved for another reason.
-  void moved() => _changed = DateTime.now();
-
-  bool get settled => switch (_changed) {
-    null => true,
-    final changed => DateTime.now().difference(changed) >= pause,
-  };
 }
 
 class _JoinRequestRow extends ConsumerStatefulWidget {
   const _JoinRequestRow({
     super.key,
     required this.request,
-    required this.clicks,
     required this.namesRoom,
   });
 
   final JoinRequest request;
-  final ClickGuard clicks;
   final bool namesRoom;
 
   @override
@@ -150,7 +110,7 @@ class _JoinRequestRowState extends ConsumerState<_JoinRequestRow> {
   }
 
   Future<void> _answer({required bool letIn}) async {
-    if (_busy || !widget.clicks.settled) return;
+    if (_busy) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -165,8 +125,6 @@ class _JoinRequestRowState extends ConsumerState<_JoinRequestRow> {
     } catch (error) {
       if (!mounted) return;
       final text = error.toString();
-      // The line takes up space.
-      widget.clicks.moved();
       setState(() {
         _busy = false;
         _error = text.contains('M_FORBIDDEN')
@@ -303,7 +261,7 @@ class _JoinRequestRowState extends ConsumerState<_JoinRequestRow> {
 }
 
 /// "Decline" and "Let in", for a request to join.
-class JoinRequestButtons extends StatelessWidget {
+class JoinRequestButtons extends StatefulWidget {
   const JoinRequestButtons({
     super.key,
     required this.userId,
@@ -324,6 +282,48 @@ class JoinRequestButtons extends StatelessWidget {
 
   /// Whether "Let in" is in the accent, as the one thing to do in a card.
   final bool strong;
+
+  /// How long the buttons have to be still before they take a click.
+  @visibleForTesting
+  static Duration pause = const Duration(milliseconds: 400);
+
+  @override
+  State<JoinRequestButtons> createState() => _JoinRequestButtonsState();
+}
+
+class _JoinRequestButtonsState extends State<JoinRequestButtons> {
+  /// Where these were in the last frame, and for how long.
+  Offset? _place;
+  final _still = Stopwatch();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback(_watchPlace);
+  }
+
+  void _watchPlace(Duration _) {
+    if (!mounted) return;
+    final box = context.findRenderObject();
+    if (box is RenderBox && box.attached && box.hasSize) {
+      final place = box.localToGlobal(Offset.zero);
+      if (place != _place) {
+        _place = place;
+        _still
+          ..reset()
+          ..start();
+      }
+    }
+    WidgetsBinding.instance.addPostFrameCallback(_watchPlace);
+  }
+
+  /// A click just after the buttons got here was meant for what was here
+  /// before, and one is enough to let somebody in.
+  VoidCallback? _guarded(VoidCallback? action) => action == null
+      ? null
+      : () {
+          if (_still.elapsed >= JoinRequestButtons.pause) action();
+        };
 
   @override
   Widget build(BuildContext context) {
@@ -350,21 +350,21 @@ class JoinRequestButtons extends StatelessWidget {
         spacing: 8,
         runSpacing: 8,
         children: [
-          if (canDecline)
+          if (widget.canDecline)
             FilledButton(
-              key: Key('join_request_decline_$userId'),
-              onPressed: onDecline,
+              key: Key('join_request_decline_${widget.userId}'),
+              onPressed: _guarded(widget.onDecline),
               style: style(
                 colors.textHeader.withValues(alpha: 0.08),
                 colors.textPrimary,
               ),
               child: Text(l10n.decline),
             ),
-          if (canLetIn)
+          if (widget.canLetIn)
             FilledButton(
-              key: Key('join_request_admit_$userId'),
-              onPressed: onLetIn,
-              style: strong
+              key: Key('join_request_admit_${widget.userId}'),
+              onPressed: _guarded(widget.onLetIn),
+              style: widget.strong
                   ? style(colors.accent, colors.textOnAccent)
                   : style(
                       colors.textHeader.withValues(alpha: 0.2),

@@ -316,6 +316,24 @@ void main() {
       expect(arrived, [_mara]);
     });
 
+    test('a later gap before the first answer announces too', () async {
+      client.state(_space, EventTypes.RoomJoinRules, {'join_rule': 'invite'});
+      final c = container();
+      final log = c.read(joinRequestLogProvider.notifier);
+      final arrived = <String>[];
+      log.arrivals.listen((a) => arrived.add(a.$2.userId));
+      log.now = () => DateTime(2026, 12, 1, 12);
+      await pumpEventQueue();
+      client.stateEvent(space, member(_mara, Membership.join));
+      await pumpEventQueue();
+
+      client.state(_space, EventTypes.RoomJoinRules, {'join_rule': 'knock'});
+      waiting([member(_kai, Membership.knock, minute: 5)]);
+      client.stateEvent(space, member(_mara, Membership.join), limited: true);
+      await pumpEventQueue();
+      expect(arrived, [_kai]);
+    });
+
     test('a gap does not announce who has had an answer', () async {
       space.lastEvent = Event(
         content: {},
@@ -501,8 +519,10 @@ void main() {
   });
 
   group('on screen', () {
-    setUp(() => ClickGuard.pause = Duration.zero);
-    tearDown(() => ClickGuard.pause = const Duration(milliseconds: 600));
+    setUp(() => JoinRequestButtons.pause = Duration.zero);
+    tearDown(
+      () => JoinRequestButtons.pause = const Duration(milliseconds: 400),
+    );
 
     Future<void> pump(
       WidgetTester tester,
@@ -588,7 +608,7 @@ void main() {
     });
 
     testWidgets('a click does not hit who moves up', (tester) async {
-      ClickGuard.pause = const Duration(milliseconds: 600);
+      JoinRequestButtons.pause = const Duration(milliseconds: 400);
       waiting([
         member(_kai, Membership.knock),
         member(_mara, Membership.knock, minute: 1),
@@ -607,15 +627,6 @@ void main() {
       await tester.tap(mara);
       await tester.pumpAndSettle();
       expect(client.calls, contains('invite $_space $_mara'));
-    });
-
-    test('a row takes clicks once the list has been still', () async {
-      ClickGuard.pause = const Duration(milliseconds: 50);
-      final guard = ClickGuard()..show(['kai']);
-      expect(guard.settled, isFalse);
-      await Future<void>.delayed(const Duration(milliseconds: 80));
-      expect((guard..show(['kai'])).settled, isTrue);
-      expect((guard..show(['aaron', 'kai'])).settled, isFalse);
     });
 
     testWidgets('another name keeps the place in the list', (tester) async {

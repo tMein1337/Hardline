@@ -8,7 +8,9 @@ import 'package:hardline/features/chat/chat_prefs.dart';
 import 'package:hardline/features/notifications/desktop_notifications.dart';
 import 'package:hardline/features/notifications/message_notifications.dart';
 import 'package:hardline/features/notifications/notification_content.dart';
+import 'package:hardline/features/phone/phone_shell.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
+import 'package:hardline/theme/app_layout.dart';
 import 'package:hardline/features/spaces/space_summary.dart';
 import 'package:matrix/matrix.dart' hide Visibility;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -270,6 +272,22 @@ void main() {
       await knock(Membership.knock);
 
       expect(sink.shown, isEmpty);
+    });
+
+    test('a request leads to the overview, on a phone to Home', () async {
+      const space = '!space:example.org';
+      client.addRoom(space, name: 'Studio', space: true);
+      final open = Provider(
+        (ref) =>
+            () => openJoinRequests(ref, space),
+      );
+      container.read(open)();
+      expect(container.read(selectedSpaceIdProvider), space);
+
+      container.read(phoneLayoutActiveProvider.notifier).enter();
+      container.read(open)();
+      expect(container.read(selectedSpaceIdProvider), kHomeSpaceId);
+      expect(container.read(phoneTabProvider), PhoneTab.home);
     });
 
     test('opening the room withdraws its notification', () async {
