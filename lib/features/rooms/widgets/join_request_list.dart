@@ -147,8 +147,8 @@ class _JoinRequestRowState extends ConsumerState<_JoinRequestRow> {
     final text = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Anybody can call themselves anything; the id is who it is. The line
-        // on Home is too long to name it as well.
+        // Anybody can call themselves anything; the id is who it is. It shows
+        // in the row as well, but may be cut short there.
         AppTooltip(
           message: knock.userId,
           child: Text.rich(
@@ -157,11 +157,24 @@ class _JoinRequestRowState extends ConsumerState<_JoinRequestRow> {
             overflow: TextOverflow.ellipsis,
           ),
         ),
-        Text(
-          switch (knock.reason) {
-            final reason? => l10n.quotedText(reason),
-            null => l10n.askedWhen(formatRelativeTime(knock.askedAt)),
-          },
+        Text.rich(
+          TextSpan(
+            children: [
+              // On Home the title names the room, so the id goes here, before
+              // what the person wrote: nothing they write can push it out.
+              if (widget.namesRoom)
+                TextSpan(
+                  text: '${knock.userId}  ',
+                  style: TextStyle(color: colors.textMuted),
+                ),
+              TextSpan(
+                text: switch (knock.reason) {
+                  final reason? => l10n.quotedText(reason),
+                  null => l10n.askedWhen(formatRelativeTime(knock.askedAt)),
+                },
+              ),
+            ],
+          ),
           style: context.text.timestamp.copyWith(color: colors.textPrimary),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
