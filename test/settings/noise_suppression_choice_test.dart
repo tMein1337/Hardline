@@ -94,6 +94,10 @@ void main() {
     final (call, stored) = await pump(tester);
     expect(toggle, findsNothing);
     expect(choice, findsOneWidget);
+    expect(
+      find.text('Strong also removes keyboard noise and adds 10 ms of delay.'),
+      findsOneWidget,
+    );
 
     await tester.tap(
       find.descendant(of: choice, matching: find.text('Strong')),
@@ -124,6 +128,7 @@ void main() {
     final (_, stored) = await pump(tester);
     expect(choice, findsNothing);
     expect(toggle, findsOneWidget);
+    expect(find.textContaining('10 ms'), findsNothing);
 
     await tester.tap(toggle);
     await tester.pump();

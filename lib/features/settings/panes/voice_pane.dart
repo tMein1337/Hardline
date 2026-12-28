@@ -284,6 +284,9 @@ class VoicePane extends ConsumerWidget {
                   padding: const EdgeInsets.symmetric(vertical: 4),
                   child: SettingsRow(
                     title: l10n.noiseSuppression,
+                    // What the stronger level costs, said before it is
+                    // chosen and not behind "more".
+                    subtitle: l10n.noiseSuppressionStrongHint,
                     trailing: SettingsChoice<NoiseSuppressionLevel>(
                       key: const Key('voice_noise_suppression_level'),
                       compact: true,
@@ -335,12 +338,7 @@ class VoicePane extends ConsumerWidget {
                 ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: SettingsDetails(
-                  NoiseFilter.applies
-                      ? '${l10n.noiseSuppressionStrongDetails} '
-                            '${l10n.micProcessingDetails}'
-                      : l10n.micProcessingDetails,
-                ),
+                child: SettingsDetails(l10n.micProcessingDetails),
               ),
             ],
           ),

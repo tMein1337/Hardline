@@ -1494,7 +1494,7 @@
   "noiseSuppression": "Rauschunterdrückung",
   "noiseSuppressionStandard": "Standard",
   "noiseSuppressionStrong": "Stark",
-  "noiseSuppressionStrongDetails": "Die starke Rauschunterdrückung entfernt auch Tastaturen und andere plötzliche Geräusche.",
+  "noiseSuppressionStrongHint": "Stark entfernt auch Tastaturgeräusche und verzögert um 10 ms.",
   "none": "Keine",
   "none2": "Keine.",
   "noneNeededOnlyInvite": "Keiner. Nur nötig, um Leute per E-Mail einzuladen.",
