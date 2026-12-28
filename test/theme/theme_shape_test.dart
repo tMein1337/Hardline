@@ -129,6 +129,31 @@ void main() {
       expect(shapes.avatar(34), const CircleBorder());
       expect(shapes.cardRadius, kDefaultCardRadius);
     });
+
+    // A superellipse with a radius of half its size is a circle, so the
+    // squircle once looked exactly like "Round".
+    test('each avatar shape has its own outline', () {
+      for (final size in [20.0, 34.0, 72.0]) {
+        // How far the outline reaches towards the corner, from the middle:
+        // 0.71 for a circle, 1 for a square.
+        double reach(AvatarShape avatar) {
+          final path = AppShapes.from(
+            ThemeShape(avatarShape: avatar),
+          ).avatar(size).getOuterPath(Offset.zero & Size.square(size));
+          var t = 0.0;
+          while (path.contains(const Offset(1, 1) * (1 + t) * (size / 2))) {
+            t += 0.005;
+          }
+          return t;
+        }
+
+        final round = reach(AvatarShape.round);
+        final squircle = reach(AvatarShape.squircle);
+        final square = reach(AvatarShape.roundedSquare);
+        expect(squircle, greaterThan(round + 0.05), reason: 'size $size');
+        expect(squircle, lessThan(square - 0.03), reason: 'size $size');
+      }
+    });
   });
 
   group('layout', () {

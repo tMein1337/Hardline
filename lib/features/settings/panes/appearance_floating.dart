@@ -1226,15 +1226,10 @@ class _FloatingShape extends ConsumerWidget {
                       },
                       icon: _ShapeIcon(
                         color: colors.avatarColorAwayFromAccent('Lena'),
-                        shape: switch (avatar) {
-                          AvatarShape.round => const CircleBorder(),
-                          AvatarShape.squircle => RoundedSuperellipseBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          AvatarShape.roundedSquare => RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                        },
+                        // The shape avatars really get, so the two agree.
+                        shape: context.shapes
+                            .copyWith(avatarShape: avatar)
+                            .avatar(_ShapeIcon.size),
                       ),
                       selected: shape.avatarShape == avatar,
                       onTap: () => set(shape.copyWith(avatarShape: avatar)),
@@ -1865,13 +1860,15 @@ class _OptionChip extends StatelessWidget {
 class _ShapeIcon extends StatelessWidget {
   const _ShapeIcon({required this.color, required this.shape});
 
+  static const size = 20.0;
+
   final Color color;
   final ShapeBorder shape;
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    width: 20,
-    height: 20,
+    width: size,
+    height: size,
     child: DecoratedBox(
       decoration: ShapeDecoration(color: color, shape: shape),
     ),

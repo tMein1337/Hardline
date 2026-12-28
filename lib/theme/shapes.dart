@@ -70,8 +70,9 @@ class AppShapes extends ThemeExtension<AppShapes> {
   OutlinedBorder avatar(double size) {
     return switch (avatarShape) {
       AvatarShape.round => const CircleBorder(),
+      // Well under half: at half the size a superellipse is a plain circle.
       AvatarShape.squircle => RoundedSuperellipseBorder(
-        borderRadius: BorderRadius.circular(size / 2),
+        borderRadius: BorderRadius.circular(size * 0.32),
       ),
       AvatarShape.roundedSquare => RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(size * 0.2),
