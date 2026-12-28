@@ -266,7 +266,11 @@ class StartingChats extends Notifier<List<StartingChat>> {
   Future<String?> _madeBefore(_Session session, StartingChat chat) async {
     final client = session.client;
     final roomId = chat.roomId ?? _made[chat.userId];
-    if (roomId == null) return _findLost(client, chat.userId);
+    if (roomId == null) {
+      // The answer may still come, which is what is waited for then.
+      if (_making.containsKey(chat.userId)) return null;
+      return _findLost(client, chat.userId);
+    }
     if (_isIn(client, roomId)) return roomId;
     // Left, or not come down sync yet.
     final joined = await client.getJoinedRooms().timeout(_kAnswerPatience);
@@ -327,6 +331,8 @@ class StartingChats extends Notifier<List<StartingChat>> {
   /// brings on, such as the device keys of everybody in all rooms.
   Future<String> _create(_Session session, String userId) async {
     final client = session.client;
+    // The answer to an earlier try may have come during any wait.
+    if (_made[userId] case final roomId?) return roomId;
     final waiting = _making[userId];
     final Future<String> made;
     if (waiting != null) {
@@ -335,6 +341,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
       final encrypt = await _canRead(client, userId).timeout(_kAnswerPatience);
       // Another account by now, whose person was not to be invited.
       if (_gone(session)) throw StateError('The account was switched');
+      if (_made[userId] case final roomId?) return roomId;
       if (encrypt) unawaited(_learnKeys(client, userId));
       _roomsBefore[userId] ??= {for (final room in client.rooms) room.id};
       made = _making[userId] = client.createRoom(
