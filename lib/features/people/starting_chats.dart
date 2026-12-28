@@ -177,7 +177,16 @@ class StartingChats extends Notifier<List<StartingChat>> {
     _session = _Session(client);
     // Nor is what was typed for them, and the stand-in ids are the same.
     scheduleMicrotask(() {
-      if (ref.mounted) ref.read(messageDraftsProvider.notifier).clearStarting();
+      if (!ref.mounted) return;
+      ref.read(messageDraftsProvider.notifier).clearStarting();
+      // Nor is one left open, should the session have ended by itself.
+      for (final id in {
+        ...ref.read(selectedRoomIdsProvider).values,
+        ?ref.read(splitViewProvider).roomId,
+      }) {
+        if (!isStartingChat(id) || state.any((chat) => chat.id == id)) continue;
+        ref.read(splitViewProvider.notifier).replace(id, null);
+      }
     });
     _running.clear();
     _became.clear();
@@ -315,7 +324,10 @@ class StartingChats extends Notifier<List<StartingChat>> {
     try {
       return await client.joinRoom(roomId).timeout(_kCreatePatience);
     } catch (error) {
-      // Not when we are the ones out of reach, or were only told to wait.
+      // Not when we are known to be out of reach, or were only told to wait.
+      // A timeout counts, though it may be ours: it is also all there is to
+      // see of an invite from a server that is gone, and with that no chat
+      // could ever be started, which is worse than having two.
       final answered = switch (error) {
         ClientException() => false,
         MatrixException(:final error) => error != MatrixError.M_LIMIT_EXCEEDED,

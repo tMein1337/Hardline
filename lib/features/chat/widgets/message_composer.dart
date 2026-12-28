@@ -399,19 +399,21 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     }
   }
 
-  /// Puts [text] in at the cursor (or the end), with a space on either side
-  /// where one is missing, and focuses the field.
   /// Puts [text] below what is being written, or was before an edit.
   void _addUnsent(String text) {
     String below(String before) => before.isEmpty ? text : '$before\n$text';
     if (_editing) {
-      _stashedDraft = below(_stashedDraft ?? '');
+      final draft = _stashedDraft = below(_stashedDraft ?? '');
+      // This composer may go before the edit ends.
+      ref.read(messageDraftsProvider.notifier).set(_scope, draft);
     } else {
       _setText(below(_controller.text));
       _onChanged(_controller.text);
     }
   }
 
+  /// Puts [text] in at the cursor (or the end), with a space on either side
+  /// where one is missing, and focuses the field.
   void _insert(String text) {
     final value = _controller.value;
     final at = value.selection.isValid

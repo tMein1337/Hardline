@@ -18,6 +18,7 @@ import 'package:hardline/features/phone/phone_call.dart';
 import 'package:hardline/features/phone/phone_layout.dart';
 import 'package:hardline/features/phone/phone_shell.dart';
 import 'package:hardline/features/shell/app_shortcuts.dart';
+import 'package:hardline/features/shell/chat_windows.dart';
 import 'package:hardline/features/shell/floating/dock_entries_provider.dart';
 import 'package:hardline/features/shell/floating/floating_shell.dart';
 import 'package:hardline/features/shell/recent_rooms.dart';
@@ -385,7 +386,9 @@ void main() {
     await step(tester);
     expect(container.read(splitViewProvider).roomId, _id);
     container.read(splitViewProvider.notifier).moveToFirst();
+    container.read(chatWindowsProvider.notifier).open(_made, roomName: 'Sofia');
     await step(tester);
+    expect(container.read(chatWindowsProvider), isEmpty);
     expect(container.read(selectedRoomIdProvider), _id);
     gate.complete();
     await step(tester);
@@ -630,6 +633,7 @@ void main() {
     expect(container.read(startingChatsProvider), isEmpty);
     await tester.pump();
     expect(container.read(messageDraftsProvider), isEmpty);
+    expect(container.read(selectedRoomIdProvider), isNull);
     client.loggedOut = false;
   });
 

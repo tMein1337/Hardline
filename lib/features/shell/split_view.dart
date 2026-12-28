@@ -323,8 +323,7 @@ bool openAside(WidgetRef ref, String roomId) {
     return true;
   }
   // Where there are no chat windows (macOS), beside the current chat.
-  final starting = ref.read(startingRoomsProvider).containsKey(roomId);
-  if (opensInWindow() && !kIsWeb && !starting) {
+  if (opensInWindow() && !kIsWeb) {
     final name = ref.read(roomHeaderProvider(roomId))?.name ?? roomId;
     windows.open(roomId, roomName: name);
     return true;
