@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../people/starting_chats.dart';
 import '../../core/matrix/group_chats.dart';
 import '../phone/phone_layout.dart';
 import '../phone/still_backdrop.dart';
@@ -1095,11 +1096,11 @@ class _ForYouRowState extends ConsumerState<_ForYouRow> {
     final client = ref.read(clientProvider);
     final notifier = ref.read(forYouProvider.notifier);
     final notices = Notices.maybeOf(context);
-    final sent = await replyFromHome(
-      client,
-      _entry,
-      _shortcodes.finish(_reply.text),
-    );
+    // Nobody is to write in a direct chat still being made.
+    final starting = ref.read(startingRoomsProvider);
+    final sent =
+        !starting.containsKey(_entry.roomId) &&
+        await replyFromHome(client, _entry, _shortcodes.finish(_reply.text));
     if (!mounted) return;
     if (sent) {
       // Answered: it has been dealt with, and leaves the list.

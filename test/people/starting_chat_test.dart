@@ -282,6 +282,44 @@ void main() {
     expect(container.read(selectedRoomIdProvider), _made);
   });
 
+  testWidgets('stays open when the homeserver left the encryption out', (
+    tester,
+  ) async {
+    client
+      ..withKeys.add(_sofia)
+      ..encryptionGate = Completer<void>()
+      ..refuse['read'] = MatrixException.fromJson({'errcode': 'M_NOT_FOUND'});
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    expect(container.read(selectedRoomIdProvider), _made);
+    client.synced();
+    await step(tester);
+    expect(container.read(startingChatsProvider), isEmpty);
+  });
+
+  testWidgets('Close keeps a room held back that came before the answer', (
+    tester,
+  ) async {
+    const early = '!early:example.org';
+    client.createGate = Completer<void>();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    client.addRoom(early, creator: client.me).summary = RoomSummary.fromJson({
+      'm.joined_member_count': 1,
+    });
+    await tester.pump(const Duration(seconds: 61));
+    client.synced();
+    await step(tester);
+    await tester.tap(find.byKey(const Key('starting_chat_close')));
+    await step(tester);
+    expect(container.read(selectedRoomIdProvider), isNull);
+    expect(container.read(startingRoomsProvider), contains(early));
+    client.createGate!.complete();
+    await step(tester);
+  });
+
   testWidgets('opens an unencrypted room without asking about it', (
     tester,
   ) async {

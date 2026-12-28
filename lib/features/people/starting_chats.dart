@@ -378,7 +378,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
     }
     // The sync may bring a room before the homeserver has answered.
     for (final chat in [...state]) {
-      final early = chat.roomId == null && _making.containsKey(chat.userId)
+      final early = chat.roomId == null
           ? _earlyRoom(client, chat.userId)
           : null;
       if (chat.early != early) {
@@ -526,7 +526,10 @@ class StartingChats extends Notifier<List<StartingChat>> {
     if (before == null) return null;
     for (final room in client.rooms) {
       if (before.contains(room.id) || !_isIn(client, room.id)) continue;
-      if (_awaitsInvite(client, room.id)) return room.id;
+      if (_awaitsInvite(client, room.id) &&
+          (_making.containsKey(userId) || !room.encrypted)) {
+        return room.id;
+      }
     }
     return _lostRoom(client, userId);
   }
@@ -597,12 +600,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
           .then(
             (roomId) {
               answered();
-              if (encrypt) {
-                _unsure[roomId] = chat;
-              } else {
-                _plain.add(roomId);
-              }
-              _madeRoom(session, userId, roomId);
+              _madeRoom(session, chat, roomId, encrypted: encrypt);
             },
             onError: (Object error) {
               if (error is MatrixException) answered();
@@ -629,19 +627,32 @@ class StartingChats extends Notifier<List<StartingChat>> {
     }
   }
 
-  void _madeRoom(_Session session, String userId, String roomId) {
+  void _madeRoom(
+    _Session session,
+    StartingChat asked,
+    String roomId, {
+    required bool encrypted,
+  }) {
+    final userId = asked.userId;
     if (!ref.mounted) return;
     if (_gone(session)) {
       // For when the account it was made in is there again, or if it is.
-      final made = identical(session, _session)
-          ? _made
-          : _kept[session._me]?.made;
+      final left = _kept[session._me];
+      final (made, unsure) = identical(session, _session)
+          ? (_made, _unsure)
+          : (left?.made, left?.unsure);
       if (made != null) {
         made[userId] = roomId;
+        if (encrypted) unsure?[roomId] = asked;
         return;
       }
       if (_gone(_session) || _session._me != session._me) return;
       session = _session;
+    }
+    if (encrypted) {
+      _unsure[roomId] = asked;
+    } else {
+      _plain.add(roomId);
     }
     // An answer given up on that came after all, beside the next one.
     if (_made[userId] case final other? when other != roomId) {
@@ -710,7 +721,11 @@ class StartingChats extends Notifier<List<StartingChat>> {
     // The room is there before its state is. Written in now, a message would
     // go out in the clear.
     if (!_isEncryptedHere(client, roomId)) {
-      if (!await _isEncrypted(client, roomId)) return;
+      if (!await _isEncrypted(client, roomId)) {
+        _unsure.remove(roomId);
+        _plain.add(roomId);
+        return;
+      }
       try {
         await _until(
           client,
@@ -860,11 +875,11 @@ class StartingChats extends Notifier<List<StartingChat>> {
     ref.read(messageDraftsProvider.notifier).clear(chat.id);
     ref.read(splitViewProvider.notifier).replace(chat.id, null);
     final client = ref.read(clientProvider);
-    if (chat.roomId case final roomId?
-        when _unsure.containsKey(roomId) &&
+    // Stays in the list: as an ordinary room, it could be written in.
+    if (chat.roomId ?? chat.early case final roomId?
+        when (roomId == chat.early || _unsure.containsKey(roomId)) &&
             _isIn(client, roomId) &&
             !_isEncryptedHere(client, roomId)) {
-      // Stays in the list: as an ordinary room, it could be written in.
       return;
     }
     _remove(chat.id);
