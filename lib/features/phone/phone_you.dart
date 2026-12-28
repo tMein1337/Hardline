@@ -20,6 +20,7 @@ import '../shell/floating/floating_card.dart';
 import '../shell/floating/user_card.dart';
 import '../../l10n/l10n.dart';
 import 'still_backdrop.dart';
+import '../common/emoji_text.dart';
 
 /// The You tab: your profile, then the settings pages a browser has, and
 /// signing out at the end.
@@ -55,7 +56,7 @@ class PhoneYouTab extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    EmojiText(
                       name,
                       style: context.text.title,
                       maxLines: 1,

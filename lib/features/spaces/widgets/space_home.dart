@@ -20,6 +20,7 @@ import '../space_hierarchy_provider.dart';
 import '../space_list_provider.dart';
 import 'invite_people_dialog.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/emoji_text.dart';
 
 /// What a space contains, and a way into it.
 ///
@@ -214,7 +215,7 @@ class _List extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(spaceName ?? l10n.space, style: context.text.title),
+                  EmojiText(spaceName ?? l10n.space, style: context.text.title),
                   const SizedBox(height: 4),
                   Text(_summary, style: context.text.subtitle),
                 ],
@@ -311,7 +312,7 @@ class _RowState extends ConsumerState<_Row> {
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: colors.floatingSurface,
-        title: Text(
+        title: EmojiText(
           l10n.takeNameOutSpace(widget.room.name),
           style: context.text.title,
         ),
@@ -469,7 +470,7 @@ class _RowState extends ConsumerState<_Row> {
                   Row(
                     children: [
                       Flexible(
-                        child: Text(
+                        child: EmojiText(
                           room.name,
                           style: context.text.username.copyWith(
                             fontSize: context.text.sized(13),
@@ -484,7 +485,7 @@ class _RowState extends ConsumerState<_Row> {
                       ],
                     ],
                   ),
-                  Text(
+                  EmojiText(
                     [
                       if (room.isSpace) l10n.space,
                       members,

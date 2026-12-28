@@ -12,6 +12,7 @@ import '../../activity/message_activity_log.dart';
 import '../../activity/widgets/following_manager.dart';
 import '../widgets/settings_layout.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/emoji_text.dart';
 
 /// What the Home screen's activity summary watches, and how far back it looks.
 class ActivityPane extends ConsumerWidget {
@@ -246,13 +247,13 @@ class _ActivityPreview extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                EmojiText(
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: text.messageBody.copyWith(color: colors.textHeader),
                 ),
-                Text(
+                EmojiText(
                   sub,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,

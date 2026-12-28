@@ -15,6 +15,7 @@ import '../reactions.dart';
 import '../timeline_provider.dart';
 import 'reaction_picker.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/emoji_text.dart';
 
 /// Asks for a reaction beside the widget at [context] and sends it.
 Future<void> pickAndReact(
@@ -145,8 +146,9 @@ class _ReactionChip extends StatelessWidget {
             children: [
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 120),
-                child: Text(
+                child: EmojiText(
                   reaction.key,
+                  symbolsToo: true,
                   style: context.text.messageBody.copyWith(fontSize: 15),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,

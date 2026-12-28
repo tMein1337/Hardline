@@ -11,6 +11,7 @@ import '../../../theme/theme_context.dart';
 import '../../common/hoverable.dart';
 import '../timeline_provider.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/emoji_text.dart';
 
 /// Whether [event] is an MSC3381 poll that this client draws as one.
 bool isPollStart(Event event) => event.type == PollEventContent.startType;
@@ -174,7 +175,7 @@ class _PollCard extends StatelessWidget {
                 Icon(Icons.bar_chart_rounded, size: 16, color: colors.accent),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(
+                  child: EmojiText(
                     poll.question.mText,
                     style: context.text.messageBody.copyWith(
                       color: colors.textHeader,
@@ -312,7 +313,7 @@ class _AnswerRow extends StatelessWidget {
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: Text(
+                      child: EmojiText(
                         text,
                         style: context.text.messageBody,
                         maxLines: 1,

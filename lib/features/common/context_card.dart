@@ -11,6 +11,7 @@ import '../phone/phone_layout.dart';
 import '../phone/phone_sheet.dart';
 import 'hoverable.dart';
 import '../../l10n/l10n.dart';
+import 'emoji_text.dart';
 
 /// Where the pointer last went down, anywhere in the app.
 ///
@@ -425,14 +426,14 @@ class ContextMenuRow extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    EmojiText(
                       action.label,
                       style: context.text.messageBody.copyWith(color: fg),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                     if (action.detail case final detail?)
-                      Text(
+                      EmojiText(
                         detail,
                         style: context.text.timestamp.copyWith(
                           color: hovered ? fg : colors.textMuted,

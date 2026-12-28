@@ -19,6 +19,7 @@ import 'preview_image.dart';
 import 'link_preview_prefs.dart';
 import 'template_card_view.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/emoji_text.dart';
 
 /// The web links of a message that could get a preview, in order, once each.
 List<Uri> previewableLinks(String body) {
@@ -192,7 +193,7 @@ class LinkPreviewCard extends ConsumerWidget {
                         mainAxisSize: MainAxisSize.min,
                         spacing: 2,
                         children: [
-                          Text(
+                          EmojiText(
                             preview.siteName ?? preview.url.host,
                             style: context.text.timestamp.copyWith(
                               color: colors.textMuted,
@@ -201,7 +202,7 @@ class LinkPreviewCard extends ConsumerWidget {
                             overflow: TextOverflow.ellipsis,
                           ),
                           if (preview.title case final title?)
-                            Text(
+                            EmojiText(
                               title,
                               style: context.text.messageBody.copyWith(
                                 color: colors.textLink,
@@ -211,7 +212,7 @@ class LinkPreviewCard extends ConsumerWidget {
                               overflow: TextOverflow.ellipsis,
                             ),
                           if (preview.description case final description?)
-                            Text(
+                            EmojiText(
                               description,
                               style: context.text.timestamp.copyWith(
                                 color: colors.textPrimary,

@@ -60,6 +60,7 @@ import '../../../l10n/l10n.dart';
 import '../../phone/phone_layout.dart';
 import '../../shell/floating/first_start_tour.dart';
 import '../../common/notice.dart';
+import '../../common/emoji_text.dart';
 
 /// The message input.
 ///
@@ -107,7 +108,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   String get _scope =>
       composerScopeKey(widget.roomId, threadRootId: widget.threadRootId);
 
-  final _controller = TextEditingController();
+  final _controller = SpellingController();
   final _focus = FocusNode();
   bool _sending = false;
   bool _hadText = false;
@@ -704,8 +705,9 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
         for (final found in suggestEmoji(emoji.query, limit: limit))
           Suggestion(
             key: Key('emoji_suggestion_${found.name}'),
-            leading: Text(
+            leading: EmojiText(
               withSkinTone(found.emoji, tone),
+              symbolsToo: true,
               style: const TextStyle(fontSize: 18, height: 1.2),
               textScaler: TextScaler.noScaling,
             ),
@@ -914,6 +916,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
       chatPrefsProvider.select((p) => (p.spellCheck, p.spellCheckLanguage)),
     );
     return composerSpellCheck(
+      controller: _controller,
       enabled: enabled,
       language: language,
       underline: colors.danger,

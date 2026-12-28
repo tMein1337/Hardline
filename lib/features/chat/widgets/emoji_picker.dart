@@ -17,6 +17,7 @@ import '../emoji_data.dart';
 import '../emoji_shortcodes.dart';
 import '../../../l10n/l10n.dart';
 import '../../phone/phone_layout.dart';
+import '../../common/emoji_text.dart';
 
 /// A sticker from an image pack, ready to send.
 @immutable
@@ -395,8 +396,9 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
                       label: withSkinTone(emoji, tone),
                       onHover: () => _hoverEmoji(emoji, tone),
                       onTap: () => _pickEmoji(withSkinTone(emoji, tone)),
-                      child: Text(
+                      child: EmojiText(
                         withSkinTone(emoji, tone),
+                        symbolsToo: true,
                         style: const TextStyle(fontSize: 22),
                       ),
                     ),
@@ -522,7 +524,11 @@ class _QuickReactions extends StatelessWidget {
                   label: emoji,
                   onHover: () => onHover(emoji),
                   onTap: () => onPick(emoji),
-                  child: Text(emoji, style: const TextStyle(fontSize: 20)),
+                  child: EmojiText(
+                    emoji,
+                    symbolsToo: true,
+                    style: const TextStyle(fontSize: 20),
+                  ),
                 ),
               ),
             ),
@@ -566,7 +572,7 @@ class _CustomReaction extends StatelessWidget {
               color: colors.textMuted,
             ),
             Expanded(
-              child: Text(
+              child: EmojiText(
                 l10n.reactCustom(text),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -728,7 +734,11 @@ class _CategoryButton extends StatelessWidget {
           ),
           child: Opacity(
             opacity: selected || hovered ? 1 : 0.6,
-            child: Text(glyph, style: const TextStyle(fontSize: 15)),
+            child: EmojiText(
+              glyph,
+              symbolsToo: true,
+              style: const TextStyle(fontSize: 15),
+            ),
           ),
         ),
       ),
@@ -831,8 +841,9 @@ class _Footer extends StatelessWidget {
                   ? null
                   : hover.mxc != null
                   ? MxcThumbnail(mxc: hover.mxc!, size: 30)
-                  : Text(
+                  : EmojiText(
                       hover.preview,
+                      symbolsToo: true,
                       textAlign: TextAlign.center,
                       style: const TextStyle(fontSize: 24),
                     ),
@@ -850,7 +861,7 @@ class _Footer extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
+                        EmojiText(
                           hover.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -859,7 +870,7 @@ class _Footer extends StatelessWidget {
                             fontWeight: FontWeight.w600,
                           ),
                         ),
-                        Text(
+                        EmojiText(
                           hover.detail,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -884,7 +895,7 @@ class _Footer extends StatelessWidget {
                       color: hovered ? colors.listItemHover : null,
                       shape: context.shapes.rounded(9),
                     ),
-                    child: Text(
+                    child: EmojiText(
                       withSkinTone('✋', tone),
                       style: const TextStyle(fontSize: 18),
                     ),

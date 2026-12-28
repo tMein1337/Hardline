@@ -28,6 +28,7 @@ import '../voice/voice_participants_provider.dart';
 import '../../l10n/l10n.dart';
 import 'phone_layout.dart';
 import 'phone_sheet.dart';
+import '../common/emoji_text.dart';
 
 /// How far in from the left edge a swipe starts that goes back.
 const kBackSwipeEdge = 24.0;
@@ -168,7 +169,7 @@ class PhoneChatHeader extends ConsumerWidget {
                       const SizedBox(width: 2),
                     ],
                     Flexible(
-                      child: Text(
+                      child: EmojiText(
                         header.name,
                         style: context.text.title.copyWith(
                           fontSize: context.text.sized(15),
@@ -184,7 +185,7 @@ class PhoneChatHeader extends ConsumerWidget {
                   ],
                 ),
                 if (about != null)
-                  Text(
+                  EmojiText(
                     about,
                     key: Key(
                       typing == null ? 'phone_chat_about' : 'phone_chat_typing',

@@ -15,6 +15,7 @@ import '../../activity/widgets/activity_section.dart';
 import '../forwarding.dart';
 import '../message_content.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/emoji_text.dart';
 
 /// Picks rooms to forward [shown] into, and sends it to each one picked.
 ///
@@ -171,7 +172,7 @@ class _Preview extends StatelessWidget {
             const SizedBox(width: 6),
           ],
           Expanded(
-            child: Text(
+            child: EmojiText(
               text,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
@@ -210,7 +211,7 @@ class _TargetRow extends StatelessWidget {
         faces: isGroupChat(room) ? groupFaces(room) : const [],
         size: 28,
       ),
-      title: Text(name),
+      title: EmojiText(name),
       subtitle: Text(
         direct ??
             (isGroupChat(room)

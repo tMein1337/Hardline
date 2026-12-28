@@ -14,6 +14,7 @@ import '../activity_navigation.dart';
 import 'activity_section.dart';
 import 'user_context_menu.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/emoji_text.dart';
 
 /// A followed person sitting in a call, and the button that puts you in it.
 class VoiceActivityRow extends ConsumerWidget {
@@ -33,13 +34,13 @@ class VoiceActivityRow extends ConsumerWidget {
         mxcUri: activity.avatarMxc,
         size: 32,
       ),
-      title: Text(activity.displayName),
+      title: EmojiText(activity.displayName),
       subtitle: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(Icons.tag, size: 12, color: colors.textFaint),
           const SizedBox(width: 2),
-          Flexible(child: Text(activity.roomName)),
+          Flexible(child: EmojiText(activity.roomName)),
         ],
       ),
       // Opening the room is always safe; joining the call is not, so the row

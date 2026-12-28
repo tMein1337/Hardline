@@ -24,6 +24,7 @@ import 'pinned_list.dart';
 import 'reply_preview.dart';
 import '../../../l10n/l10n.dart';
 import '../../common/notice.dart';
+import '../../common/emoji_text.dart';
 
 /// Pins or unpins [eventId] in [room], and says so when the server refuses.
 ///
@@ -193,15 +194,15 @@ class PinnedMessagePreview extends ConsumerWidget {
     return Text.rich(
       TextSpan(
         children: [
-          TextSpan(
-            text: '$name: ',
+          ...emojiSpans(
+            '$name: ',
             style: base.copyWith(
               color: colors.textHeader,
               fontWeight: FontWeight.w600,
             ),
           ),
-          TextSpan(
-            text: event.redacted ? l10n.messageDeleted : messageSnippet(event),
+          ...emojiSpans(
+            event.redacted ? l10n.messageDeleted : messageSnippet(event),
             style: base.copyWith(color: colors.textMuted),
           ),
         ],

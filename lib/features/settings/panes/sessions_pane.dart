@@ -23,6 +23,7 @@ import '../widgets/text_prompt.dart';
 import '../widgets/uia_password_prompt.dart';
 import '../../../l10n/l10n.dart';
 import '../../common/notice.dart';
+import '../../common/emoji_text.dart';
 
 /// Every session signed in to this account, and what can be done about them.
 class SessionsPane extends ConsumerStatefulWidget {
@@ -287,7 +288,7 @@ class _SessionRow extends ConsumerWidget {
                 runSpacing: 4,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Text(
+                  EmojiText(
                     session.label,
                     style: context.text.messageBody.copyWith(
                       fontWeight: FontWeight.w600,
@@ -588,7 +589,7 @@ class _SessionCard extends ConsumerWidget {
                     Row(
                       children: [
                         Flexible(
-                          child: Text(
+                          child: EmojiText(
                             session.label,
                             style: context.text.username,
                             maxLines: 1,

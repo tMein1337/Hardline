@@ -27,6 +27,7 @@ import 'room_general_section.dart';
 import 'room_members_section.dart';
 import 'room_permissions_section.dart';
 import 'room_personal_section.dart';
+import '../../common/emoji_text.dart';
 
 /// The pages of the dialog.
 enum RoomManageSection {
@@ -674,7 +675,7 @@ class _RoomManageDialogState extends ConsumerState<RoomManageDialog> {
           size: 40,
         ),
         Expanded(
-          child: Text(
+          child: EmojiText(
             info.name,
             style: context.text.title.copyWith(
               fontSize: context.text.sized(18),
@@ -956,7 +957,7 @@ class _Nav extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
+                      EmojiText(
                         info.name,
                         style: context.text.title.copyWith(
                           fontSize: context.text.sized(15),
@@ -1183,7 +1184,7 @@ class _Overview extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
-        Text(
+        EmojiText(
           info.name,
           textAlign: TextAlign.center,
           style: context.text.title.copyWith(

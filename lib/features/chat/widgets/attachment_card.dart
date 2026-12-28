@@ -21,6 +21,7 @@ import '../attachments/file_types.dart';
 import '../attachments/text_files.dart';
 import '../viewer/attachment_viewer.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/emoji_text.dart';
 
 /// A non-previewable attachment: an icon, the name, the size and a save button.
 /// The floating file card grows with the message column up to this width.
@@ -126,7 +127,7 @@ class _AttachmentCardState extends ConsumerState<AttachmentCard> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
+              EmojiText(
                 name,
                 style: context.text.messageBody.copyWith(
                   color: colors.textHeader,

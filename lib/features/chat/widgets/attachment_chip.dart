@@ -11,6 +11,7 @@ import '../attachments/attachment_kind.dart';
 import '../attachments/pending_attachment.dart';
 import 'attachment_icons.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/emoji_text.dart';
 
 /// Edge length of a chip's preview square.
 const _previewSize = 56.0;
@@ -59,7 +60,7 @@ class AttachmentChip extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text(
+                EmojiText(
                   attachment.name,
                   style: context.text.subtitle.copyWith(
                     color: colors.textPrimary,

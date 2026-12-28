@@ -21,6 +21,7 @@ import 'verification_dialog.dart';
 import 'verification_session.dart';
 import '../../../l10n/l10n.dart';
 import '../../common/notice.dart';
+import '../../common/emoji_text.dart';
 
 /// Verification requests started by somebody else.
 ///
@@ -92,7 +93,7 @@ class VerificationRequestCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
+                      EmojiText(
                         own
                             ? l10n.whoWantsVerifySession(who)
                             : l10n.whoWantsVerify(who),

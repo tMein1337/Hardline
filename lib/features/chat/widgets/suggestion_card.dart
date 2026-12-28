@@ -9,6 +9,7 @@ import '../../../theme/theme_context.dart';
 import '../../common/context_card.dart';
 import '../../common/hoverable.dart';
 import '../../phone/phone_layout.dart';
+import '../../common/emoji_text.dart';
 
 /// One row of a [SuggestionCard].
 @immutable
@@ -37,15 +38,17 @@ class Suggestion {
 /// [text] with the [length] characters from [start] in bold: what was typed.
 /// Nothing is bold when [start] is negative.
 TextSpan highlightMatch(String text, {int start = -1, int length = 0}) {
-  if (start < 0 || length <= 0) return TextSpan(text: text);
+  if (start < 0 || length <= 0) {
+    return TextSpan(children: emojiSpans(text));
+  }
   return TextSpan(
     children: [
-      TextSpan(text: text.substring(0, start)),
-      TextSpan(
-        text: text.substring(start, start + length),
+      ...emojiSpans(text.substring(0, start)),
+      ...emojiSpans(
+        text.substring(start, start + length),
         style: const TextStyle(fontWeight: FontWeight.w700),
       ),
-      TextSpan(text: text.substring(start + length)),
+      ...emojiSpans(text.substring(start + length)),
     ],
   );
 }
@@ -85,7 +88,7 @@ class SuggestionCard extends StatelessWidget {
                 if (header case final header?)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(10, 6, 10, 4),
-                    child: Text(
+                    child: EmojiText(
                       header,
                       style: context.text.timestamp.copyWith(
                         fontWeight: FontWeight.w600,
@@ -223,7 +226,7 @@ class _NameAndDetail extends StatelessWidget {
           Expanded(
             child: Padding(
               padding: const EdgeInsets.only(left: 10),
-              child: Text(
+              child: EmojiText(
                 detail,
                 style: context.text.timestamp,
                 maxLines: 1,

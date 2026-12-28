@@ -36,6 +36,7 @@ import '../../../l10n/l10n.dart';
 import '../../accounts/account_windows.dart';
 import '../widgets/account_window_buttons.dart';
 import '../../common/notice.dart';
+import '../../common/emoji_text.dart';
 
 /// Settings › Account in the floating layouts: profile and status as one
 /// draft that others only see after Save, the accounts on this computer,
@@ -682,7 +683,7 @@ class _HowOthersSeeYou extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 2),
-              Text(
+              EmojiText(
                 name,
                 style: context.text.title.copyWith(
                   fontWeight: FontWeight.w700,
@@ -707,7 +708,7 @@ class _HowOthersSeeYou extends StatelessWidget {
                     color: colors.textHeader.withValues(alpha: 0.05),
                     borderRadius: BorderRadius.circular(9),
                   ),
-                  child: Text(message, style: context.text.messageBody),
+                  child: EmojiText(message, style: context.text.messageBody),
                 ),
               const SizedBox(height: 4),
               // What the card offers others; inert here.

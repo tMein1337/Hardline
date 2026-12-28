@@ -14,6 +14,7 @@ import '../../settings/verification/incoming_verification.dart';
 import '../../settings/verification/verification_dialog.dart';
 import '../verification_request.dart';
 import '../../common/notice.dart';
+import '../../common/emoji_text.dart';
 
 /// An in-room verification request, drawn as a card with its answer.
 ///
@@ -448,7 +449,7 @@ class _RowCard extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
+                          EmojiText(
                             title,
                             style: context.text.username.copyWith(
                               color: colors.textHeader,
@@ -470,7 +471,7 @@ class _RowCard extends StatelessWidget {
                                 ],
                                 if (subtitle case final text?)
                                   Flexible(
-                                    child: Text(
+                                    child: EmojiText(
                                       text,
                                       style: context.text.subtitle,
                                     ),

@@ -33,6 +33,7 @@ import '../../common/bounded_image.dart';
 import '../../common/homeserver_image.dart';
 import '../../../core/matrix/media_limit.dart';
 import '../../common/notice.dart';
+import '../../common/emoji_text.dart';
 
 /// One viewer for every kind of attachment, in the floating layouts: the
 /// picture, the poster of a video, the text of a text file, or the file's
@@ -233,7 +234,7 @@ class _AttachmentViewerState extends ConsumerState<AttachmentViewer> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
+                            EmojiText(
                               name,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -767,7 +768,7 @@ class _FilePane extends StatelessWidget {
         spacing: 12,
         children: [
           FileTypeIcon(name: name, mimeType: mime, size: 96),
-          Text(name, style: context.text.title),
+          EmojiText(name, style: context.text.title),
           Text(
             [
               type?.label ?? l10n.file,

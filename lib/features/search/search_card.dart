@@ -27,6 +27,7 @@ import 'search_preview.dart';
 import 'search_query.dart';
 import 'search_text.dart';
 import '../../l10n/l10n.dart';
+import '../common/emoji_text.dart';
 
 /// Opens the search card over the window.
 ///
@@ -671,7 +672,7 @@ class _FilterChip extends StatelessWidget {
           ),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 160),
-            child: Text(
+            child: EmojiText(
               filter.value,
               style: context.text.timestamp.copyWith(color: colors.textPrimary),
               maxLines: 1,
@@ -920,7 +921,7 @@ class _ResultList extends StatelessWidget {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: Text(
+          child: EmojiText(
             serverBusy
                 ? l10n.askingServer
                 : l10n.nothingFoundTextTry(query.text),
@@ -1141,7 +1142,7 @@ class _ResultRow extends StatelessWidget {
                     Row(
                       children: [
                         Flexible(
-                          child: Text(
+                          child: EmojiText(
                             title,
                             style: text.username.copyWith(
                               fontSize: text.sized(13.5),
@@ -1152,7 +1153,7 @@ class _ResultRow extends StatelessWidget {
                         ),
                         const SizedBox(width: 8),
                         Flexible(
-                          child: Text(
+                          child: EmojiText(
                             meta,
                             style: text.timestamp,
                             maxLines: 1,
@@ -1162,7 +1163,7 @@ class _ResultRow extends StatelessWidget {
                       ],
                     ),
                     if (live != null)
-                      Text(
+                      EmojiText(
                         live,
                         style: text.timestamp.copyWith(
                           color: colors.voiceConnected,
