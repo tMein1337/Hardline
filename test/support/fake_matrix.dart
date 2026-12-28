@@ -613,6 +613,11 @@ class FakeMatrixClient extends Client {
       for (final event in initialState ?? const <StateEvent>[]) {
         state(id, event.type, event.content, stateKey: event.stateKey ?? '');
       }
+      getRoomById(id)!.summary = RoomSummary.fromJson({
+        'm.heroes': [...?invite],
+        'm.joined_member_count': 1,
+        'm.invited_member_count': invite?.length ?? 0,
+      });
       for (final userId in invite ?? const <String>[]) {
         _membership(id, userId, Membership.invite);
       }

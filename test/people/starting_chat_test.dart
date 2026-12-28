@@ -763,7 +763,13 @@ void main() {
     await pump(tester);
     await message(tester);
     await step(tester);
-    client.addRoom('!group:example.org', creator: client.me, members: [_sofia]);
+    client
+        .addRoom('!group:example.org', creator: client.me, members: [_sofia])
+        .summary = RoomSummary.fromJson({
+      'm.heroes': [_sofia],
+      'm.joined_member_count': 1,
+      'm.invited_member_count': 1,
+    });
     client.state('!group:example.org', kGroupChatType, kGroupChatContent);
     client.synced();
     await step(tester);

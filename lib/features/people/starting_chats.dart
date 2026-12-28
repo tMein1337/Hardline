@@ -363,15 +363,18 @@ class StartingChats extends Notifier<List<StartingChat>> {
     if (before == null) return null;
     for (final room in client.rooms) {
       if (before.contains(room.id) || !_isIn(client, room.id)) continue;
-      // Not by `is_direct`, which is gone once they have accepted.
-      final members = room.states[EventTypes.RoomMember]?.keys.toSet() ?? {};
+      // Not by the member events, which the SDK keeps back until a room is
+      // opened.
+      final RoomSummary(:mHeroes, :mJoinedMemberCount, :mInvitedMemberCount) =
+          room.summary;
+      final people = (mJoinedMemberCount ?? 0) + (mInvitedMemberCount ?? 0);
       if (room.getState(EventTypes.RoomCreate)?.senderId == client.userID &&
           room.getState(EventTypes.RoomName) == null &&
           !room.isSpace &&
           // One is empty at first, and has its people invited one by one.
           !isGroupChat(room) &&
-          members.contains(userId) &&
-          members.difference({userId, client.userID}).isEmpty) {
+          people == 2 &&
+          (mHeroes ?? const []).contains(userId)) {
         return room.id;
       }
     }
