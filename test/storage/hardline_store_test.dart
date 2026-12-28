@@ -96,6 +96,28 @@ void main() {
     await store.close();
   });
 
+  test('of state filed twice, the newer one is kept', () async {
+    const key = '!a:x|m.room.join_rules|';
+    for (final (filed, old, kept) in [(1, 2, 2), (2, 1, 2)]) {
+      var store = await openAt();
+      for (final (table, sent) in [
+        ('box_preload_room_states', filed),
+        ('box_non_preload_room_states', old),
+      ]) {
+        await store.connection.insert(table, {
+          'k': key,
+          'v': '{"origin_server_ts":$sent}',
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      await store.close();
+
+      store = await openAt();
+      final rows = await store.connection.query('box_preload_room_states');
+      expect(rows.single['v'], '{"origin_server_ts":$kept}');
+      await store.close();
+    }
+  });
+
   test('in the browser store it is refiled when the room is opened', () async {
     Future<(_RefilingStore, Client)> start() async {
       final store = _RefilingStore(

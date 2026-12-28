@@ -115,6 +115,13 @@ class JoinRequestLog extends Notifier<Knocks> {
   /// made just now can come that way first, and is new when sync brings it.
   final _unsynced = <(String roomId, Knock knock)>{};
 
+  /// Rooms where sync left something out, not asked about since.
+  final _gaps = <String>{};
+
+  /// When the latest message of an earlier run was sent: what is newer than
+  /// that may have happened since.
+  DateTime? _lastSeen;
+
   /// Counts the accounts this was built for, so that an answer for an earlier
   /// one is dropped.
   int _run = 0;
@@ -133,6 +140,11 @@ class JoinRequestLog extends Notifier<Knocks> {
     _failed.clear();
     _loaded.clear();
     _unsynced.clear();
+    _gaps.clear();
+    _lastSeen = _client.rooms
+        .map((room) => room.lastEvent?.originServerTs)
+        .nonNulls
+        .fold(null, (a, b) => a == null || b.isAfter(a) ? b : a);
     _queue
       ..clear()
       ..addAll([for (final room in _client.rooms) room.id]);
@@ -192,9 +204,12 @@ class JoinRequestLog extends Notifier<Knocks> {
     for (final MapEntry(key: roomId, value: room)
         in (update.rooms?.join ?? const <String, JoinedRoomUpdate>{}).entries) {
       final timeline = room.timeline?.events ?? const <MatrixEvent>[];
-      // What a gap left out is not in the sync.
-      if (room.timeline?.limited ?? false) _queue.add(roomId);
       final announce = !_joined.add(roomId);
+      // What a gap left out is not in the sync.
+      if (room.timeline?.limited ?? false) {
+        _queue.add(roomId);
+        if (announce) _gaps.add(roomId);
+      }
       // The state is what changed in a gap before the timeline.
       for (final event in [...?room.state, ...timeline]) {
         switch (event.type) {
@@ -265,7 +280,7 @@ class JoinRequestLog extends Notifier<Knocks> {
         if (roomId == null) break;
         _queue.remove(roomId);
         final room = _client.getRoomById(roomId);
-        if (room == null || room.isDirectChat || !canInvite(room)) continue;
+        if (room == null || !canInvite(room)) continue;
         try {
           final asked = await _canBeAsked(room);
           if (stale()) return;
@@ -275,8 +290,10 @@ class JoinRequestLog extends Notifier<Knocks> {
           _asked = roomId;
           _changed.clear();
           final events = await waitingOutLimits(
-            () =>
-                _client.getMembersByRoom(roomId, membership: Membership.knock),
+            () => _client
+                .getMembersByRoom(roomId, membership: Membership.knock)
+                // The SDK waits for the start of an answer without end.
+                .timeout(const Duration(minutes: 1)),
           );
           if (stale()) return;
           _failed.remove(roomId);
@@ -303,6 +320,16 @@ class JoinRequestLog extends Notifier<Knocks> {
           _loaded.add(roomId)
               ? _unsynced.addAll(found)
               : found.forEach(_arrivals.add);
+          if (_gaps.remove(roomId)) {
+            // No sync will bring these any more.
+            final waiting = _unsynced.where((r) => r.$1 == roomId).toList();
+            _unsynced.removeAll(waiting);
+            for (final request in waiting) {
+              if (_lastSeen?.isBefore(request.$2.askedAt) ?? false) {
+                _arrivals.add(request);
+              }
+            }
+          }
         } catch (error) {
           if (stale()) return;
           debugPrint('Could not load requests to join: $error');
@@ -315,8 +342,6 @@ class JoinRequestLog extends Notifier<Knocks> {
             continue;
           }
           _queue.add(roomId);
-          // No connection, for any room.
-          if (error is ClientException || error is TimeoutException) return;
           final times = _failed[roomId]?.times ?? 0;
           _failed[roomId] = (
             times: times + 1,
@@ -328,6 +353,8 @@ class JoinRequestLog extends Notifier<Knocks> {
               ),
             ),
           );
+          // No connection, for any room.
+          if (error is ClientException || error is TimeoutException) return;
         } finally {
           if (!stale()) _asked = null;
         }

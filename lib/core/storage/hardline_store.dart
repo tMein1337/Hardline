@@ -73,14 +73,20 @@ class HardlineStore extends MatrixSdkDatabase with JoinsNestedTransactions {
   /// Moves [kRefiledStateTypes] to the state the SDK reads at the start.
   Future<void> _refileState() async {
     const from = 'box_non_preload_room_states';
+    const to = 'box_preload_room_states';
+    const sent = "'\$.origin_server_ts'";
     final where = [
       for (final type in kRefiledStateTypes) "k LIKE '%|$type|'",
     ].join(' OR ');
     try {
       await connection.transaction((transaction) async {
         await transaction.execute(
-          'INSERT OR IGNORE INTO box_preload_room_states (k, v) '
-          'SELECT k, v FROM $from WHERE $where',
+          // An older version of Hardline may have filed a newer one there.
+          'INSERT OR REPLACE INTO $to (k, v) '
+          'SELECT k, v FROM $from AS old WHERE ($where) AND NOT EXISTS ('
+          'SELECT 1 FROM $to AS filed WHERE filed.k = old.k '
+          'AND ifnull(json_extract(filed.v, $sent), 0) '
+          '>= ifnull(json_extract(old.v, $sent), 0))',
         );
         await transaction.execute('DELETE FROM $from WHERE $where');
       });
