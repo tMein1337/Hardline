@@ -121,6 +121,18 @@ void main() {
     expect(marker.left - heading.right, moreOrLessEquals(8, epsilon: 0.01));
   });
 
+  testWidgets('the copy button keeps clear of the Matrix ID', (tester) async {
+    await _pumpPane(tester);
+    await tester.pumpAndSettle();
+    final copy = find.byKey(const Key('account_copy_id'));
+    final row = find.ancestor(of: copy, matching: find.byType(Row)).first;
+    final id = find.descendant(of: row, matching: find.byType(Text)).first;
+    expect(
+      tester.getRect(copy).left - tester.getRect(id).right,
+      moreOrLessEquals(8, epsilon: 0.01),
+    );
+  });
+
   testWidgets('a status set elsewhere is no unsaved change', (tester) async {
     final container = await _pumpPane(tester);
     await tester.pumpAndSettle();

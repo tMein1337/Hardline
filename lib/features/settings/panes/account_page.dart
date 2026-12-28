@@ -202,7 +202,7 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
                           ),
                         ),
                         Row(
-                          spacing: isPhoneLayout(context) ? 8 : 0,
+                          spacing: 8,
                           children: [
                             Flexible(
                               child: Text(
