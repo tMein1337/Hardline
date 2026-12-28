@@ -43,12 +43,12 @@ TextSpan highlightMatch(String text, {int start = -1, int length = 0}) {
   }
   return TextSpan(
     children: [
-      TextSpan(text: text.substring(0, start)),
-      TextSpan(
-        text: text.substring(start, start + length),
+      ...emojiSpans(text.substring(0, start)),
+      ...emojiSpans(
+        text.substring(start, start + length),
         style: const TextStyle(fontWeight: FontWeight.w700),
       ),
-      TextSpan(text: text.substring(start + length)),
+      ...emojiSpans(text.substring(start + length)),
     ],
   );
 }

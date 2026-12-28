@@ -3,6 +3,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/features/chat/widgets/suggestion_card.dart';
 import 'package:hardline/features/common/emoji_text.dart';
 
 /// The parts of [spans] that are set in the emoji font.
@@ -59,6 +60,12 @@ void main() {
       expect(_joined(emojiSpans('')), '');
       expect(emojiSpans(''), hasLength(1));
     });
+  });
+
+  test('a suggested name keeps its emoji in colour beside the match', () {
+    final span = highlightMatch('❤️ Alice ☀️', start: 3, length: 2);
+    expect(span.toPlainText(), '❤️ Alice ☀️');
+    expect(_inEmojiFont(span.children!), ['❤️', '☀️']);
   });
 
   testWidgets('the message field colours emoji and underlines what is being '

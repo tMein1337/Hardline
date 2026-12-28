@@ -994,7 +994,7 @@ class _AttachmentState extends ConsumerState<_Attachment> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                EmojiText(
                   event.body,
                   style: context.text.subtitle.copyWith(
                     color: colors.textHeader,

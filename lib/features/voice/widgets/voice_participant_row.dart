@@ -15,6 +15,7 @@ import 'speaking_ring.dart';
 import 'user_audio_menu.dart';
 import 'stream_badges.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/emoji_text.dart';
 
 /// One person inside a channel's voice call, drawn under the channel row.
 ///
@@ -102,7 +103,7 @@ class VoiceParticipantRow extends ConsumerWidget {
                   // before there was a ring.
                   const SizedBox(width: 6),
                   Expanded(
-                    child: Text(
+                    child: EmojiText(
                       participant.displayName,
                       // As large as the channel names around it.
                       style: context.text.subtitle.copyWith(

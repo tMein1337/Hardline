@@ -373,7 +373,7 @@ class _SpaceHead extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                EmojiText(
                   name,
                   key: const Key('space_overview_name'),
                   style: context.text.title.copyWith(
@@ -383,7 +383,7 @@ class _SpaceHead extends ConsumerWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
                 if (facts.isNotEmpty || topic.isNotEmpty)
-                  Text(
+                  EmojiText(
                     [...facts, if (topic.isNotEmpty) topic].join(' · '),
                     style: context.text.timestamp,
                     maxLines: 1,
@@ -930,7 +930,7 @@ class _LiveRow extends ConsumerWidget {
       subtitle: Row(
         children: [
           Flexible(
-            child: Text(
+            child: EmojiText(
               [names.join(', '), if (more > 0) '+$more'].join(' '),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -1150,9 +1150,8 @@ class _ForYouRowState extends ConsumerState<_ForYouRow> {
         TextSpan(
           children: [
             ...emojiSpans(name),
-            TextSpan(
-              text:
-                  ' ${entry.what}${room == null ? '' : ' in ${_roomName(room)}'}',
+            ...emojiSpans(
+              ' ${entry.what}${room == null ? '' : ' in ${_roomName(room)}'}',
               style: context.text.timestamp,
             ),
           ],

@@ -14,6 +14,7 @@ import '../message_content.dart';
 import 'open_thread.dart';
 import 'thread_summary.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/emoji_text.dart';
 
 /// "3 replies", the newest one and when: drawn under the root of a thread in
 /// the room's list, and the way into the thread.
@@ -79,7 +80,7 @@ class ThreadSummaryRow extends ConsumerWidget {
                 ),
                 const SizedBox(width: 6),
                 Flexible(
-                  child: Text(
+                  child: EmojiText(
                     snippet == null ? senderName : '$senderName: $snippet',
                     style: context.text.timestamp.copyWith(
                       color: hovered ? colors.textPrimary : colors.textMuted,

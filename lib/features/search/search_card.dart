@@ -27,6 +27,7 @@ import 'search_preview.dart';
 import 'search_query.dart';
 import 'search_text.dart';
 import '../../l10n/l10n.dart';
+import '../common/emoji_text.dart';
 
 /// Opens the search card over the window.
 ///
@@ -1141,7 +1142,7 @@ class _ResultRow extends StatelessWidget {
                     Row(
                       children: [
                         Flexible(
-                          child: Text(
+                          child: EmojiText(
                             title,
                             style: text.username.copyWith(
                               fontSize: text.sized(13.5),

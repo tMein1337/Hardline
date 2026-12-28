@@ -10,6 +10,7 @@ import '../../../theme/theme_context.dart';
 import '../widgets/message_link_opener.dart';
 import 'geo.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/emoji_text.dart';
 
 /// An `m.location` message: where, and ways to look at it.
 ///
@@ -27,7 +28,7 @@ class LocationCard extends ConsumerWidget {
     final colors = context.colors;
     final location = readLocation(event.content);
     if (location == null) {
-      return Text(event.body, style: context.text.messageBody);
+      return EmojiText(event.body, style: context.text.messageBody);
     }
     final point = location.point;
     final live =

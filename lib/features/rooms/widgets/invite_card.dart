@@ -12,6 +12,7 @@ import '../../shell/split_view.dart';
 import '../../spaces/space_summary.dart';
 import '../invites_provider.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/emoji_text.dart';
 
 /// One pending invitation, with the two things that can be done about it.
 ///
@@ -123,13 +124,13 @@ class _InviteCardState extends ConsumerState<InviteCard> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    EmojiText(
                       invite.name,
                       style: context.text.username,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    Text(
+                    EmojiText(
                       _subtitle(invite),
                       style: context.text.timestamp,
                       maxLines: 2,

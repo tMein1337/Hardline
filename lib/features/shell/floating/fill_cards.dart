@@ -121,7 +121,7 @@ class _LiveRow extends ConsumerWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  Text(
+                  EmojiText(
                     [names.join(', '), if (more > 0) '+$more'].join(' '),
                     style: context.text.timestamp,
                     maxLines: 1,

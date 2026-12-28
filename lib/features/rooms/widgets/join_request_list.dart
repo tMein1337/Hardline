@@ -13,6 +13,7 @@ import '../../common/mx_avatar.dart';
 import '../../people/person_cards.dart';
 import '../join_requests.dart';
 import '../room_admin.dart';
+import '../../common/emoji_text.dart';
 
 /// Who is asking to join, each with the two answers.
 ///
@@ -167,12 +168,10 @@ class _JoinRequestRowState extends ConsumerState<_JoinRequestRow> {
                   text: '${knock.userId}  ',
                   style: TextStyle(color: colors.textMuted),
                 ),
-              TextSpan(
-                text: switch (knock.reason) {
-                  final reason? => l10n.quotedText(reason),
-                  null => l10n.askedWhen(formatRelativeTime(knock.askedAt)),
-                },
-              ),
+              ...emojiSpans(switch (knock.reason) {
+                final reason? => l10n.quotedText(reason),
+                null => l10n.askedWhen(formatRelativeTime(knock.askedAt)),
+              }),
             ],
           ),
           style: context.text.timestamp.copyWith(color: colors.textPrimary),
@@ -242,14 +241,14 @@ class _JoinRequestRowState extends ConsumerState<_JoinRequestRow> {
   TextSpan _title(BuildContext context) {
     final JoinRequest(:knock, :roomName) = widget.request;
     final colors = context.colors;
-    final name = TextSpan(
-      text: knock.name,
+    final name = emojiSpans(
+      knock.name,
       style: context.text.username.copyWith(color: colors.textHeader),
     );
     if (!widget.namesRoom) {
       return TextSpan(
         children: [
-          name,
+          ...name,
           TextSpan(
             text: '  ${knock.userId}',
             style: context.text.timestamp.copyWith(color: colors.textMuted),
@@ -265,9 +264,9 @@ class _JoinRequestRowState extends ConsumerState<_JoinRequestRow> {
         color: colors.textPrimary,
       ),
       children: [
-        TextSpan(text: parts.first),
-        name,
-        TextSpan(text: parts.skip(1).join()),
+        ...emojiSpans(parts.first),
+        ...name,
+        ...emojiSpans(parts.skip(1).join()),
       ],
     );
   }

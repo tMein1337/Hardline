@@ -17,6 +17,7 @@ import '../../phone/phone_call.dart' show PhoneCallButton;
 import '../../phone/phone_layout.dart';
 import 'direct_calls.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/emoji_text.dart';
 
 /// Puts the one-to-one call over whatever screen is open: ringing, being
 /// placed, or going on. Mounted around the shell, as the verification
@@ -501,7 +502,7 @@ class _DirectCallCardState extends State<DirectCallCard> {
                     ),
                     const SizedBox(height: 20),
                   ],
-                  Text(
+                  EmojiText(
                     _name,
                     textAlign: TextAlign.center,
                     style: text.title.copyWith(

@@ -32,6 +32,7 @@ import '../room_tags.dart';
 import 'room_manage_dialog.dart';
 import '../../../l10n/l10n.dart';
 import '../../common/notice.dart';
+import '../../common/emoji_text.dart';
 
 /// Right-click on a room or space.
 ///
@@ -80,7 +81,7 @@ class _MenuTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
-    child: Text(
+    child: EmojiText(
       name,
       style: context.text.timestamp,
       maxLines: 1,

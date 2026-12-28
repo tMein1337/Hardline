@@ -527,7 +527,7 @@ class _CallPreview extends ConsumerWidget {
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text(
+                  child: EmojiText(
                     displaySafeName(p.displayName),
                     style: text.messageBody,
                     maxLines: 1,
@@ -616,7 +616,7 @@ class _RoomPreview extends ConsumerWidget {
         ),
         if (topic.isNotEmpty) ...[
           const SizedBox(height: 10),
-          Text(topic, style: text.messageBody, maxLines: 4),
+          EmojiText(topic, style: text.messageBody, maxLines: 4),
         ],
         const SizedBox(height: 16),
         Text(l10n.latest, style: _headStyle(context)),
@@ -692,7 +692,7 @@ class _RecentMessages extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
+                      EmojiText(
                         [
                           if (senderId == null) hit.senderName,
                           if (roomId == null) hit.place,

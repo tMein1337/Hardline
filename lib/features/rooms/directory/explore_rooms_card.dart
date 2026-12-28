@@ -20,6 +20,7 @@ import '../../shell/floating/floating_card.dart';
 import '../../spaces/widgets/join_space_dialog.dart';
 import 'room_directory.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/emoji_text.dart';
 
 /// Opens the room directory over whatever is on screen.
 Future<void> showExploreRoomsCard(
@@ -917,7 +918,7 @@ class _DirectoryRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  EmojiText(
                     name,
                     style: context.text.username.copyWith(
                       fontSize: context.text.sized(13.5),
@@ -934,7 +935,7 @@ class _DirectoryRow extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                  Text(
+                  EmojiText(
                     details,
                     style: context.text.timestamp,
                     maxLines: 2,

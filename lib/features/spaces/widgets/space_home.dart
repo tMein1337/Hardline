@@ -20,6 +20,7 @@ import '../space_hierarchy_provider.dart';
 import '../space_list_provider.dart';
 import 'invite_people_dialog.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/emoji_text.dart';
 
 /// What a space contains, and a way into it.
 ///
@@ -214,7 +215,7 @@ class _List extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(spaceName ?? l10n.space, style: context.text.title),
+                  EmojiText(spaceName ?? l10n.space, style: context.text.title),
                   const SizedBox(height: 4),
                   Text(_summary, style: context.text.subtitle),
                 ],
