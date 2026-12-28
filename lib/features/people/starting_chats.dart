@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../core/matrix/group_chats.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/util/display_name.dart';
 import '../../l10n/l10n.dart';
@@ -75,6 +76,9 @@ class StartingChat {
 
   bool get failed => error != null;
 
+  StartingChat _withoutRoom() =>
+      StartingChat(userId: userId, name: name, avatarMxc: avatarMxc);
+
   StartingChat _with({String? roomId, Object? error}) => StartingChat(
     userId: userId,
     name: name,
@@ -127,7 +131,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
   /// The chat whose text field has the focus.
   String? _typingIn;
 
-  /// The room that takes the focus over from it.
+  /// The room that takes the focus over from it, or a chat just opened.
   String? _focusNext;
 
   @override
@@ -270,7 +274,8 @@ class StartingChats extends Notifier<List<StartingChat>> {
     if (_gone(session)) return null;
     _made.remove(chat.userId);
     _filed.remove(roomId);
-    return null;
+    _put(chat._withoutRoom());
+    return _lostRoom(client, chat.userId);
   }
 
   /// The room the homeserver has made for [userId] although its answer was
@@ -285,6 +290,8 @@ class StartingChats extends Notifier<List<StartingChat>> {
       if (room.getState(EventTypes.RoomCreate)?.senderId == client.userID &&
           room.getState(EventTypes.RoomName) == null &&
           !room.isSpace &&
+          // One is empty at first, and has its people invited one by one.
+          !isGroupChat(room) &&
           members.contains(userId) &&
           members.difference({userId, client.userID}).isEmpty) {
         return room.id;
@@ -540,8 +547,11 @@ class StartingChats extends Notifier<List<StartingChat>> {
     _ => false,
   };
 
+  /// Has the text field of the chat [id] take the focus as it appears.
+  void focusOnOpen(String id) => _focusNext = id;
+
   /// Whether the composer of [roomId] goes on where the text field of the
-  /// chat it was before had the focus.
+  /// chat it was before had the focus, or that chat was just opened.
   bool takesFocus(String roomId) => _focusNext == roomId;
 
   void focusTaken(String roomId) {

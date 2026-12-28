@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/core/matrix/group_chats.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/chat/chat_prefs.dart';
 import 'package:hardline/features/chat/message_drafts.dart';
@@ -556,6 +557,21 @@ void main() {
     expect(client.created, hasLength(1));
     expect(container.read(selectedRoomIdProvider), _made);
     expect(client.directChats[_sofia], [_made]);
+  });
+
+  testWidgets('does not take a group for the room that was lost', (
+    tester,
+  ) async {
+    client.loseCreated = true;
+    client.arrivalGate = Completer<void>();
+    await pump(tester);
+    await message(tester);
+    await step(tester);
+    client.addRoom('!group:example.org', creator: client.me, members: [_sofia]);
+    client.state('!group:example.org', kGroupChatType, kGroupChatContent);
+    client.synced();
+    await step(tester);
+    expect(find.byKey(const Key('starting_chat_failed')), findsOneWidget);
   });
 
   testWidgets('makes a new room when the first one was left', (tester) async {

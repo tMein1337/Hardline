@@ -247,9 +247,12 @@ class _ComposerState extends ConsumerState<_Composer> {
     _focus.addListener(
       () => _starting.typingIn(widget.chat.id, focused: _focus.hasFocus),
     );
+    if (!_starting.takesFocus(widget.chat.id)) return;
+    _starting.focusTaken(widget.chat.id);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       // Not on a phone, where the keyboard would come up unasked.
-      if (mounted && !isPhoneLayout(context)) _focus.requestFocus();
+      if (!mounted || isPhoneLayout(context)) return;
+      if (ModalRoute.isCurrentOf(context) ?? true) _focus.requestFocus();
     });
   }
 

@@ -54,6 +54,9 @@ Future<String?> messagePerson(
   // A call asked for before it failed; now it may be only about writing.
   starting.stopWaiting(userId);
   final started = starting.start(userId, name: name, avatarMxc: avatarMxc);
+  if (!providers.read(visibleRoomIdsProvider).contains(id)) {
+    starting.focusOnOpen(id);
+  }
   open(id);
   final roomId = await started;
   // Somewhere else by now: the chat that says so is not on screen.
