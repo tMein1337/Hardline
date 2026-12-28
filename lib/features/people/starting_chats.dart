@@ -118,8 +118,9 @@ class StartingChats extends Notifier<List<StartingChat>> {
   final _making = <String, Future<String>>{};
   final _made = <String, String>{};
 
-  /// Invites that could not be joined.
-  final _unjoinable = <String>{};
+  /// Invites that could not be joined, and who they are from. The homeserver
+  /// may do it yet, with only its answer late or lost.
+  final _unjoinable = <String, String>{};
 
   /// The rooms there were before one was first asked for, by person.
   final _roomsBefore = <String, Set<String>>{};
@@ -208,11 +209,10 @@ class StartingChats extends Notifier<List<StartingChat>> {
     final client = session.client;
     final userId = chat.userId;
     try {
-      final ready = chat.roomId;
-      final before = ready != null && _isIn(client, ready)
-          ? ready
-          : await _invitedTo(client, userId) ??
-                await _madeBefore(session, chat);
+      final before =
+          _there(client, chat) ??
+          await _invitedTo(client, userId) ??
+          await _madeBefore(session, chat);
       if (_gone(session)) return null;
       final roomId = before ?? await _create(session, userId);
       if (_gone(session)) return null;
@@ -258,16 +258,21 @@ class StartingChats extends Notifier<List<StartingChat>> {
       }
     }
     for (final chat in state.where((chat) => chat.failed).toList()) {
-      final made = [
-        client.getDirectChatFromUserId(chat.userId),
-        chat.roomId,
-        _lostRoom(client, chat.userId),
-      ].nonNulls.where((roomId) => _isIn(client, roomId)).firstOrNull;
-      if (made == null) continue;
-      _put(chat._with(roomId: made, error: chat.error));
+      final there = _there(client, chat);
+      if (there == null) continue;
+      _put(chat._with(roomId: there, error: chat.error));
       unawaited(start(chat.userId));
     }
   }
+
+  /// The room for [chat] that we are in already, wherever it is from.
+  String? _there(Client client, StartingChat chat) => [
+    client.getDirectChatFromUserId(chat.userId),
+    chat.roomId,
+    for (final MapEntry(key: roomId, value: userId) in _unjoinable.entries)
+      if (userId == chat.userId) roomId,
+    _lostRoom(client, chat.userId),
+  ].nonNulls.where((roomId) => _isIn(client, roomId)).firstOrNull;
 
   /// The direct chat [userId] has asked for meanwhile, joined.
   ///
@@ -277,11 +282,11 @@ class StartingChats extends Notifier<List<StartingChat>> {
   Future<String?> _invitedTo(Client client, String userId) async {
     final roomId = client.getDirectChatFromUserId(userId);
     if (roomId == null || _isIn(client, roomId)) return roomId;
-    if (_unjoinable.contains(roomId)) return null;
+    if (_unjoinable.containsKey(roomId)) return null;
     try {
       return await client.joinRoom(roomId).timeout(_kCreatePatience);
     } catch (_) {
-      _unjoinable.add(roomId);
+      _unjoinable[roomId] = userId;
       rethrow;
     }
   }

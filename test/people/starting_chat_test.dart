@@ -498,6 +498,26 @@ void main() {
     expect(container.read(selectedRoomIdProvider), _made);
   });
 
+  testWidgets('an invite joined after all is where the chat goes on', (
+    tester,
+  ) async {
+    const theirs = '!theirs:example.org';
+    client.refuse['create'] = FakeMatrixClient.forbidden();
+    await pump(tester);
+    await message(tester);
+    await step(tester);
+    invited(theirs);
+    client.refuse['join'] = MatrixException.fromJson({'errcode': 'M_UNKNOWN'});
+    await tester.tap(find.byKey(const Key('starting_chat_retry')));
+    await step(tester);
+    expect(find.byKey(const Key('starting_chat_failed')), findsOneWidget);
+    client.getRoomById(theirs)!.membership = Membership.join;
+    client.synced();
+    await step(tester);
+    expect(container.read(selectedRoomIdProvider), theirs);
+    expect(client.directChats[_sofia], [theirs]);
+  });
+
   testWidgets('trying again joins the chat the person has asked for', (
     tester,
   ) async {
