@@ -202,6 +202,22 @@ way to invite, for rooms, groups and spaces. It shares its field and list with
 - **An email address is looked up first.** A failed lookup must fail the
   invitation: taking it for "no account" would send the address in the clear.
 
+## Requests to join
+
+Matrix calls them knocks. `features/rooms/join_requests.dart` knows who is
+waiting, for Home, the overviews, the marks, the count beside "Members" and the
+notification.
+
+- **Not from the room's state.** The SDK drops members of a room that was not
+  opened. `JoinRequestLog` asks the homeserver once per room where asking is
+  possible and follows sync from there; after a gap in sync it asks again.
+- **`arrivals` is what is new,** for the notification. The push rules do not
+  cover requests, so `Client.onNotification` never brings one.
+- **Which rooms those are** is in `m.room.join_rules`, therefore in
+  `importantStateEvents`. A type added there later also belongs in
+  `kRefiledStateTypes` (`core/storage/refiled_state.dart`), or what is already
+  stored is not read at the start.
+
 ## The spaces dock
 
 "Other rooms" (`kOtherRoomsId`, `@other`) is an entry like any space.

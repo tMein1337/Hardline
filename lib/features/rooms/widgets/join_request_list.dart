@@ -146,10 +146,14 @@ class _JoinRequestRowState extends ConsumerState<_JoinRequestRow> {
     final text = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text.rich(
-          _title(context),
-          maxLines: widget.namesRoom ? 2 : 1,
-          overflow: TextOverflow.ellipsis,
+        // Anybody can call themselves anything; the id is who it is.
+        AppTooltip(
+          message: knock.userId,
+          child: Text.rich(
+            _title(context),
+            maxLines: widget.namesRoom ? 2 : 1,
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
         Text(
           switch (knock.reason) {
@@ -331,23 +335,23 @@ class JoinRequestButtons extends StatelessWidget {
 class JoinRequestMark extends ConsumerWidget {
   const JoinRequestMark({
     super.key,
-    required this.roomId,
+    required this.spaceId,
     required this.surface,
   });
 
-  final String roomId;
+  final String spaceId;
 
   /// What is behind the picture, for the ring that sets the mark apart.
   final Color surface;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (ref.watch(joinRequestCountProvider(roomId)) == 0) {
+    if (ref.watch(spaceRequestCountProvider(spaceId)) == 0) {
       return const SizedBox.shrink();
     }
     final colors = context.colors;
     return Container(
-      key: Key('join_request_mark_$roomId'),
+      key: Key('join_request_mark_$spaceId'),
       width: 21,
       height: 21,
       alignment: Alignment.center,

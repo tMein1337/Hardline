@@ -79,7 +79,11 @@ String displaySafeName(
   if (name.length > maxLength) {
     // A trailing ellipsis rather than a hard cut, so a truncated name is
     // visibly truncated instead of looking like somebody's actual name.
-    name = '${name.substring(0, maxLength - 1).trimRight()}…';
+    var end = maxLength - 1;
+    // Not through the middle of an emoji: half a one is not drawable, and
+    // takes the whole text with it.
+    if (name.codeUnitAt(end - 1) & 0xFC00 == 0xD800) end--;
+    name = '${name.substring(0, end).trimRight()}…';
   }
   return name;
 }

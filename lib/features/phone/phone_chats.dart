@@ -811,7 +811,7 @@ class _SpaceCell extends StatelessWidget {
                 right: -4,
                 bottom: -4,
                 child: JoinRequestMark(
-                  roomId: space.id,
+                  spaceId: space.id,
                   surface: colors.floatingSurface,
                 ),
               ),

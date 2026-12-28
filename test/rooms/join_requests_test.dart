@@ -12,6 +12,7 @@ import 'package:hardline/features/home/home_view.dart';
 import 'package:hardline/features/rooms/join_requests.dart';
 import 'package:hardline/features/rooms/widgets/join_request_list.dart';
 import 'package:hardline/features/rooms/widgets/room_manage_dialog.dart';
+import 'package:hardline/features/shell/selection_providers.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
@@ -284,9 +285,45 @@ void main() {
       await pumpEventQueue();
       expect(asking(c), isEmpty);
 
+      // Not with every sync.
+      client.synced();
+      await pumpEventQueue();
+      expect(asked(), hasLength(1));
+
+      c.read(joinRequestLogProvider.notifier).now = () =>
+          DateTime.now().add(const Duration(minutes: 1));
       client.synced();
       await pumpEventQueue();
       expect(asking(c), [_kai]);
+    });
+
+    test('a changed join rule does not keep who is gone', () async {
+      waiting([member(_kai, Membership.knock)]);
+      final c = container();
+      await pumpEventQueue();
+      expect(asking(c), [_kai]);
+
+      waiting([]);
+      client.state(_space, EventTypes.RoomJoinRules, {'join_rule': 'invite'});
+      client.stateEvent(space, member(_mara, Membership.join), limited: true);
+      await pumpEventQueue();
+      expect(asking(c), isEmpty);
+    });
+
+    test('a space stands for the folded ones inside it', () async {
+      const outer = '!outer:example.org';
+      client.addRoom(outer, name: 'Outer', space: true);
+      client.child(outer, _space);
+      waiting([member(_kai, Membership.knock)]);
+      final c = container();
+      await pumpEventQueue();
+      expect(c.read(spaceRequestCountProvider(outer)), 1);
+
+      // Shown on its own while its branch is open.
+      c.read(selectedSpaceIdProvider.notifier).select(outer);
+      await pumpEventQueue();
+      expect(c.read(spaceRequestCountProvider(outer)), 0);
+      expect(c.read(spaceRequestCountProvider(_space)), 1);
     });
 
     test('what a stranger wrote is safe to draw', () {
@@ -474,7 +511,7 @@ void main() {
       waiting([member(_kai, Membership.knock)]);
       await pump(
         tester,
-        const JoinRequestMark(roomId: _space, surface: Colors.black),
+        const JoinRequestMark(spaceId: _space, surface: Colors.black),
       );
       expect(find.byIcon(Icons.person_add_alt_1), findsOneWidget);
 

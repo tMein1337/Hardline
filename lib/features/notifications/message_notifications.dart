@@ -72,6 +72,8 @@ void openJoinRequests(Ref ref, String roomId) {
   ref.read(openedJoinRequestProvider.notifier).open(roomId);
   final isSpace = client.getRoomById(roomId)?.isSpace ?? false;
   final place = isSpace ? roomId : placeOfRoom(client, roomId);
+  // Closes what covers the window, as opening a room does.
+  ref.read(roomsOpenedProvider.notifier).add();
   ref.read(splitViewProvider.notifier)
     ..showPlace(place == kOtherRoomsId ? kHomeSpaceId : place)
     ..showOverview();

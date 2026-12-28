@@ -850,15 +850,21 @@ List<RoomListItem> _liveIn(WidgetRef ref, Set<String>? scope) => [
     if (_within(scope, room.id)) room,
 ];
 
-/// Requests to join [spaceId] or a room in [scope], or anything.
+/// Requests to join [spaceId], a space inside it or a room in [scope], or
+/// anything.
 List<JoinRequest> _requestsIn(
   WidgetRef ref,
   Set<String>? scope,
   String? spaceId,
-) => [
-  for (final request in ref.watch(joinRequestsProvider).items)
-    if (request.roomId == spaceId || _within(scope, request.roomId)) request,
-];
+) {
+  final requests = ref.watch(joinRequestsProvider).items;
+  if (spaceId == null || requests.isEmpty) return requests;
+  final ofSpace = requestsForSpace(ref.watch(clientProvider), spaceId);
+  return [
+    for (final request in requests)
+      if (ofSpace(request) || _within(scope, request.roomId)) request,
+  ];
+}
 
 /// What is for you from [scope], each with whether it was read.
 List<(ForYouEntry, bool)> _forYouIn(WidgetRef ref, Set<String>? scope) {

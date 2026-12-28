@@ -165,7 +165,7 @@ class DockButton extends ConsumerWidget {
 
     return AppTooltip(
       side: TooltipSide.right,
-      message: switch (ref.watch(joinRequestCountProvider(space.id))) {
+      message: switch (ref.watch(spaceRequestCountProvider(space.id))) {
         0 => space.name,
         final asking => '${space.name}\n${l10n.requestsToJoinCount(asking)}',
       },
@@ -225,7 +225,7 @@ class DockButton extends ConsumerWidget {
                     right: -7,
                     bottom: -6,
                     child: JoinRequestMark(
-                      roomId: space.id,
+                      spaceId: space.id,
                       surface: colors.cardSurface,
                     ),
                   ),

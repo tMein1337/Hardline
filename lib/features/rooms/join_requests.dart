@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,10 +10,12 @@ import 'package:matrix/matrix.dart';
 
 import '../../core/matrix/group_chats.dart';
 import '../../core/matrix/room_capabilities.dart';
+import '../../core/matrix/space_children.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/providers/matrix_tick_provider.dart';
 import '../../core/util/display_name.dart';
 import '../../core/util/snapshot_list.dart';
+import '../spaces/space_list_provider.dart';
 import 'room_members.dart';
 
 /// Somebody asking to join a room or space, as their member event has it.
@@ -89,6 +92,12 @@ class JoinRequestLog extends Notifier<Knocks> {
   final _queue = <String>{};
   bool _loading = false;
 
+  /// Rooms the homeserver failed on, how often, and when to try again.
+  final _failed = <String, ({int times, DateTime retry})>{};
+
+  @visibleForTesting
+  DateTime Function() now = DateTime.now;
+
   /// The room being asked about, and whose membership sync changed meanwhile:
   /// that is newer than the answer.
   String? _asked;
@@ -116,6 +125,7 @@ class JoinRequestLog extends Notifier<Knocks> {
     _run++;
     _loading = false;
     _asked = null;
+    _failed.clear();
     _loaded.clear();
     _unsynced.clear();
     _queue
@@ -205,24 +215,29 @@ class JoinRequestLog extends Notifier<Knocks> {
     if (!same) state = next;
   }
 
-  /// Asks about the rooms in [_queue]. One that fails is tried again with the
-  /// next sync, which is also when there is a connection again.
+  /// Asks about the rooms in [_queue]. Without a connection the rest waits for
+  /// the next sync, which is also when there is one again.
   Future<void> _load() async {
     if (_loading || !ref.mounted) return;
     _loading = true;
     final run = _run;
     bool stale() => !ref.mounted || run != _run;
     try {
-      while (_queue.isNotEmpty) {
-        final roomId = _queue.first;
+      bool due(String roomId) =>
+          !(_failed[roomId]?.retry.isAfter(now()) ?? false);
+      while (true) {
+        final roomId = _queue.where(due).firstOrNull;
+        if (roomId == null) break;
         _queue.remove(roomId);
         final room = _client.getRoomById(roomId);
         if (room == null || room.isDirectChat || !canInvite(room)) continue;
         try {
           final rule = await _joinRule(room);
           if (stale()) return;
+          // Who asked before the rule was changed may still be waiting.
           if (rule != JoinRules.knock.text &&
-              rule != JoinRules.knockRestricted.text) {
+              rule != JoinRules.knockRestricted.text &&
+              !state.containsKey(roomId)) {
             continue;
           }
           _asked = roomId;
@@ -232,6 +247,7 @@ class JoinRequestLog extends Notifier<Knocks> {
                 _client.getMembersByRoom(roomId, membership: Membership.knock),
           );
           if (stale()) return;
+          _failed.remove(roomId);
           final known = state[roomId] ?? const <String, Knock>{};
           final knocks = {
             for (final userId in _changed) userId: ?known[userId],
@@ -266,7 +282,17 @@ class JoinRequestLog extends Notifier<Knocks> {
             continue;
           }
           _queue.add(roomId);
-          return;
+          if (error is! MatrixException) return;
+          final times = _failed[roomId]?.times ?? 0;
+          _failed[roomId] = (
+            times: times + 1,
+            retry: now().add(
+              Duration(
+                milliseconds:
+                    error.retryAfterMs ?? 10000 * (1 << min(times, 6)),
+              ),
+            ),
+          );
         } finally {
           if (!stale()) _asked = null;
         }
@@ -359,6 +385,57 @@ final joinRequestCountProvider = Provider.family<int, String>(
     ),
   ),
 );
+
+/// The joined spaces inside [spaceId], at any depth. Not below one for which
+/// [stop] is true, nor that one.
+Set<String> _spacesInside(
+  Client client,
+  String spaceId, {
+  bool Function(String id)? stop,
+}) {
+  final inside = <String>{};
+  void visit(String id) {
+    final space = client.getRoomById(id);
+    if (space == null) return;
+    for (final childId in childRoomIdsOf(space)) {
+      final child = client.getRoomById(childId);
+      if (child == null ||
+          !child.isSpace ||
+          child.membership != Membership.join ||
+          childId == spaceId ||
+          (stop?.call(childId) ?? false) ||
+          !inside.add(childId)) {
+        continue;
+      }
+      visit(childId);
+    }
+  }
+
+  visit(spaceId);
+  return inside;
+}
+
+/// Requests to join [spaceId] or a space inside it.
+bool Function(JoinRequest) requestsForSpace(Client client, String spaceId) {
+  final ids = {spaceId, ..._spacesInside(client, spaceId)};
+  return (request) => ids.contains(request.roomId);
+}
+
+/// How many requests the mark on a space stands for: to join it, or a space
+/// inside it that has no entry of its own right now.
+final spaceRequestCountProvider = Provider.family<int, String>((ref, spaceId) {
+  final requests = ref.watch(joinRequestsProvider).items;
+  if (requests.isEmpty) return 0;
+  final client = ref.watch(clientProvider);
+  final shown = {
+    for (final space in ref.watch(spaceListProvider).items) space.id,
+  };
+  final ids = {
+    spaceId,
+    ..._spacesInside(client, spaceId, stop: shown.contains),
+  };
+  return requests.where((request) => ids.contains(request.roomId)).length;
+});
 
 /// The room or space whose request was opened from its notification, while
 /// somebody asks to join it: its card shows then, also where the user had it
