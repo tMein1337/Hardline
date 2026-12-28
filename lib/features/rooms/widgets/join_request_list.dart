@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -34,27 +35,7 @@ class _JoinRequestListState extends State<JoinRequestList> {
   /// The rooms whose requests all show.
   final _open = <String>{};
 
-  /// When one went and the ones below moved up.
-  DateTime? _moved;
-
-  /// Whether a click is meant for the row it lands on, and not for the one
-  /// that was there a moment ago.
-  bool _settled() =>
-      _moved == null ||
-      DateTime.now().difference(_moved!) > const Duration(milliseconds: 600);
-
-  @override
-  void didUpdateWidget(JoinRequestList old) {
-    super.didUpdateWidget(old);
-    final still = {
-      for (final request in widget.requests)
-        (request.roomId, request.knock.userId),
-    };
-    final gone = old.requests.any(
-      (request) => !still.contains((request.roomId, request.knock.userId)),
-    );
-    if (gone) _moved = DateTime.now();
-  }
+  final _clicks = ClickGuard();
 
   @override
   Widget build(BuildContext context) {
@@ -62,11 +43,21 @@ class _JoinRequestListState extends State<JoinRequestList> {
     for (final request in widget.requests) {
       byRoom.putIfAbsent(request.roomId, () => []).add(request);
     }
+    final all = widget.spaceId != null;
+    _clicks.show([
+      for (final MapEntry(key: roomId, value: requests) in byRoom.entries) ...[
+        for (final request
+            in all || _open.contains(roomId) ? requests : requests.take(1))
+          (roomId, request.knock.userId),
+        // "More" takes up a line as well.
+        if (!all && !_open.contains(roomId) && requests.length > 1) roomId,
+      ],
+    ]);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final MapEntry(key: roomId, value: requests) in byRoom.entries)
-          if (widget.spaceId != null || _open.contains(roomId))
+          if (all || _open.contains(roomId))
             for (final request in requests) _row(request)
           else ...[
             _row(requests.first),
@@ -98,21 +89,43 @@ class _JoinRequestListState extends State<JoinRequestList> {
   Widget _row(JoinRequest request) => _JoinRequestRow(
     key: ValueKey((request.roomId, request.knock.userId)),
     request: request,
-    settled: _settled,
+    clicks: _clicks,
     namesRoom: request.roomId != widget.spaceId,
   );
+}
+
+/// Tells whether a click is meant for the row it lands on, and not for the one
+/// that was there a moment ago: one click lets somebody in.
+class ClickGuard {
+  List<Object> _rows = const [];
+  DateTime? _moved;
+
+  /// To be called with what is listed, in order, whenever it is built.
+  void show(List<Object> rows) {
+    final moved =
+        rows.length < _rows.length ||
+        !listEquals(rows.sublist(0, _rows.length), _rows);
+    if (moved) _moved = DateTime.now();
+    _rows = rows;
+  }
+
+  bool get settled => switch (_moved) {
+    null => true,
+    final moved =>
+      DateTime.now().difference(moved) > const Duration(milliseconds: 600),
+  };
 }
 
 class _JoinRequestRow extends ConsumerStatefulWidget {
   const _JoinRequestRow({
     super.key,
     required this.request,
-    required this.settled,
+    required this.clicks,
     required this.namesRoom,
   });
 
   final JoinRequest request;
-  final bool Function() settled;
+  final ClickGuard clicks;
   final bool namesRoom;
 
   @override
@@ -134,7 +147,7 @@ class _JoinRequestRowState extends ConsumerState<_JoinRequestRow> {
   }
 
   Future<void> _answer({required bool letIn}) async {
-    if (_busy || !widget.settled()) return;
+    if (_busy || !widget.clicks.settled) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -328,9 +341,9 @@ class JoinRequestButtons extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       excludeFromSemantics: true,
       onTap: () {},
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+      child: Wrap(
         spacing: 8,
+        runSpacing: 8,
         children: [
           if (canDecline)
             FilledButton(

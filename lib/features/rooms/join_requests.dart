@@ -28,6 +28,7 @@ class Knock {
     required this.avatarMxc,
     required this.reason,
     required this.askedAt,
+    required this.changedAt,
   });
 
   /// Null when [event] is not somebody asking.
@@ -52,8 +53,22 @@ class Knock {
       avatarMxc: content.tryGet<String>('avatar_url'),
       reason: reason.isEmpty ? null : reason,
       askedAt: event.originServerTs,
+      changedAt: event.originServerTs,
     );
   }
+
+  /// This, as a change to [earlier]: asked when that was.
+  Knock changing(Knock earlier) => Knock(
+    userId: userId,
+    name: name,
+    avatarMxc: avatarMxc,
+    reason: reason,
+    askedAt: earlier.askedAt,
+    changedAt: changedAt,
+  );
+
+  /// Whether both come from the same event.
+  bool isSame(Knock other) => changing(other) == other;
 
   final String userId;
   final String name;
@@ -63,6 +78,9 @@ class Knock {
   final String? reason;
   final DateTime askedAt;
 
+  /// Later than [askedAt] once they changed their name or picture.
+  final DateTime changedAt;
+
   @override
   bool operator ==(Object other) =>
       other is Knock &&
@@ -70,10 +88,12 @@ class Knock {
       name == other.name &&
       avatarMxc == other.avatarMxc &&
       reason == other.reason &&
-      askedAt == other.askedAt;
+      askedAt == other.askedAt &&
+      changedAt == other.changedAt;
 
   @override
-  int get hashCode => Object.hash(userId, name, avatarMxc, reason, askedAt);
+  int get hashCode =>
+      Object.hash(userId, name, avatarMxc, reason, askedAt, changedAt);
 }
 
 /// Who is asking to join, by room and then by user id.
@@ -229,7 +249,8 @@ class JoinRequestLog extends Notifier<Knocks> {
             final before = next[roomId]?[userId];
             final unsynced =
                 before != null && _unsynced.remove((roomId, before));
-            if (knock == before) {
+            if (knock == null && before == null) continue;
+            if (before != null && (knock?.isSame(before) ?? false)) {
               if (announce && unsynced) arrived.add((roomId, before));
               continue;
             }
@@ -238,18 +259,17 @@ class JoinRequestLog extends Notifier<Knocks> {
             arrived.removeWhere((a) => a.$1 == roomId && a.$2.userId == userId);
             final renamed = arrived.length < pending;
             if (knock == null) continue;
-            next[roomId]![userId] = knock;
-            if (renamed ||
-                announce &&
-                    _asksAnew(
-                      event,
-                      knock,
-                      before,
-                      allKnown: _loaded.contains(roomId),
-                      unsynced: unsynced,
-                    )) {
-              arrived.add((roomId, knock));
-            }
+            final anew = _asksAnew(
+              event,
+              knock,
+              before,
+              allKnown: _loaded.contains(roomId),
+              unsynced: unsynced,
+            );
+            next[roomId]![userId] = before == null || anew
+                ? knock
+                : knock.changing(before);
+            if (renamed || announce && anew) arrived.add((roomId, knock));
         }
       }
     }
@@ -313,11 +333,16 @@ class JoinRequestLog extends Notifier<Knocks> {
           for (final event in events ?? const <MatrixEvent>[]) {
             final knock = Knock.of(event);
             if (knock == null || _changed.contains(knock.userId)) continue;
-            knocks[knock.userId] = knock;
             final before = known[knock.userId];
-            if (knock != before &&
-                _asksAnew(event, knock, before, allKnown: true)) {
+            if (before != null && knock.isSame(before)) {
+              knocks[knock.userId] = before;
+            } else if (_asksAnew(event, knock, before, allKnown: true)) {
+              knocks[knock.userId] = knock;
               found.add((roomId, knock));
+            } else {
+              knocks[knock.userId] = before == null
+                  ? knock
+                  : knock.changing(before);
             }
           }
           _set(

@@ -10,6 +10,7 @@ import '../../activity/widgets/user_context_menu.dart';
 import '../../common/hoverable.dart';
 import '../../common/mx_avatar.dart';
 import '../../notifications/push_routes.dart';
+import '../../phone/phone_layout.dart';
 import '../../settings/widgets/settings_dialog.dart';
 import '../../settings/widgets/settings_layout.dart';
 import '../room_admin.dart';
@@ -63,6 +64,8 @@ class _RoomMembersSectionState extends ConsumerState<RoomMembersSection> {
   /// of expanded rows is a form.
   String? _openUserId;
 
+  final _clicks = ClickGuard();
+
   @override
   void dispose() {
     _search.dispose();
@@ -102,15 +105,21 @@ class _RoomMembersSectionState extends ConsumerState<RoomMembersSection> {
   }
 
   /// Not asked about first: nothing is lost, they can ask again.
-  Future<void> _decline(RoomMember member) => widget.run(
-    () => ref.read(roomAdminProvider).kick(widget.roomId, member.userId),
-    done: l10n.nameDeclined(member.name),
-  );
+  Future<void> _decline(RoomMember member) async {
+    if (!_clicks.settled) return;
+    await widget.run(
+      () => ref.read(roomAdminProvider).kick(widget.roomId, member.userId),
+      done: l10n.nameDeclined(member.name),
+    );
+  }
 
-  Future<void> _admit(RoomMember member) => widget.run(
-    () => ref.read(roomAdminProvider).admit(widget.roomId, member.userId),
-    done: l10n.nameLet(member.name),
-  );
+  Future<void> _admit(RoomMember member) async {
+    if (!_clicks.settled) return;
+    await widget.run(
+      () => ref.read(roomAdminProvider).admit(widget.roomId, member.userId),
+      done: l10n.nameLet(member.name),
+    );
+  }
 
   Future<void> _unban(RoomMember member) => widget.run(
     () => ref.read(roomAdminProvider).unban(widget.roomId, member.userId),
@@ -152,6 +161,10 @@ class _RoomMembersSectionState extends ConsumerState<RoomMembersSection> {
     final load = ref.watch(roomMembersLoadProvider(widget.roomId));
     final everybody = ref.watch(roomMembersProvider(widget.roomId));
     final shown = everybody.matching(_search.text);
+    _clicks.show([
+      for (final member in shown.members)
+        if (member.standing == MemberStanding.knocking) member.userId,
+    ]);
     final ownLevel =
         ref.watch(roomAdminInfoProvider(widget.roomId))?.ownLevel ?? 0;
 
@@ -300,6 +313,17 @@ class _MemberRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final buttons = member.standing == MemberStanding.knocking
+        ? JoinRequestButtons(
+            userId: member.userId,
+            canLetIn: member.canAdmit,
+            canDecline: member.canKick,
+            onLetIn: busy ? null : onAdmit,
+            onDecline: busy ? null : onDecline,
+          )
+        : null;
+    // Under the name where that would be left with too little.
+    final narrow = MediaQuery.sizeOf(context).width < kPhoneLayoutWidth;
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 160),
@@ -355,6 +379,11 @@ class _MemberRow extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
+                        if (narrow && buttons != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: buttons,
+                          ),
                       ],
                     ),
                   ),
@@ -370,14 +399,7 @@ class _MemberRow extends StatelessWidget {
                         color: colors.textMuted,
                       ),
                     ),
-                  if (member.standing == MemberStanding.knocking)
-                    JoinRequestButtons(
-                      userId: member.userId,
-                      canLetIn: member.canAdmit,
-                      canDecline: member.canKick,
-                      onLetIn: busy ? null : onAdmit,
-                      onDecline: busy ? null : onDecline,
-                    ),
+                  if (!narrow) ?buttons,
                 ],
               ),
             ),

@@ -12,6 +12,7 @@ import 'package:hardline/features/home/home_view.dart';
 import 'package:hardline/features/rooms/join_requests.dart';
 import 'package:hardline/features/rooms/widgets/join_request_list.dart';
 import 'package:hardline/features/rooms/widgets/room_manage_dialog.dart';
+import 'package:hardline/features/rooms/widgets/room_members_section.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
@@ -576,6 +577,56 @@ void main() {
       await tester.tap(mara);
       await tester.pumpAndSettle();
       expect(client.calls, contains('invite $_space $_mara'));
+    });
+
+    test('rows that stay where they are take clicks', () {
+      final guard = ClickGuard()..show(['kai']);
+      expect((guard..show(['kai', 'mara'])).settled, isTrue);
+      expect((guard..show(['aaron', 'kai', 'mara'])).settled, isFalse);
+    });
+
+    testWidgets('another name keeps the place in the list', (tester) async {
+      waiting([
+        member(_kai, Membership.knock),
+        member(_mara, Membership.knock, minute: 1),
+      ]);
+      await pump(tester, const HomeView(spaceId: _space));
+      client.stateEvent(
+        space,
+        member(
+          _kai,
+          Membership.knock,
+          name: 'Zoe',
+          minute: 8,
+          before: Membership.knock,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(find.textContaining('Zoe')).dy,
+        lessThan(tester.getTopLeft(find.textContaining(_mara)).dy),
+      );
+    });
+
+    testWidgets('Members fits on a phone with large text', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      client.stateEvent(space, member(_kai, Membership.knock, name: 'Kai'));
+      waiting([member(_kai, Membership.knock, name: 'Kai')]);
+      await pump(
+        tester,
+        RoomMembersSection(
+          roomId: _space,
+          isSpace: true,
+          busy: false,
+          run: (_, {done}) async => true,
+          side: 16,
+          onInvite: null,
+        ),
+        size: const Size(360, 780),
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const Key('join_request_admit_$_kai')), findsOneWidget);
     });
 
     testWidgets('a row fits on a phone', (tester) async {
