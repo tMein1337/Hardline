@@ -97,22 +97,22 @@ class _JoinRequestListState extends State<JoinRequestList> {
 /// Tells whether a click is meant for the row it lands on, and not for the one
 /// that was there a moment ago: one click lets somebody in.
 class ClickGuard {
+  @visibleForTesting
+  static Duration pause = const Duration(milliseconds: 600);
+
   List<Object> _rows = const [];
-  DateTime? _moved;
+  DateTime? _changed;
 
   /// To be called with what is listed, in order, whenever it is built.
   void show(List<Object> rows) {
-    final moved =
-        rows.length < _rows.length ||
-        !listEquals(rows.sublist(0, _rows.length), _rows);
-    if (moved) _moved = DateTime.now();
+    // Also when the first appears: it pushes away what was there.
+    if (!listEquals(rows, _rows)) _changed = DateTime.now();
     _rows = rows;
   }
 
-  bool get settled => switch (_moved) {
+  bool get settled => switch (_changed) {
     null => true,
-    final moved =>
-      DateTime.now().difference(moved) > const Duration(milliseconds: 600),
+    final changed => DateTime.now().difference(changed) >= pause,
   };
 }
 

@@ -31,14 +31,8 @@ mixin RefilesState on MatrixSdkDatabase {
     final kept = <Event>[];
     for (final state in states) {
       if (kRefiledStateTypes.contains(state.type)) {
-        // Filed again since: what is left here is out of date, unless an older
-        // version of Hardline has run in between.
-        final filed = room.getState(state.type);
-        if (filed != null &&
-            !(filed is MatrixEvent &&
-                filed.originServerTs.isBefore(state.originServerTs))) {
-          continue;
-        }
+        // Filed again since: what is left here is out of date.
+        if (room.getState(state.type) != null) continue;
         await storeEventUpdate(
           room.id,
           state,

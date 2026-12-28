@@ -475,6 +475,9 @@ void main() {
   });
 
   group('on screen', () {
+    setUp(() => ClickGuard.pause = Duration.zero);
+    tearDown(() => ClickGuard.pause = const Duration(milliseconds: 600));
+
     Future<void> pump(
       WidgetTester tester,
       Widget child, {
@@ -559,6 +562,7 @@ void main() {
     });
 
     testWidgets('a click does not hit who moves up', (tester) async {
+      ClickGuard.pause = const Duration(milliseconds: 600);
       waiting([
         member(_kai, Membership.knock),
         member(_mara, Membership.knock, minute: 1),
@@ -579,10 +583,13 @@ void main() {
       expect(client.calls, contains('invite $_space $_mara'));
     });
 
-    test('rows that stay where they are take clicks', () {
+    test('a row takes clicks once the list has been still', () async {
+      ClickGuard.pause = const Duration(milliseconds: 50);
       final guard = ClickGuard()..show(['kai']);
-      expect((guard..show(['kai', 'mara'])).settled, isTrue);
-      expect((guard..show(['aaron', 'kai', 'mara'])).settled, isFalse);
+      expect(guard.settled, isFalse);
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      expect((guard..show(['kai'])).settled, isTrue);
+      expect((guard..show(['aaron', 'kai'])).settled, isFalse);
     });
 
     testWidgets('another name keeps the place in the list', (tester) async {
