@@ -65,10 +65,11 @@ class MessageDrafts extends Notifier<Map<String, String>> {
   /// composer's `initState` — the setting would appear not to take effect until
   /// each room had been visited once more. Not done when settings sync brings
   /// the change: whoever is half-way through a message here did not ask for it
-  /// to go.
+  /// to go. Nor for a chat still being made, whose room gets the text from
+  /// here either way.
   void clearAll() {
     if (state.isEmpty) return;
-    state = const {};
+    state = {...state}..removeWhere((id, _) => !isStartingChat(id));
   }
 }
 

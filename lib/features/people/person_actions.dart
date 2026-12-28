@@ -77,11 +77,10 @@ Future<void> callPerson(
     avatarMxc: avatarMxc,
   );
   if (roomId == null || !host.mounted) return;
-  final client = ProviderScope.containerOf(
-    host,
-    listen: false,
-  ).read(clientProvider);
-  final room = client.getRoomById(roomId);
+  final providers = ProviderScope.containerOf(host, listen: false);
+  // Making the chat took a while, and they have gone somewhere else.
+  if (!providers.read(visibleRoomIdsProvider).contains(roomId)) return;
+  final room = providers.read(clientProvider).getRoomById(roomId);
   if (room == null) return;
   await joinVoiceCall(host, roomId, RoomListItem.from(room).voiceJoinability);
 }

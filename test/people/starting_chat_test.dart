@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/chat/chat_prefs.dart';
 import 'package:hardline/features/chat/message_drafts.dart';
 import 'package:hardline/features/people/person_actions.dart';
 import 'package:hardline/features/people/starting_chats.dart';
@@ -252,6 +253,129 @@ void main() {
     );
   });
 
+  testWidgets('waits for the devices of the person, then opens', (
+    tester,
+  ) async {
+    client.withKeys.add(_sofia);
+    final gate = client.keysGate = Completer<void>();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    expect(client.created, hasLength(1));
+    expect(find.byKey(_view), findsOneWidget);
+    gate.complete();
+    await step(tester);
+    expect(container.read(selectedRoomIdProvider), _made);
+  });
+
+  testWidgets('trying again while the homeserver is still at it waits', (
+    tester,
+  ) async {
+    final gate = client.createGate = Completer<void>();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    await tester.pump(const Duration(seconds: 61));
+    await step(tester);
+    await tester.tap(find.byKey(const Key('starting_chat_retry')));
+    await step(tester);
+    gate.complete();
+    await step(tester);
+    expect(client.created, hasLength(1));
+    expect(container.read(selectedRoomIdProvider), _made);
+  });
+
+  testWidgets('a room made for a chat that was closed is used again', (
+    tester,
+  ) async {
+    client.refuse['account-data'] = FakeMatrixClient.forbidden();
+    await pump(tester);
+    await message(tester);
+    await step(tester);
+    await tester.tap(find.byKey(const Key('starting_chat_close')));
+    await step(tester);
+    client.refuse.clear();
+    unawaited(message(tester));
+    await step(tester);
+    expect(client.created, hasLength(1));
+    expect(container.read(selectedRoomIdProvider), _made);
+  });
+
+  testWidgets('two at once are both filed, however slow the sync', (
+    tester,
+  ) async {
+    const max = '@max:example.org';
+    client.directChatsSync = false;
+    await pump(tester);
+    final starting = container.read(startingChatsProvider.notifier);
+    unawaited(starting.start(_sofia));
+    await step(tester);
+    unawaited(starting.start(max));
+    await step(tester);
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pump(const Duration(seconds: 6));
+    expect(client.directChatsWritten, {
+      _lena: [_lenaRoom],
+      _sofia: [_made],
+      max: ['!created2:example.org'],
+    });
+    expect(container.read(startingChatsProvider), isEmpty);
+  });
+
+  testWidgets('a second chat that fails is not taken for the first', (
+    tester,
+  ) async {
+    await pump(tester);
+    expect(await message(tester), _made);
+    await step(tester);
+    client.rooms.removeWhere((room) => room.id == _made);
+    client.refuse['create'] = FakeMatrixClient.forbidden();
+    expect(await message(tester), isNull);
+    await step(tester);
+    expect(find.byKey(const Key('starting_chat_failed')), findsOneWidget);
+  });
+
+  testWidgets('what was typed is kept without the drafts being kept', (
+    tester,
+  ) async {
+    final gate = client.createGate = Completer<void>();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    await tester.enterText(find.byKey(_field), 'Hey');
+    container
+        .read(chatPrefsProvider.notifier)
+        .update((prefs) => prefs.copyWith(keepDrafts: false));
+    container.read(messageDraftsProvider.notifier).clearAll();
+    gate.complete();
+    await step(tester);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('composer_field')))
+          .controller!
+          .text,
+      'Hey',
+    );
+  });
+
+  test('is the same place before and after', () async {
+    final container = ProviderContainer(
+      overrides: [
+        clientProvider.overrideWithValue(client),
+        prefsProvider.overrideWithValue(await _emptyPrefs()),
+      ],
+    );
+    addTearDown(container.dispose);
+    final starting = container.read(startingChatsProvider.notifier);
+    expect(starting.isSame(_id, _id), isTrue);
+    expect(starting.isSame(null, null), isTrue);
+    expect(starting.isSame(_id, null), isFalse);
+    await starting.start(_sofia);
+    expect(starting.isSame(_id, _made), isTrue);
+    expect(starting.isSame(_id, _lenaRoom), isFalse);
+    expect(starting.isSame(_id, null), isFalse);
+  });
+
   test('what was typed stays with its account', () async {
     final account = NotifierProvider<_Account, Client>(() => _Account(client));
     final container = ProviderContainer(
@@ -379,4 +503,9 @@ class _Account extends Notifier<Client> {
   Client build() => _first;
 
   void become(Client client) => state = client;
+}
+
+Future<SharedPreferences> _emptyPrefs() {
+  SharedPreferences.setMockInitialValues({});
+  return SharedPreferences.getInstance();
 }

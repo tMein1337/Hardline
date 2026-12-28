@@ -14,6 +14,7 @@ import '../chat/message_drafts.dart';
 import '../chat/widgets/composer_card.dart';
 import '../common/hoverable.dart';
 import '../common/mx_avatar.dart';
+import '../notifications/push_routes.dart';
 import '../phone/phone_chat.dart';
 import '../phone/phone_layout.dart';
 import '../shell/floating/floating_card.dart';
@@ -273,50 +274,56 @@ class _ComposerState extends ConsumerState<_Composer> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return FloatingCard(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 54),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: Row(
-            spacing: 6,
-            children: [
-              ComposerIconButton(
-                icon: Icons.add,
-                tooltip: l10n.add,
-                onPressed: null,
-              ),
-              Expanded(
-                child: Focus(
-                  onKeyEvent: _onKey,
-                  child: TextField(
-                    key: const Key('starting_chat_field'),
-                    controller: _text,
-                    focusNode: _focus,
-                    onChanged: (text) => ref
-                        .read(messageDraftsProvider.notifier)
-                        .set(widget.chat.id, text),
-                    style: context.text.inputText,
-                    maxLines: 8,
-                    minLines: 1,
-                    cursorColor: colors.textHeader,
-                    decoration: InputDecoration(
-                      hintText: l10n.messageNameHint(widget.chat.name),
-                      hintStyle: context.text.inputText.copyWith(
-                        color: colors.textFaint,
+    return UnsavedInput(
+      unsaved: () => _text.text.trim().isNotEmpty,
+      staysUnderChat: true,
+      child: FloatingCard(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 54),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Row(
+              spacing: 6,
+              children: [
+                ComposerIconButton(
+                  icon: Icons.add,
+                  tooltip: l10n.add,
+                  onPressed: null,
+                ),
+                Expanded(
+                  child: Focus(
+                    onKeyEvent: _onKey,
+                    child: TextField(
+                      key: const Key('starting_chat_field'),
+                      controller: _text,
+                      focusNode: _focus,
+                      onChanged: (text) => ref
+                          .read(messageDraftsProvider.notifier)
+                          .set(widget.chat.id, text),
+                      style: context.text.inputText,
+                      maxLines: 8,
+                      minLines: 1,
+                      cursorColor: colors.textHeader,
+                      decoration: InputDecoration(
+                        hintText: l10n.messageNameHint(widget.chat.name),
+                        hintStyle: context.text.inputText.copyWith(
+                          color: colors.textFaint,
+                        ),
+                        filled: false,
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        contentPadding: const EdgeInsets.symmetric(
+                          vertical: 12,
+                        ),
+                        isDense: true,
                       ),
-                      filled: false,
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                      isDense: true,
                     ),
                   ),
                 ),
-              ),
-              ComposerSendButton(onPressed: null, tooltip: l10n.send),
-            ],
+                ComposerSendButton(onPressed: null, tooltip: l10n.send),
+              ],
+            ),
           ),
         ),
       ),

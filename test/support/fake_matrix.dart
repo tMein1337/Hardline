@@ -480,6 +480,19 @@ class FakeMatrixClient extends Client {
   /// People with devices that can read encrypted messages.
   final Set<String> withKeys = {};
 
+  /// Holds back the SDK's own look at everybody's devices until it completes.
+  Completer<void>? keysGate;
+
+  @override
+  Future<void> updateUserDeviceKeys({Set<String>? additionalUsers}) async =>
+      keysGate?.future;
+
+  /// Whether what is written to the list of direct chats comes down sync.
+  bool directChatsSync = true;
+
+  /// The list of direct chats as last written.
+  Map<String, Object?>? directChatsWritten;
+
   /// Homeservers that do not answer when asked for somebody's devices.
   final Set<String> unreachable = {};
 
@@ -509,6 +522,8 @@ class FakeMatrixClient extends Client {
   ) async {
     if (type != 'm.direct') return super.setAccountData(userId, type, content);
     _request('account-data $type');
+    directChatsWritten = content;
+    if (!directChatsSync) return;
     accountData[type] = BasicEvent(type: type, content: content);
     synced();
   }
