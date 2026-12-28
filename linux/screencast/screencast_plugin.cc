@@ -125,7 +125,19 @@ void EndShareSoon(const std::string& session_id, bool notify = true) {
       pending);
 }
 
-// A true or false argument of the call to "start", or `fallback` without it.
+// How many frames a second the call to "start" asked for.
+uint32_t WantedFps(FlMethodCall* call) {
+  FlValue* args = fl_method_call_get_args(call);
+  FlValue* fps = args && fl_value_get_type(args) == FL_VALUE_TYPE_MAP
+                     ? fl_value_lookup_string(args, "fps")
+                     : nullptr;
+  if (fps == nullptr || fl_value_get_type(fps) != FL_VALUE_TYPE_INT) return 30;
+  return static_cast<uint32_t>(
+      std::clamp<int64_t>(fl_value_get_int(fps), 1, 60));
+}
+
+#ifdef HARDLINE_SCREENCAST_AUDIO
+// A true or false argument of a call, or `fallback` without it.
 bool BoolArg(FlMethodCall* call, const char* name, bool fallback) {
   FlValue* args = fl_method_call_get_args(call);
   FlValue* value = args && fl_value_get_type(args) == FL_VALUE_TYPE_MAP
@@ -137,7 +149,7 @@ bool BoolArg(FlMethodCall* call, const char* name, bool fallback) {
   return fl_value_get_bool(value);
 }
 
-// How the call to "start" says the microphone is processed.
+// How the call to "startAudio" says the microphone is processed.
 libwebrtc::RTCAudioOptions MicrophoneOptions(FlMethodCall* call) {
   libwebrtc::RTCAudioOptions options;
   options.echo_cancellation =
@@ -151,22 +163,14 @@ libwebrtc::RTCAudioOptions MicrophoneOptions(FlMethodCall* call) {
   return options;
 }
 
-// How many frames a second the call to "start" asked for.
-uint32_t WantedFps(FlMethodCall* call) {
-  FlValue* args = fl_method_call_get_args(call);
-  FlValue* fps = args && fl_value_get_type(args) == FL_VALUE_TYPE_MAP
-                     ? fl_value_lookup_string(args, "fps")
-                     : nullptr;
-  if (fps == nullptr || fl_value_get_type(fps) != FL_VALUE_TYPE_INT) return 30;
-  return static_cast<uint32_t>(
-      std::clamp<int64_t>(fl_value_get_int(fps), 1, 60));
-}
-
-// Adds the sound of other programs to a started share. A share without
-// sound is still a share, so a failure here is only logged: the picture
-// goes out either way, as on Windows when nothing plays.
+// Adds the sound of other programs to a started share, in place of the sound
+// it may have already. A share without sound is still a share, so a failure
+// here is only logged: the picture goes out either way, as on Windows when
+// nothing plays.
 void StartAudio(Share* share, const libwebrtc::RTCAudioOptions& microphone) {
-#ifdef HARDLINE_SCREENCAST_AUDIO
+  // Dart has let go of the old track by now, or never got it.
+  share->audio.reset();
+  hardline_screencast::RemoveInjectedAudio(&share->track);
   std::string error;
   if (!hardline_screencast::AddInjectedAudio(&share->track, microphone,
                                              &error)) {
@@ -180,19 +184,14 @@ void StartAudio(Share* share, const libwebrtc::RTCAudioOptions& microphone) {
     share->audio.reset();
     hardline_screencast::RemoveInjectedAudio(&share->track);
   }
-#else
-  (void)share;
-  (void)microphone;
-#endif
 }
+#endif
 
 void HandleStart(FlMethodCall* call) {
   if (!IsWaylandSession()) {
     RespondError(call, "unavailable", "not a Wayland session");
     return;
   }
-  const bool with_audio = BoolArg(call, "audio", false);
-  const libwebrtc::RTCAudioOptions microphone = MicrophoneOptions(call);
   const uint32_t fps = WantedFps(call);
   const std::string session_id = NewSessionId();
   auto share = std::make_unique<Share>();
@@ -202,8 +201,7 @@ void HandleStart(FlMethodCall* call) {
   Shares()[session_id] = std::move(share);
 
   g_object_ref(call);
-  portal->Start([call, session_id, with_audio, microphone, fps](
-                    PortalSession::Result result) {
+  portal->Start([call, session_id, fps](PortalSession::Result result) {
     auto it = Shares().find(session_id);
     if (it == Shares().end()) {
       // Stopped, or closed by the portal, while the picker was open: the
@@ -245,7 +243,6 @@ void HandleStart(FlMethodCall* call) {
       g_object_unref(call);
       return;
     }
-    if (with_audio) StartAudio(share, microphone);
 
     g_autoptr(FlValue) value = fl_value_new_map();
     fl_value_set_string_take(value, "sessionId",
@@ -254,19 +251,39 @@ void HandleStart(FlMethodCall* call) {
         value, "streamId", fl_value_new_string(share->track.stream_id.c_str()));
     fl_value_set_string_take(
         value, "trackId", fl_value_new_string(share->track.track_id.c_str()));
-#ifdef HARDLINE_SCREENCAST_AUDIO
-    if (share->audio) {
-      fl_value_set_string_take(
-          value, "audioStreamId",
-          fl_value_new_string(share->track.audio_stream_id.c_str()));
-      fl_value_set_string_take(
-          value, "audioTrackId",
-          fl_value_new_string(share->track.audio_track_id.c_str()));
-    }
-#endif
     Respond(call, FL_METHOD_RESPONSE(fl_method_success_response_new(value)));
     g_object_unref(call);
   });
+}
+
+// Adds sound to a running share, or starts it anew with other options for the
+// microphone. Answers with the new track, or with nothing when the share is
+// gone or its sound could not be started.
+void HandleStartAudio(FlMethodCall* call) {
+  g_autoptr(FlValue) value = nullptr;
+#ifdef HARDLINE_SCREENCAST_AUDIO
+  FlValue* args = fl_method_call_get_args(call);
+  FlValue* id = args && fl_value_get_type(args) == FL_VALUE_TYPE_MAP
+                    ? fl_value_lookup_string(args, "sessionId")
+                    : nullptr;
+  if (id != nullptr && fl_value_get_type(id) == FL_VALUE_TYPE_STRING) {
+    auto it = Shares().find(fl_value_get_string(id));
+    if (it != Shares().end()) {
+      Share* share = it->second.get();
+      StartAudio(share, MicrophoneOptions(call));
+      if (share->audio) {
+        value = fl_value_new_map();
+        fl_value_set_string_take(
+            value, "streamId",
+            fl_value_new_string(share->track.audio_stream_id.c_str()));
+        fl_value_set_string_take(
+            value, "trackId",
+            fl_value_new_string(share->track.audio_track_id.c_str()));
+      }
+    }
+  }
+#endif
+  Respond(call, FL_METHOD_RESPONSE(fl_method_success_response_new(value)));
 }
 
 void HandleStop(FlMethodCall* call) {
@@ -321,6 +338,10 @@ void HandleMethodCall(FlMethodChannel*, FlMethodCall* call, gpointer) {
   }
   if (strcmp(method, "stop") == 0) {
     HandleStop(call);
+    return;
+  }
+  if (strcmp(method, "startAudio") == 0) {
+    HandleStartAudio(call);
     return;
   }
   if (strcmp(method, "stopAudio") == 0) {

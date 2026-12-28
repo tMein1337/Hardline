@@ -1591,7 +1591,7 @@ class LiveKitCallController extends ChangeNotifier {
   /// everything [startScreenShare] says about publishing directly and about
   /// encryption holds here too. The portal shares pictures only; with
   /// [withSystemAudio] the sound of every other program is recorded beside
-  /// it (see [WaylandScreencast.start]) and published as the share's
+  /// it (see [WaylandScreencast.startAudio]) and published as the share's
   /// `screenShareAudio` track, as on Windows.
   Future<void> startWaylandScreenShare({bool withSystemAudio = false}) async {
     final participant = _room?.localParticipant;
@@ -1601,7 +1601,6 @@ class LiveKitCallController extends ChangeNotifier {
 
     WaylandShare? share;
     var withAudio = false;
-    var audioHandedOver = false;
     try {
       // Every share's sound would be the same mix of every program, so only
       // one share carries it; a second would play everything twice. Taken
@@ -1616,21 +1615,7 @@ class LiveKitCallController extends ChangeNotifier {
       // the setting changes while it is open.
       final captureOptions = _screenCaptureOptions();
       final publishOptions = _screenPublishOptions;
-      // What the microphone runs with, or will once it is opened.
-      final published = participant
-          .getTrackPublicationBySource(lk.TrackSource.microphone)
-          ?.track;
-      final microphone = published is lk.LocalAudioTrack
-          ? published.currentOptions
-          : _micProcessing();
-      share = await WaylandScreencast.start(
-        withAudio: withAudio,
-        echoCancellation: microphone.echoCancellation,
-        noiseSuppression: microphone.noiseSuppression,
-        autoGainControl: microphone.autoGainControl,
-        highPassFilter: microphone.highPassFilter,
-        fps: screenShareFps.value,
-      );
+      share = await WaylandScreencast.start(fps: screenShareFps.value);
       if (share == null) return;
       // The picker can stay open for as long as the user likes; the call may
       // have ended, or become a different one, in the meantime.
@@ -1638,7 +1623,6 @@ class LiveKitCallController extends ChangeNotifier {
         await WaylandScreencast.stop(share.sessionId);
         // flutter_webrtc keeps the streams until Dart lets them go.
         await _disposeQuietly(share.stream);
-        await _disposeQuietly(share.audioStream);
         return;
       }
 
@@ -1658,31 +1642,9 @@ class LiveKitCallController extends ChangeNotifier {
         publishOptions: publishOptions,
       );
 
-      lk.LocalTrackPublication<lk.LocalAudioTrack>? audio;
-      final audioStream = share.audioStream;
-      // From here on LiveKit owns the sound's stream, and disposes it itself
-      // if the publish fails.
-      audioHandedOver = true;
-      if (audioStream != null) {
-        try {
-          // ignore: invalid_use_of_internal_member
-          final sound = lk.LocalAudioTrack(
-            lk.TrackSource.screenShareAudio,
-            audioStream,
-            audioStream.getAudioTracks().first,
-            const lk.AudioCaptureOptions(),
-          );
-          audio = await participant.publishAudioTrack(
-            sound,
-            publishOptions: kScreenAudioPublishOptions,
-          );
-        } catch (error, stack) {
-          // The picture is up already; a share without sound beats none.
-          // Its recording stops, so the next share may take the sound.
-          debugPrint('[voice] Wayland share audio failed: $error\n$stack');
-          await WaylandScreencast.stopAudio(share.sessionId);
-        }
-      }
+      final audio = withAudio
+          ? await _publishWaylandSound(participant, share.sessionId)
+          : null;
 
       // The portal does not say what was picked, so there is no window title
       // to show, only a number.
@@ -1707,7 +1669,6 @@ class LiveKitCallController extends ChangeNotifier {
       final started = share;
       if (started != null) {
         await WaylandScreencast.stop(started.sessionId);
-        if (!audioHandedOver) await _disposeQuietly(started.audioStream);
       }
       _error = l10n.couldNotStartSharing;
       _errorDetail = null;
@@ -1718,6 +1679,115 @@ class LiveKitCallController extends ChangeNotifier {
       if (withAudio) _waylandAudioTaken = false;
       final started = share;
       if (started != null) _portalEndedEarly.remove(started.sessionId);
+      // The switches may have changed while the sound was being published.
+      if (withAudio) unawaited(_refreshWaylandSound());
+    }
+  }
+
+  /// How the microphone was processed when the sound of the Wayland share was
+  /// last started.
+  lk.AudioCaptureOptions? _waylandSoundProcessing;
+
+  /// Starts the sound of the Wayland share [sessionId] and publishes it.
+  ///
+  /// Null when it could not be: the picture is up already, and a share without
+  /// sound beats none. Its recording stops, so the next share may take the
+  /// sound.
+  Future<lk.LocalTrackPublication<lk.LocalAudioTrack>?> _publishWaylandSound(
+    lk.LocalParticipant participant,
+    String sessionId,
+  ) async {
+    try {
+      final processing = _currentMicProcessing(participant);
+      _waylandSoundProcessing = processing;
+      final stream = await WaylandScreencast.startAudio(
+        sessionId,
+        echoCancellation: processing.echoCancellation,
+        noiseSuppression: processing.noiseSuppression,
+        autoGainControl: processing.autoGainControl,
+        highPassFilter: processing.highPassFilter,
+      );
+      if (stream == null) return null;
+      // LiveKit owns the stream now, and disposes it itself if the publish
+      // fails.
+      // ignore: invalid_use_of_internal_member
+      final sound = lk.LocalAudioTrack(
+        lk.TrackSource.screenShareAudio,
+        stream,
+        stream.getAudioTracks().first,
+        const lk.AudioCaptureOptions(),
+      );
+      return await participant.publishAudioTrack(
+        sound,
+        publishOptions: kScreenAudioPublishOptions,
+      );
+    } catch (error, stack) {
+      debugPrint('[voice] Wayland share audio failed: $error\n$stack');
+      await WaylandScreencast.stopAudio(sessionId);
+      return null;
+    }
+  }
+
+  /// What the microphone runs with, or will once it is opened.
+  lk.AudioCaptureOptions _currentMicProcessing(lk.LocalParticipant me) {
+    final track = me
+        .getTrackPublicationBySource(lk.TrackSource.microphone)
+        ?.track;
+    return track is lk.LocalAudioTrack
+        ? track.currentOptions
+        : _micProcessing();
+  }
+
+  /// Starts the sound of a running Wayland share again when the microphone's
+  /// processing has changed since.
+  ///
+  /// The sound carries the microphone's switches (see
+  /// [WaylandScreencast.startAudio]) and WebRTC applies them again whenever
+  /// the connection is renegotiated, so an old set would come back over the
+  /// new one.
+  Future<void> _refreshWaylandSound() async {
+    if (_waylandAudioTaken) return;
+    while (true) {
+      final participant = _room?.localParticipant;
+      final index = _shares.indexWhere(
+        (s) =>
+            s.audioSid != null && WaylandScreencast.isPortalSource(s.sourceId),
+      );
+      if (_disposed || participant == null || index < 0) return;
+      final used = _waylandSoundProcessing;
+      if (used != null &&
+          sameMicProcessing(used, _currentMicProcessing(participant))) {
+        return;
+      }
+
+      final share = _shares[index];
+      _waylandAudioTaken = true;
+      try {
+        // Looked up, since a reconnect gives it another sid.
+        final old = participant.getTrackPublicationBySource(
+          lk.TrackSource.screenShareAudio,
+        );
+        if (old != null) await participant.removePublishedTrack(old.sid);
+        final sound = await _publishWaylandSound(participant, share.sourceId);
+
+        final now = _shares.indexWhere((s) => s.sourceId == share.sourceId);
+        if (now < 0) {
+          // Stopped in the meantime, and it did not know of this sound.
+          if (sound != null) await participant.removePublishedTrack(sound.sid);
+          return;
+        }
+        _shares[now] = LocalShare(
+          sourceId: share.sourceId,
+          label: share.label,
+          videoSid: share.videoSid,
+          audioSid: sound?.sid,
+        );
+      } catch (error, stack) {
+        debugPrint('[voice] restarting share audio failed: $error\n$stack');
+        return;
+      } finally {
+        _waylandAudioTaken = false;
+      }
     }
   }
 
@@ -1733,7 +1803,8 @@ class LiveKitCallController extends ChangeNotifier {
     }
   }
 
-  /// Whether a Wayland share that will carry sound is being started.
+  /// Whether a Wayland share that will carry sound is being started, or the
+  /// sound of a running one is being started again.
   bool _waylandAudioTaken = false;
 
   /// Portal shares that ended outside the app: the desktop's own "stop
@@ -2775,6 +2846,11 @@ class LiveKitCallController extends ChangeNotifier {
   /// While muted the options are only recorded; unmuting opens the microphone
   /// from them.
   Future<void> applyMicProcessing() async {
+    await _restartMicWithProcessing();
+    await _refreshWaylandSound();
+  }
+
+  Future<void> _restartMicWithProcessing() async {
     final track = _room?.localParticipant
         ?.getTrackPublicationBySource(lk.TrackSource.microphone)
         ?.track;
@@ -2789,12 +2865,7 @@ class LiveKitCallController extends ChangeNotifier {
       autoGainControl: wanted.autoGainControl,
       highPassFilter: wanted.highPassFilter,
     );
-    if (next.echoCancellation == current.echoCancellation &&
-        next.noiseSuppression == current.noiseSuppression &&
-        next.autoGainControl == current.autoGainControl &&
-        next.highPassFilter == current.highPassFilter) {
-      return;
-    }
+    if (sameMicProcessing(next, current)) return;
 
     try {
       if (track.muted) {
@@ -3261,6 +3332,14 @@ const kScreenAudioPublishOptions = lk.AudioPublishOptions(
   dtx: false,
   stereo: true,
 );
+
+/// Whether [a] and [b] process the microphone the same way.
+@visibleForTesting
+bool sameMicProcessing(lk.AudioCaptureOptions a, lk.AudioCaptureOptions b) =>
+    a.echoCancellation == b.echoCancellation &&
+    a.noiseSuppression == b.noiseSuppression &&
+    a.autoGainControl == b.autoGainControl &&
+    a.highPassFilter == b.highPassFilter;
 
 /// Thrown inside [LiveKitCallController.startBrowserScreenShare] when the call
 /// ended or changed while the browser's dialog was open, or the share was
