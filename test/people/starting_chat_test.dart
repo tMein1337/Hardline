@@ -28,7 +28,6 @@ import 'package:hardline/theme/app_layout.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
-import 'package:http/http.dart' as http;
 import 'package:matrix/matrix.dart' hide Visibility;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -478,7 +477,7 @@ void main() {
     expect(container.read(selectedRoomIdProvider), isNull);
   });
 
-  testWidgets('an invite that is dead does not stand in the way', (
+  testWidgets('an invite that cannot be joined does not stand in the way', (
     tester,
   ) async {
     client.refuse['create'] = FakeMatrixClient.forbidden();
@@ -488,35 +487,14 @@ void main() {
     invited('!theirs:example.org');
     client.refuse
       ..clear()
-      ..['join'] = MatrixException.fromJson({'errcode': 'M_UNKNOWN'})
-      ..['leave'] = FakeMatrixClient.forbidden();
-    await tester.tap(find.byKey(const Key('starting_chat_retry')));
-    await step(tester);
-    expect(client.calls, contains('leave !theirs:example.org'));
-    expect(container.read(selectedRoomIdProvider), _made);
-  });
-
-  testWidgets('an invite is given up when its server stays away', (
-    tester,
-  ) async {
-    client.refuse['create'] = FakeMatrixClient.forbidden();
-    await pump(tester);
-    await message(tester);
-    await step(tester);
-    invited('!theirs:example.org');
-    client.refuse
-      ..clear()
-      ..['join'] = MatrixException(
-        http.Response('{"errcode": "M_UNKNOWN", "error": "Failed"}', 502),
-      );
+      ..['join'] = MatrixException.fromJson({'errcode': 'M_UNKNOWN'});
     final retry = find.byKey(const Key('starting_chat_retry'));
     await tester.tap(retry);
     await step(tester);
     expect(client.created, isEmpty);
-    expect(client.calls, isNot(contains('leave !theirs:example.org')));
     await tester.tap(retry);
     await step(tester);
-    expect(client.calls, contains('leave !theirs:example.org'));
+    expect(client.calls, isNot(contains('leave !theirs:example.org')));
     expect(container.read(selectedRoomIdProvider), _made);
   });
 

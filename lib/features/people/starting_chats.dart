@@ -118,8 +118,8 @@ class StartingChats extends Notifier<List<StartingChat>> {
   final _making = <String, Future<String>>{};
   final _made = <String, String>{};
 
-  /// Invites that could not be joined for a reason that may pass.
-  final _doubted = <String>{};
+  /// Invites that could not be joined.
+  final _unjoinable = <String>{};
 
   /// The rooms there were before one was first asked for, by person.
   final _roomsBefore = <String, Set<String>>{};
@@ -171,7 +171,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
     _making.clear();
     _made.clear();
     _roomsBefore.clear();
-    _doubted.clear();
+    _unjoinable.clear();
     _filed.clear();
     _unfiled.clear();
     _toldOf(null);
@@ -269,29 +269,20 @@ class StartingChats extends Notifier<List<StartingChat>> {
     }
   }
 
-  /// What joining is refused with once the person has left the room they asked
-  /// us into; Synapse says it does not know.
-  static const _deadInvite = {'M_UNKNOWN', 'M_NOT_FOUND'};
-
   /// The direct chat [userId] has asked for meanwhile, joined.
+  ///
+  /// The invite may be dead, but no answer tells that from a homeserver that is
+  /// out of reach for now. So the first failure is said, and the next try goes
+  /// on without the invite, which stays in the list for the person to decide.
   Future<String?> _invitedTo(Client client, String userId) async {
     final roomId = client.getDirectChatFromUserId(userId);
     if (roomId == null || _isIn(client, roomId)) return roomId;
+    if (_unjoinable.contains(roomId)) return null;
     try {
-      return await client.joinRoom(roomId).timeout(_kAnswerPatience);
-    } on MatrixException catch (error) {
-      if (!_deadInvite.contains(error.errcode)) rethrow;
-      // Also what a homeserver says that could not reach the other, or is in
-      // trouble itself: only dead when it is the same the next time.
-      final passing = (error.response?.statusCode ?? 0) >= 500;
-      if (passing && _doubted.add(roomId)) rethrow;
-      // It would be found again every time.
-      try {
-        await client.getRoomById(roomId)?.leave().timeout(_kAnswerPatience);
-      } catch (_) {
-        // Not in it as far as the homeserver knows: the SDK forgets it then.
-      }
-      return null;
+      return await client.joinRoom(roomId).timeout(_kCreatePatience);
+    } catch (_) {
+      _unjoinable.add(roomId);
+      rethrow;
     }
   }
 
