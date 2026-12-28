@@ -493,9 +493,11 @@ void main() {
     await step(tester);
     expect(client.created, isEmpty);
     client.refuse['join'] = MatrixException.fromJson({'errcode': 'M_UNKNOWN'});
-    await tester.tap(retry);
-    await step(tester);
-    expect(client.created, isEmpty);
+    for (var tries = 0; tries < 2; tries++) {
+      await tester.tap(retry);
+      await step(tester);
+      expect(client.created, isEmpty);
+    }
     await tester.tap(retry);
     await step(tester);
     expect(client.calls, isNot(contains('leave !theirs:example.org')));
@@ -647,6 +649,23 @@ void main() {
     await step(tester);
     expect(await done, isNull);
     expect(client.directChats.containsKey(_sofia), isFalse);
+  });
+
+  testWidgets('writing to them while it is being made drops the call', (
+    tester,
+  ) async {
+    final gate = client.createGate = Completer<void>();
+    await pump(tester);
+    unawaited(message(tester));
+    final stillAsked = container
+        .read(startingChatsProvider.notifier)
+        .askForCall(_sofia);
+    await step(tester);
+    expect(stillAsked(), isTrue);
+    unawaited(message(tester));
+    expect(stillAsked(), isFalse);
+    gate.complete();
+    await step(tester);
   });
 
   testWidgets('writing to them later is not taken for the call', (

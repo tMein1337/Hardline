@@ -122,8 +122,11 @@ class StartingChats extends Notifier<List<StartingChat>> {
   /// worked with only the answer late or lost.
   final _invites = <String, String>{};
 
-  /// The ones of them the homeserver could not join.
-  final _unjoinable = <String>{};
+  /// How often the homeserver could not join them.
+  final _refusals = <String, int>{};
+
+  /// Who a call was asked for with, by what stands for the asking.
+  final _calls = <String, Object>{};
 
   /// The rooms there were before one was first asked for, by person.
   final _roomsBefore = <String, Set<String>>{};
@@ -180,7 +183,8 @@ class StartingChats extends Notifier<List<StartingChat>> {
     _made.clear();
     _roomsBefore.clear();
     _invites.clear();
-    _unjoinable.clear();
+    _refusals.clear();
+    _calls.clear();
     _filed.clear();
     _unfiled.clear();
     _toldOf(null);
@@ -258,6 +262,11 @@ class StartingChats extends Notifier<List<StartingChat>> {
   /// than expected, or was made from another device.
   void _settle(Client client) {
     _filed.removeWhere((roomId, userId) => _isFiled(client, userId, roomId));
+    // Another invite to the same room is a new one.
+    _refusals.removeWhere(
+      (roomId, _) =>
+          client.getRoomById(roomId)?.membership != Membership.invite,
+    );
     final now = clock();
     for (final MapEntry(key: roomId, value: due) in [..._unfiled.entries]) {
       if (now.isBefore(due) || !_isIn(client, roomId)) continue;
@@ -286,12 +295,12 @@ class StartingChats extends Notifier<List<StartingChat>> {
   /// The direct chat [userId] has asked for meanwhile, joined.
   ///
   /// The invite may be dead, but no answer tells that from a homeserver that is
-  /// out of reach for now. So the first failure is said, and the next try goes
+  /// out of reach for now. So it is tried twice, and after that the chat goes
   /// on without the invite, which stays in the list for the person to decide.
   Future<String?> _invitedTo(Client client, String userId) async {
     final roomId = client.getDirectChatFromUserId(userId);
     if (roomId == null || _isIn(client, roomId)) return roomId;
-    if (_unjoinable.contains(roomId)) return null;
+    if ((_refusals[roomId] ?? 0) > 1) return null;
     _invites[roomId] = userId;
     try {
       return await client.joinRoom(roomId).timeout(_kCreatePatience);
@@ -302,7 +311,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
         MatrixException(:final error) => error != MatrixError.M_LIMIT_EXCEEDED,
         _ => false,
       };
-      if (answered) _unjoinable.add(roomId);
+      if (answered) _refusals.update(roomId, (n) => n + 1, ifAbsent: () => 1);
       rethrow;
     }
   }
@@ -602,6 +611,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
     ref.read(splitViewProvider.notifier).replace(chat.id, null);
     _remove(chat.id);
     _toldOf(null, id: chat.id);
+    _refusals.removeWhere((roomId, _) => _invites[roomId] == chat.userId);
     if (chat.roomId ?? _made[chat.userId] case final roomId?) {
       _markClosed(_session, chat.userId, roomId);
     }
@@ -622,8 +632,18 @@ class StartingChats extends Notifier<List<StartingChat>> {
       ? Future.value()
       : (_waiting[startingChatId(userId)] ??= Completer()).future;
 
-  /// Has those waiting for the chat with [userId] wait no longer.
-  void stopWaiting(String userId) => _toldOf(null, id: startingChatId(userId));
+  /// Notes that a call with [userId] was asked for. The answer says later
+  /// whether it still is: not once they were only written to.
+  bool Function() askForCall(String userId) {
+    final asked = _calls[userId] = Object();
+    return () => identical(_calls[userId], asked);
+  }
+
+  /// Drops a call asked for with [userId], and has it wait no longer.
+  void forgetCall(String userId) {
+    _calls.remove(userId);
+    _toldOf(null, id: startingChatId(userId));
+  }
 
   /// Tells those waiting for the chat [id], or for any.
   void _toldOf(String? roomId, {String? id}) {

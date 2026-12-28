@@ -45,6 +45,8 @@ Future<String?> messagePerson(
   void open(String roomId) =>
       openRoomIn(providers, roomId, spaceId: kHomeSpaceId);
   final starting = providers.read(startingChatsProvider.notifier);
+  // One asked for before; now it may be only about writing.
+  starting.forgetCall(userId);
   final there = starting.isStarting(userId)
       ? null
       : starting.justMade(userId) ?? client.getDirectChatFromUserId(userId);
@@ -55,8 +57,6 @@ Future<String?> messagePerson(
     return there;
   }
   final id = startingChatId(userId);
-  // A call asked for before it failed; now it may be only about writing.
-  starting.stopWaiting(userId);
   final started = starting.start(userId, name: name, avatarMxc: avatarMxc);
   if (!providers.read(visibleRoomIdsProvider).contains(id)) {
     starting.focusOnOpen(id);
@@ -111,14 +111,18 @@ Future<void> callPerson(
   }
 
   final before = inCall();
-  var roomId = await messagePerson(
+  final starting = providers.read(startingChatsProvider.notifier);
+  final opening = messagePerson(
     context,
     userId,
     name: name,
     avatarMxc: avatarMxc,
   );
+  final stillAsked = starting.askForCall(userId);
+  var roomId = await opening;
   // Late, or by trying again. Not after long: nobody expects a call then.
-  roomId ??= await providers.read(startingChatsProvider.notifier).made(userId);
+  roomId ??= await starting.made(userId);
+  if (!stillAsked()) return;
   if (DateTime.now().difference(asked) > _kCallPatience) return;
   if (roomId == null || !host.mounted) return;
   // Making the chat took a while, and they have gone somewhere else.
