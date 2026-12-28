@@ -96,6 +96,8 @@ individual rule below.
   only marked as unread is a red dot. On an avatar, `AvatarUnreadMark` picks
   the right one.
 - **Suggestions while typing are a `SuggestionCard`**, as for `@` and `:name:`.
+  Enter never turns `:name` into an emoji by itself: that list opens with
+  nothing chosen, and Tab goes into it.
   A panel with a message composer at the bottom is laid out by
   `MessagesAndComposer`, so that the text field stays in view when the panel is
   low.

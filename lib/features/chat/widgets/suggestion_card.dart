@@ -56,9 +56,8 @@ TextSpan highlightMatch(String text, {int start = -1, int length = 0}) {
 /// What the composer offers while something is being typed: people after `@`,
 /// emoji after `:`. Drawn above the composer and as wide as it.
 ///
-/// Keyboard-first: the composer moves [selected] with the arrow keys and picks
-/// with Tab or Enter, which is what people type without being told. Clicking
-/// works too, for the people who look.
+/// Keyboard-first: the composer moves [selected] and picks. Clicking works too,
+/// for the people who look.
 class SuggestionCard extends StatelessWidget {
   const SuggestionCard({
     super.key,
@@ -69,7 +68,9 @@ class SuggestionCard extends StatelessWidget {
 
   final String? header;
   final List<Suggestion> suggestions;
-  final int selected;
+
+  /// The row Enter picks, or null while there is none.
+  final int? selected;
 
   @override
   Widget build(BuildContext context) {
@@ -101,6 +102,7 @@ class SuggestionCard extends StatelessWidget {
                     suggestion: suggestion,
                     index: index,
                     selected: index == selected,
+                    inView: index == (selected ?? 0),
                   ),
               ],
             ),
@@ -117,11 +119,15 @@ class _SuggestionRow extends StatefulWidget {
     required this.suggestion,
     required this.index,
     required this.selected,
+    required this.inView,
   });
 
   final Suggestion suggestion;
   final int index;
   final bool selected;
+
+  /// Whether the list scrolls to this row: the chosen one, or else the first.
+  final bool inView;
 
   @override
   State<_SuggestionRow> createState() => _SuggestionRowState();
@@ -132,15 +138,18 @@ class _SuggestionRowState extends State<_SuggestionRow> {
   void initState() {
     super.initState();
     // Typing on puts a new row first while the list may still be scrolled.
-    if (widget.selected) _scrollIntoView();
+    if (widget.inView) _scrollIntoView();
   }
 
   @override
   void didUpdateWidget(_SuggestionRow oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // Typing on can move the chosen row, too.
-    if (widget.selected &&
-        (!oldWidget.selected || widget.index != oldWidget.index)) {
+    // Typing on can move the chosen row, too, and the first may be scrolled away
+    // by the time it is chosen.
+    if (widget.inView &&
+        (!oldWidget.inView ||
+            widget.index != oldWidget.index ||
+            widget.selected && !oldWidget.selected)) {
       _scrollIntoView();
     }
   }
