@@ -594,7 +594,8 @@ void main() {
 
       expect(card, findsOneWidget);
       expect(find.textContaining('Mara wants to join Studio'), findsOneWidget);
-      expect(find.text('“Hi”'), findsOneWidget);
+      // The id is on the row itself, before what the person wrote.
+      expect(find.text('$_mara  “Hi”'), findsOneWidget);
       expect(find.textContaining('Kai wants'), findsNothing);
 
       await tester.tap(find.text('1 more in Studio'));
