@@ -27,7 +27,8 @@ constexpr double kPi = 3.14159265358979323846;
 }  // namespace
 
 RateConverter::RateConverter(int up, int down) : up_(up), down_(down) {
-  const int widest = std::max(up, down);
+  // In brackets, here and below: <windows.h> has macros of these names.
+  const int widest = (std::max)(up, down);
   const int centre = kLobes * widest;
   // A little under half the lower rate, to leave the filter room to fall.
   const double cutoff = 0.92 / widest;
@@ -140,7 +141,7 @@ void NoiseFilter::Process(int num_bands,
   // same block of memory, each `num_frames` long (webrtc::ChannelBuffer), and
   // `Initialize` was told how many there are.
   const int channels =
-      std::min(std::max(num_channels_.load(), 1), kMaxChannels);
+      (std::min)((std::max)(num_channels_.load(), 1), kMaxChannels);
   for (int index = 0; index < channels; ++index) {
     Channel& channel = channels_[index];
     float* samples = buffer + index * num_frames;
