@@ -42,40 +42,87 @@ class NoiseFilter {
   static bool webRtcSuppression(VoicePrefsState prefs) =>
       prefs.noiseSuppression && !wantedBy(prefs);
 
+  /// What suppresses the noise of the microphone [prefs] describe.
+  static MicSuppression suppressionOf(VoicePrefsState prefs) => wantedBy(prefs)
+      ? MicSuppression.filter
+      : prefs.noiseSuppression
+      ? MicSuppression.webRtc
+      : MicSuppression.none;
+
   /// What the filter was last told, and whether it has to be told again
   /// whatever that was: a switch that failed leaves it either way.
   static bool _sent = false;
   static bool _unsure = false;
-  static final _holders = <Object>{};
-  static final _beside = <Object>{};
 
-  /// [holder], a call, takes the filter for its microphone ([wanted]) or
-  /// gives it back.
+  /// The calls with a microphone that is to be suppressed, and how.
+  static final _mics = <Object, _Mic>{};
+
+  /// [call] opens its microphone, or opens it again, suppressed [by].
   ///
-  /// The filter is one for the whole process, for every microphone track
-  /// there is, and switches within the next 10 ms of sound. So it is on
-  /// while any call holds it and off otherwise: a call that asks WebRTC for
-  /// its own suppressor must not get both.
+  /// The filter is one for the whole process, for every microphone there
+  /// is, and switches within the next 10 ms of sound. So is WebRTC's
+  /// suppressor: what the microphone opened last asked for holds for all of
+  /// them, and may be applied again whenever a call renegotiates. A lone call
+  /// gets exactly what it asks for. Two at once, a voice channel and a
+  /// one-to-one call, can disagree, because the one-to-one call keeps what
+  /// it began with (its microphone cannot be opened again with other
+  /// settings). Then no microphone may be left with neither:
   ///
-  /// Two calls at once that disagree get both suppressors, on purpose. That
-  /// takes the level being changed while a voice channel and a one-to-one
-  /// call are both going on: the one-to-one call keeps what it began with
-  /// (its microphone cannot be opened again with other settings), and had
-  /// WebRTC's suppressor stand down, so without the filter it would have
-  /// none. Both cost a little of the voice; neither sends the room.
-  static Future<void> hold(Object holder, bool wanted) async {
-    if (!applies) return;
-    _beside.remove(holder);
-    if (wanted) {
-      // See [attend].
-      _holders
-        ..add(holder)
-        ..addAll(_beside);
-      _beside.clear();
-    } else {
-      _holders.remove(holder);
+  /// - While any call runs on the filter, it is on.
+  /// - A call on WebRTC's suppressor beside one on the filter may have lost
+  ///   it, and may lose it again. The filter stays on for it, also after the
+  ///   other call has ended: until this one ends too, or a microphone is
+  ///   opened with WebRTC's suppressor when no call runs on the filter any
+  ///   more, which switches it on for all of them.
+  ///
+  /// That can run both suppressors over a voice for a while, which costs a
+  /// little of it. Neither sends the room.
+  ///
+  /// [reopened] is whether the microphone really is opened now. A change
+  /// that waits for it (a muted microphone opens again when it is unmuted)
+  /// or needs none (off to strong) has not told WebRTC anything yet.
+  static Future<void> open(
+    Object call,
+    MicSuppression by, {
+    bool reopened = true,
+  }) {
+    if (!applies) return Future.value();
+    switch (by) {
+      case MicSuppression.filter:
+        _mics.updateAll(
+          (_, mic) => mic == _Mic.suppressed ? _Mic.exposed : mic,
+        );
+        _mics[call] = _Mic.filtered;
+      case MicSuppression.webRtc:
+        final beside = _mics.entries.any(
+          (other) => other.key != call && other.value == _Mic.filtered,
+        );
+        if (beside) {
+          _mics[call] = _Mic.exposed;
+        } else if (reopened) {
+          _mics.updateAll((_, _) => _Mic.suppressed);
+          _mics[call] = _Mic.suppressed;
+        } else if (_mics[call] != _Mic.exposed) {
+          _mics[call] = _Mic.suppressed;
+        }
+      case MicSuppression.none:
+        // Nothing to lose. (That it switches WebRTC's suppressor off under a
+        // call beside it is older than the filter, and not for the filter
+        // to mend: it would run on this microphone too.)
+        _mics.remove(call);
     }
-    final on = _holders.isNotEmpty;
+    return _tell();
+  }
+
+  /// [call] has closed its microphone: it is over.
+  static Future<void> close(Object call) {
+    if (!applies) return Future.value();
+    _mics.remove(call);
+    return _tell();
+  }
+
+  static Future<void> _tell() async {
+    final on = _mics.values.any((mic) => mic != _Mic.suppressed);
     // Off is how it starts, and saying so would only wake WebRTC up early.
     if (_sent == on && !_unsure) return;
     _sent = on;
@@ -87,27 +134,11 @@ class NoiseFilter {
       );
       debugPrint('[voice] noise filter ${on ? 'on' : 'off'}');
     } catch (error) {
-      // Said again at the next hold or release, on or off. Until then a
-      // microphone may go out without noise suppression, or with both.
+      // Said again the next time a microphone opens or closes, on or off.
+      // Until then one may go out without noise suppression, or with both.
       _unsure = true;
       debugPrint('[voice] switching the noise filter failed: $error');
     }
-  }
-
-  /// [holder] gives the filter back, at the latest when its call ends.
-  static Future<void> release(Object holder) => hold(holder, false);
-
-  /// [call] has its microphone open with WebRTC's own suppressor, and so
-  /// does not hold the filter. Until it says otherwise with [hold] or
-  /// [release].
-  ///
-  /// It has to be known all the same. WebRTC's suppressor is one switch for
-  /// every microphone too: another call that takes the filter switches it
-  /// off under this one, and when that call ends and gives the filter back,
-  /// this one would be left with neither. So from the moment another call
-  /// takes the filter, this one holds it as well.
-  static void attend(Object call) {
-    if (applies && !_holders.contains(call)) _beside.add(call);
   }
 
   /// What the filter has done so far: whether it is on, and how many 10 ms
@@ -127,12 +158,35 @@ class NoiseFilter {
     );
   }
 
-  /// Forgets who holds it and what was last sent. For tests.
+  /// Forgets the calls and what was last sent. For tests.
   @visibleForTesting
   static void debugReset() {
     _sent = false;
     _unsure = false;
-    _holders.clear();
-    _beside.clear();
+    _mics.clear();
   }
+}
+
+/// What takes the noise out of a microphone.
+enum MicSuppression {
+  /// Hardline's own filter, with WebRTC's suppressor asked to stand down.
+  filter,
+
+  /// WebRTC's suppressor.
+  webRtc,
+
+  /// Nothing.
+  none,
+}
+
+/// A microphone as the filter has to see it.
+enum _Mic {
+  /// Runs on the filter.
+  filtered,
+
+  /// Runs on WebRTC's suppressor.
+  suppressed,
+
+  /// Asked for WebRTC's suppressor, beside a call that had it stand down.
+  exposed,
 }

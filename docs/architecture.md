@@ -309,8 +309,10 @@ the key backup on the homeserver.
   and the settings say so while the two differ (`callMicBitrateKbps`).
 - **Noise suppression:** off, WebRTC's own, or on Windows and Linux "Strong":
   RNNoise in WebRTC's place, which also removes keyboards and other sudden
-  noise (`noise_filter.dart`). The filter is one for the process, so each call
-  holds it while its microphone runs. See `third_party/README.md`.
+  noise (`noise_filter.dart`). The filter is one for the process, as is
+  WebRTC's suppressor, so calls tell it when they open and close a microphone
+  and how it is suppressed; with two calls at once it stays on rather than
+  leave one with neither. See `third_party/README.md`.
 - **Echo cancellation:** WebRTC's own, on Windows too, because the one built into
   Windows only records at 16 kHz. It knows only the sound Hardline plays, so on
   speakers the others can hear what other programs play. See

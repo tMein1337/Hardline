@@ -19,11 +19,11 @@ void main() {
     expect((await NoiseFilter.state())?.enabled, isFalse);
 
     const call = 'this test';
-    await NoiseFilter.hold(call, true);
+    await NoiseFilter.open(call, MicSuppression.filter);
     expect((await NoiseFilter.state())?.enabled, isTrue);
 
     // Given back: it is one for the whole process.
-    await NoiseFilter.release(call);
+    await NoiseFilter.close(call);
     final after = await NoiseFilter.state();
     expect(after?.enabled, isFalse);
     // No microphone was opened, so nothing went through it.
