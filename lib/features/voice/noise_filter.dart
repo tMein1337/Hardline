@@ -47,6 +47,7 @@ class NoiseFilter {
   static bool _sent = false;
   static bool _unsure = false;
   static final _holders = <Object>{};
+  static final _beside = <Object>{};
 
   /// [holder], a call, takes the filter for its microphone ([wanted]) or
   /// gives it back.
@@ -64,8 +65,13 @@ class NoiseFilter {
   /// none. Both cost a little of the voice; neither sends the room.
   static Future<void> hold(Object holder, bool wanted) async {
     if (!applies) return;
+    _beside.remove(holder);
     if (wanted) {
-      _holders.add(holder);
+      // See [attend].
+      _holders
+        ..add(holder)
+        ..addAll(_beside);
+      _beside.clear();
     } else {
       _holders.remove(holder);
     }
@@ -91,6 +97,19 @@ class NoiseFilter {
   /// [holder] gives the filter back, at the latest when its call ends.
   static Future<void> release(Object holder) => hold(holder, false);
 
+  /// [call] has its microphone open with WebRTC's own suppressor, and so
+  /// does not hold the filter. Until it says otherwise with [hold] or
+  /// [release].
+  ///
+  /// It has to be known all the same. WebRTC's suppressor is one switch for
+  /// every microphone too: another call that takes the filter switches it
+  /// off under this one, and when that call ends and gives the filter back,
+  /// this one would be left with neither. So from the moment another call
+  /// takes the filter, this one holds it as well.
+  static void attend(Object call) {
+    if (applies && !_holders.contains(call)) _beside.add(call);
+  }
+
   /// What the filter has done so far: whether it is on, and how many 10 ms
   /// frames it has filtered and passed over (none, at any rate WebRTC
   /// processes a microphone at). Null where there is none.
@@ -114,5 +133,6 @@ class NoiseFilter {
     _sent = false;
     _unsure = false;
     _holders.clear();
+    _beside.clear();
   }
 }

@@ -383,8 +383,8 @@ class _CallMediaDevices extends webrtc.MediaDevices {
   /// be opened again with other settings while it goes on.
   bool strongNoiseSuppression = false;
 
-  /// The calls that hold the noise filter.
-  final _filtered = <CallSession>{};
+  /// The calls whose microphone the noise filter knows of.
+  final _open = <CallSession>{};
 
   /// See [DirectCalls.micUnavailable].
   bool unavailable = false;
@@ -446,23 +446,20 @@ class _CallMediaDevices extends webrtc.MediaDevices {
 
   Future<webrtc.MediaStream> _ask(Map<String, dynamic> constraints) async {
     final session = this.session;
-    final strong =
-        strongNoiseSuppression &&
+    // Whether the noise filter is to know of this microphone. Not of a call
+    // that is over before its microphone was asked for (hung up while it was
+    // still being set up): nothing would give the filter back.
+    final known =
         NoiseFilter.applies &&
         wantsMicrophone(constraints) &&
-        // Over before its microphone was asked for (hung up while it was
-        // still being set up): nothing would give the filter back.
         session != null &&
         session.state != CallState.kEnded;
-    // Held by the call, so that a voice channel going on beside it neither
-    // loses the filter nor keeps it when this call is over. And until the
-    // call itself says it has ended: its microphone is asked for before it
-    // is shown anywhere, and not every call that ends is reported.
-    if (strong && _filtered.add(session)) {
+    final strong = known && strongNoiseSuppression;
+    // Until the call itself says it has ended: its microphone is asked for
+    // before it is shown anywhere, and not every call that ends is reported.
+    if (known && _open.add(session)) {
       void over() {
-        if (_filtered.remove(session)) {
-          unawaited(NoiseFilter.release(session));
-        }
+        if (_open.remove(session)) unawaited(NoiseFilter.release(session));
       }
 
       late final StreamSubscription<CallState> ended;
@@ -471,7 +468,14 @@ class _CallMediaDevices extends webrtc.MediaDevices {
         unawaited(ended.cancel());
         over();
       }, onDone: over);
+    }
+    // Held by the call, so that a voice channel going on beside it neither
+    // loses the filter nor keeps it when this call is over. A call without
+    // it is known beside the others: see [NoiseFilter.attend].
+    if (strong) {
       await NoiseFilter.hold(session, true);
+    } else if (known) {
+      NoiseFilter.attend(session);
     }
     return _system.getUserMedia(
       directCallConstraints(
