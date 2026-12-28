@@ -118,9 +118,12 @@ class StartingChats extends Notifier<List<StartingChat>> {
   final _making = <String, Future<String>>{};
   final _made = <String, String>{};
 
-  /// Invites that could not be joined, and who they are from. The homeserver
-  /// may do it yet, with only its answer late or lost.
-  final _unjoinable = <String, String>{};
+  /// The invites joined on trying again, and who they are from. It may have
+  /// worked with only the answer late or lost.
+  final _invites = <String, String>{};
+
+  /// The ones of them the homeserver could not join.
+  final _unjoinable = <String>{};
 
   /// The rooms there were before one was first asked for, by person.
   final _roomsBefore = <String, Set<String>>{};
@@ -172,6 +175,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
     _making.clear();
     _made.clear();
     _roomsBefore.clear();
+    _invites.clear();
     _unjoinable.clear();
     _filed.clear();
     _unfiled.clear();
@@ -269,7 +273,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
   String? _there(Client client, StartingChat chat) => [
     client.getDirectChatFromUserId(chat.userId),
     chat.roomId,
-    for (final MapEntry(key: roomId, value: userId) in _unjoinable.entries)
+    for (final MapEntry(key: roomId, value: userId) in _invites.entries)
       if (userId == chat.userId) roomId,
     _lostRoom(client, chat.userId),
   ].nonNulls.where((roomId) => _isIn(client, roomId)).firstOrNull;
@@ -282,11 +286,18 @@ class StartingChats extends Notifier<List<StartingChat>> {
   Future<String?> _invitedTo(Client client, String userId) async {
     final roomId = client.getDirectChatFromUserId(userId);
     if (roomId == null || _isIn(client, roomId)) return roomId;
-    if (_unjoinable.containsKey(roomId)) return null;
+    if (_unjoinable.contains(roomId)) return null;
+    _invites[roomId] = userId;
     try {
       return await client.joinRoom(roomId).timeout(_kCreatePatience);
-    } catch (_) {
-      _unjoinable[roomId] = userId;
+    } catch (error) {
+      // Not when we are the ones out of reach, or were only told to wait.
+      final answered = switch (error) {
+        TimeoutException() => true,
+        MatrixException(:final error) => error != MatrixError.M_LIMIT_EXCEEDED,
+        _ => false,
+      };
+      if (answered) _unjoinable.add(roomId);
       rethrow;
     }
   }

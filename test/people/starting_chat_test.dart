@@ -487,8 +487,12 @@ void main() {
     invited('!theirs:example.org');
     client.refuse
       ..clear()
-      ..['join'] = MatrixException.fromJson({'errcode': 'M_UNKNOWN'});
+      ..['join'] = Exception('offline');
     final retry = find.byKey(const Key('starting_chat_retry'));
+    await tester.tap(retry);
+    await step(tester);
+    expect(client.created, isEmpty);
+    client.refuse['join'] = MatrixException.fromJson({'errcode': 'M_UNKNOWN'});
     await tester.tap(retry);
     await step(tester);
     expect(client.created, isEmpty);
