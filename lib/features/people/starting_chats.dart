@@ -66,6 +66,7 @@ class StartingChat {
     this.avatarMxc,
     this.roomId,
     this.error,
+    this.early,
   });
 
   final String userId;
@@ -82,18 +83,23 @@ class StartingChat {
   /// What stands in for the room id wherever the open room is kept.
   String get id => startingChatId(userId);
 
+  /// What looks like its room, before the homeserver has said so.
+  final String? early;
+
   bool get failed => error != null;
 
   StartingChat _withoutRoom() =>
       StartingChat(userId: userId, name: name, avatarMxc: avatarMxc);
 
-  StartingChat _with({String? roomId, Object? error}) => StartingChat(
-    userId: userId,
-    name: name,
-    avatarMxc: avatarMxc,
-    roomId: roomId ?? this.roomId,
-    error: error,
-  );
+  StartingChat _with({String? roomId, Object? error, String? early}) =>
+      StartingChat(
+        userId: userId,
+        name: name,
+        avatarMxc: avatarMxc,
+        roomId: roomId ?? this.roomId,
+        error: error,
+        early: early,
+      );
 }
 
 /// One account being signed in. What was begun in it goes no further once it
@@ -125,7 +131,7 @@ class _Left {
   final Map<String, String> invites;
   final Map<String, Set<String>> roomsBefore;
   final Map<String, String> filed;
-  final Set<String> unsure;
+  final Map<String, StartingChat> unsure;
   final typed = <String, String>{};
 }
 
@@ -163,12 +169,9 @@ class StartingChats extends Notifier<List<StartingChat>> {
   /// Since when the chat such a room was for is closed.
   final _closed = <String, DateTime>{};
 
-  /// The rooms that are to be encrypted, or may be. Written in before the sync
-  /// says so, a message would go out in the clear.
-  final _unsure = <String>{};
-
-  /// The chats closed before their room was there, by room.
-  final _closedEarly = <String, StartingChat>{};
+  /// The rooms that are to be encrypted, or may be, and the chat they are for.
+  /// Written in before the sync says so, a message would go out in the clear.
+  final _unsure = <String, StartingChat>{};
 
   /// The rooms made without encryption.
   final _plain = <String>{};
@@ -258,7 +261,6 @@ class StartingChats extends Notifier<List<StartingChat>> {
     _waitedFor.clear();
     _closed.clear();
     _unsure.clear();
-    _closedEarly.clear();
     _plain.clear();
     _invites.clear();
     // A room may have been made or joined without its answer getting here.
@@ -321,7 +323,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
           await _invitedTo(client, userId) ??
           await _madeBefore(session, chat);
       if (_gone(session)) return null;
-      final roomId = before ?? await _create(session, userId);
+      final roomId = before ?? await _create(session, chat);
       if (_gone(session)) return null;
       _put(chat._with(roomId: roomId));
       await Future.wait([
@@ -367,15 +369,20 @@ class StartingChats extends Notifier<List<StartingChat>> {
       _invites.remove(roomId);
       _markClosed(_session, userId, roomId);
     }
-    _unsure.removeWhere((roomId) => _isEncryptedHere(client, roomId));
+    _unsure.removeWhere((roomId, _) => _isEncryptedHere(client, roomId));
     // Back in the list for as long as nobody is to write in the room.
-    for (final MapEntry(key: roomId, value: chat) in [
-      ..._closedEarly.entries,
-    ]) {
-      if (!_isIn(client, roomId)) continue;
-      _closedEarly.remove(roomId);
-      if (_unsure.contains(roomId) && _of(chat.userId) == null) {
-        state = [chat, ...state];
+    for (final MapEntry(key: roomId, value: chat) in _unsure.entries) {
+      if (!_isIn(client, roomId) || _of(chat.userId) != null) continue;
+      final error = chat.error ?? TimeoutException(null);
+      state = [chat._with(roomId: roomId, error: error), ...state];
+    }
+    // The sync may bring a room before the homeserver has answered.
+    for (final chat in [...state]) {
+      final early = chat.roomId == null && _making.containsKey(chat.userId)
+          ? _earlyRoom(client, chat.userId)
+          : null;
+      if (chat.early != early) {
+        _put(chat._with(error: chat.error, early: early));
       }
     }
     final now = clock();
@@ -408,7 +415,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
       final there = _there(client, chat);
       if (there == null) continue;
       // Would only fail the same way, and hide that it did.
-      if (_unsure.contains(there)) continue;
+      if (_unsure.containsKey(there)) continue;
       _put(chat._with(roomId: there, error: chat.error));
       unawaited(start(chat.userId));
     }
@@ -513,6 +520,17 @@ class StartingChats extends Notifier<List<StartingChat>> {
     return null;
   }
 
+  /// What looks like the room being made for [userId].
+  String? _earlyRoom(Client client, String userId) {
+    final before = _roomsBefore[userId];
+    if (before == null) return null;
+    for (final room in client.rooms) {
+      if (before.contains(room.id) || !_isIn(client, room.id)) continue;
+      if (_awaitsInvite(client, room.id)) return room.id;
+    }
+    return _lostRoom(client, userId);
+  }
+
   /// Whether the room may be a lost one whose invite is still on its way.
   static bool _awaitsInvite(Client client, String roomId) {
     final room = client.getRoomById(roomId);
@@ -537,8 +555,9 @@ class StartingChats extends Notifier<List<StartingChat>> {
 
   /// As the SDK's `startDirectChat`, which also waits for everything a sync
   /// brings on, such as the device keys of everybody in all rooms.
-  Future<String> _create(_Session session, String userId) async {
+  Future<String> _create(_Session session, StartingChat chat) async {
     final client = session.client;
+    final userId = chat.userId;
     // The answer to an earlier try may have come during any wait.
     if (_made[userId] case final roomId?) return roomId;
     final waiting = _making[userId];
@@ -578,7 +597,11 @@ class StartingChats extends Notifier<List<StartingChat>> {
           .then(
             (roomId) {
               answered();
-              (encrypt ? _unsure : _plain).add(roomId);
+              if (encrypt) {
+                _unsure[roomId] = chat;
+              } else {
+                _plain.add(roomId);
+              }
               _madeRoom(session, userId, roomId);
             },
             onError: (Object error) {
@@ -631,6 +654,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
       unawaited(start(userId));
     } else if (_of(userId) == null) {
       _markClosed(session, userId, roomId);
+      _settle(session.client);
     }
   }
 
@@ -694,7 +718,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
           _kArrivalPatience,
         );
       } on TimeoutException {
-        _unsure.add(roomId);
+        if (_of(userId) case final chat?) _unsure[roomId] = chat;
         rethrow;
       }
     }
@@ -837,10 +861,11 @@ class StartingChats extends Notifier<List<StartingChat>> {
     ref.read(splitViewProvider.notifier).replace(chat.id, null);
     final client = ref.read(clientProvider);
     if (chat.roomId case final roomId?
-        when _unsure.contains(roomId) && !_isEncryptedHere(client, roomId)) {
+        when _unsure.containsKey(roomId) &&
+            _isIn(client, roomId) &&
+            !_isEncryptedHere(client, roomId)) {
       // Stays in the list: as an ordinary room, it could be written in.
-      if (_isIn(client, roomId)) return;
-      _closedEarly[roomId] = chat;
+      return;
     }
     _remove(chat.id);
     if (_roomsBefore.containsKey(chat.userId)) _closed[chat.userId] = clock();
@@ -954,7 +979,8 @@ final startingChatsProvider =
 /// devices of the person may not be known, and it is listed as the chat.
 final startingRoomsProvider = Provider<Map<String, StartingChat>>(
   (ref) => {
-    for (final chat in ref.watch(startingChatsProvider)) ?chat.roomId: chat,
+    for (final chat in ref.watch(startingChatsProvider))
+      ?(chat.roomId ?? chat.early): chat,
   },
 );
 

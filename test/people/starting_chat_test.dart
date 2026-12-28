@@ -242,6 +242,46 @@ void main() {
     expect(container.read(startingRoomsProvider), isEmpty);
   });
 
+  testWidgets('holds back a room made after its chat was closed', (
+    tester,
+  ) async {
+    client
+      ..withKeys.add(_sofia)
+      ..createGate = Completer<void>()
+      ..encryptionGate = Completer<void>();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    await tester.pump(const Duration(seconds: 61));
+    await step(tester);
+    await tester.tap(find.byKey(const Key('starting_chat_close')));
+    await step(tester);
+    client.createGate!.complete();
+    await step(tester);
+    expect(container.read(startingRoomsProvider), contains(_made));
+    client.encryptionGate!.complete();
+    await step(tester);
+    expect(container.read(startingRoomsProvider), isEmpty);
+  });
+
+  testWidgets('holds back a room that comes before the answer', (tester) async {
+    const early = '!early:example.org';
+    client.createGate = Completer<void>();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    client.addRoom(early, creator: client.me).summary = RoomSummary.fromJson({
+      'm.joined_member_count': 1,
+    });
+    client.synced();
+    await step(tester);
+    expect(container.read(startingRoomsProvider), contains(early));
+    client.createGate!.complete();
+    await step(tester);
+    expect(container.read(startingRoomsProvider), isEmpty);
+    expect(container.read(selectedRoomIdProvider), _made);
+  });
+
   testWidgets('opens an unencrypted room without asking about it', (
     tester,
   ) async {
