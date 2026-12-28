@@ -53,10 +53,16 @@ class MessageDrafts extends Notifier<Map<String, String>> {
   /// Called after a successful send.
   void clear(String roomId) => set(roomId, '');
 
-  /// Forgets what was typed for direct chats still being made.
-  void clearStarting() {
-    if (!state.keys.any(isStartingChat)) return;
-    state = {...state}..removeWhere((id, _) => isStartingChat(id));
+  /// Takes out what was typed for direct chats still being made.
+  Map<String, String> takeStarting() {
+    final taken = {
+      for (final MapEntry(:key, :value) in state.entries)
+        if (isStartingChat(key)) key: value,
+    };
+    if (taken.isNotEmpty) {
+      state = {...state}..removeWhere((id, _) => taken.containsKey(id));
+    }
+    return taken;
   }
 
   /// Forgets everything, for when the setting is switched off here.

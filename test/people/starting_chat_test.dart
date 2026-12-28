@@ -711,6 +711,34 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
     await step(tester);
     expect(text.text, 'Hi\nHey');
+    // Nobody was typing in the chat that is gone.
+    expect(text.selection, const TextSelection(baseOffset: 0, extentOffset: 2));
+  });
+
+  testWidgets('typing goes on in the other pane that has the room', (
+    tester,
+  ) async {
+    client.directChatsSync = false;
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    container.read(splitViewProvider.notifier).openBeside(_id);
+    container
+        .read(selectedRoomIdsProvider.notifier)
+        .select(spaceId: kHomeSpaceId, roomId: _made);
+    await step(tester);
+    final field = find.byKey(const Key('composer_field'));
+    await tester.enterText(field, 'Hi');
+    await tester.enterText(find.byKey(_field), 'Hey');
+    await tester.pump(const Duration(seconds: 6));
+    await step(tester);
+    final composer = tester.widget<TextField>(field);
+    expect(composer.controller!.text, 'Hi\nHey');
+    expect(
+      composer.controller!.selection,
+      const TextSelection.collapsed(offset: 6),
+    );
+    expect(composer.focusNode!.hasFocus, isTrue);
   });
 
   testWidgets('keeps the direct chats this device has not heard of', (
@@ -928,10 +956,20 @@ void main() {
     container.read(messageDraftsProvider.notifier)
       ..set(_id, 'Hey')
       ..set(_lenaRoom, 'Hi');
-    container.read(account.notifier).become(FakeMatrixClient());
-    container.read(startingChatsProvider);
+    client.refuse['create'] = FakeMatrixClient.forbidden();
+    await container.read(startingChatsProvider.notifier).start(_sofia);
+    container.read(account.notifier).become(FakeMatrixClient(me: '@b:b.org'));
+    expect(container.read(startingChatsProvider), isEmpty);
     await pumpEventQueue();
     expect(container.read(messageDraftsProvider), {_lenaRoom: 'Hi'});
+
+    container.read(account.notifier).become(client);
+    expect(container.read(startingChatsProvider).single.failed, isTrue);
+    await pumpEventQueue();
+    expect(container.read(messageDraftsProvider), {
+      _lenaRoom: 'Hi',
+      _id: 'Hey',
+    });
   });
 
   testWidgets('closing a failed one takes it away', (tester) async {

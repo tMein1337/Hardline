@@ -399,17 +399,30 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     }
   }
 
-  /// Puts [text] below what is being written, or was before an edit.
-  void _addUnsent(String text) {
+  /// Puts [text] below what is being written, or was before an edit. With a
+  /// [cursor] in it, typing goes on there.
+  void _addUnsent(String text, TextSelection? cursor) {
     String below(String before) => before.isEmpty ? text : '$before\n$text';
     if (_editing) {
       final draft = _stashedDraft = below(_stashedDraft ?? '');
       // This composer may go before the edit ends.
       ref.read(messageDraftsProvider.notifier).set(_scope, draft);
-    } else {
-      _setText(below(_controller.text));
-      _onChanged(_controller.text);
+      return;
     }
+    final before = _controller.value;
+    final after = below(before.text);
+    final start = after.length - text.length;
+    _controller.value = TextEditingValue(
+      text: after,
+      selection: cursor != null && cursor.isValid
+          ? cursor.copyWith(
+              baseOffset: start + cursor.baseOffset,
+              extentOffset: start + cursor.extentOffset,
+            )
+          : before.selection,
+    );
+    _onChanged(after);
+    if (cursor != null) _focus.requestFocus();
   }
 
   /// Puts [text] in at the cursor (or the end), with a space on either side
@@ -921,7 +934,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     ref.listen(roomDraftProvider(_scope), _onDraftChanged);
     ref.listen<ComposerInsertion?>(composerInsertProvider, (_, next) {
       if (next == null || next.roomId != _scope) return;
-      next.unsent ? _addUnsent(next.text) : _insert(next.text);
+      next.unsent ? _addUnsent(next.text, next.cursor) : _insert(next.text);
     });
 
     return UnsavedInput(

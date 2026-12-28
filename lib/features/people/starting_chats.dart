@@ -149,6 +149,10 @@ class StartingChats extends Notifier<List<StartingChat>> {
 
   late _Session _session;
 
+  /// What was left when another account was switched to, by account.
+  final _kept =
+      <String, ({List<StartingChat> chats, Map<String, String> typed})>{};
+
   /// The one after the other: each writes the whole list of direct chats.
   Future<void> _marking = Future.value();
 
@@ -166,6 +170,8 @@ class StartingChats extends Notifier<List<StartingChat>> {
   List<StartingChat> build() {
     // Another account's chats are not this one's.
     final client = ref.watch(clientProvider);
+    final before = stateOrNull;
+    final last = before == null ? null : _session._me;
     final syncs = client.onSync.stream.listen((_) => _settle(client));
     ref.onDispose(syncs.cancel);
     // Signing out of the last account keeps the client for the next one. The
@@ -175,10 +181,17 @@ class StartingChats extends Notifier<List<StartingChat>> {
     }, onError: (_) {});
     ref.onDispose(logins.cancel);
     _session = _Session(client);
-    // Nor is what was typed for them, and the stand-in ids are the same.
+    // Nor is what was typed for them, and the stand-in ids are the same. It is
+    // there again when that account is.
+    final kept = _kept.remove(client.userID);
     scheduleMicrotask(() {
       if (!ref.mounted) return;
-      ref.read(messageDraftsProvider.notifier).clearStarting();
+      final drafts = ref.read(messageDraftsProvider.notifier);
+      final typed = drafts.takeStarting();
+      if (last != null && before != null) {
+        _kept[last] = (chats: before, typed: typed);
+      }
+      kept?.typed.forEach(drafts.set);
       // Nor is one left open, should the session have ended by itself.
       for (final id in {
         ...ref.read(selectedRoomIdsProvider).values,
@@ -204,7 +217,11 @@ class StartingChats extends Notifier<List<StartingChat>> {
     _marking = Future.value();
     _typingIn = _focusNext = null;
     _cursor = _cursorNext = null;
-    return const [];
+    // What was under way ended with the account being left.
+    return [
+      for (final chat in kept?.chats ?? const <StartingChat>[])
+        chat._with(error: chat.error ?? TimeoutException(null)),
+    ];
   }
 
   /// Makes the direct chat with [userId], or goes on with one that failed.
@@ -614,7 +631,12 @@ class StartingChats extends Notifier<List<StartingChat>> {
       // It may hold text the drafts do not know of.
       ref
           .read(composerInsertProvider.notifier)
-          .insert(roomId, typed, unsent: true);
+          .insert(
+            roomId,
+            typed,
+            unsent: true,
+            cursor: _typingIn == id ? _cursor?.call() : null,
+          );
     } else if (typed.isNotEmpty) {
       // The room may have been found in the list and written in already.
       final there = drafts.forRoom(roomId);
