@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mime/mime.dart';
 
+import '../../../core/platform/file_dialog.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/hoverable.dart';
@@ -74,13 +75,15 @@ class _PackEditorState extends ConsumerState<_PackEditor> {
   }
 
   Future<void> _add() async {
-    final files = await openFiles(
-      acceptedTypeGroups: [
-        XTypeGroup(
-          label: l10n.images,
-          extensions: ['png', 'gif', 'webp', 'jpg', 'jpeg'],
-        ),
-      ],
+    final files = await fileDialog(
+      () => openFiles(
+        acceptedTypeGroups: [
+          XTypeGroup(
+            label: l10n.images,
+            extensions: ['png', 'gif', 'webp', 'jpg', 'jpeg'],
+          ),
+        ],
+      ),
     );
     if (files.isEmpty || !mounted) return;
     final client = ref.read(clientProvider);

@@ -20,6 +20,7 @@ import '../spaces/space_summary.dart';
 import '../shell/selection_providers.dart';
 import '../shell/split_view.dart';
 import '../shell/chat_windows.dart';
+import '../shell/window_return.dart';
 import 'desktop_notifications.dart';
 import 'notification_content.dart';
 import 'notification_rules.dart';
@@ -44,6 +45,7 @@ final notificationSinkProvider = Provider<NotificationSink>((ref) {
         return;
       }
       _openRoom(ref, target.roomId);
+      ref.read(windowReturnProvider).write(target.roomId);
       // A chat window may be over the main window, and by the time the
       // notification is clicked it is no longer the one in front.
       if (ref.read(chatWindowsProvider).isNotEmpty) windows.showMain();

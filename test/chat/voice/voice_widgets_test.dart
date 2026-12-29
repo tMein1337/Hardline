@@ -8,7 +8,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/features/activity/activity_navigation.dart';
 import 'package:hardline/features/chat/composer_focus.dart';
-import 'package:hardline/features/chat/jump_answer.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/chat/voice_messages/voice_backends.dart';
 import 'package:hardline/features/chat/voice_messages/voice_playback.dart';
@@ -181,10 +180,9 @@ void main() {
     final bar = find.byKey(const Key('voice_recorder_bar'));
     await tester.tap(find.byKey(const Key('composer_voice')));
     await until(() => bar.evaluate().isNotEmpty);
-    final ref = tester.element(find.byType(MessageComposer)) as WidgetRef;
     container
         .read(composerFocusProvider.notifier)
-        .request(_room, TypingWatch(ref));
+        .request(_room, unless: () => false);
     await tester.pump();
     await tester.pump();
     expect(container.read(composerFocusProvider), isNull);

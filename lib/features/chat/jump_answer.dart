@@ -47,6 +47,9 @@ abstract interface class LiveComposer {
   /// Whether text or a recording is in it.
   bool get hasUnsent;
 
+  /// Whether the caret is in it.
+  bool get focused;
+
   /// Whether the card or page it is on has been closed and is only fading.
   bool get closing;
 
@@ -59,6 +62,19 @@ abstract interface class LiveComposer {
 class LiveComposers {
   final Set<LiveComposer> all = {};
   int touches = 0;
+
+  /// The same for each window.
+  final Map<int?, int> touchesIn = {};
+
+  void touch(int? viewId) {
+    touches++;
+    touchesIn.update(viewId, (n) => n + 1, ifAbsent: () => 1);
+  }
+
+  /// The windows that files are being picked in, once for each file dialog,
+  /// until its files are in the tray. Coming back leaves the caret alone that
+  /// long: it belongs to the composer they are for.
+  final List<int?> picking = [];
 }
 
 final liveComposersProvider = Provider<LiveComposers>((ref) => LiveComposers());

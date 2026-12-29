@@ -8,6 +8,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/platform/file_dialog.dart';
 import '../../common/context_card.dart';
 import '../../phone/phone_layout.dart';
 import '../../../core/app_info.dart';
@@ -103,10 +104,12 @@ class PreviewTemplateSettings extends ConsumerWidget {
   Future<void> _import(BuildContext context, WidgetRef ref) async {
     final notices = Notices.maybeOf(context);
     try {
-      final file = await openFile(
-        acceptedTypeGroups: [
-          XTypeGroup(label: l10n.previewTemplate, extensions: ['json']),
-        ],
+      final file = await fileDialog(
+        () => openFile(
+          acceptedTypeGroups: [
+            XTypeGroup(label: l10n.previewTemplate, extensions: ['json']),
+          ],
+        ),
       );
       if (file == null) return;
       if (await file.length() > kMaxTemplateBytes) {

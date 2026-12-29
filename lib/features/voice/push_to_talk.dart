@@ -73,6 +73,16 @@ int _buttonMaskFor(int key) => switch (key) {
   _ => 0,
 };
 
+/// Whether holding [key] does something to a text field that has the caret:
+/// push to talk only watches the key. The modifiers, the locks, the function
+/// keys and the mouse do nothing there.
+bool pushToTalkTypes(int key) =>
+    key != 0 &&
+    !PushToTalkMouse.isMouse(key) &&
+    !(key >= 0x70 && key <= 0x87) &&
+    !(key >= 0xA0 && key <= 0xA5) &&
+    !const {0x13, 0x14, 0x91}.contains(key);
+
 /// The key, spelled the way it is printed on the keyboard.
 String pushToTalkKeyLabel(int key) {
   if (key == 0) return l10n.notSet;

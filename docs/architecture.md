@@ -107,6 +107,13 @@ The composer often appears only after the chat opens, so the search leaves a
 request that it picks up. The request lapses after five seconds, or once
 somebody types elsewhere.
 
+## Writing after coming back
+
+A window that comes to the front, by Alt+Tab, the taskbar or a notification,
+puts the caret in its chat's composer (`shell/window_return.dart`). Another text
+field, selected text, a dialog, the first-start tour and a call on the stage
+keep the keyboard, and so does a click.
+
 ## Answering after a jump
 
 Picking a message in search (Ctrl+K) also puts the caret in the composer, set

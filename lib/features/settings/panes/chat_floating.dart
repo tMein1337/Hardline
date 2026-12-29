@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../../../core/platform/file_dialog.dart';
 import '../../phone/phone_layout.dart';
 import '../../../theme/theme_context.dart';
 import '../../chat/attachments/media_prefs.dart';
@@ -199,8 +200,8 @@ class KeepOpenedFilesSetting extends ConsumerWidget {
                 ),
                 TextButton(
                   onPressed: () async {
-                    final chosen = await getDirectoryPath(
-                      initialDirectory: folder,
+                    final chosen = await fileDialog(
+                      () => getDirectoryPath(initialDirectory: folder),
                     );
                     if (chosen == null) return;
                     await controller.update(

@@ -8,6 +8,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/platform/file_dialog.dart';
 import '../../phone/phone_layout.dart';
 import '../../../theme/theme_context.dart';
 import '../../chat/attachments/attachment_picker_source.dart';
@@ -249,10 +250,12 @@ class _LinkPreviewSettingsState extends ConsumerState<LinkPreviewSettings> {
   Future<void> _import() async {
     final notices = Notices.maybeOf(context);
     try {
-      final file = await openFile(
-        acceptedTypeGroups: [
-          XTypeGroup(label: l10n.siteGroup, extensions: ['json']),
-        ],
+      final file = await fileDialog(
+        () => openFile(
+          acceptedTypeGroups: [
+            XTypeGroup(label: l10n.siteGroup, extensions: ['json']),
+          ],
+        ),
       );
       if (file == null) return;
       if (await file.length() > kMaxSiteGroupBytes) {

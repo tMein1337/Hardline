@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/core/platform/file_dialog.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/core/storage/account_values.dart';
 import 'package:hardline/features/accounts/account_actions.dart';
@@ -20,6 +21,8 @@ import 'package:hardline/features/shell/chat_windows.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
 import 'package:hardline/features/settings/system/system_prefs.dart';
 import 'package:hardline/features/shell/split_view.dart';
+import 'package:hardline/features/shell/window_return.dart';
+import 'package:hardline/features/chat/composer_focus.dart';
 import 'package:hardline/features/spaces/space_summary.dart';
 import 'package:hardline/features/voice/voice_participants_provider.dart';
 import 'package:hardline/core/util/snapshot_list.dart';
@@ -902,6 +905,158 @@ void main() {
     await tester.pump();
     expect(main.hasPrimaryFocus, isTrue);
   });
+
+  testWidgets(
+    'the window that comes to the front gets the caret',
+    (tester) async {
+      final platform = _FakePlatform();
+      final c = await container(platform);
+      c
+          .read(splitViewProvider.notifier)
+          .open(spaceId: kOtherRoomsId, roomId: _a);
+      final sub = c.listen(windowReturnProvider, (_, _) {});
+      addTearDown(sub.close);
+      await tester.runAsync(
+        () => c.read(chatWindowsProvider.notifier).open(_b, roomName: 'Bravo'),
+      );
+      String? asked() => c.read(composerFocusProvider)?.roomId;
+
+      platform.mainHandler!(0, active: false, visible: true);
+      platform.activate(1, true);
+      await tester.pump();
+      expect(asked(), _b);
+      c.read(composerFocusProvider.notifier).clear();
+      platform.activate(1, false);
+      expect(asked(), isNull);
+      platform.mainHandler!(0, active: true, visible: true);
+      await tester.pump();
+      expect(asked(), _a);
+
+      // Clicked in while the chat window is still in front: the click decides.
+      c.read(composerFocusProvider.notifier).clear();
+      platform.mainHandler!(0, active: false, visible: true);
+      platform.activate(1, true);
+      await tester.pump();
+      c.read(composerFocusProvider.notifier).clear();
+      await tester.tapAt(Offset.zero);
+      platform.activate(1, false);
+      platform.mainHandler!(0, active: true, visible: true);
+      await tester.pump();
+      expect(asked(), isNull);
+
+      // With only the note about its window there, nothing is written in.
+      c.read(composerFocusProvider.notifier).clear();
+      c
+          .read(selectedRoomIdsProvider.notifier)
+          .select(spaceId: kOtherRoomsId, roomId: _b);
+      platform.mainHandler!(0, active: false, visible: true);
+      platform.mainHandler!(0, active: true, visible: true);
+      await tester.pump();
+      expect(asked(), isNull);
+
+      // A file dialog of the chat window belongs to the main one on Windows.
+      platform.mainHandler!(0, active: false, visible: true);
+      platform.activate(1, true);
+      await tester.pump();
+      c.read(composerFocusProvider.notifier).clear();
+      platform.calls.clear();
+      final dialog = Completer<void>();
+      final done = fileDialog(() => dialog.future);
+      platform.activate(1, false);
+      platform.mainHandler!(0, active: true, visible: true);
+      await tester.pump();
+      expect(asked(), isNull);
+      dialog.complete();
+      await done;
+      expect(platform.calls, ['show 1']);
+      final back = c.read(windowReturnProvider);
+      // On its way to the front, which takes a moment.
+      expect(back.inFront(1), isFalse);
+      var waited = false;
+      unawaited(back.broughtBack().then((_) => waited = true));
+      await tester.pump();
+      expect(waited, isFalse);
+      platform.mainHandler!(0, active: false, visible: true);
+      platform.activate(1, true);
+      await tester.pump();
+      expect(waited, isTrue);
+      expect(back.inFront(1), isTrue);
+      platform.activate(1, false);
+      platform.mainHandler!(0, active: true, visible: true);
+      await tester.pump();
+      expect(back.inFront(1), isFalse);
+
+      // Each of two dialogs brings it back.
+      platform.mainHandler!(0, active: false, visible: true);
+      platform.activate(1, true);
+      await tester.pump();
+      platform.calls.clear();
+      final two = [Completer<void>(), Completer<void>()];
+      final both = [for (final one in two) fileDialog(() => one.future)];
+      for (var i = 1; i >= 0; i--) {
+        platform.activate(1, false);
+        platform.mainHandler!(0, active: true, visible: true);
+        two[i].complete();
+        await both[i];
+        platform.mainHandler!(0, active: false, visible: true);
+        platform.activate(1, true);
+        await tester.pump();
+      }
+      expect(platform.calls, ['show 1', 'show 1']);
+
+      // One forgotten in the main window does not stand in for a later one.
+      platform.calls.clear();
+      final old = Completer<void>(), later = Completer<void>();
+      final oldDone = fileDialog(() => old.future);
+      platform.activate(1, false);
+      platform.mainHandler!(0, active: true, visible: true);
+      await tester.tapAt(Offset.zero);
+      platform.mainHandler!(0, active: false, visible: true);
+      platform.activate(1, true);
+      await tester.pump();
+      final laterDone = fileDialog(() => later.future);
+      platform.activate(1, false);
+      platform.mainHandler!(0, active: true, visible: true);
+      old.complete();
+      await oldDone;
+      expect(platform.calls, isEmpty);
+      later.complete();
+      await laterDone;
+      expect(platform.calls, ['show 1']);
+
+      // But not over somebody who writes in the main window by then.
+      platform.mainHandler!(0, active: false, visible: true);
+      platform.activate(1, true);
+      await tester.pump();
+      platform.calls.clear();
+      final open = Completer<void>();
+      final closed = fileDialog(() => open.future);
+      platform.activate(1, false);
+      platform.mainHandler!(0, active: true, visible: true);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+      open.complete();
+      await closed;
+      expect(platform.calls, isEmpty);
+
+      // Closing its window puts it back there, ready to write in.
+      c
+          .read(selectedRoomIdsProvider.notifier)
+          .select(spaceId: kOtherRoomsId, roomId: _a);
+      platform.mainHandler!(0, active: false, visible: true);
+      platform.activate(1, true);
+      await tester.pump();
+      c.read(composerFocusProvider.notifier).clear();
+      c.read(chatWindowsProvider.notifier).bringBack(1);
+      await tester.pump();
+      // It is still behind, or in the tray.
+      expect(asked(), isNull);
+      platform.mainHandler!(0, active: true, visible: true);
+      await tester.pump();
+      expect(asked(), _b);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
 
   testWidgets('"this room" in a chat window is its own room', (tester) async {
     final platform = _FakePlatform();

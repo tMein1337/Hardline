@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../overlay/overlay_channel.dart';
 import '../overlay/overlay_provider.dart';
 import 'call_controller_provider.dart';
+import 'livekit_call_controller.dart';
 import 'push_to_talk.dart';
 import 'voice_prefs_controller.dart';
 
@@ -30,6 +31,20 @@ class ChannelPushToTalkSource implements PushToTalkSource {
   @override
   Future<void> dispose() async {}
 }
+
+/// Whether push to talk is in use with a key that would be typed: a text field
+/// then takes no caret that nobody asked for.
+final pushToTalkTypesProvider = Provider<bool Function()>(
+  (ref) => () {
+    final prefs = ref.read(voicePrefsProvider);
+    return prefs.pushToTalk &&
+        pushToTalkTypes(prefs.pushToTalkKey) &&
+        const {
+          CallStatus.joining,
+          CallStatus.connected,
+        }.contains(ref.read(callControllerProvider).status);
+  },
+);
 
 /// Watches the push-to-talk key while it is wanted.
 ///

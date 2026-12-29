@@ -122,7 +122,9 @@ void _run(BuildContext context, WidgetRef ref, SearchAction action) {
   final typing = TypingWatch(ref);
   void write(String roomId) {
     if (isPhoneLayout(context)) return;
-    ref.read(composerFocusProvider.notifier).request(roomId, typing);
+    ref
+        .read(composerFocusProvider.notifier)
+        .request(roomId, unless: () => typing.movedOn);
   }
 
   switch (action) {

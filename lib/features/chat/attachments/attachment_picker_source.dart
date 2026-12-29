@@ -15,6 +15,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import '../../../l10n/l10n.dart';
+import '../../../core/platform/file_dialog.dart';
 import '../../../core/platform/browser.dart'
     if (dart.library.js_interop) '../../../core/platform/browser_web.dart'
     show downloadBytes;
@@ -25,7 +26,7 @@ import 'attachment_staging.dart' show stagePicked;
 /// Files rather than paths: in a browser a picked file has no path, only a
 /// `blob:` address that dart:io cannot open.
 Future<List<XFile>> pickAttachments({bool media = false}) =>
-    media ? _openMedia() : openFiles();
+    fileDialog(media ? _openMedia : openFiles);
 
 /// The file dialog for photos and videos, with "All files" still on offer
 /// in the type list.
@@ -48,13 +49,15 @@ Future<List<XFile>> _openMedia() => openFiles(
 /// homeserver rejects a non-image avatar after the upload has already happened —
 /// filtering here turns that into a dialog that simply does not offer the file.
 Future<String?> pickImagePath() async {
-  final file = await openFile(
-    acceptedTypeGroups: [
-      XTypeGroup(
-        label: l10n.images,
-        extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'],
-      ),
-    ],
+  final file = await fileDialog(
+    () => openFile(
+      acceptedTypeGroups: [
+        XTypeGroup(
+          label: l10n.images,
+          extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'],
+        ),
+      ],
+    ),
   );
   return file?.path;
 }
@@ -65,13 +68,15 @@ Future<String?> pickImagePath() async {
 /// [writeChosenFile] and [writeChosenText] turn into a download of that name.
 Future<String?> chooseSaveLocation({required String suggestedName}) async {
   if (kIsWeb) return suggestedName;
-  final location = await getSaveLocation(
-    suggestedName: suggestedName,
-    // Windows only appends an extension when a type group declares one, so a
-    // file saved as "report" becomes "report.pdf" instead of extensionless.
-    // Extensions must be bare here — a leading dot makes IFileSaveDialog
-    // produce "report..pdf".
-    acceptedTypeGroups: _typeGroupFor(suggestedName),
+  final location = await fileDialog(
+    () => getSaveLocation(
+      suggestedName: suggestedName,
+      // Windows only appends an extension when a type group declares one, so a
+      // file saved as "report" becomes "report.pdf" instead of extensionless.
+      // Extensions must be bare here — a leading dot makes IFileSaveDialog
+      // produce "report..pdf".
+      acceptedTypeGroups: _typeGroupFor(suggestedName),
+    ),
   );
   return location?.path;
 }

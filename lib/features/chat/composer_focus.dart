@@ -3,16 +3,23 @@
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'jump_answer.dart';
-
 /// "Put the caret into the composer of this room, once it is there."
 class ComposerFocusRequest {
-  ComposerFocusRequest(this.roomId, this.typing) : _at = DateTime.now();
+  ComposerFocusRequest(
+    this.roomId, {
+    required this.unless,
+    this.returning = false,
+  }) : _at = DateTime.now();
 
   final String roomId;
 
-  /// Since the room was picked: whoever types elsewhere keeps the caret.
-  final TypingWatch typing;
+  /// Asked when the composer is about to take the caret: whether to leave it
+  /// where it is after all, for instance with somebody typing.
+  final bool Function() unless;
+
+  /// Whether nobody picked the room: its window came to the front.
+  final bool returning;
+
   final DateTime _at;
 
   /// Whether the chat came long after it was asked for, for instance because
@@ -26,8 +33,27 @@ class ComposerFocus extends Notifier<ComposerFocusRequest?> {
   @override
   ComposerFocusRequest? build() => null;
 
-  void request(String roomId, TypingWatch typing) =>
-      state = ComposerFocusRequest(roomId, typing);
+  /// When a window of the app last came to the front, or a file dialog over
+  /// it closed.
+  DateTime? get returnedAt => _returnedAt;
+  DateTime? _returnedAt;
+  set returnedAt(DateTime? value) {
+    _returnedAt = value;
+    returnedTo = null;
+  }
+
+  /// The scope of the composer that got the caret by that, if one did.
+  String? returnedTo;
+
+  void request(
+    String roomId, {
+    required bool Function() unless,
+    bool returning = false,
+  }) => state = ComposerFocusRequest(
+    roomId,
+    unless: unless,
+    returning: returning,
+  );
 
   void clear() => state = null;
 }
