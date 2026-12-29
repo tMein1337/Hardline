@@ -302,22 +302,52 @@ void main() {
     tester,
   ) async {
     const early = '!early:example.org';
-    client.createGate = Completer<void>();
+    client.refuse['create'] = Exception('504');
     await pump(tester);
     unawaited(message(tester));
     await step(tester);
     client.addRoom(early, creator: client.me).summary = RoomSummary.fromJson({
       'm.joined_member_count': 1,
     });
-    await tester.pump(const Duration(seconds: 61));
     client.synced();
+    await step(tester);
+    client.joinedOnServer = [early];
+    // Trying again does not let go of it.
+    await tester.tap(find.byKey(const Key('starting_chat_retry')));
+    await tester.pump();
+    expect(container.read(startingRoomsProvider), contains(early));
+    await tester.pump(const Duration(seconds: 31));
     await step(tester);
     await tester.tap(find.byKey(const Key('starting_chat_close')));
     await step(tester);
+    client.synced();
+    await step(tester);
     expect(container.read(selectedRoomIdProvider), isNull);
     expect(container.read(startingRoomsProvider), contains(early));
-    client.createGate!.complete();
+    // But not for good.
+    container.read(startingChatsProvider.notifier).clock = () =>
+        DateTime.now().add(const Duration(minutes: 6));
+    client.synced();
     await step(tester);
+    expect(container.read(startingChatsProvider), isEmpty);
+  });
+
+  testWidgets("does not hold back another person's room", (tester) async {
+    client.refuse['create'] = Exception('504');
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    client.addRoom('!lenas:example.org', creator: client.me).summary =
+        RoomSummary.fromJson({'m.joined_member_count': 1});
+    client.accountData['m.direct'] = BasicEvent(
+      type: 'm.direct',
+      content: {
+        _lena: [_lenaRoom, '!lenas:example.org'],
+      },
+    );
+    client.synced();
+    await step(tester);
+    expect(container.read(startingRoomsProvider), isEmpty);
   });
 
   testWidgets('opens an unencrypted room without asking about it', (

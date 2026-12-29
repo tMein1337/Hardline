@@ -91,15 +91,23 @@ class StartingChat {
   StartingChat _withoutRoom() =>
       StartingChat(userId: userId, name: name, avatarMxc: avatarMxc);
 
-  StartingChat _with({String? roomId, Object? error, String? early}) =>
-      StartingChat(
-        userId: userId,
-        name: name,
-        avatarMxc: avatarMxc,
-        roomId: roomId ?? this.roomId,
-        error: error,
-        early: early,
-      );
+  StartingChat _with({String? roomId, Object? error}) => StartingChat(
+    userId: userId,
+    name: name,
+    avatarMxc: avatarMxc,
+    roomId: roomId ?? this.roomId,
+    error: error,
+    early: early,
+  );
+
+  StartingChat _withEarly(String? early) => StartingChat(
+    userId: userId,
+    name: name,
+    avatarMxc: avatarMxc,
+    roomId: roomId,
+    error: error,
+    early: early,
+  );
 }
 
 /// One account being signed in. What was begun in it goes no further once it
@@ -298,6 +306,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
     if (_running[userId] case final running?) return running;
     // From an earlier chat with the same person.
     _became.remove(startingChatId(userId));
+    _closed.remove(userId);
     final before = _of(userId);
     final chat =
         before?._with() ??
@@ -382,22 +391,22 @@ class StartingChats extends Notifier<List<StartingChat>> {
           ? _earlyRoom(client, chat.userId)
           : null;
       if (chat.early != early) {
-        _put(chat._with(error: chat.error, early: early));
+        _put(chat._withEarly(early));
       }
     }
     final now = clock();
     // Made after its chat was closed, with the answer lost.
     for (final userId in [..._roomsBefore.keys]) {
-      if (_of(userId) != null) {
-        _closed.remove(userId);
-        continue;
-      }
+      final chat = _of(userId);
+      if (chat != null && !_closed.containsKey(userId)) continue;
       final since = _closed[userId] ??= now;
       if (now.difference(since) > _kLostPatience) {
         _roomsBefore.remove(userId);
         _closed.remove(userId);
+        if (chat != null) _remove(chat.id);
         continue;
       }
+      if (chat != null) continue;
       if (_lostRoom(client, userId) case final roomId?) {
         _roomsBefore.remove(userId);
         _closed.remove(userId);
@@ -526,7 +535,12 @@ class StartingChats extends Notifier<List<StartingChat>> {
     if (before == null) return null;
     for (final room in client.rooms) {
       if (before.contains(room.id) || !_isIn(client, room.id)) continue;
+      final other = room.directChatMatrixID ?? _filed[room.id];
       if (_awaitsInvite(client, room.id) &&
+          (other == null || other == userId) &&
+          !_became.containsValue(room.id) &&
+          !_made.containsValue(room.id) &&
+          state.every((chat) => chat.roomId != room.id) &&
           (_making.containsKey(userId) || !room.encrypted)) {
         return room.id;
       }
@@ -880,6 +894,8 @@ class StartingChats extends Notifier<List<StartingChat>> {
         when (roomId == chat.early || _unsure.containsKey(roomId)) &&
             _isIn(client, roomId) &&
             !_isEncryptedHere(client, roomId)) {
+      // But not for good, when it is only taken for the room.
+      if (chat.roomId == null) _closed[chat.userId] = clock();
       return;
     }
     _remove(chat.id);
