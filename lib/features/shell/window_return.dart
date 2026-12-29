@@ -354,7 +354,9 @@ class WindowReturn {
       WidgetsBinding.instance.endOfFrame.then((_) {
         if (!_ref.mounted) return;
         final chats = _ref.read(startingChatsProvider.notifier);
-        if (chats.becameOf(shown) case final room?) {
+        if (chats.becameOf(shown) != null) {
+          final room = _roomIn(viewId);
+          if (room == null || _askedInSearch(room)) return;
           _request(room, viewId, presses, over: over);
         } else if (!_leaveCaret(viewId, presses, over: over)) {
           chats.focusNow(shown!, now: true);

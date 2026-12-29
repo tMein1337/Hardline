@@ -17,6 +17,7 @@ import 'package:hardline/features/people/starting_chats.dart';
 import 'package:hardline/features/chat/message_drafts.dart';
 import 'package:hardline/features/activity/activity_navigation.dart';
 import 'package:hardline/features/chat/attachments/attachment_limits.dart';
+import 'package:hardline/features/chat/chat_prefs.dart';
 import 'package:hardline/features/chat/composer_focus.dart';
 import 'package:hardline/features/chat/widgets/composer_card.dart';
 import 'package:hardline/features/chat/composer_target.dart';
@@ -943,6 +944,39 @@ void main() {
           comeBack(tester);
           await settle();
           expect(early().hasPrimaryFocus, isTrue);
+          // An Enter still held makes no new lines, one pressed later does.
+          await container
+              .read(chatPrefsProvider.notifier)
+              .update((p) => p.copyWith(ctrlEnterSends: true));
+          bool handled(KeyEvent event) =>
+              early().ancestors
+                  .firstWhere((node) => node.onKeyEvent != null)
+                  .onKeyEvent!(early(), event) ==
+              KeyEventResult.handled;
+          const down = KeyDownEvent(
+            physicalKey: PhysicalKeyboardKey.enter,
+            logicalKey: LogicalKeyboardKey.enter,
+            timeStamp: Duration.zero,
+          );
+          expect(handled(down), isTrue);
+          expect(
+            handled(
+              const KeyRepeatEvent(
+                physicalKey: PhysicalKeyboardKey.enter,
+                logicalKey: LogicalKeyboardKey.enter,
+                timeStamp: Duration.zero,
+              ),
+            ),
+            isTrue,
+          );
+          handled(
+            const KeyUpEvent(
+              physicalKey: PhysicalKeyboardKey.enter,
+              logicalKey: LogicalKeyboardKey.enter,
+              timeStamp: Duration.zero,
+            ),
+          );
+          expect(handled(down), isFalse);
           // Its room is there just as somebody comes back.
           early().unfocus();
           await settle();

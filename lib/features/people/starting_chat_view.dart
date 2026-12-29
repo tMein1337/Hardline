@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
 import '../../theme/theme_context.dart';
+import '../chat/composer_focus.dart';
 import '../chat/chat_prefs.dart';
 import '../chat/message_drafts.dart';
 import '../chat/widgets/composer_card.dart';
@@ -283,8 +284,30 @@ class _ComposerState extends ConsumerState<_Composer> {
     super.dispose();
   }
 
+  /// The [ComposerFocus.returnedAt] since when a key was pressed here.
+  DateTime? _pressedSince;
+
+  /// Whether an Enter is down that may be held since before coming back, see
+  /// the chat's own composer. Here it only ever makes new lines.
+  bool _heldEnter = false;
+
   /// The keys that send in the chat's own composer do nothing yet.
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event is KeyDownEvent && !event.synthesized) {
+      final returnedAt = ref.read(composerFocusProvider.notifier).returnedAt;
+      _heldEnter =
+          event.logicalKey == LogicalKeyboardKey.enter &&
+          !HardwareKeyboard.instance.isShiftPressed &&
+          returnedAt != null &&
+          returnedAt != _pressedSince &&
+          DateTime.now().difference(returnedAt) <
+              const Duration(milliseconds: 1200);
+      _pressedSince = returnedAt;
+    }
+    if (_heldEnter && event.logicalKey == LogicalKeyboardKey.enter) {
+      if (event is KeyUpEvent) _heldEnter = false;
+      return KeyEventResult.handled;
+    }
     if (event is KeyUpEvent || event.logicalKey != LogicalKeyboardKey.enter) {
       return KeyEventResult.ignored;
     }
