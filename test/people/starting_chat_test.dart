@@ -1000,6 +1000,38 @@ void main() {
     expect(container.read(messageDraftsProvider), {_made: 'Hey'});
   });
 
+  testWidgets('typing does not go on in an edit left open in the room', (
+    tester,
+  ) async {
+    client.directChatsSync = false;
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    container
+        .read(composerTargetsProvider.notifier)
+        .edit(
+          Event(
+            type: EventTypes.Message,
+            content: {'msgtype': 'm.text', 'body': 'Old'},
+            eventId: r'$old',
+            senderId: client.me,
+            originServerTs: DateTime(2026),
+            room: client.getRoomById(_made)!,
+          ),
+          text: 'Old',
+        );
+    await step(tester);
+    await tester.enterText(find.byKey(_field), 'Hey');
+    await tester.pump(const Duration(seconds: 6));
+    await step(tester);
+    final composer = tester.widget<TextField>(
+      find.byKey(const Key('composer_field')),
+    );
+    expect(composer.controller!.text, 'Old');
+    expect(composer.focusNode!.hasFocus, isFalse);
+    expect(container.read(messageDraftsProvider), {_made: 'Hey'});
+  });
+
   testWidgets('keeps the direct chats this device has not heard of', (
     tester,
   ) async {

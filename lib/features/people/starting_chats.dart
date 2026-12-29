@@ -12,6 +12,7 @@ import '../../core/providers/injected_providers.dart';
 import '../../core/util/display_name.dart';
 import '../../l10n/l10n.dart';
 import '../chat/composer_insert.dart';
+import '../chat/composer_target.dart';
 import '../chat/jump_answer.dart';
 import '../chat/message_drafts.dart';
 import '../shell/chat_windows.dart';
@@ -877,7 +878,10 @@ class StartingChats extends Notifier<List<StartingChat>> {
       drafts.set(roomId, there.isEmpty ? typed : '$there\n$typed');
     }
     drafts.clear(id);
-    if (_typingIn == id && !composing) {
+    // Typing on in an edit left open there would change the old message.
+    if (_typingIn == id &&
+        !composing &&
+        ref.read(composerTargetProvider(roomId)) is! EditTarget) {
       _focusNext = roomId;
       // Counted from the end: something may be above it by now.
       final below = drafts.forRoom(roomId).length - typed.length;
