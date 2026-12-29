@@ -380,6 +380,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
       (roomId, _) =>
           client.getRoomById(roomId)?.membership != Membership.invite,
     );
+    _dropGroups(client);
     // Joined after its chat was closed.
     for (final MapEntry(key: roomId, value: userId) in [..._invites.entries]) {
       if (!_isIn(client, roomId) || _of(userId) != null) continue;
@@ -476,7 +477,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
     if ((_refusals[roomId] ?? 0) > 1) return null;
     _invites[roomId] = userId;
     try {
-      return await client.joinRoom(roomId).timeout(_kCreatePatience);
+      await client.joinRoom(roomId).timeout(_kCreatePatience);
     } catch (error) {
       // Not when we are known to be out of reach, or were only told to wait.
       // A timeout counts, though it may be ours: it is also all there is to
@@ -491,7 +492,18 @@ class StartingChats extends Notifier<List<StartingChat>> {
       if (answered) _refusals.update(roomId, (n) => n + 1, ifAbsent: () => 1);
       rethrow;
     }
+    await _until(client, () => _isIn(client, roomId), _kArrivalPatience);
+    _dropGroups(client);
+    return _invites.containsKey(roomId) ? roomId : null;
   }
+
+  /// Some clients call the invite to a chat with several people a direct one,
+  /// which only shows once it is joined. It is not the chat with one of them.
+  void _dropGroups(Client client) => _invites.removeWhere((roomId, _) {
+    final room = client.getRoomById(roomId);
+    return room?.membership == Membership.join &&
+        (_people(room!) > 2 || isGroupChat(room));
+  });
 
   /// The room an earlier try has made for [chat], unless it was left.
   Future<String?> _madeBefore(_Session session, StartingChat chat) async {
@@ -668,6 +680,8 @@ class StartingChats extends Notifier<List<StartingChat>> {
               if (error is MatrixException &&
                   error.error != MatrixError.M_UNKNOWN) {
                 answered();
+                // A room made elsewhere is not to be encrypted.
+                if (first && !_gone(session)) _sealed.remove(userId);
               }
             },
           )
@@ -908,6 +922,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
   }
 
   void _handOver(String id, String roomId) {
+    _sealed.removeWhere((userId, _) => startingChatId(userId) == id);
     final drafts = ref.read(messageDraftsProvider.notifier);
     final typed = drafts.forRoom(id);
     // Not counting the preview of the search, which is soon gone.

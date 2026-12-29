@@ -11,6 +11,7 @@ import '../../activity/activity_navigation.dart';
 import '../highlight_provider.dart';
 import '../../common/context_card.dart';
 import '../../../core/util/display_name.dart';
+import '../../people/starting_chats.dart';
 import '../../rooms/room_widgets/room_widgets_dialog.dart';
 import '../../voice/direct_calls/direct_calls.dart';
 import '../devtools/devtools_dialog.dart';
@@ -134,6 +135,11 @@ Future<void> _ring(
   required bool video,
 }) async {
   final notices = Notices.maybeOf(host);
+  // May not be known to be encrypted yet.
+  if (ref.read(startingRoomsProvider).containsKey(room.id)) {
+    notices?.info(l10n.startingChat);
+    return;
+  }
   try {
     await ref.read(directCallsProvider).start(room, userId, video: video);
   } catch (error) {

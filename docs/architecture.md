@@ -227,7 +227,8 @@ when the room is ready (`people/starting_chats.dart`).
   the room with the chat.
 - **Nobody writes in the room before it is ready.** The sync can bring it before
   its encryption state, and a message would then go out in the clear. Every way
-  to send into a room has to leave out `startingRoomsProvider`.
+  to send into a room or call there has to leave out `startingRoomsProvider`;
+  only the developer tools do not.
 - **A lost answer is not a refusal.** The room may exist, and a second one means
   a second invite. Trying again first looks for a room that was not there
   before.

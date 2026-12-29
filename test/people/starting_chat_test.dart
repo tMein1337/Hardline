@@ -1356,6 +1356,44 @@ void main() {
     expect(container.read(selectedRoomIdProvider), _made);
   });
 
+  testWidgets('does not take the invite to a group for the chat', (
+    tester,
+  ) async {
+    const group = '!group:example.org';
+    await pump(tester);
+    invited(group);
+    client.getRoomById(group)!.summary = RoomSummary.fromJson({
+      'm.joined_member_count': 3,
+    });
+    await message(tester);
+    await step(tester);
+    expect(container.read(selectedRoomIdProvider), _made);
+    expect(client.directChats[_sofia], [_made]);
+  });
+
+  testWidgets('encrypts no room made elsewhere after a refusal', (
+    tester,
+  ) async {
+    const elsewhere = '!elsewhere:example.org';
+    client
+      ..withKeys.add(_sofia)
+      ..refuse['create'] = FakeMatrixClient.forbidden();
+    await pump(tester);
+    await message(tester);
+    await step(tester);
+    client.addRoom(elsewhere, creator: client.me, members: [_sofia]);
+    client.accountData['m.direct'] = BasicEvent(
+      type: 'm.direct',
+      content: {
+        _sofia: [elsewhere],
+      },
+    );
+    client.synced();
+    await step(tester);
+    expect(container.read(selectedRoomIdProvider), elsewhere);
+    expect(client.getRoomById(elsewhere)!.encrypted, isFalse);
+  });
+
   testWidgets('holds back an invite joined before the answer', (tester) async {
     const theirs = '!theirs:example.org';
     client.joinGate = Completer<void>();
