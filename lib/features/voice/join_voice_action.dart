@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../people/starting_chats.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../theme/theme_context.dart';
 import '../common/notice.dart';
@@ -63,6 +64,13 @@ Future<void> joinVoiceCall(
       debugPrint('[voice] enabling calls failed: $error\n$stack');
       return;
     }
+  }
+
+  // A direct chat still being made may not be known to be encrypted yet, and
+  // the call would stay unencrypted.
+  if (providers.read(startingRoomsProvider).containsKey(roomId)) {
+    if (host.mounted) Notices.maybeOf(host)?.info(l10n.startingChat);
+    return;
   }
 
   await providers.read(callControllerProvider).join(roomId);

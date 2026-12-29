@@ -141,7 +141,7 @@ class _Left {
   final Map<String, Set<String>> roomsBefore;
   final Map<String, String> filed;
   final Map<String, StartingChat> unsure;
-  final Set<String> sealed;
+  final Map<String, StartingChat> sealed;
   final typed = <String, String>{};
 }
 
@@ -183,8 +183,8 @@ class StartingChats extends Notifier<List<StartingChat>> {
   /// Written in before the sync says so, a message would go out in the clear.
   final _unsure = <String, StartingChat>{};
 
-  /// The rooms made to be encrypted.
-  final _sealed = <String>{};
+  /// The chats an encrypted room was asked for, by person.
+  final _sealed = <String, StartingChat>{};
 
   /// The rooms made without encryption.
   final _plain = <String>{};
@@ -425,6 +425,14 @@ class StartingChats extends Notifier<List<StartingChat>> {
         continue;
       }
       if (chat != null) continue;
+      if (_sealed[userId] case final asked?) {
+        final early = _earlyRoom(client, userId);
+        if (early != null && !_isEncryptedHere(client, early)) {
+          final error = asked.error ?? TimeoutException(null);
+          state = [asked._with(error: error)._withEarly(early), ...state];
+          continue;
+        }
+      }
       if (_lostRoom(client, userId) case final roomId?) {
         _roomsBefore.remove(userId);
         _closed.remove(userId);
@@ -584,6 +592,10 @@ class StartingChats extends Notifier<List<StartingChat>> {
     return room != null && _mayBeOurs(room) && _people(room) < 2;
   }
 
+  static bool _isOurs(Client client, String roomId) =>
+      client.getRoomById(roomId)?.getState(EventTypes.RoomCreate)?.senderId ==
+      client.userID;
+
   static bool _mayBeOurs(Room room) =>
       room.getState(EventTypes.RoomCreate)?.senderId == room.client.userID &&
       room.getState(EventTypes.RoomName) == null &&
@@ -619,6 +631,11 @@ class StartingChats extends Notifier<List<StartingChat>> {
       if (encrypt) unawaited(_learnKeys(client, userId));
       final first = !_roomsBefore.containsKey(userId);
       if (first) _waitedFor.remove(userId);
+      if (encrypt) {
+        _sealed[userId] = chat;
+      } else {
+        _sealed.remove(userId);
+      }
       _roomsBefore[userId] ??= {for (final room in client.rooms) room.id};
       made = _making[userId] = client.createRoom(
         invite: [userId],
@@ -686,15 +703,12 @@ class StartingChats extends Notifier<List<StartingChat>> {
     if (_gone(session)) {
       // For when the account it was made in is there again, or if it is.
       final left = _kept[session._me];
-      final (made, unsure, sealed) = identical(session, _session)
-          ? (_made, _unsure, _sealed)
-          : (left?.made, left?.unsure, left?.sealed);
+      final (made, unsure) = identical(session, _session)
+          ? (_made, _unsure)
+          : (left?.made, left?.unsure);
       if (made != null) {
         made[userId] = roomId;
-        if (encrypted) {
-          unsure?[roomId] = asked;
-          sealed?.add(roomId);
-        }
+        if (encrypted) unsure?[roomId] = asked;
         return;
       }
       if (_gone(_session) || _session._me != session._me) return;
@@ -702,7 +716,6 @@ class StartingChats extends Notifier<List<StartingChat>> {
     }
     if (encrypted) {
       _unsure[roomId] = asked;
-      _sealed.add(roomId);
     } else {
       _plain.add(roomId);
     }
@@ -774,7 +787,9 @@ class StartingChats extends Notifier<List<StartingChat>> {
     // go out in the clear.
     if (!_isEncryptedHere(client, roomId)) {
       if (!await _isEncrypted(client, roomId) &&
-          !(_sealed.contains(roomId) && await _encrypt(client, roomId))) {
+          !(_sealed.containsKey(userId) &&
+              _isOurs(client, roomId) &&
+              await _encrypt(client, roomId))) {
         _unsure.remove(roomId);
         _plain.add(roomId);
         return;
