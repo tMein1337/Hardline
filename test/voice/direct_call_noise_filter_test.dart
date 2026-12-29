@@ -130,6 +130,25 @@ void main() {
     expect(switched, [true, false]);
   });
 
+  testWidgets('a call whose setup failed without ending does not keep it', (
+    tester,
+  ) async {
+    // Registered, then abandoned by the SDK: it never ends and never gets a
+    // microphone.
+    await calls.registerListeners(session());
+    final call = session();
+    await calls.registerListeners(call);
+    await calls.mediaDevices.getUserMedia(asked);
+    expect(switched, [true]);
+
+    call.setCallState(CallState.kEnded);
+    await tester.pump();
+    expect(switched, [true]);
+
+    await tester.pump(const Duration(seconds: 11));
+    expect(switched, [true, false]);
+  });
+
   test(
     'a call over before its microphone is asked for takes nothing',
     () async {
