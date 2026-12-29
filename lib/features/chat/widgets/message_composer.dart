@@ -315,7 +315,10 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   String get scope => _scope;
 
   @override
-  bool get hasUnsent => _controller.text.trim().isNotEmpty || _voice.isActive;
+  bool get hasUnsent =>
+      _controller.text.trim().isNotEmpty ||
+      _voice.isActive ||
+      _waitingVoice != null;
 
   @override
   bool get focused => _focus.hasFocus;
@@ -351,7 +354,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   /// the settings say otherwise, but neither an edit nor a recording, nor
   /// what is being got ready to send.
   bool get _unsaved {
-    if (_recordingVoice || _sending) return true;
+    if (_recordingVoice || _sending || _waitingVoice != null) return true;
     var draft = _controller.text;
     if (ref.read(composerTargetProvider(_scope)) case EditTarget(:final text)) {
       if (_controller.text != text) return true;
@@ -642,16 +645,22 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   }
 
   Future<void> _stopAndSendVoice() async {
-    // Goes on recording. One as long as is allowed was begun long before the
-    // room could be a new one, so it needs no such check.
+    // Goes on recording.
     if (_heldBack()) return;
     final draft = await _voice.stop();
     if (draft != null) _sendVoiceDraft(draft);
   }
 
+  /// A recording that reached its limit while the room was held back.
+  VoiceDraft? _waitingVoice;
+
   void _sendVoiceDraft(VoiceDraft draft) {
     _live.touches++;
     if (!mounted) return;
+    if (_heldBack()) {
+      _waitingVoice = draft;
+      return;
+    }
     final target = ref.read(composerTargetProvider(_scope));
     final inReplyTo = target is ReplyTarget ? target.event : null;
     if (inReplyTo != null) {
@@ -1021,6 +1030,12 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
       _onTargetChanged,
     );
     ref.listen(roomDraftProvider(_scope), _onDraftChanged);
+    ref.listen(startingRoomsProvider, (_, starting) {
+      final draft = _waitingVoice;
+      if (draft == null || starting.containsKey(widget.roomId)) return;
+      _waitingVoice = null;
+      _sendVoiceDraft(draft);
+    });
     ref.listen(composerFocusProvider, (_, _) => unawaited(_focusIfAsked()));
     ref.listen<ComposerInsertion?>(composerInsertProvider, (_, next) {
       if (next == null || next.roomId != _scope) return;

@@ -387,7 +387,9 @@ class StartingChats extends Notifier<List<StartingChat>> {
       _invites.remove(roomId);
       _markClosed(_session, userId, roomId);
     }
+    final unsure = _unsure.length;
     _unsure.removeWhere((roomId, _) => _isEncryptedHere(client, roomId));
+    if (_unsure.length != unsure) ref.notifyListeners();
     // Back in the list for as long as nobody is to write in the room.
     for (final MapEntry(key: roomId, value: chat) in _unsure.entries) {
       if (!_isIn(client, roomId) || _of(chat.userId) != null) continue;
@@ -730,6 +732,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
     }
     if (encrypted) {
       _unsure[roomId] = asked;
+      ref.notifyListeners();
     } else {
       _plain.add(roomId);
     }
@@ -807,6 +810,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
                 await _encrypt(client, roomId))) {
           _unsure.remove(roomId);
           _plain.add(roomId);
+          ref.notifyListeners();
           return;
         }
         await _until(
@@ -817,6 +821,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
       } catch (_) {
         // Nor tried again by itself, which would go on without a pause.
         if (_of(userId) case final chat?) _unsure[roomId] = chat;
+        ref.notifyListeners();
         rethrow;
       }
     }
@@ -995,6 +1000,17 @@ class StartingChats extends Notifier<List<StartingChat>> {
     }
   }
 
+  /// The rooms nobody is to write in: those of the chats still being made, and
+  /// any other that is to be encrypted but not known to be.
+  Map<String, StartingChat> get heldBack {
+    final client = ref.read(clientProvider);
+    return {
+      for (final MapEntry(key: roomId, value: chat) in _unsure.entries)
+        if (!_isEncryptedHere(client, roomId)) roomId: chat,
+      for (final chat in state) ?(chat.roomId ?? chat.early): chat,
+    };
+  }
+
   bool isStarting(String userId) => _running.containsKey(userId);
 
   /// The direct chat made for [userId] that the sync does not call one yet.
@@ -1114,12 +1130,10 @@ final startingChatsProvider =
 
 /// The rooms of chats still being made. Nobody is to write in one yet: the
 /// devices of the person may not be known, and it is listed as the chat.
-final startingRoomsProvider = Provider<Map<String, StartingChat>>(
-  (ref) => {
-    for (final chat in ref.watch(startingChatsProvider))
-      ?(chat.roomId ?? chat.early): chat,
-  },
-);
+final startingRoomsProvider = Provider<Map<String, StartingChat>>((ref) {
+  ref.watch(startingChatsProvider);
+  return ref.read(startingChatsProvider.notifier).heldBack;
+});
 
 /// The chat being made that [id] stands for, if any.
 final startingChatProvider = Provider.family<StartingChat?, String>(

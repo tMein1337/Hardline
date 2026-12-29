@@ -1394,6 +1394,37 @@ void main() {
     expect(client.getRoomById(elsewhere)!.encrypted, isFalse);
   });
 
+  testWidgets('holds back a doubtful room when another takes its place', (
+    tester,
+  ) async {
+    const elsewhere = '!elsewhere:example.org';
+    client
+      ..withKeys.add(_sofia)
+      ..encryptionGate = Completer<void>()
+      ..directChatsSync = false;
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    await tester.pump(const Duration(seconds: 31));
+    await step(tester);
+    client.addRoom(elsewhere, members: [_sofia]);
+    client.state(elsewhere, EventTypes.Encryption, {
+      'algorithm': 'm.megolm.v1.aes-sha2',
+    });
+    client.accountData['m.direct'] = BasicEvent(
+      type: 'm.direct',
+      content: {
+        _sofia: [elsewhere],
+      },
+    );
+    client.synced();
+    await step(tester);
+    expect(container.read(startingRoomsProvider), contains(_made));
+    client.encryptionGate!.complete();
+    await step(tester);
+    expect(container.read(startingRoomsProvider), isNot(contains(_made)));
+  });
+
   testWidgets('holds back an invite joined before the answer', (tester) async {
     const theirs = '!theirs:example.org';
     client.joinGate = Completer<void>();
