@@ -63,6 +63,7 @@ import '../../phone/phone_layout.dart';
 import '../../shell/floating/first_start_tour.dart';
 import '../../common/notice.dart';
 import '../composer_focus.dart';
+import '../../people/starting_chats.dart';
 import '../../common/emoji_text.dart';
 
 /// The message input.
@@ -504,8 +505,13 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     _focus.requestFocus();
   }
 
+  /// Whether the room is one of a direct chat still being made, which may not
+  /// be known to be encrypted yet.
+  bool get _starting =>
+      ref.read(startingRoomsProvider).containsKey(widget.roomId);
+
   Future<void> _send() async {
-    if (_sending) return;
+    if (_sending || _starting) return;
     _live.touches++;
 
     final text = _controller.text;
@@ -1126,8 +1132,12 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
       chatPrefsProvider.select((prefs) => prefs.showFormattingBar),
     );
 
+    final starting = ref.watch(
+      startingRoomsProvider.select((rooms) => rooms.containsKey(widget.roomId)),
+    );
     final canSend =
         !_sending &&
+        !starting &&
         !blocked &&
         !pollUnfinished &&
         (hasText ||
@@ -1297,7 +1307,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
                                               key: const Key('composer_voice'),
                                               icon: Icons.mic_none_rounded,
                                               tooltip: l10n.recordVoiceMessage,
-                                              onPressed: _sending
+                                              onPressed: _sending || starting
                                                   ? null
                                                   : () => unawaited(
                                                       _startVoice(),
@@ -1309,6 +1319,8 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
                                                 ? l10n.removeFilesServerWill
                                                 : pollUnfinished
                                                 ? l10n.pollNeedsQuestionTwo
+                                                : starting
+                                                ? l10n.startingChat
                                                 : l10n.send,
                                             onPressed: canSend ? _send : null,
                                           ),
@@ -1429,6 +1441,10 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   }
 
   Future<void> _shareLocation() async {
+    if (_starting) {
+      Notices.maybeOf(context)?.info(l10n.startingChat);
+      return;
+    }
     _live.touches++;
     final picked = await askForLocation(context);
     if (picked == null || !mounted) return;

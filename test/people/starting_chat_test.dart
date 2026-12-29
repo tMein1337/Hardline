@@ -969,6 +969,28 @@ void main() {
     expect(composer.focusNode!.hasFocus, isTrue);
   });
 
+  testWidgets('nothing is sent from a pane that has the room too early', (
+    tester,
+  ) async {
+    client.directChatsSync = false;
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    container
+        .read(selectedRoomIdsProvider.notifier)
+        .select(spaceId: kHomeSpaceId, roomId: _made);
+    await step(tester);
+    final field = find.byKey(const Key('composer_field'));
+    await tester.enterText(field, 'Hi');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await step(tester);
+    expect(tester.widget<TextField>(field).controller!.text, 'Hi');
+    expect(find.byTooltip('Starting the chat…'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 6));
+    await step(tester);
+    expect(find.byTooltip('Starting the chat…'), findsNothing);
+  });
+
   testWidgets('typing goes on in the other pane that has the room', (
     tester,
   ) async {
