@@ -437,6 +437,7 @@
   "couldNotChangeWord": "Konnte „{word}“ nicht ändern: {error}",
   "couldNotCopyImage": "Konnte das Bild nicht kopieren",
   "couldNotDeactivateError": "Konnte es nicht deaktivieren: {error}",
+  "couldNotEditMessage": "Konnte die Nachricht nicht bearbeiten",
   "couldNotDeleteMessage": "Konnte die Nachricht nicht löschen: {text}",
   "couldNotDownloadAssetName": "Konnte {assetName} nicht herunterladen (HTTP {statusCode}).",
   "couldNotFetchChecksums": "Konnte die Prüfsummen nicht abrufen (HTTP {statusCode}).",

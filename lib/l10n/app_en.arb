@@ -722,6 +722,7 @@
       "error": {}
     }
   },
+  "couldNotEditMessage": "Could not edit the message",
   "couldNotDeleteMessage": "Could not delete the message: {text}",
   "@couldNotDeleteMessage": {
     "placeholders": {

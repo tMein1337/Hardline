@@ -23,7 +23,9 @@ import '../../../core/matrix/media_limit.dart';
 /// [items] is the timeline as the message list holds it, newest first.
 List<Event> viewerSiblings(List<TimelineItem> items, Event event) {
   final index = items.indexWhere(
-    (item) => item is MessageItem && item.event.eventId == event.eventId,
+    (item) =>
+        item is MessageItem &&
+        attachmentSource(item.event, item.original).eventId == event.eventId,
   );
   if (index < 0) return [event];
 
@@ -42,7 +44,9 @@ List<Event> viewerSiblings(List<TimelineItem> items, Event event) {
     oldest++;
   }
   return [
-    for (var i = oldest; i >= newest; i--) (items[i] as MessageItem).event,
+    for (var i = oldest; i >= newest; i--)
+      if (items[i] case MessageItem(event: final shown, :final original))
+        attachmentSource(shown, original),
   ];
 }
 

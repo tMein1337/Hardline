@@ -10,6 +10,7 @@ import '../../../core/util/display_name.dart';
 import '../../../theme/theme_context.dart';
 import '../../activity/activity_navigation.dart';
 import '../../common/hoverable.dart';
+import '../attachments/attachment_kind.dart';
 import '../timeline_provider.dart';
 import '../../../l10n/l10n.dart';
 import '../../../l10n/matrix_localizations.dart';
@@ -39,13 +40,17 @@ String _bodySnippet(Event event) => event
     .trim();
 
 /// The text of [shown] as its author would edit it: the plain body with any
-/// reply fallback removed, line breaks kept.
-String editableText(Event shown) => shown.calcLocalizedBodyFallback(
-  _localizations,
-  hideReply: true,
-  hideEdit: true,
-  plaintextBody: true,
-);
+/// reply fallback removed, line breaks kept. For an attachment, its caption.
+/// [original] is the message as first sent.
+String editableText(Event shown, [Event? original]) =>
+    attachmentKindOf(shown) != null
+    ? captionOf(shown, original) ?? ''
+    : shown.calcLocalizedBodyFallback(
+        _localizations,
+        hideReply: true,
+        hideEdit: true,
+        plaintextBody: true,
+      );
 
 /// The quote above a reply: a small card with a bar in the colour of whoever
 /// is answered, "Reply to Name" and the first line of what they said.

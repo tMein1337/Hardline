@@ -45,6 +45,7 @@ import '../emoji_shortcodes.dart';
 import '../mention_candidates_provider.dart';
 import '../markdown_format.dart';
 import '../mentions.dart';
+import '../message_content.dart';
 import '../message_drafts.dart';
 import '../timeline_controller.dart';
 import '../typing_notifier.dart';
@@ -530,15 +531,18 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   ///
   /// Emptying the text and pressing Enter abandons the edit rather than
   /// sending an empty message in its place; removing a message is a different
-  /// act from editing it. Staged attachments stay in the tray for the next
-  /// message — an edit can only change text.
+  /// act from editing it. An attachment loses its caption instead, since it
+  /// is still there without one. Staged attachments stay in the tray for the
+  /// next message — an edit can only change text.
   Future<void> _sendEdit(EditTarget target, String text) async {
     // Clearing the target is what restores the stashed draft.
     ref.read(composerTargetsProvider.notifier).clear(_scope);
     unawaited(_typing?.stop());
     setState(() => _sending = true);
+    // Read now: a failure can come after the room was left.
+    final notices = Notices.maybeOf(context);
     try {
-      await ref
+      final done = await ref
           .read(timelineControllerProvider(widget.roomId))
           .edit(
             target.event,
@@ -546,6 +550,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
             currentText: target.text,
             candidates: ref.read(mentionCandidatesProvider(widget.roomId)),
           );
+      if (!done) notices?.failed(l10n.couldNotEditMessage);
     } finally {
       if (mounted) setState(() => _sending = false);
       _takeKeyboardBack();
@@ -568,7 +573,11 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     if (newest == null) return false;
     ref
         .read(composerTargetsProvider.notifier)
-        .edit(newest.original, text: editableText(newest.shown), scope: _scope);
+        .edit(
+          newest.original,
+          text: editableText(newest.shown, newest.original),
+          scope: _scope,
+        );
     return true;
   }
 
@@ -1054,6 +1063,8 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
           );
 
     final hint = switch (target) {
+      EditTarget(:final event) when hasEditableCaption(event) =>
+        l10n.addCaption,
       EditTarget() => l10n.editMessage,
       _ when attachments.isNotEmpty => l10n.addCaption,
       _ when poll != null => l10n.addMessageOptional,
@@ -1077,7 +1088,12 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
         !_sending &&
         !blocked &&
         !pollUnfinished &&
-        (hasText || attachments.isNotEmpty || poll != null);
+        (hasText ||
+            attachments.isNotEmpty ||
+            poll != null ||
+            (target is EditTarget &&
+                target.text.isNotEmpty &&
+                hasEditableCaption(target.event)));
 
     final above = [
       if (target != null)

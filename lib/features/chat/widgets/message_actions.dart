@@ -52,7 +52,7 @@ class MessageActionBar extends ConsumerWidget {
     final colors = context.colors;
     // A message the server has not accepted yet has no real id to point at.
     final canRelate = original.status.isSent;
-    final text = copyableText(shown);
+    final text = copyableText(shown, original);
     // In a thread, Reply and Edit go to the thread's composer.
     final thread = ComposerScope.threadOf(context);
     final scope = thread == null
@@ -141,7 +141,11 @@ class MessageActionBar extends ConsumerWidget {
                 tooltip: l10n.edit,
                 onPressed: () => ref
                     .read(composerTargetsProvider.notifier)
-                    .edit(original, text: editableText(shown), scope: scope),
+                    .edit(
+                      original,
+                      text: editableText(shown, original),
+                      scope: scope,
+                    ),
               ),
             if (canDeleteMessage(original))
               Builder(
@@ -369,7 +373,7 @@ _MessageRows _messageRows(
   bool threadOverWindow = false,
 }) {
   final canRelate = original.status.isSent;
-  final text = copyableText(shown);
+  final text = copyableText(shown, original);
   final scope = thread == null
       ? null
       : composerScopeKey(original.roomId!, threadRootId: thread);
@@ -438,8 +442,11 @@ _MessageRows _messageRows(
           key: Key('${keyPrefix}_edit'),
           label: l10n.edit,
           icon: Icons.edit_outlined,
-          onTap: () =>
-              targets.edit(original, text: editableText(shown), scope: scope),
+          onTap: () => targets.edit(
+            original,
+            text: editableText(shown, original),
+            scope: scope,
+          ),
         ),
     ],
     more: [

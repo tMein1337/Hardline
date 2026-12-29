@@ -803,7 +803,11 @@ class PinnedEntry extends ConsumerWidget {
                           ),
                         )
                       else if (kind != null)
-                        _Attachment(event: event, kind: kind)
+                        _Attachment(
+                          event: event,
+                          source: attachmentSource(event, original),
+                          kind: kind,
+                        )
                       else
                         EmojiText(
                           text,
@@ -946,9 +950,16 @@ String _fullText(Event event) {
 
 /// A picture as a small preview, anything else as a chip with its name.
 class _Attachment extends ConsumerStatefulWidget {
-  const _Attachment({required this.event, required this.kind});
+  const _Attachment({
+    required this.event,
+    required this.source,
+    required this.kind,
+  });
 
   final Event event;
+
+  /// See [attachmentSource].
+  final Event source;
   final AttachmentKind kind;
 
   @override
@@ -964,7 +975,7 @@ class _AttachmentState extends ConsumerState<_Attachment> {
     if (widget.kind == AttachmentKind.image ||
         widget.kind == AttachmentKind.video) {
       _image = resolveAttachmentImage(
-        widget.event,
+        widget.source,
         headers: ref.read(mediaRequestHeaders),
       );
     }

@@ -250,6 +250,7 @@ class MessageTile extends StatelessWidget {
                       // A request is drawn from the message as first sent;
                       // see `MessageBody`.
                       event: verification == null ? event : original,
+                      original: original,
                       isPending: isPending,
                       edited: edited,
                       verification: verification,

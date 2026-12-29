@@ -121,6 +121,21 @@ to reply to that message. The phone layout only jumps.
 - **Unsent text wins:** while a composer of the room holds something unsent,
   only the caret moves.
 
+## Editing captions
+
+Editing a message with an attachment changes its caption only; voice messages
+and stickers cannot be edited. An edit replaces the whole message, so
+`captionedContent` (`features/chat/message_content.dart`) repeats the
+attachment in it.
+
+- Load an attachment through `attachmentSource`, which gives the message as
+  first sent. The SDK takes an edit still on its way for an upload, and drops
+  it when the file is not in its cache.
+- Read a caption through `captionOf`. Other clients may leave the file name
+  out of an edit.
+- A removed caption disappears only once the server has the edit: without a
+  caption, nothing on the row could show that it is pending or failed.
+
 ## Storage
 
 Everything an account keeps is in one SQLite file per account, under the app's

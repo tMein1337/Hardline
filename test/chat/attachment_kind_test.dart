@@ -6,6 +6,8 @@ import 'package:matrix/matrix.dart';
 import 'package:hardline/core/util/byte_format.dart';
 import 'package:hardline/features/chat/attachments/attachment_kind.dart';
 
+import '../support/fake_matrix.dart';
+
 void main() {
   group('attachmentKindFor', () {
     test('maps the four file msgtypes', () {
@@ -87,7 +89,64 @@ void main() {
     });
   });
 
+  group('attachmentSource', () {
+    Event picture(String id, String url) => Event(
+      content: {'msgtype': MessageTypes.Image, 'body': 'cat.png', 'url': url},
+      type: EventTypes.Message,
+      eventId: id,
+      senderId: '@a:x',
+      originServerTs: DateTime(2026),
+      room: Room(id: '!a:x', client: FakeMatrixClient()),
+    );
+    final original = picture(r'$1', 'mxc://x/cat');
+
+    test('is the message as first sent for a changed caption', () {
+      expect(
+        attachmentSource(picture(r'$2', 'mxc://x/cat'), original),
+        original,
+      );
+    });
+
+    test('is the edit when that brings another file', () {
+      final edit = picture(r'$2', 'mxc://x/dog');
+      expect(attachmentSource(edit, original), edit);
+    });
+  });
+
+  test('captionOf finds the caption of an edit without a file name', () {
+    Event picture(Map<String, Object?> content) => Event(
+      content: {'msgtype': MessageTypes.Image, ...content},
+      type: EventTypes.Message,
+      eventId: r'$1',
+      senderId: '@a:x',
+      originServerTs: DateTime(2026),
+      room: Room(id: '!a:x', client: FakeMatrixClient()),
+    );
+    final original = picture({'body': 'cat.png', 'filename': 'cat.png'});
+    expect(captionOf(picture({'body': 'my cat'}), original), 'my cat');
+    expect(captionOf(original, original), isNull);
+    final old = picture({'body': 'cat.png'});
+    expect(captionOf(old, old), isNull);
+  });
+
   group('attachmentCaption', () {
+    test('leaves out the quote of a reply', () {
+      Map<String, Object?> reply(String text) => {
+        'filename': 'cat.png',
+        'body': '> <@alice:x> hi\n\n$text',
+        'm.relates_to': {
+          'm.in_reply_to': {'event_id': r'$0'},
+        },
+      };
+      expect(attachmentCaption(reply('cat.png')), isNull);
+      expect(attachmentCaption(reply('my cat')), 'my cat');
+    });
+
+    test('keeps a quote that somebody typed', () {
+      const typed = '> <a> hi\n\nmy cat';
+      expect(attachmentCaption({'filename': 'cat.png', 'body': typed}), typed);
+    });
+
     test('body different from filename is a caption', () {
       expect(
         attachmentCaption({'filename': 'cat.png', 'body': 'look at this'}),

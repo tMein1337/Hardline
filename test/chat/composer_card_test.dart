@@ -16,16 +16,22 @@ import 'package:hardline/features/chat/polls/poll_draft.dart';
 import 'package:hardline/features/chat/polls/poll_view.dart';
 import 'package:hardline/features/chat/timeline_controller.dart';
 import 'package:hardline/features/chat/timeline_provider.dart';
+import 'package:hardline/features/chat/voice_messages/voice_message_view.dart';
 import 'package:hardline/features/chat/widgets/composer_card.dart';
 import 'package:hardline/features/chat/widgets/emoji_picker.dart';
+import 'package:hardline/features/chat/widgets/transfer_progress.dart';
 import 'package:hardline/features/common/short_space.dart';
+import 'package:hardline/features/chat/widgets/message_body.dart';
 import 'package:hardline/features/chat/widgets/message_composer.dart';
+import 'package:hardline/features/chat/widgets/reply_preview.dart';
 import 'package:hardline/features/chat/widgets/suggestion_card.dart';
 import 'package:hardline/features/common/hoverable.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
 import 'package:matrix/matrix.dart';
+// ignore: implementation_imports
+import 'package:matrix/src/models/timeline_chunk.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/fake_matrix.dart';
@@ -45,6 +51,16 @@ class _Sink extends TimelineController {
     Event? inReplyTo,
     String? threadRootId,
   }) async => sent.add(text);
+}
+
+/// Has [timeline] loaded.
+class _Loaded extends _Sink {
+  _Loaded(super.client, super.sent, this.loaded);
+
+  final Timeline loaded;
+
+  @override
+  Timeline? timelineOf(String eventId) => loaded;
 }
 
 void main() {
@@ -261,6 +277,285 @@ void main() {
       expect(container.read(roomDraftProvider(_room)), '');
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 30));
+    });
+
+    group('an edited caption', () {
+      Event file(String id, String body, EventStatus status) => Event(
+        content: {
+          'msgtype': MessageTypes.Audio,
+          'body': body,
+          'filename': 'song.ogg',
+          'url': 'mxc://x/song',
+          'info': {'mimetype': 'audio/ogg'},
+        },
+        type: EventTypes.Message,
+        eventId: id,
+        senderId: client.me,
+        originServerTs: DateTime(2026),
+        room: client.getRoomById(_room)!,
+        status: status,
+      );
+
+      Future<void> show(WidgetTester tester, EventStatus status) async {
+        final scope = ProviderContainer(
+          overrides: [clientProvider.overrideWithValue(client)],
+        );
+        addTearDown(scope.dispose);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: scope,
+            child: MaterialApp(
+              theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+              home: Scaffold(
+                body: MessageBody(
+                  event: file('edit', 'my song', status),
+                  original: file(r'$1', 'song.ogg', EventStatus.synced),
+                  isPending: !status.isSent,
+                  edited: true,
+                ),
+              ),
+            ),
+          ),
+        );
+      }
+
+      testWidgets('is marked, and the sound plays on', (tester) async {
+        await show(tester, EventStatus.synced);
+        expect(find.textContaining('my song (edited)'), findsOneWidget);
+        expect(
+          tester
+              .widget<VoiceMessageView>(find.byType(VoiceMessageView))
+              .event
+              .eventId,
+          r'$1',
+        );
+      });
+
+      for (final status in [EventStatus.sending, EventStatus.error]) {
+        testWidgets('does not touch the attachment while $status', (
+          tester,
+        ) async {
+          await show(tester, status);
+          expect(find.byType(UploadBar), findsNothing);
+          expect(find.text('Retry'), findsNothing);
+          expect(
+            tester
+                .widget<VoiceMessageView>(find.byType(VoiceMessageView))
+                .isPending,
+            isFalse,
+          );
+          expect(find.textContaining('my song'), findsOneWidget);
+        });
+      }
+    });
+
+    group('an edit that was not sent', () {
+      Event event(String id, String body, {String? edits}) => Event(
+        content: {
+          'msgtype': MessageTypes.Image,
+          'body': body,
+          'filename': 'cat.png',
+          'url': 'mxc://x/cat',
+          if (edits != null) ...{
+            'm.new_content': <String, Object?>{
+              'msgtype': MessageTypes.Image,
+              'body': body,
+              'filename': 'cat.png',
+              'url': 'mxc://x/cat',
+            },
+            'm.relates_to': {'rel_type': 'm.replace', 'event_id': edits},
+            if (body.contains('@Bob'))
+              'm.mentions': {
+                'user_ids': ['@bob:example.org'],
+              },
+          },
+        },
+        type: EventTypes.Message,
+        eventId: id,
+        senderId: client.me,
+        originServerTs: DateTime(2026),
+        room: client.getRoomById(_room)!,
+        status: edits == null ? EventStatus.synced : EventStatus.error,
+      );
+
+      (_Loaded, Event) failed(String caption) {
+        final original = event(r'$1', 'my cat');
+        final timeline = Timeline(
+          room: client.getRoomById(_room)!,
+          chunk: TimelineChunk(
+            events: [
+              event('txn', caption, edits: r'$1'),
+              original,
+            ],
+          ),
+        );
+        return (_Loaded(client, sent, timeline), original);
+      }
+
+      test('can be sent once more as it is', () async {
+        final (controller, original) = failed('my dog');
+        await controller.edit(original, 'my dog', currentText: 'my dog');
+        expect(client.sentMessages, hasLength(1));
+      });
+
+      test('still notifies the people it mentions', () async {
+        client.member(_room, '@bob:example.org', displayName: 'Bob');
+        final (controller, original) = failed('my cat @Bob');
+        await controller.edit(
+          original,
+          'my cat @Bob',
+          currentText: 'my cat @Bob',
+          candidates: const [
+            MentionCandidate(userId: '@bob:example.org', displayName: 'Bob'),
+          ],
+        );
+        expect(client.sentMessages.single.content['m.mentions'], {
+          'user_ids': ['@bob:example.org'],
+        });
+      });
+
+      test('does not show when it removes the caption', () async {
+        final original = event(r'$1', 'my cat');
+        final synced = <Event>[];
+        final sub = client.onTimelineEvent.stream.listen(synced.add);
+        addTearDown(sub.cancel);
+        client.refuse['send'] = FakeMatrixClient.forbidden();
+        await _Sink(client, sent).edit(original, '', currentText: 'my cat');
+        await pumpEventQueue();
+        expect(client.calls, contains('send $_room m.room.message'));
+        expect(synced, isEmpty);
+      });
+
+      test('makes way for the one that was', () async {
+        final (controller, original) = failed('my dog');
+        expect(
+          await controller.edit(original, '', currentText: 'my dog'),
+          isTrue,
+        );
+        await pumpEventQueue();
+        expect(
+          editableText(original.getDisplayEvent(controller.loaded)),
+          'my cat',
+        );
+      });
+
+      test('does not notify anybody twice', () async {
+        // Of two edits only the newest is loaded; the one before notified Bob.
+        final original = event(r'$1', 'my cat');
+        final edit = event(r'$3', 'my cat @Bob', edits: r'$1')
+          ..status = EventStatus.synced;
+        final mentions = edit.content.remove('m.mentions');
+        (edit.content['m.new_content']! as Map)['m.mentions'] = mentions;
+        final timeline = Timeline(
+          room: client.getRoomById(_room)!,
+          chunk: TimelineChunk(events: [edit, original]),
+        );
+        await _Loaded(client, sent, timeline).edit(
+          original,
+          'my dog @Bob',
+          currentText: 'my cat @Bob',
+          candidates: const [
+            MentionCandidate(userId: '@bob:example.org', displayName: 'Bob'),
+          ],
+        );
+        expect(client.sentMessages.single.content['m.mentions'], isEmpty);
+      });
+    });
+
+    group('editing a picture', () {
+      const field = Key('composer_field');
+
+      Future<void> edit(WidgetTester tester, String body) async {
+        await pump(tester);
+        final event = Event(
+          content: {
+            'msgtype': MessageTypes.Image,
+            'body': body,
+            'filename': 'cat.png',
+            'url': 'mxc://x/cat',
+          },
+          type: EventTypes.Message,
+          eventId: r'$1',
+          senderId: client.me,
+          originServerTs: DateTime(2026),
+          room: client.getRoomById(_room)!,
+        );
+        container
+            .read(composerTargetsProvider.notifier)
+            .edit(event, text: editableText(event));
+        await tester.pump();
+      }
+
+      Future<void> finish(WidgetTester tester) async {
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(minutes: 1));
+      }
+
+      InkWell send(WidgetTester tester) => tester.widget<InkWell>(
+        find.descendant(
+          of: find.byKey(const Key('composer_send')),
+          matching: find.byType(InkWell),
+        ),
+      );
+
+      Map<String, Object?> replacement() =>
+          client.sentMessages.single.content['m.new_content']!
+              as Map<String, Object?>;
+
+      testWidgets('changes the caption and keeps the picture', (tester) async {
+        await edit(tester, 'my cat');
+        expect(
+          tester.widget<TextField>(find.byKey(field)).controller!.text,
+          'my cat',
+        );
+        await tester.enterText(find.byKey(field), 'my dog');
+        await tester.pump();
+        send(tester).onTap!();
+        await tester.pump();
+        expect(replacement()['body'], 'my dog');
+        expect(replacement()['url'], 'mxc://x/cat');
+        await finish(tester);
+      });
+
+      testWidgets('an emptied caption is removed', (tester) async {
+        await edit(tester, 'my cat');
+        await tester.enterText(find.byKey(field), '');
+        await tester.pump();
+        send(tester).onTap!();
+        await tester.pump();
+        expect(replacement()['body'], 'cat.png');
+        expect(replacement()['url'], 'mxc://x/cat');
+        await finish(tester);
+      });
+
+      testWidgets('says when it failed', (tester) async {
+        await edit(tester, 'my cat');
+        client.refuse['send'] = FakeMatrixClient.forbidden();
+        await tester.enterText(find.byKey(field), '');
+        await tester.pump();
+        send(tester).onTap!();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.text('Could not edit the message'), findsOneWidget);
+        await finish(tester);
+      });
+
+      testWidgets('without a caption, one can be added', (tester) async {
+        await edit(tester, 'cat.png');
+        expect(
+          tester.widget<TextField>(find.byKey(field)).controller!.text,
+          isEmpty,
+        );
+        expect(find.text('Add a caption…'), findsOneWidget);
+        expect(send(tester).onTap, isNull);
+        await tester.enterText(find.byKey(field), 'my cat');
+        await tester.pump();
+        send(tester).onTap!();
+        await tester.pump();
+        expect(replacement()['body'], 'my cat');
+        expect(replacement()['filename'], 'cat.png');
+        await finish(tester);
+      });
     });
 
     testWidgets('adds a poll from the add menu and waits for it', (

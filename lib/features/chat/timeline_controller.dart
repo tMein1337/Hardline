@@ -15,6 +15,7 @@ import '../../core/matrix/transfers.dart';
 import 'chat_prefs.dart';
 import 'markdown_format.dart';
 import 'mentions.dart';
+import 'attachments/attachment_kind.dart';
 import 'message_content.dart';
 import 'message_grouping.dart';
 import 'message_item.dart';
@@ -1567,50 +1568,112 @@ class TimelineController extends ChangeNotifier {
   }
 
   /// Replaces the text of [original], one of our own messages, with [text].
+  /// For an attachment that is its caption, which an empty [text] removes.
   ///
   /// The local echo of the edit is folded into the message straight away by
   /// the timeline's aggregation, so the row changes before the server answers.
   /// Text identical to what the message already says sends nothing — an edit
-  /// event that changes nothing would still mark the message edited.
-  Future<void> edit(
+  /// event that changes nothing would still mark the message edited. Unless
+  /// that text is an edit that could not be sent.
+  ///
+  /// False if the server does not have the edit.
+  Future<bool> edit(
     Event original,
     String text, {
     required String currentText,
     List<MentionCandidate> candidates = const [],
   }) async {
     final body = text.trim();
-    if (body.isEmpty || body == currentText.trim()) return;
+    final caption = hasEditableCaption(original);
+    if (body.isEmpty && !caption) return true;
 
     final room = client.getRoomById(roomId);
-    if (room == null) return;
+    if (room == null) return false;
 
     final timeline = timelineOf(original.eventId);
     final shown = timeline == null
         ? original
         : original.getDisplayEvent(timeline);
+    // What did not go out can be sent once more as it is.
+    if (body == currentText.trim() && !shown.status.isError) return true;
+
+    // Replaced by this one. They carry this computer's time, and would stay
+    // the newest if its clock is ahead of the server's.
+    final failed = [
+      if (timeline != null)
+        for (final edit in original.aggregatedEvents(
+          timeline,
+          RelationshipTypes.edit,
+        ))
+          if (edit.status.isError) edit,
+    ];
 
     try {
-      await room.sendEvent(
+      final sent = await room.sendEvent(
         editContent(
-          textMessageContent(
-            body,
-            candidates: candidates,
-            msgtype: original.messageType,
-          ),
+          caption
+              ? captionedContent(
+                  // Another client may have replaced it by plain text.
+                  hasEditableCaption(shown) ? shown.content : original.content,
+                  body,
+                  original: original.content,
+                  candidates: candidates,
+                )
+              : textMessageContent(
+                  body,
+                  candidates: candidates,
+                  msgtype: original.messageType,
+                ),
           originalEventId: original.eventId,
-          previouslyMentioned: shown.mentions.userIds.toSet(),
+          previouslyMentioned: _notifiedBy(original, timeline),
         ),
+        // Without a caption nothing on the row could say that this is on its
+        // way or failed, so it stays until the server has taken it away.
+        displayPendingEvent: body.isNotEmpty,
       );
+      if (sent == null) return false;
     } catch (error) {
       debugPrint('Could not edit ${original.eventId} in $roomId: $error');
+      return false;
     }
+
+    for (final edit in failed) {
+      try {
+        await edit.cancelSend();
+      } catch (error) {
+        debugPrint('Could not drop the failed edit ${edit.eventId}: $error');
+      }
+    }
+    return true;
   }
+
+  /// Who [original] or an edit of it in [timeline] has mentioned. Leaves out
+  /// edits that did not go out: nobody heard of those.
+  Set<String> _notifiedBy(Event original, Timeline? timeline) => {
+    ...original.mentions.userIds,
+    if (timeline != null)
+      for (final edit in original.aggregatedEvents(
+        timeline,
+        RelationshipTypes.edit,
+      ))
+        if (edit.senderId == original.senderId && edit.status.isSent) ...{
+          ...edit.mentions.userIds,
+          // All of them, where the edits before this one are not loaded.
+          ...?edit.content
+              .tryGetMap<String, Object?>('m.new_content')
+              ?.tryGetMap<String, Object?>('m.mentions')
+              ?.tryGetList<String>('user_ids'),
+        },
+  };
 
   /// Our newest message that can still be edited, as (original, display).
   ///
   /// For the Up arrow in an empty composer. Looks only at what is loaded:
   /// paging back through history to find something to edit would be a
   /// surprising thing for one key press to do.
+  ///
+  /// Attachments without a caption are passed over: they have no text to
+  /// correct, and the key is for the last thing written.
   ///
   /// With [threadRootId], the newest one in that thread.
   ({Event original, Event shown})? newestEditableOwnMessage({
@@ -1621,6 +1684,10 @@ class TimelineController extends ChangeNotifier {
     for (final item in items) {
       if (item is! MessageItem) continue;
       if (!isEditableByMe(item.original)) continue;
+      if (hasEditableCaption(item.original) &&
+          captionOf(item.event, item.original) == null) {
+        continue;
+      }
       return (original: item.original, shown: item.event);
     }
     return null;

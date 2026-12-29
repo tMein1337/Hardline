@@ -50,16 +50,20 @@ class MessageBody extends StatelessWidget {
     required this.event,
     required this.isPending,
     this.edited = false,
+    this.original,
     this.verification,
   });
 
   final Event event;
+
+  /// The message as first sent, where [event] is an edit of it.
+  final Event? original;
   final bool isPending;
 
   /// For a verification request: what the room recorded. See `MessageItem`.
   final VerificationRecord? verification;
 
-  /// Adds the "(edited)" marker after the text.
+  /// Adds the "(edited)" marker after the text or the caption.
   final bool edited;
 
   @override
@@ -89,6 +93,10 @@ class MessageBody extends StatelessWidget {
       );
     }
 
+    // An edit changes the caption only: the attachment is long on the server,
+    // whatever becomes of the edit.
+    final uploading = isPending && !edited;
+    final source = attachmentSource(event, original);
     // Ogg/Opus audio plays in place; other audio stays a file card.
     final voice =
         kind == AttachmentKind.audio && isPlayableVoiceContent(event.content);
@@ -96,64 +104,80 @@ class MessageBody extends StatelessWidget {
     // "Voice message.ogg" in the file name, which reads as a caption.
     final caption = isVoiceMessageContent(event.content)
         ? null
-        : attachmentCaption(event.content);
+        : captionOf(event, original);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (event.status.isError)
+        if (event.status.isError && !edited)
           _FailedUpload(event: event)
         else
           switch (kind) {
             AttachmentKind.audio when voice => VoiceMessageView(
-              event: event,
-              isPending: isPending,
+              event: source,
+              isPending: uploading,
             ),
             AttachmentKind.image ||
-            AttachmentKind.video when isPending => Stack(
+            AttachmentKind.video when uploading => Stack(
               alignment: Alignment.center,
               children: [
-                AttachmentImage(event: event, kind: kind, isPending: isPending),
-                UploadRing(event: event),
+                AttachmentImage(
+                  event: source,
+                  kind: kind,
+                  isPending: uploading,
+                ),
+                UploadRing(event: source),
               ],
             ),
             AttachmentKind.image || AttachmentKind.video => Consumer(
               builder: (context, ref, _) =>
-                  ref.watch(mediaPrefsProvider).loadsOnItsOwn(event)
+                  ref.watch(mediaPrefsProvider).loadsOnItsOwn(source)
                   ? AttachmentImage(
-                      event: event,
+                      event: source,
                       kind: kind,
-                      isPending: isPending,
+                      isPending: uploading,
                     )
                   // Too large to load on its own, or previews are off: a
                   // card with the size and a download button instead.
                   : AttachmentCard(
-                      event: event,
+                      event: source,
                       kind: kind,
-                      isPending: isPending,
+                      isPending: uploading,
                     ),
             ),
             AttachmentKind.audio || AttachmentKind.file => AttachmentCard(
-              event: event,
+              event: source,
               kind: kind,
-              isPending: isPending,
+              isPending: uploading,
             ),
           },
         // The upload shows on the element itself: a ring over a picture, a
         // bar under a file.
-        if (isPending &&
+        if (uploading &&
             !event.status.isError &&
             (kind == AttachmentKind.audio || kind == AttachmentKind.file))
-          UploadBar(event: event),
+          UploadBar(event: source),
         if (caption != null) ...[
           const SizedBox(height: 4),
-          LinkifiedText(text: caption, style: context.text.messageBody),
+          LinkifiedText(
+            text: caption,
+            style: context.text.messageBody.copyWith(
+              color: isPending && edited ? context.colors.textMuted : null,
+            ),
+            suffix: edited ? _editedSuffix : null,
+            suffixStyle: _suffixStyle(context),
+          ),
         ],
       ],
     );
   }
 }
+
+const _editedSuffix = ' (edited)';
+
+TextStyle _suffixStyle(BuildContext context) =>
+    context.text.timestamp.copyWith(fontSize: context.text.sized(10));
 
 class _Text extends StatelessWidget {
   const _Text({
@@ -173,10 +197,8 @@ class _Text extends StatelessWidget {
           ? context.colors.textMuted
           : context.text.messageBody.color,
     );
-    final suffix = edited ? ' (edited)' : null;
-    final suffixStyle = context.text.timestamp.copyWith(
-      fontSize: context.text.sized(10),
-    );
+    final suffix = edited ? _editedSuffix : null;
+    final suffixStyle = _suffixStyle(context);
 
     // Formatted text is drawn from its HTML. Only for the message types that
     // are text: a formatted caption or an unknown type falls back to the
