@@ -510,6 +510,13 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   bool get _starting =>
       ref.read(startingRoomsProvider).containsKey(widget.roomId);
 
+  /// As [_starting], and says so.
+  bool _heldBack() {
+    if (!_starting) return false;
+    Notices.maybeOf(context)?.info(l10n.startingChat);
+    return true;
+  }
+
   Future<void> _send() async {
     if (_sending || _starting) return;
     _live.touches++;
@@ -642,6 +649,11 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   void _sendVoiceDraft(VoiceDraft draft) {
     _live.touches++;
     if (!mounted) return;
+    if (_starting) {
+      // Already recorded, so it goes out once it may.
+      Timer(const Duration(seconds: 1), () => _sendVoiceDraft(draft));
+      return;
+    }
     final target = ref.read(composerTargetProvider(_scope));
     final inReplyTo = target is ReplyTarget ? target.event : null;
     if (inReplyTo != null) {
@@ -1372,6 +1384,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   }
 
   Future<void> _sendSticker(StickerChoice sticker) async {
+    if (_heldBack()) return;
     _live.touches++;
     final target = ref.read(composerTargetProvider(_scope));
     final inReplyTo = target is ReplyTarget ? target.event : null;
@@ -1441,13 +1454,10 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   }
 
   Future<void> _shareLocation() async {
-    if (_starting) {
-      Notices.maybeOf(context)?.info(l10n.startingChat);
-      return;
-    }
+    if (_heldBack()) return;
     _live.touches++;
     final picked = await askForLocation(context);
-    if (picked == null || !mounted) return;
+    if (picked == null || !mounted || _heldBack()) return;
     // Into the thread and as the reply, like everything else sent from here.
     final target = ref.read(composerTargetProvider(_scope));
     final inReplyTo = target is ReplyTarget ? target.event : null;
