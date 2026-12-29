@@ -802,6 +802,43 @@ void main() {
         );
       }
 
+      testWidgets('of a new direct chat open in the other pane', (
+        tester,
+      ) async {
+        const newcomer = '@nora:example.org';
+        client.member(_loose, newcomer, displayName: 'Nora');
+        final made = client.createGate = Completer<void>();
+        final container = await start(tester);
+        Future<void> settle() async {
+          for (var i = 0; i < 3; i++) {
+            await tester.pump(const Duration(milliseconds: 400));
+          }
+        }
+
+        Future<void> pickNora() async {
+          await chord(tester, LogicalKeyboardKey.keyK, control: true);
+          await tester.enterText(find.byKey(const Key('search_input')), 'Nora');
+          await settle();
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await settle();
+        }
+
+        await pickNora();
+        container.read(splitViewProvider.notifier).openBeside(_loose);
+        await settle();
+        await tester.tap(field(_loose));
+        await settle();
+        expect(caretIn(tester, _loose), isTrue);
+        await pickNora();
+        final early = tester.widget<TextField>(
+          find.byKey(const Key('starting_chat_field')),
+        );
+        expect(early.focusNode!.hasPrimaryFocus, isTrue);
+        made.complete();
+        await tester.pumpAndSettle();
+        expect(caretIn(tester, '!created1:example.org'), isTrue);
+      });
+
       testWidgets('but a room opened otherwise does not', (tester) async {
         final container = await start(tester);
         openRoomIn(container, _inSpace);

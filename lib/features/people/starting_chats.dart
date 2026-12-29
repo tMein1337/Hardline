@@ -991,6 +991,19 @@ class StartingChats extends Notifier<List<StartingChat>> {
     _ => false,
   };
 
+  /// How the text field of each chat on screen takes the focus.
+  final _fields = <String, VoidCallback>{};
+
+  /// Told by the text field of the chat [id] as it appears.
+  void addField(String id, VoidCallback focus) => _fields[id] = focus;
+
+  void removeField(String id, VoidCallback focus) {
+    if (_fields[id] == focus) _fields.remove(id);
+  }
+
+  /// Has the text field of the chat [id] take the focus, if it is on screen.
+  void focusNow(String id) => _fields[id]?.call();
+
   /// Has the text field of the chat [id] take the focus as it appears.
   void focusOnOpen(String id) {
     _focusNext = id;

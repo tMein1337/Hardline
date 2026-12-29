@@ -256,8 +256,13 @@ class _ComposerState extends ConsumerState<_Composer> {
         cursor: _focus.hasFocus ? () => _text.selection : null,
       ),
     );
+    _starting.addField(widget.chat.id, _takeFocus);
     if (!_starting.takesFocus(widget.chat.id)) return;
     _starting.focusTaken(widget.chat.id);
+    _takeFocus();
+  }
+
+  void _takeFocus() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       // Not on a phone, where the keyboard would come up unasked.
       if (!mounted || isPhoneLayout(context)) return;
@@ -267,6 +272,7 @@ class _ComposerState extends ConsumerState<_Composer> {
 
   @override
   void dispose() {
+    _starting.removeField(widget.chat.id, _takeFocus);
     _starting.typingIn(widget.chat.id);
     _text.dispose();
     _focus.dispose();

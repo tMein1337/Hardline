@@ -60,10 +60,10 @@ Future<String?> messagePerson(
   }
   final id = startingChatId(userId);
   final started = starting.start(userId, name: name, avatarMxc: avatarMxc);
-  if (!providers.read(visibleRoomIdsProvider).contains(id)) {
-    starting.focusOnOpen(id);
-  }
+  final visible = providers.read(visibleRoomIdsProvider).contains(id);
+  if (!visible) starting.focusOnOpen(id);
   open(id);
+  if (visible) starting.focusNow(id);
   final roomId = await started;
   if (roomId == null) _sayIfUnseen(providers, notices, id);
   return roomId;
