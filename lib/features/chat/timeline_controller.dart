@@ -1616,6 +1616,7 @@ class TimelineController extends ChangeNotifier {
                   // Another client may have replaced it by plain text.
                   hasEditableCaption(shown) ? shown.content : original.content,
                   body,
+                  original: original.content,
                   candidates: candidates,
                 )
               : textMessageContent(

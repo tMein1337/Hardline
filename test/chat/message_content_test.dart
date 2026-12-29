@@ -140,6 +140,16 @@ void main() {
       expect(content['filename'], 'cat.png');
     });
 
+    test('an edit without the file name does not lose it', () {
+      final content = captionedContent(
+        {'msgtype': MessageTypes.Image, 'body': 'my cat', 'url': 'mxc://x/cat'},
+        'my dog',
+        original: picture,
+      );
+      expect(content['filename'], 'cat.png');
+      expect(content['body'], 'my dog');
+    });
+
     test('the fallback still holds the attachment', () {
       final edit = editContent(
         captionedContent(picture, 'a dog'),

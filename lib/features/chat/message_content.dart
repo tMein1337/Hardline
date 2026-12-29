@@ -54,13 +54,19 @@ final _roomMention = RegExp(r'(^|\s)@room\b');
 ///
 /// An edit replaces the whole message, so everything that makes up the
 /// attachment stays in: its `url` or encrypted `file` block, and its `info`.
+/// [original] is the message as first sent, where [content] is of an edit: it
+/// has the file name when another client left that out of the edit.
 Map<String, Object?> captionedContent(
   Map<String, Object?> content,
   String caption, {
+  Map<String, Object?>? original,
   List<MentionCandidate> candidates = const [],
 }) {
   // Clients that predate captions send only a body, which is the file name.
-  final name = content['filename'] ?? bodyWithoutQuote(content);
+  final name =
+      content['filename'] ??
+      original?['filename'] ??
+      bodyWithoutQuote(original ?? content);
   final body = caption.trim();
   return {
     for (final MapEntry(:key, :value) in content.entries)
