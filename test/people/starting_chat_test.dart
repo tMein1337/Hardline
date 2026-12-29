@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/matrix/group_chats.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/activity/activity_navigation.dart';
+import 'package:hardline/features/chat/composer_target.dart';
 import 'package:hardline/features/chat/chat_prefs.dart';
 import 'package:hardline/features/chat/message_drafts.dart';
 import 'package:hardline/features/people/person_actions.dart';
@@ -686,6 +687,13 @@ void main() {
     await tester.tap(retry);
     await step(tester);
     expect(client.created, isEmpty);
+    // A proxy's page while the homeserver restarts says nothing of the invite.
+    client.refuse['join'] = Exception('http error response');
+    for (var tries = 0; tries < 3; tries++) {
+      await tester.tap(retry);
+      await step(tester);
+      expect(client.created, isEmpty);
+    }
     client.refuse['join'] = MatrixException.fromJson({'errcode': 'M_UNKNOWN'});
     for (var tries = 0; tries < 2; tries++) {
       await tester.tap(retry);
@@ -953,6 +961,43 @@ void main() {
       const TextSelection.collapsed(offset: 6),
     );
     expect(composer.focusNode!.hasFocus, isTrue);
+  });
+
+  testWidgets('typing does not go on in a message being edited', (
+    tester,
+  ) async {
+    client.directChatsSync = false;
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    container.read(splitViewProvider.notifier).openBeside(_id);
+    container
+        .read(selectedRoomIdsProvider.notifier)
+        .select(spaceId: kHomeSpaceId, roomId: _made);
+    await step(tester);
+    container
+        .read(composerTargetsProvider.notifier)
+        .edit(
+          Event(
+            type: EventTypes.Message,
+            content: {'msgtype': 'm.text', 'body': 'Old'},
+            eventId: r'$old',
+            senderId: client.me,
+            originServerTs: DateTime(2026),
+            room: client.getRoomById(_made)!,
+          ),
+          text: 'Old',
+        );
+    await step(tester);
+    await tester.enterText(find.byKey(_field), 'Hey');
+    await tester.pump(const Duration(seconds: 6));
+    await step(tester);
+    final composer = tester.widget<TextField>(
+      find.byKey(const Key('composer_field')),
+    );
+    expect(composer.controller!.text, 'Old');
+    expect(composer.focusNode!.hasFocus, isFalse);
+    expect(container.read(messageDraftsProvider), {_made: 'Hey'});
   });
 
   testWidgets('keeps the direct chats this device has not heard of', (

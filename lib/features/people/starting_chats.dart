@@ -5,7 +5,6 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:http/http.dart' show ClientException;
 import 'package:matrix/matrix.dart';
 
 import '../../core/matrix/group_chats.dart';
@@ -465,9 +464,10 @@ class StartingChats extends Notifier<List<StartingChat>> {
       // see of an invite from a server that is gone, and with that no chat
       // could ever be started, which is worse than having two.
       final answered = switch (error) {
-        ClientException() => false,
         MatrixException(:final error) => error != MatrixError.M_LIMIT_EXCEEDED,
-        _ => true,
+        TimeoutException() => true,
+        // Such as the page of a proxy whose homeserver is down.
+        _ => false,
       };
       if (answered) _refusals.update(roomId, (n) => n + 1, ifAbsent: () => 1);
       rethrow;

@@ -402,7 +402,14 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   /// Puts [text] below what is being written, or was before an edit. With a
   /// [cursor] in it, typing goes on there.
   void _addUnsent(String text, TextSelection? cursor) {
-    if (cursor != null) _focus.requestFocus();
+    if (cursor != null && !_editing) _focus.requestFocus();
+    if (cursor != null && _editing) {
+      // Typing on in an edit would change the old message, and the focus falls
+      // back to it as the other text field goes.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _editing) _focus.unfocus();
+      });
+    }
     if (text.isEmpty) return;
     String below(String before) => before.isEmpty ? text : '$before\n$text';
     if (_editing) {
