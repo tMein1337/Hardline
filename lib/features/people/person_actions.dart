@@ -22,6 +22,7 @@ import '../voice/join_voice_action.dart';
 import '../voice/livekit_call_controller.dart';
 import '../../l10n/l10n.dart';
 import '../common/notice.dart';
+import '../common/emoji_text.dart';
 
 /// The direct chat with [userId], made if there is none yet, then opened.
 ///
@@ -185,7 +186,7 @@ Future<void> ignorePerson(
   final sure = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      title: Text(l10n.ignoreName(name)),
+      title: EmojiText(l10n.ignoreName(name)),
       content: Text(l10n.theirMessagesInvitesHidden),
       actions: [
         TextButton(

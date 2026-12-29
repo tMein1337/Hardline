@@ -16,6 +16,7 @@ import 'audio_devices_provider.dart';
 import 'call_encryption_manager.dart';
 import 'call_sounds.dart';
 import 'call_logging.dart';
+import 'call_quality.dart';
 import 'live_participant.dart';
 import 'loopback_audio.dart';
 import 'stream_bandwidth.dart';
@@ -30,6 +31,7 @@ import 'audio_level_sampler.dart';
 import 'call_view_prefs.dart';
 import 'matrix_rtc_membership.dart';
 import 'mute_announcer.dart';
+import 'noise_filter.dart';
 import 'noise_gate.dart';
 import 'ordered_writes.dart';
 import 'push_to_talk.dart';
@@ -324,6 +326,11 @@ class LiveKitCallController extends ChangeNotifier {
   lk.Room? _room;
   lk.EventsListener<lk.RoomEvent>? _listener;
   Timer? _refreshTimer;
+
+  /// Logs how the call sounds while it runs. See [CallQualityLog].
+  late final _quality = CallQualityLog(
+    verbose: () => readPrefs().verboseCallLog,
+  );
   bool _disposed = false;
 
   /// Null when no call is up, or when the homeserver has no MSC4140 support.
@@ -598,6 +605,7 @@ class LiveKitCallController extends ChangeNotifier {
       // disconnects it — along with the encryption assigned below.
       _room = lkRoom;
       adopted = true;
+      _quality.start(lkRoom);
       timer.step('connecting to the SFU');
 
       // Completes when it is safe to publish audio. Already complete in an
@@ -660,6 +668,9 @@ class LiveKitCallController extends ChangeNotifier {
       // is published. Let go of in between, as they were in a call nobody else
       // was in yet, they came back up on the system default, and the output
       // chosen in the settings was silently not the one used.
+      // What the microphone is opened with, for the noise filter: the
+      // settings may change before it is published.
+      late final MicSuppression suppression;
       final publication = await withAudioDevicesAwake(hold: true, () async {
         // Before publishing, not after: the track captures from whichever
         // device is selected at the moment it is created, so selecting
@@ -669,6 +680,10 @@ class LiveKitCallController extends ChangeNotifier {
         ensureCurrent();
         timer.step('selecting audio devices');
         final captureOptions = await _micCaptureOptions();
+        ensureCurrent();
+        // Before the microphone, so that its first sound is filtered.
+        suppression = _micSuppression();
+        await _holdNoiseFilter(suppression, reopened: false);
         ensureCurrent();
         timer.step('resolving the microphone');
 
@@ -689,6 +704,10 @@ class LiveKitCallController extends ChangeNotifier {
         // hear us, and silence is otherwise indistinguishable from everyone
         // being quiet.
         debugPrint('[voice] WARNING: microphone did not publish');
+      } else {
+        // Open now, and WebRTC told how it is suppressed.
+        await _holdNoiseFilter(suppression);
+        ensureCurrent();
       }
       timer.step('publishing the microphone');
 
@@ -889,6 +908,10 @@ class LiveKitCallController extends ChangeNotifier {
     if (levelsStarted && (_room == null || identical(_room, room))) {
       await _levels.stop();
     }
+    // The join may have told it of a microphone it then never sent.
+    if (_room == null || identical(_room, room)) {
+      await NoiseFilter.close(this);
+    }
 
     // A room [leave] saw is disconnected by its teardown. One it did not —
     // still connecting when the hang-up came — is ours to close, listener
@@ -941,6 +964,7 @@ class LiveKitCallController extends ChangeNotifier {
     _connectedSince = null;
     _refreshTimer?.cancel();
     _refreshTimer = null;
+    _quality.stop();
     _outliveOldLeave?.cancel();
     _muteAnnouncer.stop();
 
@@ -1021,6 +1045,9 @@ class LiveKitCallController extends ChangeNotifier {
       debugPrint('[voice] disconnect failed: $error\n$stack');
     }
     _room = null;
+    // After the room is gone, so that nothing tells it of this call again:
+    // see [_holdNoiseFilter].
+    await NoiseFilter.close(this);
 
     // Before a rejoin, whose membership it would clear. Last, because the
     // microphone is closed by now and one more slow request does no harm.
@@ -1219,6 +1246,9 @@ class LiveKitCallController extends ChangeNotifier {
     try {
       final options = await _micCaptureOptions();
       if (!current()) return false;
+      final suppression = _micSuppression();
+      await _holdNoiseFilter(suppression, reopened: false);
+      if (!current()) return false;
       track = await lk.LocalAudioTrack.create(options);
       if (!current()) return drop();
       // Silent before it is published, not after: muted, deafened or push
@@ -1234,6 +1264,8 @@ class LiveKitCallController extends ChangeNotifier {
         await drop();
         rethrow;
       }
+      if (!current()) return drop();
+      await _holdNoiseFilter(suppression);
       if (!current()) return drop();
       _micBlocked = false;
       // Published live; it stays that way only if nobody asked for silence
@@ -3142,13 +3174,35 @@ class LiveKitCallController extends ChangeNotifier {
     return _micProcessing(deviceId: deviceId);
   }
 
+  /// What suppresses the noise of a microphone opened with [_micProcessing]
+  /// now. Read in the same turn as those options, and kept for
+  /// [_holdNoiseFilter]: the settings may have changed by the time the
+  /// microphone is open.
+  MicSuppression _micSuppression() => debugMicAudioProcessing
+      ? NoiseFilter.suppressionOf(readPrefs())
+      : MicSuppression.none;
+
+  /// Tells Hardline's own noise filter how this call's microphone is
+  /// suppressed. Goes with [_micProcessing] wherever a microphone is opened
+  /// or restarted: where the filter runs, WebRTC's suppressor is asked to
+  /// stand down there.
+  ///
+  /// Never without a call, which [_teardown] relies on. [reopened] as in
+  /// [NoiseFilter.open]: false before the microphone is opened, so that the
+  /// filter runs from its first sound, and true once it is open.
+  Future<void> _holdNoiseFilter(MicSuppression by, {bool reopened = true}) {
+    if (_room == null) return NoiseFilter.close(this);
+    return NoiseFilter.open(this, by, reopened: reopened);
+  }
+
   /// The microphone processing switches, as capture options.
   lk.AudioCaptureOptions _micProcessing({String? deviceId}) {
     final prefs = readPrefs();
     return lk.AudioCaptureOptions(
       deviceId: deviceId,
       echoCancellation: debugMicAudioProcessing && prefs.echoCancellation,
-      noiseSuppression: debugMicAudioProcessing && prefs.noiseSuppression,
+      noiseSuppression:
+          debugMicAudioProcessing && NoiseFilter.webRtcSuppression(prefs),
       autoGainControl: debugMicAudioProcessing && prefs.autoGainControl,
       highPassFilter: debugMicAudioProcessing && prefs.highPassFilter,
     );
@@ -3181,6 +3235,7 @@ class LiveKitCallController extends ChangeNotifier {
     if (track is! lk.LocalAudioTrack) return;
 
     final wanted = await _micCaptureOptions();
+    final suppression = _micSuppression();
     final current = track.currentOptions;
     final next = current.copyWith(
       echoCancellation: wanted.echoCancellation,
@@ -3188,13 +3243,23 @@ class LiveKitCallController extends ChangeNotifier {
       autoGainControl: wanted.autoGainControl,
       highPassFilter: wanted.highPassFilter,
     );
-    if (sameMicProcessing(next, current)) return;
+    final same = sameMicProcessing(next, current);
+    // Before the restart, and without one too: the filter is switched as it
+    // runs, and off to strong changes nothing that WebRTC is asked for. Not
+    // waited for here: the options just read are applied in the same turn,
+    // or two changes in a row would both start from the old ones.
+    final told = _holdNoiseFilter(suppression, reopened: false);
+    if (same) return told;
 
     try {
       if (track.muted) {
         track.currentOptions = next;
+        await told;
       } else {
         await track.restartTrack(next);
+        await told;
+        // Open again, and WebRTC told how it is suppressed.
+        await _holdNoiseFilter(suppression);
         // A restarted track is a new one, and starts switched on.
         _levels.applyPushToTalk();
       }
@@ -3541,6 +3606,7 @@ class LiveKitCallController extends ChangeNotifier {
     _outliveOldLeave?.cancel();
     _muteAnnouncer.stop();
     _refreshTimer?.cancel();
+    _quality.stop();
     // Stops the heartbeat but deliberately leaves the scheduled withdrawal
     // standing. `_teardown` below cancels it properly if it gets that far; if
     // it does not, having the server withdraw us is precisely what we want.

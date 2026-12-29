@@ -30,6 +30,7 @@ import '../../../theme/palettes.dart';
 import '../../../theme/typography.dart';
 import '../../../l10n/l10n.dart';
 import 'system_pane.dart' show LanguageSettings;
+import '../../common/emoji_text.dart';
 
 part 'appearance_floating.dart';
 

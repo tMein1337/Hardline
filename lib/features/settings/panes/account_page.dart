@@ -36,6 +36,7 @@ import '../../../l10n/l10n.dart';
 import '../../accounts/account_windows.dart';
 import '../widgets/account_window_buttons.dart';
 import '../../common/notice.dart';
+import '../../common/emoji_text.dart';
 
 /// Settings › Account in the floating layouts: profile and status as one
 /// draft that others only see after Save, the accounts on this computer,
@@ -201,7 +202,7 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
                           ),
                         ),
                         Row(
-                          spacing: isPhoneLayout(context) ? 8 : 0,
+                          spacing: 8,
                           children: [
                             Flexible(
                               child: Text(
@@ -646,16 +647,20 @@ class _HowOthersSeeYou extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Wrap(
+          spacing: 8,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             SettingsLabel(l10n.howOthersSee),
-            if (pending) ...[
-              const SizedBox(width: 8),
-              Text(
-                l10n.afterSaving,
-                style: context.text.timestamp.copyWith(color: colors.warning),
+            if (pending)
+              Padding(
+                // The gap SettingsLabel keeps below itself, so that both
+                // texts sit on one line.
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  l10n.afterSaving,
+                  style: context.text.timestamp.copyWith(color: colors.warning),
+                ),
               ),
-            ],
           ],
         ),
         Container(
@@ -682,7 +687,7 @@ class _HowOthersSeeYou extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 2),
-              Text(
+              EmojiText(
                 name,
                 style: context.text.title.copyWith(
                   fontWeight: FontWeight.w700,
@@ -707,7 +712,7 @@ class _HowOthersSeeYou extends StatelessWidget {
                     color: colors.textHeader.withValues(alpha: 0.05),
                     borderRadius: BorderRadius.circular(9),
                   ),
-                  child: Text(message, style: context.text.messageBody),
+                  child: EmojiText(message, style: context.text.messageBody),
                 ),
               const SizedBox(height: 4),
               // What the card offers others; inert here.

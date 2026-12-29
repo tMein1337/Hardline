@@ -13,6 +13,7 @@ import '../../../core/platform/browser_media.dart'
     if (dart.library.js_interop) '../../../core/platform/browser_media_web.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../call_sounds.dart';
+import '../noise_filter.dart';
 import '../voice_prefs_controller.dart';
 import '../../../l10n/l10n.dart';
 
@@ -32,14 +33,20 @@ class DirectCalls extends ChangeNotifier implements WebRTCDelegate {
     this.client, {
     String? Function()? microphone,
     double Function()? volume,
+    bool Function()? strongNoiseSuppression,
   }) : _microphone = microphone ?? (() => null),
-       _volume = volume ?? (() => 1) {
+       _volume = volume ?? (() => 1),
+       _strongNoiseSuppression = strongNoiseSuppression ?? (() => false) {
     _voip = VoIP(client, this);
   }
 
   final Client client;
   final String? Function() _microphone;
   final double Function() _volume;
+
+  /// Whether the settings ask for Hardline's own noise filter here; see
+  /// [NoiseFilter].
+  final bool Function() _strongNoiseSuppression;
   late final VoIP _voip;
 
   CallSession? _call;
@@ -281,6 +288,8 @@ class DirectCalls extends ChangeNotifier implements WebRTCDelegate {
     final mic = _microphone();
     (mediaDevices as _CallMediaDevices)
       ..microphone = mic
+      ..begin(session)
+      ..strongNoiseSuppression = _strongNoiseSuppression()
       ..incoming = session.direction == CallDirection.kIncoming
       ..first = true
       ..unavailable = false;
@@ -316,6 +325,46 @@ class DirectCalls extends ChangeNotifier implements WebRTCDelegate {
   EncryptionKeyProvider? get keyProvider => null;
 }
 
+/// Whether [constraints] ask for a microphone with settings of its own.
+@visibleForTesting
+bool wantsMicrophone(Map<String, dynamic> constraints) =>
+    constraints['audio'] is Map;
+
+/// What the SDK asks the microphone for, with the microphone chosen in the
+/// voice settings and, where Hardline's own noise filter runs
+/// ([strongNoiseSuppression]), without WebRTC's suppressor: two in a row cost
+/// a voice twice.
+@visibleForTesting
+Map<String, dynamic> directCallConstraints(
+  Map<String, dynamic> constraints, {
+  required String? microphone,
+  required bool strongNoiseSuppression,
+  bool web = kIsWeb,
+}) {
+  final audio = constraints['audio'];
+  if (audio is! Map || (microphone == null && !strongNoiseSuppression)) {
+    return constraints;
+  }
+  return {
+    ...constraints,
+    'audio': {
+      ...audio,
+      if (strongNoiseSuppression) 'noiseSuppression': false,
+      // A browser reads only the standard constraint; `sourceId` is the
+      // native plugins'. Ideal rather than exact, so a microphone
+      // unplugged since it was chosen falls back to the default instead
+      // of failing the call.
+      if (microphone != null)
+        if (web)
+          'deviceId': {'ideal': microphone}
+        else
+          'optional': [
+            {'sourceId': microphone},
+          ],
+    },
+  };
+}
+
 /// The system's media devices as the SDK sees them, with two differences.
 ///
 /// The SDK sets `ondevicechange` on what it is given, and the global one is
@@ -324,6 +373,18 @@ class DirectCalls extends ChangeNotifier implements WebRTCDelegate {
 /// is asked for, not the system default.
 class _CallMediaDevices extends webrtc.MediaDevices {
   String? microphone;
+
+  /// Whether Hardline's own noise filter is to run on the microphone of the
+  /// call that began last, in the place of WebRTC's suppressor. Decided when
+  /// the call begins and kept until it ends: the microphone of a call like
+  /// this cannot be opened again with other settings while it goes on.
+  bool strongNoiseSuppression = false;
+
+  /// The calls that have begun and are not over, see [begin].
+  final _sessions = <CallSession>{};
+
+  /// How long after a microphone was opened a call must have it.
+  static const _settle = Duration(seconds: 10);
 
   /// See [DirectCalls.micUnavailable].
   bool unavailable = false;
@@ -383,28 +444,71 @@ class _CallMediaDevices extends webrtc.MediaDevices {
     }
   }
 
-  Future<webrtc.MediaStream> _ask(Map<String, dynamic> constraints) {
-    final mic = microphone;
-    final audio = constraints['audio'];
-    if (mic != null && audio is Map) {
-      constraints = {
-        ...constraints,
-        'audio': {
-          ...audio,
-          // A browser reads only the standard constraint; `sourceId` is the
-          // native plugins'. Ideal rather than exact, so a microphone
-          // unplugged since it was chosen falls back to the default instead
-          // of failing the call.
-          if (kIsWeb)
-            'deviceId': {'ideal': mic}
-          else
-            'optional': [
-              {'sourceId': mic},
-            ],
-        },
-      };
+  /// [session] is the call whose requests come next. Followed from here to
+  /// its end, for the noise filter: its microphone is asked for before it is
+  /// shown anywhere, and not every call that ends is reported.
+  void begin(CallSession session) {
+    if (!NoiseFilter.applies || !_sessions.add(session)) return;
+    void over() {
+      if (_sessions.remove(session)) unawaited(NoiseFilter.close(session));
     }
-    return _system.getUserMedia(constraints);
+
+    late final StreamSubscription<CallState> ended;
+    ended = session.onCallStateChanged.stream.listen((state) {
+      if (state != CallState.kEnded) return;
+      unawaited(ended.cancel());
+      over();
+    }, onDone: over);
+  }
+
+  Future<webrtc.MediaStream> _ask(Map<String, dynamic> constraints) async {
+    // The request does not say which call it is for, and two can be set up
+    // at once (two people ringing in the same moment). So the microphone
+    // counts for every call that has begun and is not over: one that is
+    // (hung up while it was still being set up) would never close it.
+    final calls = [
+      if (wantsMicrophone(constraints))
+        for (final session in _sessions)
+          if (session.state != CallState.kEnded) session,
+    ];
+    final strong = strongNoiseSuppression && calls.isNotEmpty;
+    final by = strong ? MicSuppression.filter : MicSuppression.webRtc;
+    // Before the microphone, so that its first sound is filtered. All of
+    // them before the first wait: one that ends meanwhile closes its
+    // microphone then, and must not be opened after that.
+    await Future.wait([
+      for (final session in calls)
+        NoiseFilter.open(session, by, reopened: false),
+    ]);
+    try {
+      final stream = await _system.getUserMedia(
+        directCallConstraints(
+          constraints,
+          microphone: microphone,
+          strongNoiseSuppression: strong,
+        ),
+      );
+      // Open now, and WebRTC told how it is suppressed.
+      await Future.wait([
+        for (final session in calls)
+          if (_sessions.contains(session)) NoiseFilter.open(session, by),
+      ]);
+      return stream;
+    } finally {
+      // A call whose setup failed without ending it is still in the list,
+      // and did not get this microphone. Looked for once the SDK has had the
+      // time to hand the stream to the call that asked.
+      if (calls.isNotEmpty) {
+        Timer(_settle, () {
+          for (final session in calls) {
+            if (session.localUserMediaStream == null &&
+                _sessions.remove(session)) {
+              unawaited(NoiseFilter.close(session));
+            }
+          }
+        });
+      }
+    }
   }
 
   @override
@@ -432,6 +536,8 @@ final directCallsProvider = Provider<DirectCalls>((ref) {
     client,
     microphone: () => ref.read(voicePrefsProvider).inputDevice?.deviceId,
     volume: () => ref.read(voicePrefsProvider).appVolume,
+    strongNoiseSuppression: () =>
+        NoiseFilter.wantedBy(ref.read(voicePrefsProvider)),
   );
   ref.listen(
     voicePrefsProvider.select((prefs) => prefs.appVolume),

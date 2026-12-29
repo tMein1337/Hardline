@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../core/util/time_format.dart';
 import '../../theme/theme_context.dart';
 import 'search_index.dart';
+import '../common/emoji_text.dart';
 
 /// [text] split at the hit markers: (part, isHit) pairs.
 List<(String, bool)> splitHits(String text) {
@@ -53,7 +54,7 @@ class HitText extends StatelessWidget {
       TextSpan(
         children: [
           for (final (part, isHit) in splitHits(text))
-            TextSpan(text: part, style: isHit ? hit : null),
+            ...emojiSpans(part, style: isHit ? hit : null),
         ],
       ),
       style: style,

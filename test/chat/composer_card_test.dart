@@ -16,16 +16,22 @@ import 'package:hardline/features/chat/polls/poll_draft.dart';
 import 'package:hardline/features/chat/polls/poll_view.dart';
 import 'package:hardline/features/chat/timeline_controller.dart';
 import 'package:hardline/features/chat/timeline_provider.dart';
+import 'package:hardline/features/chat/voice_messages/voice_message_view.dart';
 import 'package:hardline/features/chat/widgets/composer_card.dart';
 import 'package:hardline/features/chat/widgets/emoji_picker.dart';
+import 'package:hardline/features/chat/widgets/transfer_progress.dart';
 import 'package:hardline/features/common/short_space.dart';
+import 'package:hardline/features/chat/widgets/message_body.dart';
 import 'package:hardline/features/chat/widgets/message_composer.dart';
+import 'package:hardline/features/chat/widgets/reply_preview.dart';
 import 'package:hardline/features/chat/widgets/suggestion_card.dart';
 import 'package:hardline/features/common/hoverable.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
 import 'package:matrix/matrix.dart';
+// ignore: implementation_imports
+import 'package:matrix/src/models/timeline_chunk.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/fake_matrix.dart';
@@ -45,6 +51,16 @@ class _Sink extends TimelineController {
     Event? inReplyTo,
     String? threadRootId,
   }) async => sent.add(text);
+}
+
+/// Has [timeline] loaded.
+class _Loaded extends _Sink {
+  _Loaded(super.client, super.sent, this.loaded);
+
+  final Timeline loaded;
+
+  @override
+  Timeline? timelineOf(String eventId) => loaded;
 }
 
 void main() {
@@ -263,6 +279,285 @@ void main() {
       await tester.pump(const Duration(seconds: 30));
     });
 
+    group('an edited caption', () {
+      Event file(String id, String body, EventStatus status) => Event(
+        content: {
+          'msgtype': MessageTypes.Audio,
+          'body': body,
+          'filename': 'song.ogg',
+          'url': 'mxc://x/song',
+          'info': {'mimetype': 'audio/ogg'},
+        },
+        type: EventTypes.Message,
+        eventId: id,
+        senderId: client.me,
+        originServerTs: DateTime(2026),
+        room: client.getRoomById(_room)!,
+        status: status,
+      );
+
+      Future<void> show(WidgetTester tester, EventStatus status) async {
+        final scope = ProviderContainer(
+          overrides: [clientProvider.overrideWithValue(client)],
+        );
+        addTearDown(scope.dispose);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: scope,
+            child: MaterialApp(
+              theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+              home: Scaffold(
+                body: MessageBody(
+                  event: file('edit', 'my song', status),
+                  original: file(r'$1', 'song.ogg', EventStatus.synced),
+                  isPending: !status.isSent,
+                  edited: true,
+                ),
+              ),
+            ),
+          ),
+        );
+      }
+
+      testWidgets('is marked, and the sound plays on', (tester) async {
+        await show(tester, EventStatus.synced);
+        expect(find.textContaining('my song (edited)'), findsOneWidget);
+        expect(
+          tester
+              .widget<VoiceMessageView>(find.byType(VoiceMessageView))
+              .event
+              .eventId,
+          r'$1',
+        );
+      });
+
+      for (final status in [EventStatus.sending, EventStatus.error]) {
+        testWidgets('does not touch the attachment while $status', (
+          tester,
+        ) async {
+          await show(tester, status);
+          expect(find.byType(UploadBar), findsNothing);
+          expect(find.text('Retry'), findsNothing);
+          expect(
+            tester
+                .widget<VoiceMessageView>(find.byType(VoiceMessageView))
+                .isPending,
+            isFalse,
+          );
+          expect(find.textContaining('my song'), findsOneWidget);
+        });
+      }
+    });
+
+    group('an edit that was not sent', () {
+      Event event(String id, String body, {String? edits}) => Event(
+        content: {
+          'msgtype': MessageTypes.Image,
+          'body': body,
+          'filename': 'cat.png',
+          'url': 'mxc://x/cat',
+          if (edits != null) ...{
+            'm.new_content': <String, Object?>{
+              'msgtype': MessageTypes.Image,
+              'body': body,
+              'filename': 'cat.png',
+              'url': 'mxc://x/cat',
+            },
+            'm.relates_to': {'rel_type': 'm.replace', 'event_id': edits},
+            if (body.contains('@Bob'))
+              'm.mentions': {
+                'user_ids': ['@bob:example.org'],
+              },
+          },
+        },
+        type: EventTypes.Message,
+        eventId: id,
+        senderId: client.me,
+        originServerTs: DateTime(2026),
+        room: client.getRoomById(_room)!,
+        status: edits == null ? EventStatus.synced : EventStatus.error,
+      );
+
+      (_Loaded, Event) failed(String caption) {
+        final original = event(r'$1', 'my cat');
+        final timeline = Timeline(
+          room: client.getRoomById(_room)!,
+          chunk: TimelineChunk(
+            events: [
+              event('txn', caption, edits: r'$1'),
+              original,
+            ],
+          ),
+        );
+        return (_Loaded(client, sent, timeline), original);
+      }
+
+      test('can be sent once more as it is', () async {
+        final (controller, original) = failed('my dog');
+        await controller.edit(original, 'my dog', currentText: 'my dog');
+        expect(client.sentMessages, hasLength(1));
+      });
+
+      test('still notifies the people it mentions', () async {
+        client.member(_room, '@bob:example.org', displayName: 'Bob');
+        final (controller, original) = failed('my cat @Bob');
+        await controller.edit(
+          original,
+          'my cat @Bob',
+          currentText: 'my cat @Bob',
+          candidates: const [
+            MentionCandidate(userId: '@bob:example.org', displayName: 'Bob'),
+          ],
+        );
+        expect(client.sentMessages.single.content['m.mentions'], {
+          'user_ids': ['@bob:example.org'],
+        });
+      });
+
+      test('does not show when it removes the caption', () async {
+        final original = event(r'$1', 'my cat');
+        final synced = <Event>[];
+        final sub = client.onTimelineEvent.stream.listen(synced.add);
+        addTearDown(sub.cancel);
+        client.refuse['send'] = FakeMatrixClient.forbidden();
+        await _Sink(client, sent).edit(original, '', currentText: 'my cat');
+        await pumpEventQueue();
+        expect(client.calls, contains('send $_room m.room.message'));
+        expect(synced, isEmpty);
+      });
+
+      test('makes way for the one that was', () async {
+        final (controller, original) = failed('my dog');
+        expect(
+          await controller.edit(original, '', currentText: 'my dog'),
+          isTrue,
+        );
+        await pumpEventQueue();
+        expect(
+          editableText(original.getDisplayEvent(controller.loaded)),
+          'my cat',
+        );
+      });
+
+      test('does not notify anybody twice', () async {
+        // Of two edits only the newest is loaded; the one before notified Bob.
+        final original = event(r'$1', 'my cat');
+        final edit = event(r'$3', 'my cat @Bob', edits: r'$1')
+          ..status = EventStatus.synced;
+        final mentions = edit.content.remove('m.mentions');
+        (edit.content['m.new_content']! as Map)['m.mentions'] = mentions;
+        final timeline = Timeline(
+          room: client.getRoomById(_room)!,
+          chunk: TimelineChunk(events: [edit, original]),
+        );
+        await _Loaded(client, sent, timeline).edit(
+          original,
+          'my dog @Bob',
+          currentText: 'my cat @Bob',
+          candidates: const [
+            MentionCandidate(userId: '@bob:example.org', displayName: 'Bob'),
+          ],
+        );
+        expect(client.sentMessages.single.content['m.mentions'], isEmpty);
+      });
+    });
+
+    group('editing a picture', () {
+      const field = Key('composer_field');
+
+      Future<void> edit(WidgetTester tester, String body) async {
+        await pump(tester);
+        final event = Event(
+          content: {
+            'msgtype': MessageTypes.Image,
+            'body': body,
+            'filename': 'cat.png',
+            'url': 'mxc://x/cat',
+          },
+          type: EventTypes.Message,
+          eventId: r'$1',
+          senderId: client.me,
+          originServerTs: DateTime(2026),
+          room: client.getRoomById(_room)!,
+        );
+        container
+            .read(composerTargetsProvider.notifier)
+            .edit(event, text: editableText(event));
+        await tester.pump();
+      }
+
+      Future<void> finish(WidgetTester tester) async {
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(minutes: 1));
+      }
+
+      InkWell send(WidgetTester tester) => tester.widget<InkWell>(
+        find.descendant(
+          of: find.byKey(const Key('composer_send')),
+          matching: find.byType(InkWell),
+        ),
+      );
+
+      Map<String, Object?> replacement() =>
+          client.sentMessages.single.content['m.new_content']!
+              as Map<String, Object?>;
+
+      testWidgets('changes the caption and keeps the picture', (tester) async {
+        await edit(tester, 'my cat');
+        expect(
+          tester.widget<TextField>(find.byKey(field)).controller!.text,
+          'my cat',
+        );
+        await tester.enterText(find.byKey(field), 'my dog');
+        await tester.pump();
+        send(tester).onTap!();
+        await tester.pump();
+        expect(replacement()['body'], 'my dog');
+        expect(replacement()['url'], 'mxc://x/cat');
+        await finish(tester);
+      });
+
+      testWidgets('an emptied caption is removed', (tester) async {
+        await edit(tester, 'my cat');
+        await tester.enterText(find.byKey(field), '');
+        await tester.pump();
+        send(tester).onTap!();
+        await tester.pump();
+        expect(replacement()['body'], 'cat.png');
+        expect(replacement()['url'], 'mxc://x/cat');
+        await finish(tester);
+      });
+
+      testWidgets('says when it failed', (tester) async {
+        await edit(tester, 'my cat');
+        client.refuse['send'] = FakeMatrixClient.forbidden();
+        await tester.enterText(find.byKey(field), '');
+        await tester.pump();
+        send(tester).onTap!();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.text('Could not edit the message'), findsOneWidget);
+        await finish(tester);
+      });
+
+      testWidgets('without a caption, one can be added', (tester) async {
+        await edit(tester, 'cat.png');
+        expect(
+          tester.widget<TextField>(find.byKey(field)).controller!.text,
+          isEmpty,
+        );
+        expect(find.text('Add a caption…'), findsOneWidget);
+        expect(send(tester).onTap, isNull);
+        await tester.enterText(find.byKey(field), 'my cat');
+        await tester.pump();
+        send(tester).onTap!();
+        await tester.pump();
+        expect(replacement()['body'], 'my cat');
+        expect(replacement()['filename'], 'cat.png');
+        await finish(tester);
+      });
+    });
+
     testWidgets('adds a poll from the add menu and waits for it', (
       tester,
     ) async {
@@ -346,6 +641,9 @@ void main() {
 
       String text(WidgetTester tester) =>
           tester.widget<TextField>(find.byKey(field)).controller!.text;
+
+      int? selected(WidgetTester tester) =>
+          tester.widget<SuggestionCard>(find.byKey(card)).selected;
 
       Future<void> type(WidgetTester tester, String text) async {
         await tester.enterText(find.byKey(field), text);
@@ -446,16 +744,19 @@ void main() {
 
         // Typing on after walking down starts at the top again, in view.
         for (var i = 0; i < 6; i++) {
-          await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
           await tester.pump();
         }
         tester.testTextInput.enterText('one\ntwo\nthree\n:sma');
         await tester.pump();
         await tester.pump();
         final row = tester.getRect(
-          find.byWidgetPredicate(
-            (widget) =>
-                widget is Semantics && widget.properties.selected == true,
+          find.byKey(
+            tester
+                .widget<SuggestionCard>(find.byType(SuggestionCard))
+                .suggestions
+                .first
+                .key!,
           ),
         );
         final card = tester.getRect(find.byType(SuggestionCard));
@@ -467,11 +768,16 @@ void main() {
       ) async {
         await pump(tester);
         await type(tester, 'nice :s');
-        expect(find.byKey(card), findsNothing);
+        expect(find.byKey(card), findsOneWidget);
 
         await type(tester, 'nice :smi');
-        expect(find.byKey(card), findsOneWidget);
         expect(find.text(':smile:', findRichText: true), findsOneWidget);
+        expect(selected(tester), isNull);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expect(selected(tester), 0);
+        expect(text(tester), 'nice :smi');
 
         await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
         await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
@@ -481,14 +787,55 @@ void main() {
         expect(find.byKey(card), findsNothing);
       });
 
+      for (final typed in [':D', 'nice :smile']) {
+        testWidgets('Enter sends "$typed" as it is with the list open', (
+          tester,
+        ) async {
+          await pump(tester);
+          await type(tester, typed);
+          expect(find.byKey(card), findsOneWidget);
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await tester.pump();
+          expect(sent.single, typed);
+        });
+      }
+
+      testWidgets('typing on after Tab leaves the list again', (tester) async {
+        await pump(tester);
+        await type(tester, 'nice :smi');
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await type(tester, 'nice :smil');
+        expect(selected(tester), isNull);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(sent.single, 'nice :smil');
+      });
+
+      testWidgets('Tab goes on through the list, Shift+Tab back', (
+        tester,
+      ) async {
+        await pump(tester);
+        await type(tester, 'nice :smi');
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expect(selected(tester), 1);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.pump();
+        expect(selected(tester), 0);
+      });
+
       testWidgets('a held arrow key stays in the list', (tester) async {
         await pump(tester);
         await type(tester, 'nice :smi');
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
         await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowUp);
         await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowUp);
         await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowUp);
         await tester.pump();
-        expect(tester.widget<SuggestionCard>(find.byKey(card)).selected, 6);
+        expect(selected(tester), 6);
       });
 
       testWidgets('sends what is left of names as emoji', (tester) async {
@@ -567,9 +914,7 @@ void main() {
         expect(find.byKey(card), findsOneWidget);
       });
 
-      testWidgets('a row that moves up while chosen stays in view', (
-        tester,
-      ) async {
+      testWidgets('typing on scrolls back to the first row', (tester) async {
         await pumpLow(tester, 180);
         await type(tester, ':al');
         final names = tester
@@ -578,42 +923,69 @@ void main() {
             .map((suggestion) => suggestion.key)
             .toList();
         final at = names.indexOf(const Key('emoji_suggestion_alembic'));
-        for (var i = 0; i < at; i++) {
-          await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        for (var i = 0; i <= at; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
           await tester.pump();
         }
         await type(tester, ':ale');
         await tester.pump();
         final row = tester.getRect(
-          find.byWidgetPredicate(
-            (widget) =>
-                widget is Semantics && widget.properties.selected == true,
+          find.byKey(
+            tester
+                .widget<SuggestionCard>(find.byKey(card))
+                .suggestions
+                .first
+                .key!,
           ),
         );
         final list = tester.getRect(find.byKey(card));
         expect(row.center.dy, inInclusiveRange(list.top, list.bottom));
       });
 
-      for (final key in [LogicalKeyboardKey.enter, LogicalKeyboardKey.tab]) {
-        testWidgets('${key.keyLabel} held after picking does nothing more', (
-          tester,
-        ) async {
-          await pump(tester);
-          await type(tester, 'nice :smile');
-          await tester.sendKeyDownEvent(LogicalKeyboardKey.keyE);
-          await tester.sendKeyDownEvent(key);
-          await tester.sendKeyUpEvent(LogicalKeyboardKey.keyE);
-          await tester.pump();
-          expect(await tester.sendKeyRepeatEvent(key), isTrue);
-          await tester.sendKeyUpEvent(key);
-          await tester.pump();
-          expect(text(tester), 'nice 😄 ');
-          expect(
-            tester.widget<TextField>(find.byKey(field)).focusNode!.hasFocus,
-            isTrue,
-          );
-        });
-      }
+      testWidgets('Tab scrolls back to the row it chooses', (tester) async {
+        await pumpLow(tester, 180);
+        await type(tester, ':al');
+        await tester.pump();
+        await tester.drag(find.byKey(card), const Offset(0, -150));
+        await tester.pumpAndSettle();
+        final row = find.byKey(
+          tester
+              .widget<SuggestionCard>(find.byKey(card))
+              .suggestions
+              .first
+              .key!,
+        );
+        final list = tester.getRect(find.byKey(card));
+        expect(tester.getRect(row).bottom, lessThan(list.top));
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        await tester.pump();
+        expect(selected(tester), 0);
+        expect(
+          tester.getRect(row).center.dy,
+          inInclusiveRange(list.top, list.bottom),
+        );
+      });
+
+      testWidgets('Enter held after picking does nothing more', (tester) async {
+        const key = LogicalKeyboardKey.enter;
+        await pump(tester);
+        await type(tester, 'nice :smile');
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.keyE);
+        await tester.sendKeyDownEvent(key);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.keyE);
+        await tester.pump();
+        expect(await tester.sendKeyRepeatEvent(key), isTrue);
+        await tester.sendKeyUpEvent(key);
+        await tester.pump();
+        expect(text(tester), 'nice 😄 ');
+        expect(
+          tester.widget<TextField>(find.byKey(field)).focusNode!.hasFocus,
+          isTrue,
+        );
+      });
 
       testWidgets('picks by click and keeps the focus', (tester) async {
         await pump(tester);

@@ -24,6 +24,7 @@ import '../room_admin.dart';
 import '../room_members.dart';
 import '../space_moderation.dart';
 import 'room_manage_dialog.dart';
+import '../../common/emoji_text.dart';
 
 /// Somebody a menu was opened on, loaded once: lazy loading leaves out who has
 /// not said anything lately, and whether they can be removed is not known
@@ -132,7 +133,7 @@ class ModerationRows extends ConsumerWidget {
         const ContextDivider(),
         Padding(
           padding: const EdgeInsets.fromLTRB(10, 3, 10, 3),
-          child: Text(
+          child: EmojiText(
             isGroupChat(room)
                 ? l10n.moderateInGroup(roomName)
                 : l10n.moderateInRoom(roomName),

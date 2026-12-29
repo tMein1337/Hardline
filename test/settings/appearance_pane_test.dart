@@ -17,6 +17,7 @@ import 'package:hardline/theme/app_layout.dart';
 import 'package:hardline/theme/color_derivation.dart';
 import 'package:hardline/theme/color_slots.dart';
 import 'package:hardline/theme/palettes.dart';
+import 'package:hardline/theme/shapes.dart';
 import 'package:hardline/theme/theme_controller.dart';
 import 'package:hardline/theme/theme_library.dart';
 import 'package:hardline/theme/theme_shape.dart';
@@ -568,6 +569,47 @@ void main() {
       find.textContaining('Built-in themes can’t be changed'),
       findsNothing,
     );
+  });
+
+  testWidgets('each avatar option shows the shape avatars get', (tester) async {
+    await pump(tester);
+    await tester.tap(find.byKey(const Key('more_shape')));
+    await tester.pumpAndSettle();
+
+    for (final (avatar, label) in [
+      (AvatarShape.round, l10n.round),
+      (AvatarShape.squircle, l10n.squircle),
+      (AvatarShape.roundedSquare, l10n.roundedSquare),
+    ]) {
+      final expected = AppShapes.from(
+        ThemeShape(avatarShape: avatar),
+      ).avatar(20);
+      final icon = find.byWidgetPredicate(
+        (w) =>
+            w is DecoratedBox &&
+            w.decoration is ShapeDecoration &&
+            (w.decoration as ShapeDecoration).shape == expected,
+      );
+      // The chip: the innermost row around the label.
+      final chips = find.text(label).evaluate().map((text) {
+        Element? row;
+        text.visitAncestorElements((e) {
+          if (e.widget is Row) row = e;
+          return row == null;
+        });
+        return row!.widget;
+      });
+      expect(
+        chips.where(
+          (chip) => find
+              .descendant(of: find.byWidget(chip), matching: icon)
+              .evaluate()
+              .isNotEmpty,
+        ),
+        hasLength(1),
+        reason: label,
+      );
+    }
   });
 
   testWidgets('colors come in Simple, Advanced and Full', (tester) async {

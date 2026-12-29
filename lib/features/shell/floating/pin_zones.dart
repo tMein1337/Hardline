@@ -26,6 +26,7 @@ import 'dock_button.dart';
 import 'dock_entries_provider.dart';
 import 'floating_card.dart';
 import 'pinned_dms.dart';
+import '../../common/emoji_text.dart';
 
 /// Height of one chat in the dock zone, gap included.
 const _kDockStep = kDockGapHeight;
@@ -735,7 +736,7 @@ class _PinnedTile extends ConsumerWidget {
                     ],
                   ),
                   const SizedBox(height: 5),
-                  Text(
+                  EmojiText(
                     room.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

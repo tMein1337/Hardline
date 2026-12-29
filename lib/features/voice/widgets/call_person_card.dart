@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/mx_avatar.dart';
 import '../voice_prefs_state.dart';
+import '../../common/emoji_text.dart';
 
 /// Who a call card is about: the picture, the name and the id.
 ///
@@ -43,7 +44,7 @@ class CallPersonHeader extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                EmojiText(
                   displayName,
                   style: text.username,
                   maxLines: 1,

@@ -8,6 +8,7 @@ import '../../../theme/theme_context.dart';
 import '../../common/mxc_image.dart';
 import 'preview_image.dart';
 import 'preview_templates.dart';
+import '../../common/emoji_text.dart';
 
 /// What a colour named in a template looks like in the current theme.
 Color templateColor(BuildContext context, TemplateColor color) {
@@ -69,14 +70,14 @@ class TemplateCardBody extends StatelessWidget {
     final small = context.text.timestamp;
     switch (block) {
       case HeaderBlock(:final text):
-        return Text(
+        return EmojiText(
           text,
           style: small.copyWith(color: colors.textMuted),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         );
       case TitleBlock(:final text):
-        return Text(
+        return EmojiText(
           text,
           style: context.text.messageBody.copyWith(
             color: colors.textLink,
@@ -86,7 +87,7 @@ class TemplateCardBody extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
         );
       case TextBlock(:final text, :final lines, :final color):
-        return Text(
+        return EmojiText(
           text,
           style: small.copyWith(
             color: color == null
@@ -106,7 +107,7 @@ class TemplateCardBody extends StatelessWidget {
             color: tint.withValues(alpha: 0.18),
             shape: context.shapes.rounded(8),
           ),
-          child: Text(
+          child: EmojiText(
             text.isEmpty ? text : text[0].toUpperCase() + text.substring(1),
             style: small.copyWith(color: tint, fontWeight: FontWeight.w700),
           ),
@@ -141,7 +142,7 @@ class TemplateCardBody extends StatelessWidget {
           children: [
             if (_icons[icon] case final data?)
               Icon(data, size: 13, color: colors.textMuted),
-            Text(text, style: small.copyWith(color: colors.textMuted)),
+            EmojiText(text, style: small.copyWith(color: colors.textMuted)),
           ],
         );
       case RowBlock(:final items):
@@ -200,7 +201,7 @@ class TemplateThumbnail extends StatelessWidget {
                 color: colors.scrim,
                 shape: context.shapes.rounded(4),
               ),
-              child: Text(
+              child: EmojiText(
                 corner,
                 style: context.text.timestamp.copyWith(
                   color: colors.textHeader,

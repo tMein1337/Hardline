@@ -5,6 +5,21 @@ import 'package:flutter/foundation.dart';
 
 import 'push_to_talk.dart';
 
+/// How hard noise is taken out of the microphone.
+enum NoiseSuppressionLevel {
+  /// Not at all.
+  off,
+
+  /// WebRTC's own suppressor (or the browser's, or Apple's): takes out
+  /// steady noise such as a fan.
+  standard,
+
+  /// Hardline's own filter in WebRTC's place, see `noise_filter.dart`: also
+  /// takes out keyboards and other sudden noise. Where there is none it is
+  /// [standard].
+  strong,
+}
+
 /// Upper bound for any stored or applied gain.
 const double kMaxVolume = 2.0;
 
@@ -323,6 +338,7 @@ class VoicePrefsState {
     this.micBitrateKbps = kDefaultMicBitrateKbps,
     this.echoCancellation = true,
     this.noiseSuppression = true,
+    this.strongNoiseSuppression = false,
     this.autoGainControl = true,
     this.highPassFilter = true,
     this.doubleClickToJoin = false,
@@ -445,8 +461,21 @@ class VoicePrefsState {
   /// `LiveKitCallController.applyMicProcessing`), not only from the next one.
   final bool echoCancellation;
 
-  /// WebRTC's noise suppression on the microphone. See [echoCancellation].
+  /// Noise suppression on the microphone. See [echoCancellation], and
+  /// [noiseSuppressionLevel] for what it is done with.
   final bool noiseSuppression;
+
+  /// Whether noise suppression, while on, is the strong one. Kept apart from
+  /// [noiseSuppression] so that a platform without the strong filter, and a
+  /// version from before it, read the same settings as on or off.
+  final bool strongNoiseSuppression;
+
+  /// The two above as the one choice the settings offer.
+  NoiseSuppressionLevel get noiseSuppressionLevel => !noiseSuppression
+      ? NoiseSuppressionLevel.off
+      : strongNoiseSuppression
+      ? NoiseSuppressionLevel.strong
+      : NoiseSuppressionLevel.standard;
 
   /// WebRTC's automatic gain control on the microphone. See [echoCancellation].
   final bool autoGainControl;
@@ -539,6 +568,7 @@ class VoicePrefsState {
     int? micBitrateKbps,
     bool? echoCancellation,
     bool? noiseSuppression,
+    bool? strongNoiseSuppression,
     bool? autoGainControl,
     bool? highPassFilter,
     bool? doubleClickToJoin,
@@ -565,6 +595,8 @@ class VoicePrefsState {
     micBitrateKbps: micBitrateKbps ?? this.micBitrateKbps,
     echoCancellation: echoCancellation ?? this.echoCancellation,
     noiseSuppression: noiseSuppression ?? this.noiseSuppression,
+    strongNoiseSuppression:
+        strongNoiseSuppression ?? this.strongNoiseSuppression,
     autoGainControl: autoGainControl ?? this.autoGainControl,
     highPassFilter: highPassFilter ?? this.highPassFilter,
     doubleClickToJoin: doubleClickToJoin ?? this.doubleClickToJoin,
@@ -595,6 +627,7 @@ class VoicePrefsState {
     'micBitrateKbps': micBitrateKbps,
     'echoCancellation': echoCancellation,
     'noiseSuppression': noiseSuppression,
+    'strongNoiseSuppression': strongNoiseSuppression,
     'autoGainControl': autoGainControl,
     'highPassFilter': highPassFilter,
     'doubleClickToJoin': doubleClickToJoin,
@@ -667,6 +700,7 @@ class VoicePrefsState {
       // before these existed.
       echoCancellation: json['echoCancellation'] != false,
       noiseSuppression: json['noiseSuppression'] != false,
+      strongNoiseSuppression: json['strongNoiseSuppression'] == true,
       autoGainControl: json['autoGainControl'] != false,
       highPassFilter: json['highPassFilter'] != false,
       doubleClickToJoin: json['doubleClickToJoin'] == true,
@@ -711,6 +745,7 @@ class VoicePrefsState {
           micBitrateKbps == other.micBitrateKbps &&
           echoCancellation == other.echoCancellation &&
           noiseSuppression == other.noiseSuppression &&
+          strongNoiseSuppression == other.strongNoiseSuppression &&
           autoGainControl == other.autoGainControl &&
           highPassFilter == other.highPassFilter &&
           doubleClickToJoin == other.doubleClickToJoin &&
@@ -739,6 +774,7 @@ class VoicePrefsState {
     micBitrateKbps,
     echoCancellation,
     noiseSuppression,
+    strongNoiseSuppression,
     autoGainControl,
     highPassFilter,
     doubleClickToJoin,

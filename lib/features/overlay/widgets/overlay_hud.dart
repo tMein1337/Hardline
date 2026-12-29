@@ -9,6 +9,7 @@ import '../overlay_layout.dart';
 import '../overlay_wire.dart';
 import '../../../l10n/l10n.dart';
 import '../../common/bounded_image.dart';
+import '../../common/emoji_text.dart';
 
 /// How long a person takes to fade in and out.
 ///
@@ -565,7 +566,7 @@ class _Person extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-        child: Text(
+        child: EmojiText(
           person.name,
           style: TextStyle(
             color: Color(palette.text),

@@ -3,6 +3,9 @@
 
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
+
+import '../chat/attachments/attachment_kind.dart';
+import '../chat/voice_messages/voice_message_content.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'search_query.dart';
@@ -56,7 +59,7 @@ class IndexedMessage {
     if (event.relationshipType == RelationshipTypes.edit) return null;
     final eventId = event.eventId;
     if (eventId.isEmpty || !eventId.startsWith(r'$')) return null;
-    final raw = event.content.tryGet<String>('body');
+    final raw = indexedBody(event.content);
     if (raw == null) return null;
     final body = stripHitMarkers(raw);
     if (body.trim().isEmpty) return null;
@@ -85,6 +88,22 @@ class IndexedMessage {
     kind: IndexedKind.values.byName(row['kind']! as String),
     hasLink: row['has_link'] == 1,
   );
+}
+
+/// The text to find a message with [content] by: its body, and for an
+/// attachment with a caption the file name too. A file is listed by its first
+/// line, which is the name; for a picture the caption says more.
+String? indexedBody(Map<String, Object?> content) {
+  final caption = attachmentCaption(content);
+  final name = content.tryGet<String>('filename');
+  if (caption == null || name == null || isVoiceMessageContent(content)) {
+    return content.tryGet<String>('body');
+  }
+  return switch (content['msgtype']) {
+    MessageTypes.Image || MessageTypes.Video => '$caption\n$name',
+    MessageTypes.File || MessageTypes.Audio => '$name\n$caption',
+    _ => content.tryGet<String>('body'),
+  };
 }
 
 /// A message the index found, with the matching words marked.

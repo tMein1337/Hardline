@@ -6,6 +6,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/features/activity/activity_navigation.dart';
+import 'package:hardline/features/chat/composer_focus.dart';
+import 'package:hardline/features/chat/jump_answer.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/chat/voice_messages/voice_backends.dart';
 import 'package:hardline/features/chat/voice_messages/voice_playback.dart';
@@ -147,6 +150,53 @@ void main() {
     expect(find.byKey(const Key('voice_recorder_bar')), findsNothing);
     expect(find.byKey(const Key('composer_field')), findsOneWidget);
     expect(recorders.last!.stopped, isTrue);
+  });
+
+  testWidgets('a chat picked while recording leaves the caret alone later', (
+    tester,
+  ) async {
+    final recorders = FakeRecorderFactory(
+      bytes: oggOpusFixture(granule: 48000 * 2),
+    );
+    final container = await pump(
+      tester,
+      const MessageComposer(
+        roomId: _room,
+        roomName: 'Lobby',
+        focusOnOpen: true,
+      ),
+      recorders: recorders,
+    );
+    openRoomIn(container, _room);
+
+    Future<void> until(bool Function() done) async {
+      for (var i = 0; i < 100 && !done(); i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+      }
+    }
+
+    final bar = find.byKey(const Key('voice_recorder_bar'));
+    await tester.tap(find.byKey(const Key('composer_voice')));
+    await until(() => bar.evaluate().isNotEmpty);
+    final ref = tester.element(find.byType(MessageComposer)) as WidgetRef;
+    container
+        .read(composerFocusProvider.notifier)
+        .request(_room, TypingWatch(ref));
+    await tester.pump();
+    await tester.pump();
+    expect(container.read(composerFocusProvider), isNull);
+
+    await tester.tap(find.byKey(const Key('voice_discard')));
+    await until(() => bar.evaluate().isEmpty);
+    await tester.pump();
+    final field = find.descendant(
+      of: find.byType(MessageComposer),
+      matching: find.byType(EditableText),
+    );
+    expect(tester.widget<EditableText>(field).focusNode.hasFocus, isFalse);
   });
 
   testWidgets('other audio stays a file card', (tester) async {

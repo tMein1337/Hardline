@@ -644,8 +644,9 @@ class _VerifyCompare extends StatelessWidget {
                     ),
                     child: Column(
                       children: [
-                        Text(
+                        EmojiText(
                           emojis[i].emoji,
+                          symbolsToo: true,
                           style: TextStyle(fontSize: style.sized(32)),
                         ),
                         const SizedBox(height: 6),

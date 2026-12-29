@@ -10,6 +10,7 @@ import '../../../theme/theme_context.dart';
 import '../message_deletion.dart';
 import '../../../l10n/l10n.dart';
 import '../../common/notice.dart';
+import '../../common/emoji_text.dart';
 
 /// The hover bar's Delete: asks, then deletes [original] for everybody.
 ///
@@ -103,7 +104,7 @@ class _ConfirmDeleteState extends State<_ConfirmDelete> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
+            EmojiText(
               someoneElses
                   ? l10n.removesSenderSMessage(sender)
                   : l10n.removesEverybodyRoomAlong,

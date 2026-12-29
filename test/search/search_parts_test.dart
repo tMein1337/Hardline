@@ -29,6 +29,31 @@ const _room = '!room:example.org';
 void main() {
   sqfliteFfiInit();
 
+  group('indexedBody', () {
+    test('keeps the file name beside a caption', () {
+      Map<String, Object?> content(String msgtype, String body) => {
+        'msgtype': msgtype,
+        'body': body,
+        'filename': 'bill.pdf',
+      };
+      expect(indexedBody(content('m.file', 'see this')), 'bill.pdf\nsee this');
+      expect(indexedBody(content('m.image', 'see this')), 'see this\nbill.pdf');
+      expect(indexedBody(content('m.file', 'bill.pdf')), 'bill.pdf');
+    });
+
+    test('leaves voice messages alone', () {
+      expect(
+        indexedBody({
+          'msgtype': 'm.audio',
+          'body': 'Voice message',
+          'filename': 'Voice message.ogg',
+          'org.matrix.msc3245.voice': <String, Object?>{},
+        }),
+        'Voice message',
+      );
+    });
+  });
+
   group('IndexedMessage.fromEvent', () {
     late FakeMatrixClient client;
     late Room room;

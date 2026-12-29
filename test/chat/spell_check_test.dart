@@ -33,7 +33,11 @@ class _FakeSpeller implements Speller {
 
 void main() {
   late _FakeSpeller speller;
-  setUp(() => Speller.debugOverride = speller = _FakeSpeller());
+  late SpellingController controller;
+  setUp(() {
+    Speller.debugOverride = speller = _FakeSpeller();
+    controller = SpellingController();
+  });
   tearDown(() => Speller.debugOverride = null);
 
   Future<EditableTextState> pump(WidgetTester tester) async {
@@ -41,7 +45,9 @@ void main() {
       MaterialApp(
         home: Scaffold(
           body: TextField(
+            controller: controller,
             spellCheckConfiguration: composerSpellCheck(
+              controller: controller,
               enabled: true,
               language: 'de-DE',
               underline: Colors.red,
@@ -58,7 +64,7 @@ void main() {
   testWidgets('a suggestion replaces the misspelt word', (tester) async {
     final state = await pump(tester);
     expect(speller.lastLanguage, 'de-DE');
-    expect(state.spellCheckResults?.suggestionSpans, hasLength(1));
+    expect(controller.misspelt, hasLength(1));
 
     state.userUpdateTextEditingValue(
       state.textEditingValue.copyWith(
@@ -76,6 +82,68 @@ void main() {
     await tester.pump();
     expect(state.textEditingValue.text, 'say hello there');
     expect(state.textEditingValue.selection.baseOffset, 9);
+  });
+
+  testWidgets('emoji stay in colour beside a misspelt word', (tester) async {
+    await pump(tester);
+    await tester.enterText(find.byType(TextField), 'helo ❤️ helo ok');
+    await tester.pumpAndSettle();
+    final parts = <String, TextStyle?>{};
+    tester
+        .state<EditableTextState>(find.byType(EditableText))
+        .renderEditable
+        .text!
+        .visitChildren((span) {
+          if (span is TextSpan && span.text != null) {
+            parts[span.text!] = span.style;
+          }
+          return true;
+        });
+    expect(parts['❤️']?.fontFamily, 'Noto Color Emoji');
+    expect(parts['helo']?.decorationStyle, TextDecorationStyle.wavy);
+  });
+
+  test('underlines move with an edit and leave the edited word', () {
+    const found = [
+      SuggestionSpan(TextRange(start: 0, end: 3), ['one']),
+      SuggestionSpan(TextRange(start: 4, end: 7), ['two']),
+      SuggestionSpan(TextRange(start: 8, end: 13), ['three']),
+    ];
+    controller
+      ..text = 'oen tow thre3'
+      ..showSpelling('oen tow thre3', found);
+    controller.text = 'oen toxxw thre3';
+    expect(
+      [
+        for (final s in controller.misspelt)
+          s.range.textInside(controller.text),
+      ],
+      ['oen', 'thre3'],
+    );
+    controller.text = '';
+    expect(controller.misspelt, isEmpty);
+  });
+
+  test('a word written further is no longer the one that was checked', () {
+    List<String> after(String checked, String now) {
+      controller
+        ..text = checked
+        ..showSpelling(checked, [
+          for (final word in RegExp(r'\w+').allMatches(checked))
+            SuggestionSpan(
+              TextRange(start: word.start, end: word.end),
+              const [],
+            ),
+        ])
+        ..text = now;
+      return [for (final s in controller.misspelt) s.range.textInside(now)];
+    }
+
+    expect(after('Hardl', 'Hardli'), isEmpty);
+    expect(after('Hardl', 'Hardl '), ['Hardl']);
+    expect(after('helo wrld', 'helowrld'), isEmpty);
+    expect(after('wrld', 'xwrld'), isEmpty);
+    expect(after('wrld', 'x wrld'), ['wrld']);
   });
 
   testWidgets('a word added to the dictionary leaves the menu', (tester) async {
@@ -105,12 +173,22 @@ void main() {
 
   test('switched off, or with no checker, nothing is checked', () {
     expect(
-      composerSpellCheck(enabled: false, language: '', underline: Colors.red),
+      composerSpellCheck(
+        controller: controller,
+        enabled: false,
+        language: '',
+        underline: Colors.red,
+      ),
       const SpellCheckConfiguration.disabled(),
     );
     Speller.debugOverride = null;
     expect(
-      composerSpellCheck(enabled: true, language: '', underline: Colors.red),
+      composerSpellCheck(
+        controller: controller,
+        enabled: true,
+        language: '',
+        underline: Colors.red,
+      ),
       const SpellCheckConfiguration.disabled(),
     );
   });

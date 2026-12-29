@@ -26,6 +26,7 @@ import '../threads/thread_summary.dart';
 import '../threads/thread_summary_row.dart';
 import '../verification_request.dart';
 import '../../../core/util/display_name.dart';
+import '../../common/emoji_text.dart';
 
 /// How long the jump-to wash takes to appear and to fade.
 const _highlightFade = Duration(milliseconds: 400);
@@ -220,7 +221,7 @@ class MessageTile extends StatelessWidget {
                               event: event,
                               senderName: senderName,
                               sender: sender,
-                              child: Text(
+                              child: EmojiText(
                                 senderName,
                                 style: context.text.username,
                                 maxLines: 1,
@@ -249,6 +250,7 @@ class MessageTile extends StatelessWidget {
                       // A request is drawn from the message as first sent;
                       // see `MessageBody`.
                       event: verification == null ? event : original,
+                      original: original,
                       isPending: isPending,
                       edited: edited,
                       verification: verification,

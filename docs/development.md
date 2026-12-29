@@ -96,12 +96,21 @@ individual rule below.
   only marked as unread is a red dot. On an avatar, `AvatarUnreadMark` picks
   the right one.
 - **Suggestions while typing are a `SuggestionCard`**, as for `@` and `:name:`.
+  Enter never turns `:name` into an emoji by itself: that list opens with
+  nothing chosen, and Tab goes into it.
   A panel with a message composer at the bottom is laid out by
   `MessagesAndComposer`, so that the text field stays in view when the panel is
   low.
 - **A field that sends messages turns `:name:` into emoji** with
   `EmojiShortcodeFormatter`, and calls its `finish` before sending for names
   that were pasted.
+- **Text that people write or name is an `EmojiText`**, or `emojiSpans` inside a
+  `Text.rich`. A plain `Text` draws ❤️ or ⚠️ in black and white wherever the text
+  font has a symbol of its own.
+- **A field that sends messages has an `EmojiEditingController`**, or a
+  `SpellingController` if it checks spelling. Flutter draws spelling results
+  without asking the controller, so that one takes them and underlines the words
+  itself.
 - **Corners come from the theme**, through `context.shapes`. A dialog, text field
   or filled button needs no shape of its own: the app theme already gives it
   the card or row radius. A dialog whose content runs to the edge sets

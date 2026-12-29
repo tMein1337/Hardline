@@ -19,6 +19,7 @@ import '../stream_bandwidth.dart';
 import '../voice_prefs_controller.dart';
 import '../widgets/call_person_card.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/emoji_text.dart';
 
 /// The right-click card on a call tile, at the mouse: volume right there
 /// instead of in a dialog, what to receive, and the view actions.
@@ -135,7 +136,7 @@ class TileMenu extends ConsumerWidget {
                     Padding(
                       key: const Key('tile_limit_off'),
                       padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
-                      child: Text(
+                      child: EmojiText(
                         l10n.displaynameTurnedOffLower(person.displayName),
                         style: text.timestamp,
                       ),

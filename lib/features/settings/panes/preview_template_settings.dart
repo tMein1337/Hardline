@@ -21,6 +21,7 @@ import '../sync/sync_items.dart';
 import '../widgets/settings_layout.dart';
 import '../../../l10n/l10n.dart';
 import '../../common/notice.dart';
+import '../../common/emoji_text.dart';
 
 /// Settings › Chat › Preview templates: import, export, order and switch
 /// `.hlpreview.json` files. There is no editor in the app; a template is
@@ -255,7 +256,7 @@ class _TemplateRow extends StatelessWidget {
                   Row(
                     children: [
                       Flexible(
-                        child: Text(
+                        child: EmojiText(
                           template.name,
                           style: context.text.messageBody,
                           overflow: TextOverflow.ellipsis,

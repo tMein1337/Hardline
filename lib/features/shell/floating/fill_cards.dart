@@ -24,6 +24,7 @@ import '../../voice/voice_participants_provider.dart';
 import 'floating_card.dart';
 import 'shell_prefs.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/emoji_text.dart';
 
 /// Most calls "Live now" lists.
 const kLiveNowMax = 2;
@@ -112,7 +113,7 @@ class _LiveRow extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  EmojiText(
                     room.name,
                     style: context.text.username.copyWith(
                       fontSize: context.text.sized(13),
@@ -120,7 +121,7 @@ class _LiveRow extends ConsumerWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  Text(
+                  EmojiText(
                     [names.join(', '), if (more > 0) '+$more'].join(' '),
                     style: context.text.timestamp,
                     maxLines: 1,

@@ -11,10 +11,14 @@ import '../rooms/widgets/room_avatar.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../theme/theme_context.dart';
 import '../activity/activity_navigation.dart';
+import '../chat/composer_focus.dart';
+import '../chat/jump_answer.dart';
 import '../common/hoverable.dart';
 import '../common/mx_avatar.dart';
 import '../notifications/push_routes.dart';
 import '../people/person_actions.dart';
+import '../shell/selection_providers.dart';
+import '../people/starting_chats.dart';
 import '../people/person_cards.dart';
 import '../shell/chat_windows.dart';
 import '../shell/floating/floating_card.dart';
@@ -27,6 +31,7 @@ import 'search_preview.dart';
 import 'search_query.dart';
 import 'search_text.dart';
 import '../../l10n/l10n.dart';
+import '../common/emoji_text.dart';
 
 /// Opens the search card over the window.
 ///
@@ -114,9 +119,18 @@ class ProfileAction extends SearchAction {
 
 void _run(BuildContext context, WidgetRef ref, SearchAction action) {
   if (!context.mounted) return;
+  // Ready to type in the chat that opens. Not on a phone, where the keyboard
+  // would cover it.
+  final typing = TypingWatch(ref);
+  void write(String roomId) {
+    if (isPhoneLayout(context)) return;
+    ref.read(composerFocusProvider.notifier).request(roomId, typing);
+  }
+
   switch (action) {
     case OpenRoomAction(:final roomId):
       openRoom(ref, roomId);
+      write(roomId);
     case OpenBesideAction(:final roomId):
       // A room in a window of its own is read there, as a Ctrl-click in the
       // room list has it: that window comes forward.
@@ -125,6 +139,7 @@ void _run(BuildContext context, WidgetRef ref, SearchAction action) {
       } else {
         ref.read(splitViewProvider.notifier).openBeside(roomId);
       }
+      write(roomId);
     case JumpAction(:final roomId, :final eventId):
       // Not on a phone, where the keyboard would cover the message.
       jumpToMessage(ref, roomId, eventId, answer: !isPhoneLayout(context));
@@ -144,13 +159,21 @@ void _run(BuildContext context, WidgetRef ref, SearchAction action) {
         );
       }
     case MessagePersonAction(:final person):
+      final opening = messagePerson(
+        context,
+        person.userId,
+        name: person.displayName,
+        avatarMxc: person.avatarMxc,
+      );
+      // A chat still being made takes the caret itself, and hands it on.
+      final starting = ref.read(
+        startingChatProvider(startingChatId(person.userId)),
+      );
       unawaited(
-        messagePerson(
-          context,
-          person.userId,
-          name: person.displayName,
-          avatarMxc: person.avatarMxc,
-        ),
+        opening.then((roomId) {
+          if (roomId == null || starting != null || !context.mounted) return;
+          write(roomId);
+        }),
       );
     case ProfileAction(:final person):
       unawaited(
@@ -678,7 +701,7 @@ class _FilterChip extends StatelessWidget {
           ),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 160),
-            child: Text(
+            child: EmojiText(
               filter.value,
               style: context.text.timestamp.copyWith(color: colors.textPrimary),
               maxLines: 1,
@@ -927,7 +950,7 @@ class _ResultList extends StatelessWidget {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: Text(
+          child: EmojiText(
             serverBusy
                 ? l10n.askingServer
                 : l10n.nothingFoundTextTry(query.text),
@@ -1148,7 +1171,7 @@ class _ResultRow extends StatelessWidget {
                     Row(
                       children: [
                         Flexible(
-                          child: Text(
+                          child: EmojiText(
                             title,
                             style: text.username.copyWith(
                               fontSize: text.sized(13.5),
@@ -1159,7 +1182,7 @@ class _ResultRow extends StatelessWidget {
                         ),
                         const SizedBox(width: 8),
                         Flexible(
-                          child: Text(
+                          child: EmojiText(
                             meta,
                             style: text.timestamp,
                             maxLines: 1,
@@ -1169,7 +1192,7 @@ class _ResultRow extends StatelessWidget {
                       ],
                     ),
                     if (live != null)
-                      Text(
+                      EmojiText(
                         live,
                         style: text.timestamp.copyWith(
                           color: colors.voiceConnected,
@@ -1181,7 +1204,8 @@ class _ResultRow extends StatelessWidget {
                       Padding(
                         padding: const EdgeInsets.only(top: 2),
                         child: HitText(
-                          snippet,
+                          // One line is all there is room for.
+                          snippet.replaceAll(RegExp(r'\s+'), ' '),
                           style: text.messageBody.copyWith(
                             fontSize: text.sized(13),
                           ),

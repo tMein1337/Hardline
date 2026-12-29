@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../theme/theme_context.dart';
 import '../typing_provider.dart';
+import '../../common/emoji_text.dart';
 
 /// Who is typing, between the timeline and the composer.
 ///
@@ -35,7 +36,7 @@ class TypingIndicator extends ConsumerWidget {
               ),
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: Text(
+                child: EmojiText(
                   sentence,
                   style: context.text.timestamp,
                   maxLines: 1,

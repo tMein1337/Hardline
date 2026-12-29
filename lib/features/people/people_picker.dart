@@ -13,6 +13,7 @@ import '../phone/phone_sheet.dart';
 import '../rooms/room_members.dart';
 import '../settings/settings_screen.dart';
 import '../settings/widgets/settings_dialog.dart';
+import '../common/emoji_text.dart';
 
 /// Shows a [PeoplePickerFrame]: a dialog, or a sheet on a phone.
 Future<void> showPeoplePicker(
@@ -335,7 +336,7 @@ class _PickedChip extends StatelessWidget {
               ),
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 160),
-                child: Text(
+                child: EmojiText(
                   person.name,
                   style: context.text.messageBody.copyWith(
                     fontSize: context.text.sized(13),
@@ -398,7 +399,7 @@ class PersonPickRow extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    EmojiText(
                       person.name,
                       style: context.text.messageBody.copyWith(
                         fontWeight: FontWeight.w500,

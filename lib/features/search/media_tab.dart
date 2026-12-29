@@ -20,6 +20,7 @@ import 'search_indexer.dart';
 import 'search_query.dart';
 import 'search_text.dart';
 import '../../l10n/l10n.dart';
+import '../common/emoji_text.dart';
 
 /// Server pages the media tab may still load on its own, per room. See
 /// `_MediaTabState._burst`.
@@ -551,13 +552,13 @@ class _MediaRow extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  EmojiText(
                     link ? _firstLink(message.body) : message.body,
                     style: text.messageBody,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  Text(
+                  EmojiText(
                     '${result.senderName} · ${searchDate(message.timestamp)}',
                     style: text.timestamp,
                     maxLines: 1,

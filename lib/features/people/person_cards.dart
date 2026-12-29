@@ -26,6 +26,7 @@ import 'person_actions.dart';
 import 'presence_provider.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/app_layout.dart';
+import '../common/emoji_text.dart';
 
 /// Who a card is about.
 @immutable
@@ -369,7 +370,7 @@ class _ProfileCard extends ConsumerWidget {
                       color: colors.listItemHover,
                       shape: shapes.row(),
                     ),
-                    child: Text(status, style: context.text.messageBody),
+                    child: EmojiText(status, style: context.text.messageBody),
                   ),
                 ],
                 if (chips.isNotEmpty) ...[
@@ -437,7 +438,7 @@ class _NameAndId extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
+        EmojiText(
           person.displayName,
           style: small
               ? context.text.username

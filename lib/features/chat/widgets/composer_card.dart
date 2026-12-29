@@ -11,6 +11,7 @@ import '../../../theme/theme_context.dart';
 import '../../common/app_tooltip.dart';
 import '../composer_target.dart';
 import 'reply_preview.dart';
+import '../../common/emoji_text.dart';
 
 /// The pieces of the composer card in the floating layouts: blocks for what
 /// goes out with the next send (reply, poll, files), a line saying what that
@@ -100,8 +101,8 @@ class ComposerTargetBlock extends StatelessWidget {
                   TextSpan(
                     children: [
                       TextSpan(text: lead),
-                      TextSpan(
-                        text: who,
+                      ...emojiSpans(
+                        who,
                         style: TextStyle(
                           color: colors.textHeader,
                           fontWeight: FontWeight.w600,
@@ -113,7 +114,7 @@ class ComposerTargetBlock extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                Text(
+                EmojiText(
                   messageSnippet(event),
                   style: small.copyWith(color: colors.textPrimary),
                   maxLines: 1,
@@ -187,7 +188,7 @@ class ComposerSendNote extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     key: const Key('composer_send_note'),
     padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
-    child: Text(
+    child: EmojiText(
       text,
       style: context.text.timestamp.copyWith(color: context.colors.textMuted),
     ),

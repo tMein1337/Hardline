@@ -10,9 +10,11 @@ import '../../../core/util/display_name.dart';
 import '../../../theme/theme_context.dart';
 import '../../activity/activity_navigation.dart';
 import '../../common/hoverable.dart';
+import '../attachments/attachment_kind.dart';
 import '../timeline_provider.dart';
 import '../../../l10n/l10n.dart';
 import '../../../l10n/matrix_localizations.dart';
+import '../../common/emoji_text.dart';
 
 const _localizations = HardlineMatrixLocalizations();
 
@@ -38,13 +40,17 @@ String _bodySnippet(Event event) => event
     .trim();
 
 /// The text of [shown] as its author would edit it: the plain body with any
-/// reply fallback removed, line breaks kept.
-String editableText(Event shown) => shown.calcLocalizedBodyFallback(
-  _localizations,
-  hideReply: true,
-  hideEdit: true,
-  plaintextBody: true,
-);
+/// reply fallback removed, line breaks kept. For an attachment, its caption.
+/// [original] is the message as first sent.
+String editableText(Event shown, [Event? original]) =>
+    attachmentKindOf(shown) != null
+    ? captionOf(shown, original) ?? ''
+    : shown.calcLocalizedBodyFallback(
+        _localizations,
+        hideReply: true,
+        hideEdit: true,
+        plaintextBody: true,
+      );
 
 /// The quote above a reply: a small card with a bar in the colour of whoever
 /// is answered, "Reply to Name" and the first line of what they said.
@@ -108,7 +114,7 @@ class ReplyPreview extends ConsumerWidget {
       barColor: colors.avatarColorAwayFromAccent(event.senderId),
       semanticLabel: l10n.jumpToMessageFromName(name),
       header: name,
-      snippet: Text(
+      snippet: EmojiText(
         event.redacted ? l10n.messageDeleted : messageSnippet(event),
         style: event.redacted
             ? _snippetStyle(
@@ -201,7 +207,7 @@ class _ReplyCard extends StatelessWidget {
                       const SizedBox(width: 5),
                       Text(l10n.replyToLead, style: labelStyle),
                       Flexible(
-                        child: Text(
+                        child: EmojiText(
                           name,
                           style: labelStyle.copyWith(
                             color: colors.textHeader,

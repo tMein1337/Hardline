@@ -16,6 +16,7 @@ import '../../notifications/push_routes.dart';
 import '../../settings/widgets/settings_dialog.dart';
 import '../space_hierarchy_provider.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/emoji_text.dart';
 
 /// Files rooms this account is already in under [spaceId]: an
 /// `m.space.child` in the space for each, and an `m.space.parent` in the
@@ -211,7 +212,7 @@ class _AddExistingRoomsState extends ConsumerState<_AddExistingRooms> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    EmojiText(
                       name,
                       style: context.text.messageBody.copyWith(
                         fontWeight: FontWeight.w500,

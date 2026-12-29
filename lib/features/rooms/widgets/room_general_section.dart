@@ -22,6 +22,7 @@ import '../../spaces/space_hierarchy_provider.dart';
 import '../../spaces/widgets/add_existing_rooms_dialog.dart';
 import '../room_admin.dart';
 import 'room_manage_dialog.dart';
+import '../../common/emoji_text.dart';
 
 /// What the room is: picture, name and topic, then what belongs to it, then
 /// the ways out.
@@ -211,7 +212,7 @@ class RoomGeneralSection extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: 4,
                   children: [
-                    Text(
+                    EmojiText(
                       info.name,
                       style: context.text.title.copyWith(
                         fontSize: context.text.sized(17),
@@ -220,7 +221,7 @@ class RoomGeneralSection extends ConsumerWidget {
                       ),
                     ),
                     if (info.topic.isNotEmpty)
-                      Text(
+                      EmojiText(
                         info.topic,
                         style: context.text.messageBody.copyWith(
                           color: context.colors.textMuted,

@@ -12,6 +12,7 @@ import '../../theme/theme_context.dart';
 import '../chat/chat_prefs.dart';
 import '../chat/message_drafts.dart';
 import '../chat/widgets/composer_card.dart';
+import '../common/emoji_text.dart';
 import '../common/hoverable.dart';
 import '../common/mx_avatar.dart';
 import '../notifications/push_routes.dart';
@@ -114,7 +115,7 @@ class _Header extends ConsumerWidget {
               const SizedBox(width: 8),
             ],
             Expanded(
-              child: Text(
+              child: EmojiText(
                 chat.name,
                 style: context.text.title,
                 maxLines: 1,
@@ -163,7 +164,11 @@ class _Status extends ConsumerWidget {
           size: 72,
         ),
         const SizedBox(height: 12),
-        Text(chat.name, style: context.text.title, textAlign: TextAlign.center),
+        EmojiText(
+          chat.name,
+          style: context.text.title,
+          textAlign: TextAlign.center,
+        ),
         const SizedBox(height: 10),
         if (!chat.failed)
           Semantics(
@@ -234,7 +239,7 @@ class _Composer extends ConsumerStatefulWidget {
 }
 
 class _ComposerState extends ConsumerState<_Composer> {
-  late final _text = TextEditingController(
+  late final _text = EmojiEditingController(
     text: ref.read(roomDraftProvider(widget.chat.id)),
   );
   final _focus = FocusNode();
@@ -384,7 +389,7 @@ class StartingChatTile extends StatelessWidget {
               ),
               SizedBox(width: phone ? 12 : 8),
               Expanded(
-                child: Text(
+                child: EmojiText(
                   chat.name,
                   style: selected || hovered
                       ? context.text.channelNameActive

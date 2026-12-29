@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' show SemanticsAction;
 
@@ -12,7 +13,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/theme/app_theme_state.dart';
 import 'package:hardline/core/matrix/group_chats.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/chat/message_drafts.dart';
 import 'package:hardline/features/activity/activity_navigation.dart';
+import 'package:hardline/features/chat/composer_focus.dart';
+import 'package:hardline/features/chat/widgets/message_composer.dart';
+import 'package:hardline/features/chat/widgets/empty_chat_view.dart';
 import 'package:hardline/features/common/context_card.dart';
 import 'package:hardline/core/util/snapshot_list.dart';
 import 'package:hardline/features/rooms/room_list_item.dart';
@@ -31,6 +36,7 @@ import 'package:hardline/features/shell/floating/space_dock.dart';
 import 'package:hardline/features/shell/floating/space_order.dart';
 import 'package:hardline/features/shell/room_navigation.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
+import 'package:hardline/features/shell/split_view.dart';
 import 'package:hardline/features/spaces/space_summary.dart';
 import 'package:hardline/features/shell/floating/fill_cards.dart';
 import 'package:hardline/features/voice/call_controller_provider.dart';
@@ -117,6 +123,7 @@ class _JoinLog extends LiveKitCallController {
   Future<void> join(String matrixRoomId) async => joined.add(matrixRoomId);
 }
 
+/// Makes a new direct chat only when the test says so.
 void main() {
   late FakeMatrixClient client;
 
@@ -665,6 +672,144 @@ void main() {
       expect(container.read(selectedRoomIdProvider), _loose);
     });
 
+    group('Ctrl+K leaves the caret in the composer', () {
+      Finder field(String roomId) => find.descendant(
+        of: find.byWidgetPredicate(
+          (w) => w is MessageComposer && w.roomId == roomId,
+        ),
+        matching: find.byType(EditableText),
+      );
+
+      bool caretIn(WidgetTester tester, String roomId) =>
+          tester.widget<EditableText>(field(roomId)).focusNode.hasPrimaryFocus;
+
+      Future<ProviderContainer> start(WidgetTester tester) async {
+        await pump(tester);
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(FloatingShell)),
+        );
+        openRoomIn(container, _loose);
+        await tester.pumpAndSettle();
+        return container;
+      }
+
+      Future<void> pick(
+        WidgetTester tester,
+        String text, {
+        bool control = false,
+      }) async {
+        await chord(tester, LogicalKeyboardKey.keyK, control: true);
+        await tester.enterText(find.byKey(const Key('search_input')), text);
+        await tester.pump(const Duration(milliseconds: 200));
+        await tester.pumpAndSettle();
+        await chord(tester, LogicalKeyboardKey.enter, control: control);
+        expect(find.byKey(const Key('search_card')), findsNothing);
+      }
+
+      testWidgets('of another room', (tester) async {
+        final container = await start(tester);
+        expect(caretIn(tester, _loose), isFalse);
+        await pick(tester, 'Lobby');
+        expect(container.read(selectedRoomIdProvider), _inSpace);
+        expect(caretIn(tester, _inSpace), isTrue);
+        expect(container.read(composerFocusProvider), isNull);
+        // And on from there, with the caret in a composer before.
+        await pick(tester, 'Loose');
+        expect(caretIn(tester, _loose), isTrue);
+      });
+
+      testWidgets('of the room that is open', (tester) async {
+        await start(tester);
+        await pick(tester, 'Loose');
+        expect(caretIn(tester, _loose), isTrue);
+      });
+
+      testWidgets('of a person', (tester) async {
+        client.member(_dm, _friend, displayName: 'Frieda');
+        final container = await start(tester);
+        await pick(tester, 'Frieda');
+        expect(container.read(selectedRoomIdProvider), _dm);
+        expect(caretIn(tester, _dm), isTrue);
+      });
+
+      testWidgets('of either of two chats side by side', (tester) async {
+        final container = await start(tester);
+        await pick(tester, 'Lobby', control: true);
+        expect(container.read(splitViewProvider).roomId, _inSpace);
+        expect(caretIn(tester, _inSpace), isTrue);
+        await pick(tester, 'Loose');
+        expect(caretIn(tester, _loose), isTrue);
+        await pick(tester, 'Lobby');
+        expect(caretIn(tester, _inSpace), isTrue);
+      });
+
+      testWidgets('without new lines from an Enter held on', (tester) async {
+        await start(tester);
+        await chord(tester, LogicalKeyboardKey.keyK, control: true);
+        await tester.enterText(find.byKey(const Key('search_input')), 'Lobby');
+        await tester.pump(const Duration(milliseconds: 200));
+        await tester.pumpAndSettle();
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(caretIn(tester, _inSpace), isTrue);
+        expect(await tester.sendKeyRepeatEvent(LogicalKeyboardKey.enter), true);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+      });
+
+      for (final elsewhere in [false, true]) {
+        testWidgets(
+          'of a new direct chat${elsewhere ? ', but not from another' : ''}',
+          (tester) async {
+            const newcomer = '@nora:example.org';
+            const newDm = '!created1:example.org';
+            client.member(_loose, newcomer, displayName: 'Nora');
+            final made = client.createGate = Completer<void>();
+            final container = await start(tester);
+            await tester.tap(field(_loose));
+            await chord(tester, LogicalKeyboardKey.keyK, control: true);
+            await tester.enterText(
+              find.byKey(const Key('search_input')),
+              'Nora',
+            );
+            await tester.pump(const Duration(milliseconds: 200));
+            await tester.pumpAndSettle();
+            await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+            // The chat that is being made has a spinner, which never settles.
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 400));
+            await tester.pump(const Duration(milliseconds: 400));
+            final early = find.byKey(const Key('starting_chat_field'));
+            expect(
+              tester.widget<TextField>(early).focusNode!.hasPrimaryFocus,
+              isTrue,
+            );
+            await tester.enterText(early, 'Hey');
+            if (elsewhere) {
+              openRoomIn(container, _loose);
+              await tester.pump();
+              await tester.pump(const Duration(milliseconds: 400));
+              await tester.enterText(field(_loose), 'half a sen');
+            }
+            made.complete();
+            await tester.pumpAndSettle();
+            expect(
+              container.read(selectedRoomIdProvider),
+              elsewhere ? _loose : newDm,
+            );
+            expect(caretIn(tester, elsewhere ? _loose : newDm), isTrue);
+            expect(container.read(messageDraftsProvider)[newDm], 'Hey');
+          },
+        );
+      }
+
+      testWidgets('but a room opened otherwise does not', (tester) async {
+        final container = await start(tester);
+        openRoomIn(container, _inSpace);
+        await tester.pumpAndSettle();
+        expect(caretIn(tester, _inSpace), isFalse);
+      });
+    });
+
     testWidgets('clicking the space name pins the dock, again unpins it', (
       tester,
     ) async {
@@ -1024,6 +1169,17 @@ void main() {
       expect(container.read(shellPrefsProvider).dockAutoHideWide, isTrue);
       expect(container.read(shellPrefsProvider).dockAutoHide, isTrue);
       expect(dockOpacity(tester), 0);
+    });
+
+    testWidgets('with no room open the background shows through the column', (
+      tester,
+    ) async {
+      await pump(tester, size: const Size(2512, 1351));
+      final empty = find.byType(EmptyChatView);
+      // Narrower than the space between the cards: a surface of its own would
+      // stand in the background with hard edges.
+      expect(tester.getSize(empty).width, lessThan(1400));
+      expect(empty, isNot(paints..rect()));
     });
 
     testWidgets('a pinned dock stays out', (tester) async {

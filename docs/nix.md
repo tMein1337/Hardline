@@ -157,7 +157,9 @@ Two network-fetching steps are replaced by builders of our own:
   source, so the plugin's CMake download guard is skipped and nothing is written
   at build time. The plugin is a patched copy in `third_party/` (a pub path
   dependency), so the builder writes into the package's own directory inside
-  the repository copy pub2nix hands it (`passthru.packageRoot`).
+  the repository copy pub2nix hands it (`passthru.packageRoot`). RNNoise, which
+  the plugin is built with, is source in that copy
+  (`third_party/flutter_webrtc/third_party/rnnoise`): nothing to fetch.
 - **cargokit / rustup** — `flutter_vodozemac` 0.6.0 is not in
   nixpkgs' builder (its map stops at 0.5.0), so
   `nix/source-builders/flutter_vodozemac.nix` mirrors it and adds the 0.6.0

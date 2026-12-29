@@ -18,6 +18,7 @@ import '../../activity/activity_navigation.dart';
 import '../../rooms/room_upgrade.dart';
 import '../../../l10n/l10n.dart';
 import '../../../l10n/matrix_localizations.dart';
+import '../../common/emoji_text.dart';
 
 const _localizations = HardlineMatrixLocalizations();
 
@@ -130,7 +131,7 @@ class SystemEventTile extends ConsumerWidget {
     final line = Text.rich(
       TextSpan(
         children: [
-          TextSpan(text: text, style: context.text.systemEvent),
+          ...emojiSpans(text, style: context.text.systemEvent),
           const TextSpan(text: '  '),
           TextSpan(
             text: formatClockTime(event.originServerTs.toLocal()),

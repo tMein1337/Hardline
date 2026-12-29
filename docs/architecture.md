@@ -98,6 +98,17 @@ timeline beside it.
 - One controller serves every list of a room, so a call's chat and the room
   itself show the same window.
 
+## Writing after Ctrl+K
+
+Picking a room or person in search puts the caret in the composer of that chat
+(`chat/composer_focus.dart`), except in the phone layout. A [direct chat
+still being made](#starting-a-direct-chat) takes it itself and hands it on to
+the room.
+
+The composer often appears only after the chat opens, so the search leaves a
+request that it picks up. The request lapses after five seconds, or once
+somebody types elsewhere.
+
 ## Answering after a jump
 
 Picking a message in search (Ctrl+K) also puts the caret in the composer, set
@@ -111,6 +122,21 @@ to reply to that message. The phone layout only jumps.
   leaving, but a jump to another message replaces it.
 - **Unsent text wins:** while a composer of the room holds something unsent,
   only the caret moves.
+
+## Editing captions
+
+Editing a message with an attachment changes its caption only; voice messages
+and stickers cannot be edited. An edit replaces the whole message, so
+`captionedContent` (`features/chat/message_content.dart`) repeats the
+attachment in it.
+
+- Load an attachment through `attachmentSource`, which gives the message as
+  first sent. The SDK takes an edit still on its way for an upload, and drops
+  it when the file is not in its cache.
+- Read a caption through `captionOf`. Other clients may leave the file name
+  out of an edit.
+- A removed caption disappears only once the server has the edit: without a
+  caption, nothing on the row could show that it is pending or failed.
 
 ## Storage
 
@@ -329,6 +355,12 @@ the key backup on the homeserver.
   plus Hardline's own noise gate (`noise_gate.dart`) and push-to-talk.
   Changes apply to the running call, except the bitrate: it is read on joining,
   and the settings say so while the two differ (`callMicBitrateKbps`).
+- **Noise suppression:** off, WebRTC's own, or on Windows and Linux "Strong":
+  RNNoise in WebRTC's place, which also removes keyboards and other sudden
+  noise (`noise_filter.dart`). The filter is one for the process, as is
+  WebRTC's suppressor, so calls tell it when they open and close a microphone
+  and how it is suppressed; with two calls at once it stays on rather than
+  leave one with neither. See `third_party/README.md`.
 - **Echo cancellation:** WebRTC's own, on Windows too, because the one built into
   Windows only records at 16 kHz. It knows only the sound Hardline plays, so on
   speakers the others can hear what other programs play. See
@@ -341,6 +373,12 @@ the key backup on the homeserver.
   person's own, up to 200% together (`playbackVolume`), and scales call sounds,
   ringing and direct calls. WebRTC measures remote levels after this gain, so
   `AudioLevelSampler` divides it out again for the speaking rings.
+- **Sound quality in the log:** `call_quality.dart` reads WebRTC's statistics
+  every ten seconds and logs `[voice] quality:` lines: the route (direct or
+  relayed, UDP or TCP, round trip) and per stream data rate, packet loss,
+  jitter, jitter buffer delay and concealment. Once in full early in a call,
+  then only streams with 2% loss or 150 ms in the buffer, each once a minute;
+  everything with "Log call connection details" on.
 - **Screen sharing:** through `flutter_webrtc`; on Windows with the shared
   app's audio, on Wayland through `linux/screencast/`, with the audio of every
   program but Hardline (`app_audio.cc`). WebRTC processes audio the way the

@@ -20,6 +20,7 @@ import 'moderation_rows.dart' show confirmRole;
 import 'room_general_section.dart' show DangerTextButton;
 import 'room_manage_dialog.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/emoji_text.dart';
 
 /// Who is in a room, and what can be done about each of them.
 ///
@@ -364,7 +365,7 @@ class _MemberRow extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
+                        EmojiText(
                           member.isSelf
                               ? l10n.nameYou(member.name)
                               : member.name,

@@ -580,9 +580,8 @@ class SearchIndexer extends Notifier<IndexerState> {
     for (final edit in edits) {
       if (!_live(generation)) return;
       final target = edit.relationshipEventId;
-      final body = edit.content
-          .tryGetMap<String, Object?>('m.new_content')
-          ?.tryGet<String>('body');
+      final content = edit.content.tryGetMap<String, Object?>('m.new_content');
+      final body = content == null ? null : indexedBody(content);
       if (target == null || body == null) continue;
       await index.replaceBody(
         target,

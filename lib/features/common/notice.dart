@@ -7,6 +7,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../theme/theme_context.dart';
+import 'emoji_text.dart';
 
 /// The widest a notice gets before its text wraps.
 const kNoticeMaxWidth = 480.0;
@@ -569,7 +570,7 @@ class _NoticeCard extends StatelessWidget {
               Icon(icon, size: 17, color: tint),
               const SizedBox(width: 9),
               Flexible(
-                child: Text(
+                child: EmojiText(
                   text,
                   // An error's reason is often at its end.
                   maxLines: kind == NoticeKind.failed ? 10 : 3,

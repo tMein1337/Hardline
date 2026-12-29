@@ -14,6 +14,7 @@ import '../../common/context_card.dart';
 import '../../common/hoverable.dart';
 import 'attachment_card.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/emoji_text.dart';
 
 /// The running upload of a pending message, found by room, name and size.
 Transfer? uploadOf(Event event) {
@@ -341,7 +342,7 @@ class _TransferRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                EmojiText(
                   t.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,

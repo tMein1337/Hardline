@@ -98,10 +98,8 @@ String? emojiShortcode(String emoji) {
 
 /// The `:…` being typed at [cursor], or null if the caret is not in one.
 ///
-/// It takes two characters, so that `:)` and `:D` open nothing, and the colon
-/// has to stand where a word can begin, with more than digits behind it, so
-/// that `12:30`, `14 :10`, `std::map` and `"a":true` do not either: Enter would
-/// pick an emoji instead of sending.
+/// The colon has to stand where a word can begin, with more than digits behind
+/// it, so that `12:30`, `14 :10`, `std::map` and `"a":true` open nothing.
 ({String query, int start})? emojiQuery(String text, int cursor) {
   if (cursor < 0 || cursor > text.length) return null;
   final match = _open.firstMatch(text.substring(0, cursor));
@@ -128,7 +126,7 @@ final _address = RegExp(
 );
 
 final _open = RegExp(
-  '$_wordStart:(?![0-9]+\$)([a-z0-9_+-]{2,})\$',
+  '$_wordStart:(?![0-9]+\$)([a-z0-9_+-]+)\$',
   caseSensitive: false,
   unicode: true,
 );
@@ -180,8 +178,8 @@ const _before =
 /// The emoji worth offering for [query], best first and each only once.
 ///
 /// The exact name comes first, then names starting with [query], then names
-/// containing it. A query of two characters only looks at the start: hardly
-/// anybody typing `:pp` is after an apple.
+/// containing it. A query of up to two characters only looks at the start:
+/// hardly anybody typing `:pp` is after an apple.
 List<EmojiSuggestion> suggestEmoji(String query, {int limit = 8}) {
   final needle = query.toLowerCase();
   if (needle.isEmpty) return const [];

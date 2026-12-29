@@ -960,6 +960,10 @@ class _NoDatabase extends Fake implements DatabaseApi {
   int get maxFileSize => 0;
 
   @override
+  Future<void> removeEvent(String eventId, String roomId) async =>
+      events.remove(eventId);
+
+  @override
   Future<List<User>> getUsers(Room room) async => const [];
 
   /// State in the store that the room does not hold yet, by room.

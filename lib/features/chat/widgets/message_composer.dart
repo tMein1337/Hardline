@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../shell/chat_windows.dart';
 import '../../shell/split_view.dart';
 import '../../rooms/room_list_provider.dart';
 import '../../../core/matrix/transfers.dart';
@@ -44,6 +45,7 @@ import '../emoji_shortcodes.dart';
 import '../mention_candidates_provider.dart';
 import '../markdown_format.dart';
 import '../mentions.dart';
+import '../message_content.dart';
 import '../message_drafts.dart';
 import '../timeline_controller.dart';
 import '../typing_notifier.dart';
@@ -60,6 +62,8 @@ import '../../../l10n/l10n.dart';
 import '../../phone/phone_layout.dart';
 import '../../shell/floating/first_start_tour.dart';
 import '../../common/notice.dart';
+import '../composer_focus.dart';
+import '../../common/emoji_text.dart';
 
 /// The message input.
 ///
@@ -77,10 +81,15 @@ class MessageComposer extends ConsumerStatefulWidget {
     this.cursor,
     this.tourTarget = false,
     this.jumpAnswers,
+    this.focusOnOpen = false,
   });
 
   /// Where the message list above asks for a jumped-to message to be answered.
   final JumpAnswerLink? jumpAnswers;
+
+  /// Whether this is where a room opened by keyboard is written in, see
+  /// [composerFocusProvider].
+  final bool focusOnOpen;
 
   /// Whether the box takes the focus as soon as it appears.
   final bool autofocus;
@@ -111,7 +120,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   String get _scope =>
       composerScopeKey(widget.roomId, threadRootId: widget.threadRootId);
 
-  final _controller = TextEditingController();
+  final _controller = SpellingController();
   final _focus = FocusNode();
   bool _sending = false;
   bool _hadText = false;
@@ -136,8 +145,9 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   /// The same for the `:…` of an emoji. Never open together with [_mention].
   ({String query, int start})? _emoji;
 
-  /// Which suggestion the arrow keys are on.
-  int _suggestionIndex = 0;
+  /// Which suggestion Enter picks. Null for emoji until Tab goes into the list:
+  /// before that, Enter sends what was typed.
+  int? _suggestionIndex;
 
   late final _shortcodes = EmojiShortcodeFormatter(
     controller: _controller,
@@ -212,6 +222,13 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     // server's own timeout.
     _focus.addListener(() {
       if (_focus.hasFocus) {
+        // Held down since it picked in the search card, say: its repeats are
+        // not new lines.
+        final held = HardwareKeyboard.instance.logicalKeysPressed;
+        _pickedWith = const [
+          LogicalKeyboardKey.enter,
+          LogicalKeyboardKey.numpadEnter,
+        ].where(held.contains).firstOrNull;
         if (_closedByBlur) _refreshSuggestions();
         _closedByBlur = false;
         return;
@@ -233,6 +250,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
         widget.onAutofocus?.call();
       });
     }
+    unawaited(_focusIfAsked());
     // Restores what was typed here before. `ChatPanel` gives this widget a
     // `ValueKey(roomId)`, so `initState` runs once per room rather than the
     // `State` being reused across them — which is what used to carry one
@@ -256,6 +274,39 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     }
   }
 
+  /// Takes the caret if the room was opened to write in.
+  Future<void> _focusIfAsked() async {
+    final request = ref.read(composerFocusProvider);
+    if (request == null || request.roomId != widget.roomId) return;
+    // By then the search card has handed the focus back, and a pane that was
+    // left has dropped it.
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted ||
+        !widget.focusOnOpen ||
+        !identical(ref.read(composerFocusProvider), request)) {
+      return;
+    }
+    // A room in a window of its own is written in there.
+    final window = ref
+        .read(chatWindowsProvider.notifier)
+        .entryFor(widget.roomId);
+    if (window?.viewId != windowViewId) return;
+    ref.read(composerFocusProvider.notifier).clear();
+    // Somebody may have gone to another chat in the meantime.
+    final left =
+        window == null && ref.read(activeRoomIdProvider) != widget.roomId;
+    if (request.stale || request.typing.movedOn || left || !onTop) return;
+    _takeCaret();
+  }
+
+  void _takeCaret() {
+    // The text field comes back from behind the note that recording failed.
+    _voice.dismissError();
+    // Asked for while the recorder is in its place, the focus would be taken
+    // from wherever it is once the recording ends.
+    if (!_recordingVoice) _focus.requestFocus();
+  }
+
   /// Kept for [dispose], which may not use `ref` any more.
   late final _live = ref.read(liveComposersProvider);
 
@@ -271,10 +322,8 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   @override
   void answer(Event? event) {
     if (!onTop) return;
-    // The text field comes back from behind the note that recording failed.
-    _voice.dismissError();
     answerIn(ref, _scope, event);
-    _focus.requestFocus();
+    _takeCaret();
   }
 
   @override
@@ -523,15 +572,18 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   ///
   /// Emptying the text and pressing Enter abandons the edit rather than
   /// sending an empty message in its place; removing a message is a different
-  /// act from editing it. Staged attachments stay in the tray for the next
-  /// message — an edit can only change text.
+  /// act from editing it. An attachment loses its caption instead, since it
+  /// is still there without one. Staged attachments stay in the tray for the
+  /// next message — an edit can only change text.
   Future<void> _sendEdit(EditTarget target, String text) async {
     // Clearing the target is what restores the stashed draft.
     ref.read(composerTargetsProvider.notifier).clear(_scope);
     unawaited(_typing?.stop());
     setState(() => _sending = true);
+    // Read now: a failure can come after the room was left.
+    final notices = Notices.maybeOf(context);
     try {
-      await ref
+      final done = await ref
           .read(timelineControllerProvider(widget.roomId))
           .edit(
             target.event,
@@ -539,6 +591,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
             currentText: target.text,
             candidates: ref.read(mentionCandidatesProvider(widget.roomId)),
           );
+      if (!done) notices?.failed(l10n.couldNotEditMessage);
     } finally {
       if (mounted) setState(() => _sending = false);
       _takeKeyboardBack();
@@ -561,7 +614,11 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     if (newest == null) return false;
     ref
         .read(composerTargetsProvider.notifier)
-        .edit(newest.original, text: editableText(newest.shown), scope: _scope);
+        .edit(
+          newest.original,
+          text: editableText(newest.shown, newest.original),
+          scope: _scope,
+        );
     return true;
   }
 
@@ -673,13 +730,14 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     setState(() {
       _mention = mention;
       _emoji = emoji;
-      _suggestionIndex = 0;
+      _suggestionIndex = mention == null ? null : 0;
     });
   }
 
   void _moveSuggestion(int by) {
     final count = _suggestions.length;
-    setState(() => _suggestionIndex = (_suggestionIndex + by) % count);
+    final from = _suggestionIndex ?? (by > 0 ? -1 : count);
+    setState(() => _suggestionIndex = (from + by) % count);
   }
 
   /// Whether the list was open when the text field lost the focus.
@@ -688,12 +746,12 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   final _listKey = GlobalKey();
 
   /// Whether the list is open and has room for a row at least. Without one,
-  /// Enter would pick something nobody sees.
+  /// the keys would choose something nobody sees.
   bool get _listInSight {
     if (_suggestions.isEmpty) return false;
     final list = _listKey.currentContext?.findRenderObject();
     if (list is! RenderBox || !list.hasSize) return true;
-    return list.size.height >= (_emoji == null ? 44 : 70);
+    return list.size.height >= 44;
   }
 
   void _closeSuggestions() => setState(() {
@@ -745,8 +803,9 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
         for (final found in suggestEmoji(emoji.query, limit: limit))
           Suggestion(
             key: Key('emoji_suggestion_${found.name}'),
-            leading: Text(
+            leading: EmojiText(
               withSkinTone(found.emoji, tone),
+              symbolsToo: true,
               style: const TextStyle(fontSize: 18, height: 1.2),
               textScaler: TextScaler.noScaling,
             ),
@@ -828,7 +887,8 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     _focus.requestFocus();
   }
 
-  /// The key that picked from the list, for as long as it is held down.
+  /// The key that picked from the list, or brought the caret here, for as long
+  /// as it is held down.
   LogicalKeyboardKey? _pickedWith;
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
@@ -842,10 +902,10 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     // text behind it.
     if (event is KeyRepeatEvent && _listInSight) {
       switch (event.logicalKey) {
-        case LogicalKeyboardKey.arrowDown:
+        case LogicalKeyboardKey.arrowDown when _suggestionIndex != null:
           _moveSuggestion(1);
           return KeyEventResult.handled;
-        case LogicalKeyboardKey.arrowUp:
+        case LogicalKeyboardKey.arrowUp when _suggestionIndex != null:
           _moveSuggestion(-1);
           return KeyEventResult.handled;
         case LogicalKeyboardKey.enter:
@@ -878,21 +938,26 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
       return KeyEventResult.handled;
     }
     if (_listInSight) {
+      final selected = _suggestionIndex?.clamp(0, suggestions.length - 1);
       switch (event.logicalKey) {
-        case LogicalKeyboardKey.tab:
+        // Goes into the list of emoji and on through it.
+        case LogicalKeyboardKey.tab when _emoji != null:
+          _moveSuggestion(keyboard.isShiftPressed ? -1 : 1);
+          return KeyEventResult.handled;
+        case LogicalKeyboardKey.tab when selected != null:
         // Shift+Enter is a new line and Ctrl+Enter sends, list or no list.
         case LogicalKeyboardKey.enter
-            when !keyboard.isShiftPressed &&
+            when selected != null &&
+                !keyboard.isShiftPressed &&
                 !keyboard.isControlPressed &&
                 !keyboard.isMetaPressed:
           _pickedWith = event.logicalKey;
-          suggestions[_suggestionIndex.clamp(0, suggestions.length - 1)]
-              .onPick();
+          suggestions[selected].onPick();
           return KeyEventResult.handled;
-        case LogicalKeyboardKey.arrowDown:
+        case LogicalKeyboardKey.arrowDown when selected != null:
           _moveSuggestion(1);
           return KeyEventResult.handled;
-        case LogicalKeyboardKey.arrowUp:
+        case LogicalKeyboardKey.arrowUp when selected != null:
           _moveSuggestion(-1);
           return KeyEventResult.handled;
       }
@@ -940,6 +1005,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
       _onTargetChanged,
     );
     ref.listen(roomDraftProvider(_scope), _onDraftChanged);
+    ref.listen(composerFocusProvider, (_, _) => unawaited(_focusIfAsked()));
     ref.listen<ComposerInsertion?>(composerInsertProvider, (_, next) {
       if (next == null || next.roomId != _scope) return;
       next.unsent ? _addUnsent(next.text, next.cursor) : _insert(next.text);
@@ -956,6 +1022,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
       chatPrefsProvider.select((p) => (p.spellCheck, p.spellCheckLanguage)),
     );
     return composerSpellCheck(
+      controller: _controller,
       enabled: enabled,
       language: language,
       underline: colors.danger,
@@ -1038,6 +1105,8 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
           );
 
     final hint = switch (target) {
+      EditTarget(:final event) when hasEditableCaption(event) =>
+        l10n.addCaption,
       EditTarget() => l10n.editMessage,
       _ when attachments.isNotEmpty => l10n.addCaption,
       _ when poll != null => l10n.addMessageOptional,
@@ -1061,7 +1130,12 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
         !_sending &&
         !blocked &&
         !pollUnfinished &&
-        (hasText || attachments.isNotEmpty || poll != null);
+        (hasText ||
+            attachments.isNotEmpty ||
+            poll != null ||
+            (target is EditTarget &&
+                target.text.isNotEmpty &&
+                hasEditableCaption(target.event)));
 
     final above = [
       if (target != null)
@@ -1098,7 +1172,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
                   key: const Key('composer_suggestions'),
                   header: _mention != null ? l10n.members : l10n.emoji,
                   suggestions: suggestions,
-                  selected: _suggestionIndex.clamp(0, suggestions.length - 1),
+                  selected: _suggestionIndex?.clamp(0, suggestions.length - 1),
                 ),
               ),
             ConstrainedBox(

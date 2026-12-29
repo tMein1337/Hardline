@@ -12,6 +12,7 @@ import '../activity_providers.dart';
 import 'activity_section.dart';
 import 'user_context_menu.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/emoji_text.dart';
 
 /// Who you follow, with a way to change it.
 ///
@@ -93,7 +94,7 @@ class _FollowingRow extends ConsumerWidget {
         mxcUri: person.avatarMxc,
         size: 28,
       ),
-      title: Text(person.displayName),
+      title: EmojiText(person.displayName),
       subtitle: Text(person.userId),
       trailing: IconButton(
         tooltip: l10n.unfollow,
@@ -261,7 +262,7 @@ class _CandidateRow extends StatelessWidget {
       mxcUri: person.avatarMxc,
       size: 28,
     ),
-    title: Text(person.displayName),
+    title: EmojiText(person.displayName),
     subtitle: Text(subtitle),
     trailing: Icon(Icons.add, size: 16, color: context.colors.textMuted),
     onTap: onTap,

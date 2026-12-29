@@ -20,6 +20,7 @@ import 'thread_summary.dart';
 import 'thread_summary_row.dart';
 import 'thread_view.dart';
 import '../../../l10n/l10n.dart';
+import '../../common/emoji_text.dart';
 
 /// How many threads one request to the server asks for.
 const _threadPage = 50;
@@ -194,7 +195,7 @@ class _ThreadRow extends ConsumerWidget {
                   Row(
                     children: [
                       Expanded(
-                        child: Text(
+                        child: EmojiText(
                           name,
                           style: context.text.channelNameActive,
                           maxLines: 1,
@@ -209,7 +210,7 @@ class _ThreadRow extends ConsumerWidget {
                     ],
                   ),
                   const SizedBox(height: 2),
-                  Text(
+                  EmojiText(
                     text,
                     style: context.text.subtitle.copyWith(
                       color: colors.textPrimary,

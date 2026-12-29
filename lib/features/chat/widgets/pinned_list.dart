@@ -38,6 +38,7 @@ import 'attachment_image.dart';
 import 'forward_dialog.dart';
 import 'reply_preview.dart';
 import '../../common/notice.dart';
+import '../../common/emoji_text.dart';
 
 /// How many pins it takes before the list gets a search field. Below that the
 /// whole list fits on screen and a field would only push it down.
@@ -442,7 +443,7 @@ class _PinnedMessagesListState extends ConsumerState<PinnedMessagesList> {
         : shown.isEmpty
         ? Padding(
             padding: const EdgeInsets.all(20),
-            child: Text(
+            child: EmojiText(
               l10n.noPinnedMessageContains(_search.text.trim()),
               textAlign: TextAlign.center,
               style: context.text.subtitle,
@@ -776,7 +777,7 @@ class PinnedEntry extends ConsumerWidget {
                             const SizedBox(width: 8),
                           ],
                           Flexible(
-                            child: Text(
+                            child: EmojiText(
                               name,
                               style: context.text.username.copyWith(
                                 fontSize: context.text.sized(13),
@@ -802,9 +803,13 @@ class PinnedEntry extends ConsumerWidget {
                           ),
                         )
                       else if (kind != null)
-                        _Attachment(event: event, kind: kind)
+                        _Attachment(
+                          event: event,
+                          source: attachmentSource(event, original),
+                          kind: kind,
+                        )
                       else
-                        Text(
+                        EmojiText(
                           text,
                           style: context.text.messageBody.copyWith(
                             fontSize: context.text.sized(13),
@@ -945,9 +950,16 @@ String _fullText(Event event) {
 
 /// A picture as a small preview, anything else as a chip with its name.
 class _Attachment extends ConsumerStatefulWidget {
-  const _Attachment({required this.event, required this.kind});
+  const _Attachment({
+    required this.event,
+    required this.source,
+    required this.kind,
+  });
 
   final Event event;
+
+  /// See [attachmentSource].
+  final Event source;
   final AttachmentKind kind;
 
   @override
@@ -963,7 +975,7 @@ class _AttachmentState extends ConsumerState<_Attachment> {
     if (widget.kind == AttachmentKind.image ||
         widget.kind == AttachmentKind.video) {
       _image = resolveAttachmentImage(
-        widget.event,
+        widget.source,
         headers: ref.read(mediaRequestHeaders),
       );
     }
@@ -993,7 +1005,7 @@ class _AttachmentState extends ConsumerState<_Attachment> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                EmojiText(
                   event.body,
                   style: context.text.subtitle.copyWith(
                     color: colors.textHeader,
