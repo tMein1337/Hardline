@@ -16,8 +16,10 @@ import 'package:hardline/features/chat/polls/poll_draft.dart';
 import 'package:hardline/features/chat/polls/poll_view.dart';
 import 'package:hardline/features/chat/timeline_controller.dart';
 import 'package:hardline/features/chat/timeline_provider.dart';
+import 'package:hardline/features/chat/voice_messages/voice_message_view.dart';
 import 'package:hardline/features/chat/widgets/composer_card.dart';
 import 'package:hardline/features/chat/widgets/emoji_picker.dart';
+import 'package:hardline/features/chat/widgets/transfer_progress.dart';
 import 'package:hardline/features/common/short_space.dart';
 import 'package:hardline/features/chat/widgets/message_body.dart';
 import 'package:hardline/features/chat/widgets/message_composer.dart';
@@ -265,37 +267,74 @@ void main() {
       await tester.pump(const Duration(seconds: 30));
     });
 
-    testWidgets('an edited caption is marked as edited', (tester) async {
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: ProviderContainer(
-            overrides: [clientProvider.overrideWithValue(client)],
-          ),
-          child: MaterialApp(
-            theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
-            home: Scaffold(
-              body: MessageBody(
-                event: Event(
-                  content: {
-                    'msgtype': MessageTypes.File,
-                    'body': 'my notes',
-                    'filename': 'notes.zip',
-                    'url': 'mxc://x/notes',
-                  },
-                  type: EventTypes.Message,
-                  eventId: r'$1',
-                  senderId: client.me,
-                  originServerTs: DateTime(2026),
-                  room: client.getRoomById(_room)!,
+    group('an edited caption', () {
+      Event file(String id, String body, EventStatus status) => Event(
+        content: {
+          'msgtype': MessageTypes.Audio,
+          'body': body,
+          'filename': 'song.ogg',
+          'url': 'mxc://x/song',
+          'info': {'mimetype': 'audio/ogg'},
+        },
+        type: EventTypes.Message,
+        eventId: id,
+        senderId: client.me,
+        originServerTs: DateTime(2026),
+        room: client.getRoomById(_room)!,
+        status: status,
+      );
+
+      Future<void> show(WidgetTester tester, EventStatus status) async {
+        final scope = ProviderContainer(
+          overrides: [clientProvider.overrideWithValue(client)],
+        );
+        addTearDown(scope.dispose);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: scope,
+            child: MaterialApp(
+              theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+              home: Scaffold(
+                body: MessageBody(
+                  event: file('edit', 'my song', status),
+                  original: file(r'$1', 'song.ogg', EventStatus.synced),
+                  isPending: !status.isSent,
+                  edited: true,
                 ),
-                isPending: false,
-                edited: true,
               ),
             ),
           ),
-        ),
-      );
-      expect(find.textContaining('my notes (edited)'), findsOneWidget);
+        );
+      }
+
+      testWidgets('is marked, and the sound plays on', (tester) async {
+        await show(tester, EventStatus.synced);
+        expect(find.textContaining('my song (edited)'), findsOneWidget);
+        expect(
+          tester
+              .widget<VoiceMessageView>(find.byType(VoiceMessageView))
+              .event
+              .eventId,
+          r'$1',
+        );
+      });
+
+      for (final status in [EventStatus.sending, EventStatus.error]) {
+        testWidgets('does not touch the attachment while $status', (
+          tester,
+        ) async {
+          await show(tester, status);
+          expect(find.byType(UploadBar), findsNothing);
+          expect(find.text('Retry'), findsNothing);
+          expect(
+            tester
+                .widget<VoiceMessageView>(find.byType(VoiceMessageView))
+                .isPending,
+            isFalse,
+          );
+          expect(find.textContaining('my song'), findsOneWidget);
+        });
+      }
     });
 
     group('editing a picture', () {

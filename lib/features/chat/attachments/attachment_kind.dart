@@ -4,6 +4,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 
+import '../forwarding.dart' show stripReplyFallback;
+
 /// How an attachment should be rendered.
 ///
 /// A deliberately smaller vocabulary than `msgtype`: the timeline only draws
@@ -75,11 +77,22 @@ AttachmentKind? attachmentKindFor({
 /// SDK's own `sendFileEvent` when no `extraContent` is passed — write
 /// `body == filename`, which means "no caption" rather than "a caption that
 /// repeats the name".
+///
+/// A reply quotes what it answers at the top of `body`, file or not; that is
+/// not part of the caption.
 String? attachmentCaption(Map<String, Object?> content) {
   final filename = content.tryGet<String>('filename');
-  final body = content.tryGet<String>('body');
+  final body = bodyWithoutQuote(content);
 
   if (filename == null || body == null) return null;
   if (body == filename || body.trim().isEmpty) return null;
   return body;
+}
+
+/// The `body` of [content] without the quote a reply starts with.
+String? bodyWithoutQuote(Map<String, Object?> content) {
+  final body = content.tryGet<String>('body');
+  final relation = content['m.relates_to'];
+  final isReply = relation is Map && relation['m.in_reply_to'] is Map;
+  return body != null && isReply ? stripReplyFallback(body) : body;
 }

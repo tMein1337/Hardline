@@ -60,7 +60,7 @@ Map<String, Object?> captionedContent(
   List<MentionCandidate> candidates = const [],
 }) {
   // Clients that predate captions send only a body, which is the file name.
-  final name = content['filename'] ?? content['body'];
+  final name = content['filename'] ?? bodyWithoutQuote(content);
   final body = caption.trim();
   return {
     for (final MapEntry(:key, :value) in content.entries)

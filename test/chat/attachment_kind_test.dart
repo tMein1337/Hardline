@@ -88,6 +88,23 @@ void main() {
   });
 
   group('attachmentCaption', () {
+    test('leaves out the quote of a reply', () {
+      Map<String, Object?> reply(String text) => {
+        'filename': 'cat.png',
+        'body': '> <@alice:x> hi\n\n$text',
+        'm.relates_to': {
+          'm.in_reply_to': {'event_id': r'$0'},
+        },
+      };
+      expect(attachmentCaption(reply('cat.png')), isNull);
+      expect(attachmentCaption(reply('my cat')), 'my cat');
+    });
+
+    test('keeps a quote that somebody typed', () {
+      const typed = '> <a> hi\n\nmy cat';
+      expect(attachmentCaption({'filename': 'cat.png', 'body': typed}), typed);
+    });
+
     test('body different from filename is a caption', () {
       expect(
         attachmentCaption({'filename': 'cat.png', 'body': 'look at this'}),

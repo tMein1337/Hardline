@@ -50,10 +50,14 @@ class MessageBody extends StatelessWidget {
     required this.event,
     required this.isPending,
     this.edited = false,
+    this.original,
     this.verification,
   });
 
   final Event event;
+
+  /// The message as first sent, where [event] is an edit of it.
+  final Event? original;
   final bool isPending;
 
   /// For a verification request: what the room recorded. See `MessageItem`.
@@ -89,6 +93,9 @@ class MessageBody extends StatelessWidget {
       );
     }
 
+    // An edit changes the caption only: the attachment is long on the server,
+    // whatever becomes of the edit.
+    final uploading = isPending && !edited;
     // Ogg/Opus audio plays in place; other audio stays a file card.
     final voice =
         kind == AttachmentKind.audio && isPlayableVoiceContent(event.content);
@@ -102,19 +109,20 @@ class MessageBody extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (event.status.isError)
+        if (event.status.isError && !edited)
           _FailedUpload(event: event)
         else
           switch (kind) {
             AttachmentKind.audio when voice => VoiceMessageView(
-              event: event,
-              isPending: isPending,
+              // Playback goes by the event id, which an edit has its own of.
+              event: original ?? event,
+              isPending: uploading,
             ),
             AttachmentKind.image ||
-            AttachmentKind.video when isPending => Stack(
+            AttachmentKind.video when uploading => Stack(
               alignment: Alignment.center,
               children: [
-                AttachmentImage(event: event, kind: kind, isPending: isPending),
+                AttachmentImage(event: event, kind: kind, isPending: uploading),
                 UploadRing(event: event),
               ],
             ),
@@ -124,25 +132,25 @@ class MessageBody extends StatelessWidget {
                   ? AttachmentImage(
                       event: event,
                       kind: kind,
-                      isPending: isPending,
+                      isPending: uploading,
                     )
                   // Too large to load on its own, or previews are off: a
                   // card with the size and a download button instead.
                   : AttachmentCard(
                       event: event,
                       kind: kind,
-                      isPending: isPending,
+                      isPending: uploading,
                     ),
             ),
             AttachmentKind.audio || AttachmentKind.file => AttachmentCard(
               event: event,
               kind: kind,
-              isPending: isPending,
+              isPending: uploading,
             ),
           },
         // The upload shows on the element itself: a ring over a picture, a
         // bar under a file.
-        if (isPending &&
+        if (uploading &&
             !event.status.isError &&
             (kind == AttachmentKind.audio || kind == AttachmentKind.file))
           UploadBar(event: event),
@@ -150,7 +158,9 @@ class MessageBody extends StatelessWidget {
           const SizedBox(height: 4),
           LinkifiedText(
             text: caption,
-            style: context.text.messageBody,
+            style: context.text.messageBody.copyWith(
+              color: isPending && edited ? context.colors.textMuted : null,
+            ),
             suffix: edited ? _editedSuffix : null,
             suffixStyle: _suffixStyle(context),
           ),
