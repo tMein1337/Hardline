@@ -642,6 +642,9 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   }
 
   Future<void> _stopAndSendVoice() async {
+    // Goes on recording. One as long as is allowed was begun long before the
+    // room could be a new one, so it needs no such check.
+    if (_heldBack()) return;
     final draft = await _voice.stop();
     if (draft != null) _sendVoiceDraft(draft);
   }
@@ -649,11 +652,6 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   void _sendVoiceDraft(VoiceDraft draft) {
     _live.touches++;
     if (!mounted) return;
-    if (_starting) {
-      // Already recorded, so it goes out once it may.
-      Timer(const Duration(seconds: 1), () => _sendVoiceDraft(draft));
-      return;
-    }
     final target = ref.read(composerTargetProvider(_scope));
     final inReplyTo = target is ReplyTarget ? target.event : null;
     if (inReplyTo != null) {
