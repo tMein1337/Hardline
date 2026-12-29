@@ -1175,7 +1175,8 @@ class _ResultRow extends StatelessWidget {
                       Padding(
                         padding: const EdgeInsets.only(top: 2),
                         child: HitText(
-                          snippet,
+                          // One line is all there is room for.
+                          snippet.replaceAll(RegExp(r'\s+'), ' '),
                           style: text.messageBody.copyWith(
                             fontSize: text.sized(13),
                           ),
