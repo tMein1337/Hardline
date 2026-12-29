@@ -527,7 +527,11 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     if (newest == null) return false;
     ref
         .read(composerTargetsProvider.notifier)
-        .edit(newest.original, text: editableText(newest.shown), scope: _scope);
+        .edit(
+          newest.original,
+          text: editableText(newest.shown, newest.original),
+          scope: _scope,
+        );
     return true;
   }
 

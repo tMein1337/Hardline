@@ -1685,7 +1685,7 @@ class TimelineController extends ChangeNotifier {
       if (item is! MessageItem) continue;
       if (!isEditableByMe(item.original)) continue;
       if (hasEditableCaption(item.original) &&
-          attachmentCaption(item.event.content) == null) {
+          captionOf(item.event, item.original) == null) {
         continue;
       }
       return (original: item.original, shown: item.event);

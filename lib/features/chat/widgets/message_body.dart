@@ -104,7 +104,7 @@ class MessageBody extends StatelessWidget {
     // "Voice message.ogg" in the file name, which reads as a caption.
     final caption = isVoiceMessageContent(event.content)
         ? null
-        : attachmentCaption(event.content);
+        : captionOf(event, original);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

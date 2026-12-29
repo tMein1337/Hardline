@@ -89,6 +89,16 @@ String? attachmentCaption(Map<String, Object?> content) {
   return body;
 }
 
+/// The caption of [shown], which may be an edit of [original]. The file name
+/// comes from there when another client left it out of the edit.
+String? captionOf(Event shown, [Event? original]) => attachmentCaption({
+  if (original != null)
+    'filename':
+        original.content.tryGet<String>('filename') ??
+        bodyWithoutQuote(original.content),
+  ...shown.content,
+});
+
 /// The `body` of [content] without the quote a reply starts with.
 String? bodyWithoutQuote(Map<String, Object?> content) {
   final body = content.tryGet<String>('body');

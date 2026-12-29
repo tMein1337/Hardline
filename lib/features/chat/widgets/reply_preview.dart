@@ -41,8 +41,10 @@ String _bodySnippet(Event event) => event
 
 /// The text of [shown] as its author would edit it: the plain body with any
 /// reply fallback removed, line breaks kept. For an attachment, its caption.
-String editableText(Event shown) => attachmentKindOf(shown) != null
-    ? attachmentCaption(shown.content) ?? ''
+/// [original] is the message as first sent.
+String editableText(Event shown, [Event? original]) =>
+    attachmentKindOf(shown) != null
+    ? captionOf(shown, original) ?? ''
     : shown.calcLocalizedBodyFallback(
         _localizations,
         hideReply: true,

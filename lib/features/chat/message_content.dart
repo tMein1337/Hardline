@@ -170,7 +170,7 @@ bool isEditableByMe(Event original) =>
 ///
 /// Attachments copy their caption; one without a caption has no text, only
 /// a file name, and is left to the attachment's own menu.
-String? copyableText(Event shown) {
+String? copyableText(Event shown, [Event? original]) {
   if (shown.type != EventTypes.Message || shown.redacted) return null;
   final String text;
   if (editableMessageTypes.contains(shown.messageType)) {
@@ -180,7 +180,7 @@ String? copyableText(Event shown) {
       plaintextBody: true,
     );
   } else {
-    text = attachmentCaption(shown.content) ?? '';
+    text = captionOf(shown, original) ?? '';
   }
   return text.trim().isEmpty ? null : text;
 }
