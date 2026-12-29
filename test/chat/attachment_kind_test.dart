@@ -6,6 +6,8 @@ import 'package:matrix/matrix.dart';
 import 'package:hardline/core/util/byte_format.dart';
 import 'package:hardline/features/chat/attachments/attachment_kind.dart';
 
+import '../support/fake_matrix.dart';
+
 void main() {
   group('attachmentKindFor', () {
     test('maps the four file msgtypes', () {
@@ -84,6 +86,30 @@ void main() {
         AttachmentKind.file,
       );
       expect(attachmentKindForMimeType(''), AttachmentKind.file);
+    });
+  });
+
+  group('attachmentSource', () {
+    Event picture(String id, String url) => Event(
+      content: {'msgtype': MessageTypes.Image, 'body': 'cat.png', 'url': url},
+      type: EventTypes.Message,
+      eventId: id,
+      senderId: '@a:x',
+      originServerTs: DateTime(2026),
+      room: Room(id: '!a:x', client: FakeMatrixClient()),
+    );
+    final original = picture(r'$1', 'mxc://x/cat');
+
+    test('is the message as first sent for a changed caption', () {
+      expect(
+        attachmentSource(picture(r'$2', 'mxc://x/cat'), original),
+        original,
+      );
+    });
+
+    test('is the edit when that brings another file', () {
+      final edit = picture(r'$2', 'mxc://x/dog');
+      expect(attachmentSource(edit, original), edit);
     });
   });
 

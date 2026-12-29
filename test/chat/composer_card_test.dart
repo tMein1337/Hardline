@@ -364,6 +364,10 @@ void main() {
               'url': 'mxc://x/cat',
             },
             'm.relates_to': {'rel_type': 'm.replace', 'event_id': edits},
+            if (body.contains('@Bob'))
+              'm.mentions': {
+                'user_ids': ['@bob:example.org'],
+              },
           },
         },
         type: EventTypes.Message,
@@ -392,6 +396,22 @@ void main() {
         final (controller, original) = failed('my dog');
         await controller.edit(original, 'my dog', currentText: 'my dog');
         expect(client.sentMessages, hasLength(1));
+      });
+
+      test('still notifies the people it mentions', () async {
+        client.member(_room, '@bob:example.org', displayName: 'Bob');
+        final (controller, original) = failed('my cat @Bob');
+        await controller.edit(
+          original,
+          'my cat @Bob',
+          currentText: 'my cat @Bob',
+          candidates: const [
+            MentionCandidate(userId: '@bob:example.org', displayName: 'Bob'),
+          ],
+        );
+        expect(client.sentMessages.single.content['m.mentions'], {
+          'user_ids': ['@bob:example.org'],
+        });
       });
 
       test('is given up when it removes the caption', () async {

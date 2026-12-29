@@ -94,9 +94,10 @@ void main() {
     });
 
     test('takes an edited one as it was first sent', () {
+      final edit = file('edit', '@a:x')..content['url'] = 'mxc://x/e2';
       final items = <TimelineItem>[
         MessageItem(
-          event: file('edit', '@a:x'),
+          event: edit,
           original: file('e2', '@a:x'),
           showHeader: false,
         ),

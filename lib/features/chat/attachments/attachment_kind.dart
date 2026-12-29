@@ -100,8 +100,13 @@ String? bodyWithoutQuote(Map<String, Object?> content) {
 /// The event to load the attachment of [shown] from: the message as first
 /// sent, where [shown] is an edit of it.
 ///
-/// An edit changes the caption only. Its id is new, and changes once more
-/// when the server has it; and until then the SDK looks for the file in the
-/// cache of uploads, and gives the edit up when it is not there.
+/// The id of an edit is new, and changes once more when the server has it;
+/// and until then the SDK looks for the file in the cache of uploads, and
+/// gives the edit up when it is not there. An edit with a file of its own, as
+/// other clients may send, is loaded itself.
 Event attachmentSource(Event shown, Event? original) =>
-    original != null && attachmentKindOf(original) != null ? original : shown;
+    original != null &&
+        attachmentKindOf(original) == attachmentKindOf(shown) &&
+        original.attachmentMxcUrl == shown.attachmentMxcUrl
+    ? original
+    : shown;
