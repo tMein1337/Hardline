@@ -113,8 +113,9 @@ somebody types elsewhere.
 
 A window that comes to the front, by Alt+Tab, the taskbar or a notification,
 puts the caret in its chat's composer (`shell/window_return.dart`), or back in
-the text field it was left from, such as a thread. The phone layout is left
-alone.
+the text field it was left from, such as a thread. A [direct chat still being
+made](#starting-a-direct-chat) takes it in its own text field. The phone layout
+is left alone.
 
 - **What keeps the keyboard:** a click, another text field, selected text, a
   dialog, the first-start tour, a call on the stage, and push to talk with a key
