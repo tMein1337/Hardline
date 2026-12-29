@@ -1281,6 +1281,23 @@ void main() {
     expect(container.read(selectedRoomIdProvider), _made);
   });
 
+  testWidgets('holds back an invite joined before the answer', (tester) async {
+    const theirs = '!theirs:example.org';
+    client.joinGate = Completer<void>();
+    await pump(tester);
+    invited(theirs);
+    unawaited(message(tester));
+    await step(tester);
+    client.getRoomById(theirs)!.membership = Membership.join;
+    client.synced();
+    await step(tester);
+    expect(container.read(startingRoomsProvider), contains(theirs));
+    client.joinGate!.complete();
+    await step(tester);
+    expect(container.read(startingRoomsProvider), isEmpty);
+    expect(container.read(selectedRoomIdProvider), theirs);
+  });
+
   testWidgets('files an invite joined after its chat was closed', (
     tester,
   ) async {

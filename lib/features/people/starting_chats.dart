@@ -388,7 +388,8 @@ class StartingChats extends Notifier<List<StartingChat>> {
     // The sync may bring a room before the homeserver has answered.
     for (final chat in [...state]) {
       final early = chat.roomId == null
-          ? _earlyRoom(client, chat.userId)
+          ? _joinedInvite(client, chat.userId) ??
+                _earlyRoom(client, chat.userId)
           : null;
       if (chat.early != early) {
         _put(chat._withEarly(early));
@@ -538,6 +539,12 @@ class StartingChats extends Notifier<List<StartingChat>> {
     }
     return null;
   }
+
+  /// The room [userId] has invited us to, once we are in it.
+  String? _joinedInvite(Client client, String userId) => _invites.entries
+      .where((entry) => entry.value == userId && _isIn(client, entry.key))
+      .firstOrNull
+      ?.key;
 
   /// What looks like the room being made for [userId].
   String? _earlyRoom(Client client, String userId) {

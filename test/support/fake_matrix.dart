@@ -862,6 +862,9 @@ class FakeMatrixClient extends Client {
     return roomIdOrAlias.toString();
   }
 
+  /// Holds back the answer to a join until it completes.
+  Completer<void>? joinGate;
+
   @override
   Future<String> joinRoom(
     Object? roomIdOrAlias, {
@@ -869,6 +872,7 @@ class FakeMatrixClient extends Client {
     String? reason,
     ThirdPartySigned? thirdPartySigned,
   }) async {
+    await joinGate?.future;
     _request('join $roomIdOrAlias via=${via?.join(',') ?? ''}');
     getRoomById(roomIdOrAlias.toString())?.membership = Membership.join;
     return roomIdOrAlias.toString();
