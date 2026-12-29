@@ -197,6 +197,7 @@ class _FloatingChatState extends ConsumerState<_FloatingChat> {
                           roomId: roomId,
                           roomName: header.name,
                           jumpAnswers: _jumpAnswers,
+                          focusOnOpen: true,
                           // Not in a chat window: the tour's card is in the main
                           // window, and the ring would show there without it.
                           tourTarget: !ChatWindowScope.of(context),

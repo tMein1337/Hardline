@@ -145,3 +145,22 @@ class TypingSnapshot {
       ?.context
       ?.findAncestorWidgetOfExactType<EditableText>();
 }
+
+/// Whether somebody has gone on typing since this was made. Made as the
+/// search card closes: what counts is where the focus is after the frame, by
+/// when the card has handed it back.
+class TypingWatch {
+  TypingWatch(WidgetRef ref) : this._(ref.read(liveComposersProvider));
+
+  TypingWatch._(this._live) : _touches = _live.touches {
+    WidgetsBinding.instance.endOfFrame.then(
+      (_) => _before = TypingSnapshot.now(),
+    );
+  }
+
+  final LiveComposers _live;
+  final int _touches;
+  TypingSnapshot? _before;
+
+  bool get movedOn => _touches != _live.touches || (_before?.movedOn ?? false);
+}

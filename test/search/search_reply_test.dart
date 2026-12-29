@@ -10,8 +10,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/activity/activity_navigation.dart';
 import 'package:hardline/features/chat/chat_prefs.dart';
+import 'package:hardline/features/chat/composer_focus.dart';
 import 'package:hardline/features/chat/composer_target.dart';
 import 'package:hardline/features/chat/highlight_provider.dart';
+import 'package:hardline/features/chat/jump_answer.dart';
 import 'package:hardline/features/chat/message_drafts.dart';
 import 'package:hardline/features/chat/threads/open_thread.dart';
 import 'package:hardline/features/chat/threads/threads_tab.dart';
@@ -325,6 +327,64 @@ void main() {
       isTrue,
     );
   });
+
+  for (final typing in [false, true]) {
+    testWidgets('a composer that comes late takes the caret'
+        '${typing ? ', but not from somebody typing' : ''}', (tester) async {
+      await pump(tester);
+      openRoomIn(container, _builds);
+      final shown = ValueNotifier(false);
+      addTearDown(shown.dispose);
+      late WidgetRef ref;
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+            home: Scaffold(
+              body: Column(
+                children: [
+                  Consumer(
+                    builder: (_, r, _) {
+                      ref = r;
+                      return const TextField(key: Key('elsewhere'));
+                    },
+                  ),
+                  ValueListenableBuilder(
+                    valueListenable: shown,
+                    builder: (_, on, _) => on
+                        ? const MessageComposer(
+                            roomId: _builds,
+                            roomName: 'room',
+                            focusOnOpen: true,
+                          )
+                        : const SizedBox(),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      container
+          .read(composerFocusProvider.notifier)
+          .request(_builds, TypingWatch(ref));
+      await tester.pump();
+      if (typing) {
+        await tester.enterText(find.byKey(const Key('elsewhere')), 'filter');
+      }
+      shown.value = true;
+      await tester.pumpAndSettle();
+      final field = find.descendant(
+        of: find.byType(MessageComposer),
+        matching: find.byType(EditableText),
+      );
+      expect(
+        tester.widget<EditableText>(field).focusNode.hasPrimaryFocus,
+        !typing,
+      );
+    });
+  }
 
   testWidgets('a jump out of the preview is not undone by its fetch', (
     tester,

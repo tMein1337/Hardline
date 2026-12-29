@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../shell/chat_windows.dart';
 import '../../shell/split_view.dart';
 import '../../rooms/room_list_provider.dart';
 import '../../../core/matrix/transfers.dart';
@@ -60,6 +61,7 @@ import '../../../l10n/l10n.dart';
 import '../../phone/phone_layout.dart';
 import '../../shell/floating/first_start_tour.dart';
 import '../../common/notice.dart';
+import '../composer_focus.dart';
 import '../../common/emoji_text.dart';
 
 /// The message input.
@@ -77,10 +79,15 @@ class MessageComposer extends ConsumerStatefulWidget {
     this.onAutofocus,
     this.tourTarget = false,
     this.jumpAnswers,
+    this.focusOnOpen = false,
   });
 
   /// Where the message list above asks for a jumped-to message to be answered.
   final JumpAnswerLink? jumpAnswers;
+
+  /// Whether this is where a room opened by keyboard is written in, see
+  /// [composerFocusProvider].
+  final bool focusOnOpen;
 
   /// Whether the box takes the focus as soon as it appears.
   final bool autofocus;
@@ -210,6 +217,13 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     // server's own timeout.
     _focus.addListener(() {
       if (_focus.hasFocus) {
+        // Held down since it picked in the search card, say: its repeats are
+        // not new lines.
+        final held = HardwareKeyboard.instance.logicalKeysPressed;
+        _pickedWith = const [
+          LogicalKeyboardKey.enter,
+          LogicalKeyboardKey.numpadEnter,
+        ].where(held.contains).firstOrNull;
         if (_closedByBlur) _refreshSuggestions();
         _closedByBlur = false;
         return;
@@ -231,6 +245,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
         widget.onAutofocus?.call();
       });
     }
+    unawaited(_focusIfAsked());
     // Restores what was typed here before. `ChatPanel` gives this widget a
     // `ValueKey(roomId)`, so `initState` runs once per room rather than the
     // `State` being reused across them — which is what used to carry one
@@ -251,6 +266,39 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     }
   }
 
+  /// Takes the caret if the room was opened to write in.
+  Future<void> _focusIfAsked() async {
+    final request = ref.read(composerFocusProvider);
+    if (request == null || request.roomId != widget.roomId) return;
+    // By then the search card has handed the focus back, and a pane that was
+    // left has dropped it.
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted ||
+        !widget.focusOnOpen ||
+        !identical(ref.read(composerFocusProvider), request)) {
+      return;
+    }
+    // A room in a window of its own is written in there.
+    final window = ref
+        .read(chatWindowsProvider.notifier)
+        .entryFor(widget.roomId);
+    if (window?.viewId != windowViewId) return;
+    ref.read(composerFocusProvider.notifier).clear();
+    // Somebody may have gone to another chat in the meantime.
+    final left =
+        window == null && ref.read(activeRoomIdProvider) != widget.roomId;
+    if (request.stale || request.typing.movedOn || left || !onTop) return;
+    _takeCaret();
+  }
+
+  void _takeCaret() {
+    // The text field comes back from behind the note that recording failed.
+    _voice.dismissError();
+    // Asked for while the recorder is in its place, the focus would be taken
+    // from wherever it is once the recording ends.
+    if (!_recordingVoice) _focus.requestFocus();
+  }
+
   /// Kept for [dispose], which may not use `ref` any more.
   late final _live = ref.read(liveComposersProvider);
 
@@ -266,10 +314,8 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   @override
   void answer(Event? event) {
     if (!onTop) return;
-    // The text field comes back from behind the note that recording failed.
-    _voice.dismissError();
     answerIn(ref, _scope, event);
-    _focus.requestFocus();
+    _takeCaret();
   }
 
   @override
@@ -791,7 +837,8 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     _focus.requestFocus();
   }
 
-  /// The key that picked from the list, for as long as it is held down.
+  /// The key that picked from the list, or brought the caret here, for as long
+  /// as it is held down.
   LogicalKeyboardKey? _pickedWith;
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
@@ -908,6 +955,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
       _onTargetChanged,
     );
     ref.listen(roomDraftProvider(_scope), _onDraftChanged);
+    ref.listen(composerFocusProvider, (_, _) => unawaited(_focusIfAsked()));
     ref.listen<ComposerInsertion?>(composerInsertProvider, (_, next) {
       if (next != null && next.roomId == _scope) _insert(next.text);
     });
