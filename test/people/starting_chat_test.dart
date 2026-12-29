@@ -283,21 +283,26 @@ void main() {
     expect(container.read(selectedRoomIdProvider), _made);
   });
 
-  testWidgets('stays open when the homeserver left the encryption out', (
-    tester,
-  ) async {
-    client
-      ..withKeys.add(_sofia)
-      ..encryptionGate = Completer<void>()
-      ..refuse['read'] = MatrixException.fromJson({'errcode': 'M_NOT_FOUND'});
-    await pump(tester);
-    unawaited(message(tester));
-    await step(tester);
-    expect(container.read(selectedRoomIdProvider), _made);
-    client.synced();
-    await step(tester);
-    expect(container.read(startingChatsProvider), isEmpty);
-  });
+  for (final refused in [false, true]) {
+    testWidgets('makes up for encryption the homeserver left out'
+        '${refused ? ', unless it will not have it' : ''}', (tester) async {
+      client
+        ..withKeys.add(_sofia)
+        ..encryptionGate = Completer<void>()
+        ..refuse['read'] = MatrixException.fromJson({'errcode': 'M_NOT_FOUND'});
+      if (refused) client.refuse['state'] = FakeMatrixClient.forbidden();
+      await pump(tester);
+      unawaited(message(tester));
+      await step(tester);
+      client.synced();
+      await step(tester);
+      expect(container.read(selectedRoomIdProvider), _made);
+      expect(client.getRoomById(_made)!.encrypted, !refused);
+      client.synced();
+      await step(tester);
+      expect(container.read(startingChatsProvider), isEmpty);
+    });
+  }
 
   testWidgets('Close keeps a room held back that came before the answer', (
     tester,

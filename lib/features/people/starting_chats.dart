@@ -131,6 +131,7 @@ class _Left {
     required this.roomsBefore,
     required this.filed,
     required this.unsure,
+    required this.sealed,
   });
 
   final List<StartingChat> chats;
@@ -140,6 +141,7 @@ class _Left {
   final Map<String, Set<String>> roomsBefore;
   final Map<String, String> filed;
   final Map<String, StartingChat> unsure;
+  final Set<String> sealed;
   final typed = <String, String>{};
 }
 
@@ -180,6 +182,9 @@ class StartingChats extends Notifier<List<StartingChat>> {
   /// The rooms that are to be encrypted, or may be, and the chat they are for.
   /// Written in before the sync says so, a message would go out in the clear.
   final _unsure = <String, StartingChat>{};
+
+  /// The rooms made to be encrypted.
+  final _sealed = <String>{};
 
   /// The rooms made without encryption.
   final _plain = <String>{};
@@ -231,6 +236,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
             roomsBefore: {..._roomsBefore},
             filed: {..._filed},
             unsure: {..._unsure},
+            sealed: {..._sealed},
           );
     if (last != null && left != null) _kept[last] = left;
     final syncs = client.onSync.stream.listen((_) => _settle(client));
@@ -270,12 +276,14 @@ class StartingChats extends Notifier<List<StartingChat>> {
     _closed.clear();
     _unsure.clear();
     _plain.clear();
+    _sealed.clear();
     _invites.clear();
     // A room may have been made or joined without its answer getting here.
     _making.addAll(kept?.making ?? const {});
     _invites.addAll(kept?.invites ?? const {});
     _made.addAll(kept?.made ?? const {});
     _unsure.addAll(kept?.unsure ?? const {});
+    _sealed.addAll(kept?.sealed ?? const {});
     _roomsBefore.addAll(kept?.roomsBefore ?? const {});
     _refusals.clear();
     _calls.clear();
@@ -678,12 +686,15 @@ class StartingChats extends Notifier<List<StartingChat>> {
     if (_gone(session)) {
       // For when the account it was made in is there again, or if it is.
       final left = _kept[session._me];
-      final (made, unsure) = identical(session, _session)
-          ? (_made, _unsure)
-          : (left?.made, left?.unsure);
+      final (made, unsure, sealed) = identical(session, _session)
+          ? (_made, _unsure, _sealed)
+          : (left?.made, left?.unsure, left?.sealed);
       if (made != null) {
         made[userId] = roomId;
-        if (encrypted) unsure?[roomId] = asked;
+        if (encrypted) {
+          unsure?[roomId] = asked;
+          sealed?.add(roomId);
+        }
         return;
       }
       if (_gone(_session) || _session._me != session._me) return;
@@ -691,6 +702,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
     }
     if (encrypted) {
       _unsure[roomId] = asked;
+      _sealed.add(roomId);
     } else {
       _plain.add(roomId);
     }
@@ -761,7 +773,8 @@ class StartingChats extends Notifier<List<StartingChat>> {
     // The room is there before its state is. Written in now, a message would
     // go out in the clear.
     if (!_isEncryptedHere(client, roomId)) {
-      if (!await _isEncrypted(client, roomId)) {
+      if (!await _isEncrypted(client, roomId) &&
+          !(_sealed.contains(roomId) && await _encrypt(client, roomId))) {
         _unsure.remove(roomId);
         _plain.add(roomId);
         return;
@@ -778,6 +791,22 @@ class StartingChats extends Notifier<List<StartingChat>> {
       }
     }
     await _learnKeys(client, userId);
+  }
+
+  /// Makes up for a homeserver that left the encryption out of the new room.
+  /// False when it will not have it.
+  static Future<bool> _encrypt(Client client, String roomId) async {
+    try {
+      await client
+          .setRoomStateWithKey(roomId, EventTypes.Encryption, '', {
+            'algorithm': Client.supportedGroupEncryptionAlgorithms.first,
+          })
+          .timeout(_kAnswerPatience);
+      return true;
+    } on MatrixException catch (error) {
+      if (error.error == MatrixError.M_FORBIDDEN) return false;
+      rethrow;
+    }
   }
 
   static bool _isEncryptedHere(Client client, String roomId) =>
@@ -1010,6 +1039,10 @@ class StartingChats extends Notifier<List<StartingChat>> {
 
   /// Has the text field of the chat [id] take the focus, if it is on screen.
   void focusNow(String id) => _fields[id]?.call();
+
+  /// The same for a chat just opened, whose text field may be yet to come.
+  void focusOpened(String id) =>
+      _fields.containsKey(id) ? focusNow(id) : focusOnOpen(id);
 
   /// Has the text field of the chat [id] take the focus as it appears.
   void focusOnOpen(String id) {

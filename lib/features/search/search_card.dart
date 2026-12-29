@@ -124,6 +124,11 @@ void _run(BuildContext context, WidgetRef ref, SearchAction action) {
   final typing = TypingWatch(ref);
   void write(String roomId) {
     if (isPhoneLayout(context)) return;
+    // Shown as the chat that is still being made.
+    if (ref.read(startingRoomsProvider)[roomId] case final chat?) {
+      ref.read(startingChatsProvider.notifier).focusOpened(chat.id);
+      return;
+    }
     ref.read(composerFocusProvider.notifier).request(roomId, typing);
   }
 

@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/theme/app_theme_state.dart';
 import 'package:hardline/core/matrix/group_chats.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/people/starting_chats.dart';
 import 'package:hardline/features/chat/message_drafts.dart';
 import 'package:hardline/features/activity/activity_navigation.dart';
 import 'package:hardline/features/chat/composer_focus.dart';
@@ -837,6 +838,40 @@ void main() {
         made.complete();
         await tester.pumpAndSettle();
         expect(caretIn(tester, '!created1:example.org'), isTrue);
+      });
+
+      testWidgets('of a chat being made, picked by its room', (tester) async {
+        const newcomer = '@nora:example.org';
+        const early = '!early:example.org';
+        client.member(_loose, newcomer, displayName: 'Nora');
+        final made = client.createGate = Completer<void>();
+        final container = await start(tester);
+        Future<void> settle() async {
+          for (var i = 0; i < 3; i++) {
+            await tester.pump(const Duration(milliseconds: 400));
+          }
+        }
+
+        unawaited(
+          container.read(startingChatsProvider.notifier).start(newcomer),
+        );
+        await settle();
+        client.addRoom(early, creator: client.me).summary =
+            RoomSummary.fromJson({'m.joined_member_count': 1});
+        client.synced();
+        await settle();
+        expect(container.read(startingRoomsProvider), contains(early));
+        await chord(tester, LogicalKeyboardKey.keyK, control: true);
+        await tester.enterText(find.byKey(const Key('search_input')), 'empty');
+        await settle();
+        await tester.tap(find.byKey(const Key('search_result_room:$early')));
+        await settle();
+        final field = tester.widget<TextField>(
+          find.byKey(const Key('starting_chat_field')),
+        );
+        expect(field.focusNode!.hasPrimaryFocus, isTrue);
+        made.complete();
+        await tester.pumpAndSettle();
       });
 
       testWidgets('but a room opened otherwise does not', (tester) async {
