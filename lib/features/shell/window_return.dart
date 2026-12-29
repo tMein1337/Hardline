@@ -344,14 +344,21 @@ class WindowReturn {
   }
 
   void _request(String roomId, int? viewId, int presses, {FocusNode? over}) {
-    // Still being made, a direct chat has a text field of its own.
-    final starting = isStartingChat(roomId)
-        ? roomId
-        : _ref.read(startingRoomsProvider)[roomId]?.id;
-    if (starting != null) {
+    // Still being made, a direct chat has a text field of its own. Its room
+    // may be there already, and be what is on screen instead.
+    final shown = _ref.read(activeChatIdProvider);
+    if (viewId == null &&
+        isStartingChat(shown) &&
+        (shown == roomId ||
+            shown == _ref.read(startingRoomsProvider)[roomId]?.id)) {
       WidgetsBinding.instance.endOfFrame.then((_) {
-        if (!_ref.mounted || _leaveCaret(viewId, presses, over: over)) return;
-        _ref.read(startingChatsProvider.notifier).focusNow(starting);
+        if (!_ref.mounted) return;
+        final chats = _ref.read(startingChatsProvider.notifier);
+        if (chats.becameOf(shown) case final room?) {
+          _request(room, viewId, presses, over: over);
+        } else if (!_leaveCaret(viewId, presses, over: over)) {
+          chats.focusNow(shown!, now: true);
+        }
       });
       return;
     }

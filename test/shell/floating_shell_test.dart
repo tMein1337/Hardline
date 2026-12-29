@@ -943,9 +943,72 @@ void main() {
           comeBack(tester);
           await settle();
           expect(early().hasPrimaryFocus, isTrue);
+          // Its room is there just as somebody comes back.
+          early().unfocus();
+          await settle();
+          leave(tester);
+          comeBack(tester);
           made.complete();
           await tester.pumpAndSettle();
           expect(caretIn(tester, '!created1:example.org'), isTrue);
+        }, variant: desktop);
+
+        testWidgets('with a direct chat that failed', (tester) async {
+          const newcomer = '@nora:example.org';
+          client.member(_loose, newcomer, displayName: 'Nora');
+          final made = client.createGate = Completer<void>();
+          final container = await startAway(tester);
+          unawaited(
+            container.read(startingChatsProvider.notifier).start(newcomer),
+          );
+          openRoomIn(container, startingChatId(newcomer));
+          await tester.pump();
+          made.completeError(
+            MatrixException.fromJson({'errcode': 'M_FORBIDDEN'}),
+          );
+          // No spinner any more that keeps drawing.
+          await tester.pumpAndSettle();
+          leave(tester);
+          comeBack(tester);
+          await tester.pumpAndSettle();
+          expect(
+            tester
+                .widget<TextField>(find.byKey(const Key('starting_chat_field')))
+                .focusNode!
+                .hasPrimaryFocus,
+            isTrue,
+          );
+        }, variant: desktop);
+
+        testWidgets('with the room of one, there early', (tester) async {
+          const newcomer = '@nora:example.org';
+          const early = '!early:example.org';
+          client.member(_loose, newcomer, displayName: 'Nora');
+          final made = client.createGate = Completer<void>();
+          final container = await startAway(tester);
+          unawaited(
+            container.read(startingChatsProvider.notifier).start(newcomer),
+          );
+          await tester.pump(const Duration(milliseconds: 400));
+          client.addRoom(early, creator: client.me).summary =
+              RoomSummary.fromJson({'m.joined_member_count': 1});
+          client.synced();
+          await tester.pump(const Duration(milliseconds: 400));
+          expect(container.read(startingRoomsProvider), contains(early));
+          container
+              .read(selectedRoomIdsProvider.notifier)
+              .select(spaceId: kOtherRoomsId, roomId: early);
+          for (var i = 0; i < 3; i++) {
+            await tester.pump(const Duration(milliseconds: 400));
+          }
+          leave(tester);
+          comeBack(tester);
+          for (var i = 0; i < 3; i++) {
+            await tester.pump(const Duration(milliseconds: 400));
+          }
+          expect(caretIn(tester, early), isTrue);
+          made.complete();
+          await tester.pumpAndSettle();
         }, variant: desktop);
 
         testWidgets('with two, in the active one', (tester) async {
