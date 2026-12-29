@@ -398,8 +398,10 @@ class StartingChats extends Notifier<List<StartingChat>> {
     // Made after its chat was closed, with the answer lost.
     for (final userId in [..._roomsBefore.keys]) {
       final chat = _of(userId);
-      if (chat != null && ref.read(visibleRoomIdsProvider).contains(chat.id)) {
-        // Opened again.
+      if (chat != null &&
+          (ref.read(visibleRoomIdsProvider).contains(chat.id) ||
+              ref.read(messageDraftsProvider).containsKey(chat.id))) {
+        // Opened again, or written in since.
         _closed.remove(userId);
       }
       if (chat != null && !_closed.containsKey(userId)) continue;
@@ -408,7 +410,6 @@ class StartingChats extends Notifier<List<StartingChat>> {
         _roomsBefore.remove(userId);
         _closed.remove(userId);
         if (chat != null) {
-          ref.read(messageDraftsProvider.notifier).clear(chat.id);
           ref.read(splitViewProvider.notifier).replace(chat.id, null);
           _remove(chat.id);
         }

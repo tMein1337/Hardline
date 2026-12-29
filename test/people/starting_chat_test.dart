@@ -325,9 +325,18 @@ void main() {
     await step(tester);
     expect(container.read(selectedRoomIdProvider), isNull);
     expect(container.read(startingRoomsProvider), contains(early));
-    // But not for good, unless it was opened again.
-    container.read(startingChatsProvider.notifier).clock = () =>
-        DateTime.now().add(const Duration(minutes: 6));
+    // But not for good, unless it was written in since.
+    final starting = container.read(startingChatsProvider.notifier);
+    DateTime later() => DateTime.now().add(const Duration(minutes: 6));
+    container.read(messageDraftsProvider.notifier).set(_id, 'Hey');
+    starting.clock = later;
+    client.synced();
+    await step(tester);
+    expect(container.read(messageDraftsProvider), {_id: 'Hey'});
+    starting
+      ..clock = DateTime.now
+      ..dismiss(container.read(startingChatsProvider).single)
+      ..clock = later;
     client.synced();
     await step(tester);
     expect(container.read(startingChatsProvider), isEmpty);
