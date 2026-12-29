@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../theme/app_layout.dart';
 import '../../core/platform/file_dialog.dart';
 import '../chat/composer_focus.dart';
+import '../chat/composer_target.dart';
 import '../chat/jump_answer.dart';
 import '../people/starting_chats.dart';
 import '../phone/phone_layout.dart';
@@ -270,6 +271,7 @@ class WindowReturn {
     }
     final roomId = _roomIn(viewId);
     if (roomId == null || _askedInSearch(roomId)) return;
+    if (viewId == null && _wouldEdit(_leftRoom, roomId)) return;
     _request(roomId, viewId, presses, over: opened ? _fieldBefore : null);
   }
 
@@ -343,6 +345,12 @@ class WindowReturn {
     });
   }
 
+  /// Whether the direct chat [before] has become [room] with a message there
+  /// being edited: typing on would change that one.
+  bool _wouldEdit(String? before, String room) =>
+      _ref.read(startingChatsProvider.notifier).becameOf(before) == room &&
+      _ref.read(composerTargetProvider(room)) is EditTarget;
+
   void _request(String roomId, int? viewId, int presses, {FocusNode? over}) {
     // Still being made, a direct chat has a text field of its own. Its room
     // may be there already, and be what is on screen instead.
@@ -357,6 +365,7 @@ class WindowReturn {
         if (chats.becameOf(shown) != null) {
           final room = _roomIn(viewId);
           if (room == null || _askedInSearch(room)) return;
+          if (_wouldEdit(shown, room)) return;
           _request(room, viewId, presses, over: over);
         } else if (!_leaveCaret(viewId, presses, over: over)) {
           chats.focusNow(shown!, now: true);

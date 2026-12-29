@@ -251,12 +251,16 @@ class _ComposerState extends ConsumerState<_Composer> {
     super.initState();
     // For [dispose], which may not use `ref` any more.
     _starting = ref.read(startingChatsProvider.notifier);
-    _focus.addListener(
-      () => _starting.typingIn(
+    _focus.addListener(() {
+      // Held down since before.
+      _heldEnter =
+          _focus.hasFocus &&
+          HardwareKeyboard.instance.logicalKeysPressed.any(_enters.contains);
+      _starting.typingIn(
         widget.chat.id,
         cursor: _focus.hasFocus ? () => _text.selection : null,
-      ),
-    );
+      );
+    });
     _starting.addField(widget.chat.id, _takeFocus);
     if (!_starting.takesFocus(widget.chat.id)) return;
     _starting.focusTaken(widget.chat.id);
@@ -290,13 +294,17 @@ class _ComposerState extends ConsumerState<_Composer> {
   /// Whether an Enter is down that may be held since before coming back, see
   /// the chat's own composer. Here it only ever makes new lines.
   bool _heldEnter = false;
+  static final _enters = {
+    LogicalKeyboardKey.enter,
+    LogicalKeyboardKey.numpadEnter,
+  };
 
   /// The keys that send in the chat's own composer do nothing yet.
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is KeyDownEvent && !event.synthesized) {
       final returnedAt = ref.read(composerFocusProvider.notifier).returnedAt;
       _heldEnter =
-          event.logicalKey == LogicalKeyboardKey.enter &&
+          _enters.contains(event.logicalKey) &&
           !HardwareKeyboard.instance.isShiftPressed &&
           returnedAt != null &&
           returnedAt != _pressedSince &&
@@ -304,7 +312,7 @@ class _ComposerState extends ConsumerState<_Composer> {
               const Duration(milliseconds: 1200);
       _pressedSince = returnedAt;
     }
-    if (_heldEnter && event.logicalKey == LogicalKeyboardKey.enter) {
+    if (_heldEnter && _enters.contains(event.logicalKey)) {
       if (event is KeyUpEvent) _heldEnter = false;
       return KeyEventResult.handled;
     }

@@ -987,6 +987,74 @@ void main() {
           expect(caretIn(tester, '!created1:example.org'), isTrue);
         }, variant: desktop);
 
+        testWidgets('not in an edit where such a chat ends up', (tester) async {
+          const newcomer = '@nora:example.org';
+          const newDm = '!created1:example.org';
+          client.member(_loose, newcomer, displayName: 'Nora');
+          final made = client.createGate = Completer<void>();
+          final container = await startAway(tester);
+          unawaited(
+            container.read(startingChatsProvider.notifier).start(newcomer),
+          );
+          openRoomIn(container, startingChatId(newcomer));
+          Future<void> settle() async {
+            for (var i = 0; i < 3; i++) {
+              await tester.pump(const Duration(milliseconds: 400));
+            }
+          }
+
+          await settle();
+          // Held down since before the field got the caret.
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+          final early = tester
+              .widget<TextField>(find.byKey(const Key('starting_chat_field')))
+              .focusNode!;
+          early.requestFocus();
+          await settle();
+          final keys = early.ancestors.firstWhere((n) => n.onKeyEvent != null);
+          expect(
+            keys.onKeyEvent!(
+              early,
+              const KeyRepeatEvent(
+                physicalKey: PhysicalKeyboardKey.enter,
+                logicalKey: LogicalKeyboardKey.enter,
+                timeStamp: Duration.zero,
+              ),
+            ),
+            KeyEventResult.handled,
+          );
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+          early.unfocus();
+          await settle();
+          leave(tester);
+          made.complete();
+          await tester.pumpAndSettle();
+          expect(container.read(selectedRoomIdProvider), newDm);
+          final targets = container.read(composerTargetsProvider.notifier);
+          targets.edit(
+            Event(
+              content: {'msgtype': MessageTypes.Text, 'body': 'old'},
+              type: EventTypes.Message,
+              eventId: r'$1',
+              senderId: client.me,
+              originServerTs: DateTime(2026),
+              room: client.getRoomById(newDm)!,
+            ),
+            text: 'old',
+          );
+          await tester.pumpAndSettle();
+          FocusManager.instance.primaryFocus?.unfocus();
+          comeBack(tester);
+          await tester.pumpAndSettle();
+          expect(caretIn(tester, newDm), isFalse);
+          // The next time it is a room like any other.
+          targets.clear(newDm);
+          leave(tester);
+          comeBack(tester);
+          await tester.pumpAndSettle();
+          expect(caretIn(tester, newDm), isTrue);
+        }, variant: desktop);
+
         testWidgets('with a direct chat that failed', (tester) async {
           const newcomer = '@nora:example.org';
           client.member(_loose, newcomer, displayName: 'Nora');
