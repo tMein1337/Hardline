@@ -383,6 +383,9 @@ class _CallMediaDevices extends webrtc.MediaDevices {
   /// The calls that have begun and are not over, see [begin].
   final _sessions = <CallSession>{};
 
+  /// How long after a microphone was asked for a call must have it.
+  static const _settle = Duration(seconds: 10);
+
   /// See [DirectCalls.micUnavailable].
   bool unavailable = false;
 
@@ -469,12 +472,25 @@ class _CallMediaDevices extends webrtc.MediaDevices {
           if (session.state != CallState.kEnded) session,
     ];
     final strong = strongNoiseSuppression && calls.isNotEmpty;
-    for (final session in calls) {
-      await NoiseFilter.open(
-        session,
-        strong ? MicSuppression.filter : MicSuppression.webRtc,
-      );
-    }
+    // All of them before the first wait: one that ends meanwhile closes its
+    // microphone then, and must not be opened after that.
+    await Future.wait([
+      for (final session in calls)
+        NoiseFilter.open(
+          session,
+          strong ? MicSuppression.filter : MicSuppression.webRtc,
+        ),
+    ]);
+    // A call whose setup failed without ending it is still in the list, and
+    // did not get this microphone. Looked for once the SDK has handed the
+    // stream to the call that asked.
+    Timer(_settle, () {
+      for (final session in calls) {
+        if (session.localUserMediaStream == null && _sessions.remove(session)) {
+          unawaited(NoiseFilter.close(session));
+        }
+      }
+    });
     return _system.getUserMedia(
       directCallConstraints(
         constraints,
