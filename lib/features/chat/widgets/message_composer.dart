@@ -996,28 +996,13 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   DateTime _heldKeyAt = DateTime(0);
   bool _heldKeyControl = false;
 
-  /// Not pressed for their own sake, or only told of on coming back.
-  static final _modifiers = {
-    LogicalKeyboardKey.shiftLeft,
-    LogicalKeyboardKey.shiftRight,
-    LogicalKeyboardKey.controlLeft,
-    LogicalKeyboardKey.controlRight,
-    LogicalKeyboardKey.altLeft,
-    LogicalKeyboardKey.altRight,
-    LogicalKeyboardKey.altGraph,
-    LogicalKeyboardKey.metaLeft,
-    LogicalKeyboardKey.metaRight,
-    LogicalKeyboardKey.capsLock,
-    LogicalKeyboardKey.numLock,
-    LogicalKeyboardKey.scrollLock,
-  };
   static const _shortestPress = Duration(milliseconds: 40);
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     final press =
         event is KeyDownEvent &&
         !event.synthesized &&
-        !_modifiers.contains(event.logicalKey);
+        !modifierKeys.contains(event.logicalKey);
     if (_heldKey case final enter?) {
       final same = event.logicalKey == enter.logicalKey;
       if (same || press) _heldKey = null;

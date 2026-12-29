@@ -1052,6 +1052,9 @@ class StartingChats extends Notifier<List<StartingChat>> {
   /// The room the chat [id] has become, if it has.
   String? becameOf(String? id) => _became[id];
 
+  /// Whether [roomId] is a room that one of these chats has become.
+  bool wasStarting(String roomId) => _became.containsValue(roomId);
+
   /// Whether the chat [now] is still [before], perhaps as the room it has
   /// become since.
   bool isSame(String? before, String? now) =>

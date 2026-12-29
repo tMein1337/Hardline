@@ -1043,11 +1043,22 @@ void main() {
             text: 'old',
           );
           await tester.pumpAndSettle();
-          FocusManager.instance.primaryFocus?.unfocus();
+          // Beginning the edit has asked for the focus, which the hand-over
+          // of a chat being made does not.
+          tester.widget<EditableText>(field(newDm)).focusNode.unfocus();
+          await tester.pumpAndSettle();
+          // Lost just before leaving, the window would get it back.
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 350)),
+          );
           comeBack(tester);
           await tester.pumpAndSettle();
           expect(caretIn(tester, newDm), isFalse);
-          // The next time it is a room like any other.
+          leave(tester);
+          comeBack(tester);
+          await tester.pumpAndSettle();
+          expect(caretIn(tester, newDm), isFalse);
+          // Without the edit it is a room like any other.
           targets.clear(newDm);
           leave(tester);
           comeBack(tester);

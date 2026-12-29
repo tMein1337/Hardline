@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// "Put the caret into the composer of this room, once it is there."
@@ -60,3 +61,19 @@ class ComposerFocus extends Notifier<ComposerFocusRequest?> {
 
 final composerFocusProvider =
     NotifierProvider<ComposerFocus, ComposerFocusRequest?>(ComposerFocus.new);
+
+/// Not pressed for their own sake, or only told of on coming back.
+final modifierKeys = {
+  LogicalKeyboardKey.shiftLeft,
+  LogicalKeyboardKey.shiftRight,
+  LogicalKeyboardKey.controlLeft,
+  LogicalKeyboardKey.controlRight,
+  LogicalKeyboardKey.altLeft,
+  LogicalKeyboardKey.altRight,
+  LogicalKeyboardKey.altGraph,
+  LogicalKeyboardKey.metaLeft,
+  LogicalKeyboardKey.metaRight,
+  LogicalKeyboardKey.capsLock,
+  LogicalKeyboardKey.numLock,
+  LogicalKeyboardKey.scrollLock,
+};

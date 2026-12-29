@@ -301,7 +301,9 @@ class _ComposerState extends ConsumerState<_Composer> {
 
   /// The keys that send in the chat's own composer do nothing yet.
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    if (event is KeyDownEvent && !event.synthesized) {
+    if (event is KeyDownEvent &&
+        !event.synthesized &&
+        !modifierKeys.contains(event.logicalKey)) {
       final returnedAt = ref.read(composerFocusProvider.notifier).returnedAt;
       _heldEnter =
           _enters.contains(event.logicalKey) &&

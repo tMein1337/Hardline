@@ -271,7 +271,7 @@ class WindowReturn {
     }
     final roomId = _roomIn(viewId);
     if (roomId == null || _askedInSearch(roomId)) return;
-    if (viewId == null && _wouldEdit(_leftRoom, roomId)) return;
+    if (viewId == null && _wouldEdit(roomId)) return;
     _request(roomId, viewId, presses, over: opened ? _fieldBefore : null);
   }
 
@@ -345,10 +345,11 @@ class WindowReturn {
     });
   }
 
-  /// Whether the direct chat [before] has become [room] with a message there
-  /// being edited: typing on would change that one.
-  bool _wouldEdit(String? before, String room) =>
-      _ref.read(startingChatsProvider.notifier).becameOf(before) == room &&
+  /// Whether [room] was a direct chat still being made before, and has a
+  /// message being edited: what was typed goes on below that, out of sight, and
+  /// typing on would change the message.
+  bool _wouldEdit(String room) =>
+      _ref.read(startingChatsProvider.notifier).wasStarting(room) &&
       _ref.read(composerTargetProvider(room)) is EditTarget;
 
   void _request(String roomId, int? viewId, int presses, {FocusNode? over}) {
@@ -361,15 +362,20 @@ class WindowReturn {
             shown == _ref.read(startingRoomsProvider)[roomId]?.id)) {
       WidgetsBinding.instance.endOfFrame.then((_) {
         if (!_ref.mounted) return;
-        final chats = _ref.read(startingChatsProvider.notifier);
-        if (chats.becameOf(shown) != null) {
-          final room = _roomIn(viewId);
-          if (room == null || _askedInSearch(room)) return;
-          if (_wouldEdit(shown, room)) return;
-          _request(room, viewId, presses, over: over);
-        } else if (!_leaveCaret(viewId, presses, over: over)) {
-          chats.focusNow(shown!, now: true);
+        final room = _roomIn(viewId);
+        if (room == shown) {
+          if (_leaveCaret(viewId, presses, over: over)) return;
+          _ref.read(startingChatsProvider.notifier).focusNow(shown!, now: true);
+          return;
         }
+        // It has become its room just now.
+        if (room == null ||
+            _ref.read(startingChatsProvider.notifier).becameOf(shown) != room ||
+            _askedInSearch(room) ||
+            _wouldEdit(room)) {
+          return;
+        }
+        _request(room, viewId, presses, over: over);
       });
       return;
     }
