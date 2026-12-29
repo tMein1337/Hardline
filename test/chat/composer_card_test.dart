@@ -426,6 +426,19 @@ void main() {
         expect(synced, isEmpty);
       });
 
+      test('makes way for the one that was', () async {
+        final (controller, original) = failed('my dog');
+        expect(
+          await controller.edit(original, '', currentText: 'my dog'),
+          isTrue,
+        );
+        await pumpEventQueue();
+        expect(
+          editableText(original.getDisplayEvent(controller.loaded)),
+          'my cat',
+        );
+      });
+
       test('does not notify anybody twice', () async {
         // Of two edits only the newest is loaded; the one before notified Bob.
         final original = event(r'$1', 'my cat');
@@ -512,6 +525,23 @@ void main() {
         await tester.pump();
         expect(replacement()['body'], 'cat.png');
         expect(replacement()['url'], 'mxc://x/cat');
+        await finish(tester);
+      });
+
+      testWidgets('says when it failed, and tries again', (tester) async {
+        await edit(tester, 'my cat');
+        client.refuse['send'] = FakeMatrixClient.forbidden();
+        await tester.enterText(find.byKey(field), '');
+        await tester.pump();
+        send(tester).onTap!();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.text('Could not edit the message'), findsOneWidget);
+
+        client.refuse.clear();
+        await tester.tap(find.text('Retry'));
+        await tester.pump();
+        expect(replacement()['body'], 'cat.png');
         await finish(tester);
       });
 

@@ -486,22 +486,36 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   /// Emptying the text and pressing Enter abandons the edit rather than
   /// sending an empty message in its place; removing a message is a different
   /// act from editing it. An attachment loses its caption instead, since it
-  /// is still there without one. Staged attachments stay in the tray for the next
-  /// message — an edit can only change text.
+  /// is still there without one. Staged attachments stay in the tray for the
+  /// next message — an edit can only change text.
   Future<void> _sendEdit(EditTarget target, String text) async {
     // Clearing the target is what restores the stashed draft.
     ref.read(composerTargetsProvider.notifier).clear(_scope);
     unawaited(_typing?.stop());
     setState(() => _sending = true);
+    // Read now: a failure can come after the room was left.
+    final controller = ref.read(timelineControllerProvider(widget.roomId));
+    final candidates = ref.read(mentionCandidatesProvider(widget.roomId));
+    final notices = Notices.maybeOf(context);
+    Future<void> attempt() async {
+      final done = await controller.edit(
+        target.event,
+        text,
+        currentText: target.text,
+        candidates: candidates,
+      );
+      if (done) return;
+      notices?.failed(
+        l10n.couldNotEditMessage,
+        action: NoticeAction(
+          label: l10n.retry,
+          onPressed: () => unawaited(attempt()),
+        ),
+      );
+    }
+
     try {
-      await ref
-          .read(timelineControllerProvider(widget.roomId))
-          .edit(
-            target.event,
-            text,
-            currentText: target.text,
-            candidates: ref.read(mentionCandidatesProvider(widget.roomId)),
-          );
+      await attempt();
     } finally {
       if (mounted) setState(() => _sending = false);
       _takeKeyboardBack();

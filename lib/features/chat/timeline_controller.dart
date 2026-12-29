@@ -1575,7 +1575,9 @@ class TimelineController extends ChangeNotifier {
   /// Text identical to what the message already says sends nothing — an edit
   /// event that changes nothing would still mark the message edited. Unless
   /// that text is an edit that could not be sent.
-  Future<void> edit(
+  ///
+  /// False if the server does not have the edit.
+  Future<bool> edit(
     Event original,
     String text, {
     required String currentText,
@@ -1583,20 +1585,31 @@ class TimelineController extends ChangeNotifier {
   }) async {
     final body = text.trim();
     final caption = hasEditableCaption(original);
-    if (body.isEmpty && !caption) return;
+    if (body.isEmpty && !caption) return true;
 
     final room = client.getRoomById(roomId);
-    if (room == null) return;
+    if (room == null) return false;
 
     final timeline = timelineOf(original.eventId);
     final shown = timeline == null
         ? original
         : original.getDisplayEvent(timeline);
     // What did not go out can be sent once more as it is.
-    if (body == currentText.trim() && !shown.status.isError) return;
+    if (body == currentText.trim() && !shown.status.isError) return true;
+
+    // Replaced by this one. They carry this computer's time, and would stay
+    // the newest if its clock is ahead of the server's.
+    final failed = [
+      if (timeline != null)
+        for (final edit in original.aggregatedEvents(
+          timeline,
+          RelationshipTypes.edit,
+        ))
+          if (edit.status.isError) edit,
+    ];
 
     try {
-      await room.sendEvent(
+      final sent = await room.sendEvent(
         editContent(
           caption
               ? captionedContent(
@@ -1617,9 +1630,20 @@ class TimelineController extends ChangeNotifier {
         // way or failed, so it stays until the server has taken it away.
         displayPendingEvent: body.isNotEmpty,
       );
+      if (sent == null) return false;
     } catch (error) {
       debugPrint('Could not edit ${original.eventId} in $roomId: $error');
+      return false;
     }
+
+    for (final edit in failed) {
+      try {
+        await edit.cancelSend();
+      } catch (error) {
+        debugPrint('Could not drop the failed edit ${edit.eventId}: $error');
+      }
+    }
+    return true;
   }
 
   /// Who [original] or an edit of it in [timeline] has mentioned. Leaves out
