@@ -342,6 +342,29 @@ void main() {
     expect(container.read(startingChatsProvider), isEmpty);
   });
 
+  testWidgets('holds back the rooms of two chats made at once', (tester) async {
+    client.createGate = Completer<void>();
+    await pump(tester);
+    unawaited(message(tester));
+    unawaited(
+      container.read(startingChatsProvider.notifier).start('@tom:example.org'),
+    );
+    await step(tester);
+    for (final id in ['!one:example.org', '!two:example.org']) {
+      client.addRoom(id, creator: client.me).summary = RoomSummary.fromJson({
+        'm.joined_member_count': 1,
+      });
+    }
+    client.synced();
+    await step(tester);
+    expect(
+      container.read(startingRoomsProvider).keys,
+      unorderedEquals(['!one:example.org', '!two:example.org']),
+    );
+    client.createGate!.complete();
+    await step(tester);
+  });
+
   testWidgets("does not hold back another person's room", (tester) async {
     client.refuse['create'] = Exception('504');
     await pump(tester);

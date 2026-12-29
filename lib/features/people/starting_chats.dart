@@ -543,6 +543,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
   String? _earlyRoom(Client client, String userId) {
     final before = _roomsBefore[userId];
     if (before == null) return null;
+    if (_lostRoom(client, userId) case final roomId?) return roomId;
     for (final room in client.rooms) {
       if (before.contains(room.id) || !_isIn(client, room.id)) continue;
       final other = room.directChatMatrixID ?? _filed[room.id];
@@ -550,12 +551,16 @@ class StartingChats extends Notifier<List<StartingChat>> {
           (other == null || other == userId) &&
           !_became.containsValue(room.id) &&
           !_made.containsValue(room.id) &&
-          state.every((chat) => chat.roomId != room.id) &&
+          state.every(
+            (chat) =>
+                chat.userId == userId ||
+                chat.roomId != room.id && chat.early != room.id,
+          ) &&
           (_making.containsKey(userId) || !room.encrypted)) {
         return room.id;
       }
     }
-    return _lostRoom(client, userId);
+    return null;
   }
 
   /// Whether the room may be a lost one whose invite is still on its way.
