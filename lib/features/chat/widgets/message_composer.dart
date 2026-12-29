@@ -494,28 +494,17 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     unawaited(_typing?.stop());
     setState(() => _sending = true);
     // Read now: a failure can come after the room was left.
-    final controller = ref.read(timelineControllerProvider(widget.roomId));
-    final candidates = ref.read(mentionCandidatesProvider(widget.roomId));
     final notices = Notices.maybeOf(context);
-    Future<void> attempt() async {
-      final done = await controller.edit(
-        target.event,
-        text,
-        currentText: target.text,
-        candidates: candidates,
-      );
-      if (done) return;
-      notices?.failed(
-        l10n.couldNotEditMessage,
-        action: NoticeAction(
-          label: l10n.retry,
-          onPressed: () => unawaited(attempt()),
-        ),
-      );
-    }
-
     try {
-      await attempt();
+      final done = await ref
+          .read(timelineControllerProvider(widget.roomId))
+          .edit(
+            target.event,
+            text,
+            currentText: target.text,
+            candidates: ref.read(mentionCandidatesProvider(widget.roomId)),
+          );
+      if (!done) notices?.failed(l10n.couldNotEditMessage);
     } finally {
       if (mounted) setState(() => _sending = false);
       _takeKeyboardBack();

@@ -528,7 +528,7 @@ void main() {
         await finish(tester);
       });
 
-      testWidgets('says when it failed, and tries again', (tester) async {
+      testWidgets('says when it failed', (tester) async {
         await edit(tester, 'my cat');
         client.refuse['send'] = FakeMatrixClient.forbidden();
         await tester.enterText(find.byKey(field), '');
@@ -537,11 +537,6 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
         expect(find.text('Could not edit the message'), findsOneWidget);
-
-        client.refuse.clear();
-        await tester.tap(find.text('Retry'));
-        await tester.pump();
-        expect(replacement()['body'], 'cat.png');
         await finish(tester);
       });
 
