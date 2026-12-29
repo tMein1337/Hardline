@@ -668,6 +668,9 @@ class LiveKitCallController extends ChangeNotifier {
       // is published. Let go of in between, as they were in a call nobody else
       // was in yet, they came back up on the system default, and the output
       // chosen in the settings was silently not the one used.
+      // What the microphone is opened with, for the noise filter: the
+      // settings may change before it is published.
+      late final MicSuppression suppression;
       final publication = await withAudioDevicesAwake(hold: true, () async {
         // Before publishing, not after: the track captures from whichever
         // device is selected at the moment it is created, so selecting
@@ -679,7 +682,8 @@ class LiveKitCallController extends ChangeNotifier {
         final captureOptions = await _micCaptureOptions();
         ensureCurrent();
         // Before the microphone, so that its first sound is filtered.
-        await _holdNoiseFilter(reopened: false);
+        suppression = _micSuppression();
+        await _holdNoiseFilter(suppression, reopened: false);
         ensureCurrent();
         timer.step('resolving the microphone');
 
@@ -702,7 +706,7 @@ class LiveKitCallController extends ChangeNotifier {
         debugPrint('[voice] WARNING: microphone did not publish');
       } else {
         // Open now, and WebRTC told how it is suppressed.
-        await _holdNoiseFilter();
+        await _holdNoiseFilter(suppression);
         ensureCurrent();
       }
       timer.step('publishing the microphone');
@@ -1242,7 +1246,8 @@ class LiveKitCallController extends ChangeNotifier {
     try {
       final options = await _micCaptureOptions();
       if (!current()) return false;
-      await _holdNoiseFilter(reopened: false);
+      final suppression = _micSuppression();
+      await _holdNoiseFilter(suppression, reopened: false);
       if (!current()) return false;
       track = await lk.LocalAudioTrack.create(options);
       if (!current()) return drop();
@@ -1260,7 +1265,7 @@ class LiveKitCallController extends ChangeNotifier {
         rethrow;
       }
       if (!current()) return drop();
-      await _holdNoiseFilter();
+      await _holdNoiseFilter(suppression);
       if (!current()) return drop();
       _micBlocked = false;
       // Published live; it stays that way only if nobody asked for silence
@@ -3169,23 +3174,25 @@ class LiveKitCallController extends ChangeNotifier {
     return _micProcessing(deviceId: deviceId);
   }
 
+  /// What suppresses the noise of a microphone opened with [_micProcessing]
+  /// now. Read in the same turn as those options, and kept for
+  /// [_holdNoiseFilter]: the settings may have changed by the time the
+  /// microphone is open.
+  MicSuppression _micSuppression() => debugMicAudioProcessing
+      ? NoiseFilter.suppressionOf(readPrefs())
+      : MicSuppression.none;
+
   /// Tells Hardline's own noise filter how this call's microphone is
-  /// suppressed, as the settings say. Goes with [_micProcessing] wherever a
-  /// microphone is opened or restarted: where the filter runs, WebRTC's
-  /// suppressor is asked to stand down there.
+  /// suppressed. Goes with [_micProcessing] wherever a microphone is opened
+  /// or restarted: where the filter runs, WebRTC's suppressor is asked to
+  /// stand down there.
   ///
   /// Never without a call, which [_teardown] relies on. [reopened] as in
   /// [NoiseFilter.open]: false before the microphone is opened, so that the
   /// filter runs from its first sound, and true once it is open.
-  Future<void> _holdNoiseFilter({bool reopened = true}) {
-    if (_room == null || !debugMicAudioProcessing) {
-      return NoiseFilter.close(this);
-    }
-    return NoiseFilter.open(
-      this,
-      NoiseFilter.suppressionOf(readPrefs()),
-      reopened: reopened,
-    );
+  Future<void> _holdNoiseFilter(MicSuppression by, {bool reopened = true}) {
+    if (_room == null) return NoiseFilter.close(this);
+    return NoiseFilter.open(this, by, reopened: reopened);
   }
 
   /// The microphone processing switches, as capture options.
@@ -3228,6 +3235,7 @@ class LiveKitCallController extends ChangeNotifier {
     if (track is! lk.LocalAudioTrack) return;
 
     final wanted = await _micCaptureOptions();
+    final suppression = _micSuppression();
     final current = track.currentOptions;
     final next = current.copyWith(
       echoCancellation: wanted.echoCancellation,
@@ -3240,7 +3248,7 @@ class LiveKitCallController extends ChangeNotifier {
     // runs, and off to strong changes nothing that WebRTC is asked for. Not
     // waited for here: the options just read are applied in the same turn,
     // or two changes in a row would both start from the old ones.
-    final told = _holdNoiseFilter(reopened: false);
+    final told = _holdNoiseFilter(suppression, reopened: false);
     if (same) return told;
 
     try {
@@ -3251,7 +3259,7 @@ class LiveKitCallController extends ChangeNotifier {
         await track.restartTrack(next);
         await told;
         // Open again, and WebRTC told how it is suppressed.
-        await _holdNoiseFilter();
+        await _holdNoiseFilter(suppression);
         // A restarted track is a new one, and starts switched on.
         _levels.applyPushToTalk();
       }
