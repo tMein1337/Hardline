@@ -202,7 +202,7 @@ class _FloatingAccountPaneState extends ConsumerState<FloatingAccountPane> {
                           ),
                         ),
                         Row(
-                          spacing: isPhoneLayout(context) ? 8 : 0,
+                          spacing: 8,
                           children: [
                             Flexible(
                               child: Text(
@@ -647,16 +647,20 @@ class _HowOthersSeeYou extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Wrap(
+          spacing: 8,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             SettingsLabel(l10n.howOthersSee),
-            if (pending) ...[
-              const SizedBox(width: 8),
-              Text(
-                l10n.afterSaving,
-                style: context.text.timestamp.copyWith(color: colors.warning),
+            if (pending)
+              Padding(
+                // The gap SettingsLabel keeps below itself, so that both
+                // texts sit on one line.
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  l10n.afterSaving,
+                  style: context.text.timestamp.copyWith(color: colors.warning),
+                ),
               ),
-            ],
           ],
         ),
         Container(

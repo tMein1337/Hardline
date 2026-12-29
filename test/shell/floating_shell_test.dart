@@ -16,6 +16,7 @@ import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/activity/activity_navigation.dart';
 import 'package:hardline/features/chat/composer_focus.dart';
 import 'package:hardline/features/chat/widgets/message_composer.dart';
+import 'package:hardline/features/chat/widgets/empty_chat_view.dart';
 import 'package:hardline/features/common/context_card.dart';
 import 'package:hardline/core/util/snapshot_list.dart';
 import 'package:hardline/features/rooms/room_list_item.dart';
@@ -1158,6 +1159,17 @@ void main() {
       expect(container.read(shellPrefsProvider).dockAutoHideWide, isTrue);
       expect(container.read(shellPrefsProvider).dockAutoHide, isTrue);
       expect(dockOpacity(tester), 0);
+    });
+
+    testWidgets('with no room open the background shows through the column', (
+      tester,
+    ) async {
+      await pump(tester, size: const Size(2512, 1351));
+      final empty = find.byType(EmptyChatView);
+      // Narrower than the space between the cards: a surface of its own would
+      // stand in the background with hard edges.
+      expect(tester.getSize(empty).width, lessThan(1400));
+      expect(empty, isNot(paints..rect()));
     });
 
     testWidgets('a pinned dock stays out', (tester) async {
