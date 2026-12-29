@@ -514,11 +514,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
       ref.read(startingRoomsProvider).containsKey(widget.roomId);
 
   /// As [_starting], and says so.
-  bool _heldBack() {
-    if (!_starting) return false;
-    Notices.maybeOf(context)?.info(l10n.startingChat);
-    return true;
-  }
+  bool _heldBack() => isHeldBack(context, widget.roomId);
 
   Future<void> _send() async {
     if (_sending || _starting) return;

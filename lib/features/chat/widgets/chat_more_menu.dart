@@ -136,10 +136,7 @@ Future<void> _ring(
 }) async {
   final notices = Notices.maybeOf(host);
   // May not be known to be encrypted yet.
-  if (ref.read(startingRoomsProvider).containsKey(room.id)) {
-    notices?.info(l10n.startingChat);
-    return;
-  }
+  if (isHeldBack(host, room.id)) return;
   try {
     await ref.read(directCallsProvider).start(room, userId, video: video);
   } catch (error) {

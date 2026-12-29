@@ -15,6 +15,7 @@ import '../chat/composer_insert.dart';
 import '../chat/composer_target.dart';
 import '../chat/jump_answer.dart';
 import '../chat/message_drafts.dart';
+import '../common/notice.dart';
 import '../shell/chat_windows.dart';
 import '../shell/selection_providers.dart';
 import '../shell/split_view.dart';
@@ -1134,6 +1135,15 @@ final startingRoomsProvider = Provider<Map<String, StartingChat>>((ref) {
   ref.watch(startingChatsProvider);
   return ref.read(startingChatsProvider.notifier).heldBack;
 });
+
+/// Whether nobody is to send or call in [roomId] yet, see
+/// [startingRoomsProvider]. Says so as well.
+bool isHeldBack(BuildContext context, String roomId) {
+  final providers = ProviderScope.containerOf(context, listen: false);
+  if (!providers.read(startingRoomsProvider).containsKey(roomId)) return false;
+  Notices.maybeOf(context)?.info(l10n.startingChat);
+  return true;
+}
 
 /// The chat being made that [id] stands for, if any.
 final startingChatProvider = Provider.family<StartingChat?, String>(

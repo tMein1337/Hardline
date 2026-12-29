@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import '../../people/starting_chats.dart';
 import '../location/location_widgets.dart';
 import 'dart:convert';
 
@@ -326,7 +327,7 @@ class _FailedUploadState extends State<_FailedUpload> {
   String? _error;
 
   Future<void> _retry() async {
-    if (_busy) return;
+    if (_busy || isHeldBack(context, widget.event.room.id)) return;
     setState(() => _busy = true);
     try {
       // Reads the bytes back out of the SDK's cache and re-enters
