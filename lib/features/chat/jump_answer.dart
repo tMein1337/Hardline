@@ -63,11 +63,14 @@ class LiveComposers {
   final Set<LiveComposer> all = {};
   int touches = 0;
 
-  /// The same for each window.
+  /// The same for each window, but only what somebody did there just then.
   final Map<int?, int> touchesIn = {};
 
-  void touch(int? viewId) {
+  /// With [handedOver], the text was typed before, in the text field of a
+  /// direct chat still being made.
+  void touch(int? viewId, {bool handedOver = false}) {
     touches++;
+    if (handedOver) return;
     touchesIn.update(viewId, (n) => n + 1, ifAbsent: () => 1);
   }
 

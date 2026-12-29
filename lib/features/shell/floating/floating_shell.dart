@@ -381,7 +381,7 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
                         duration: const Duration(milliseconds: 200),
                         // Nor is written in out of sight.
                         child: ExcludeFocus(
-                          excluding: tourStep != null || !sideShown,
+                          excluding: tourStep != null || !sideOpen,
                           child: _SideColumn(
                             showSecond: rich && prefs.showSecondSideCard,
                             onClose: () => ref

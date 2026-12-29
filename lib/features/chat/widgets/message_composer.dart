@@ -443,8 +443,8 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   /// conversation out for the grid, and a settings action that invalidates the
   /// account-sync provider rebuilds the whole shell. Neither is navigation the
   /// user would describe as leaving the room.
-  void _onChanged(String text) {
-    _live.touch(windowViewId);
+  void _onChanged(String text, {bool handedOver = false}) {
+    _live.touch(windowViewId, handedOver: handedOver);
     _typing?.onChanged(text);
     _refreshSuggestions();
     // The text of a message being edited is not a draft of a new one.
@@ -493,7 +493,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
             )
           : before.selection,
     );
-    _onChanged(after);
+    _onChanged(after, handedOver: true);
   }
 
   /// Puts [text] in at the cursor (or the end), with a space on either side
