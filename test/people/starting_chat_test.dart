@@ -324,7 +324,7 @@ void main() {
     await step(tester);
     expect(container.read(selectedRoomIdProvider), isNull);
     expect(container.read(startingRoomsProvider), contains(early));
-    // But not for good.
+    // But not for good, unless it was opened again.
     container.read(startingChatsProvider.notifier).clock = () =>
         DateTime.now().add(const Duration(minutes: 6));
     client.synced();
@@ -1064,6 +1064,45 @@ void main() {
     client.arrivalGate!.complete();
     await step(tester);
     expect(client.directChats[_sofia], [_made]);
+  });
+
+  testWidgets('finds a room made although the homeserver had an error', (
+    tester,
+  ) async {
+    const lost = '!lost:example.org';
+    client.refuse['create'] = MatrixException.fromJson({
+      'errcode': 'M_UNKNOWN',
+    });
+    await pump(tester);
+    await message(tester);
+    await step(tester);
+    client.addRoom(lost, creator: client.me).summary = RoomSummary.fromJson({
+      'm.heroes': [_sofia],
+      'm.joined_member_count': 1,
+      'm.invited_member_count': 1,
+    });
+    client.synced();
+    await step(tester);
+    expect(container.read(selectedRoomIdProvider), lost);
+  });
+
+  testWidgets('Close takes back the call, also when the row stays', (
+    tester,
+  ) async {
+    client
+      ..withKeys.add(_sofia)
+      ..encryptionGate = Completer<void>();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    final starting = container.read(startingChatsProvider.notifier);
+    final stillAsked = starting.askForCall(_sofia);
+    await tester.pump(const Duration(seconds: 31));
+    await step(tester);
+    await tester.tap(find.byKey(const Key('starting_chat_close')));
+    await step(tester);
+    expect(container.read(startingChatsProvider), hasLength(1));
+    expect(stillAsked(), isFalse);
   });
 
   testWidgets('does not take a much later room for the one that was lost', (

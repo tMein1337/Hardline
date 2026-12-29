@@ -398,12 +398,20 @@ class StartingChats extends Notifier<List<StartingChat>> {
     // Made after its chat was closed, with the answer lost.
     for (final userId in [..._roomsBefore.keys]) {
       final chat = _of(userId);
+      if (chat != null && ref.read(visibleRoomIdsProvider).contains(chat.id)) {
+        // Opened again.
+        _closed.remove(userId);
+      }
       if (chat != null && !_closed.containsKey(userId)) continue;
       final since = _closed[userId] ??= now;
       if (now.difference(since) > _kLostPatience) {
         _roomsBefore.remove(userId);
         _closed.remove(userId);
-        if (chat != null) _remove(chat.id);
+        if (chat != null) {
+          ref.read(messageDraftsProvider.notifier).clear(chat.id);
+          ref.read(splitViewProvider.notifier).replace(chat.id, null);
+          _remove(chat.id);
+        }
         continue;
       }
       if (chat != null) continue;
@@ -617,7 +625,11 @@ class StartingChats extends Notifier<List<StartingChat>> {
               _madeRoom(session, chat, roomId, encrypted: encrypt);
             },
             onError: (Object error) {
-              if (error is MatrixException) answered();
+              // With something wrong at the homeserver, it may be there.
+              if (error is MatrixException &&
+                  error.error != MatrixError.M_UNKNOWN) {
+                answered();
+              }
             },
           )
           .whenComplete(() {
@@ -886,6 +898,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
 
   /// Takes back a chat that could not be made.
   void dismiss(StartingChat chat) {
+    forgetCall(chat.userId);
     ref.read(messageDraftsProvider.notifier).clear(chat.id);
     ref.read(splitViewProvider.notifier).replace(chat.id, null);
     final client = ref.read(clientProvider);
@@ -900,7 +913,6 @@ class StartingChats extends Notifier<List<StartingChat>> {
     }
     _remove(chat.id);
     if (_roomsBefore.containsKey(chat.userId)) _closed[chat.userId] = clock();
-    _toldOf(null, id: chat.id);
     if (chat.roomId ?? _made[chat.userId] case final roomId?) {
       _markClosed(_session, chat.userId, roomId);
     }
