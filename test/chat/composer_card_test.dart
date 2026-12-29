@@ -357,7 +357,7 @@ void main() {
           'filename': 'cat.png',
           'url': 'mxc://x/cat',
           if (edits != null) ...{
-            'm.new_content': {
+            'm.new_content': <String, Object?>{
               'msgtype': MessageTypes.Image,
               'body': body,
               'filename': 'cat.png',
@@ -414,15 +414,38 @@ void main() {
         });
       });
 
-      test('is given up when it removes the caption', () async {
-        final (controller, original) = failed('cat.png');
+      test('does not show when it removes the caption', () async {
+        final original = event(r'$1', 'my cat');
+        final synced = <Event>[];
+        final sub = client.onTimelineEvent.stream.listen(synced.add);
+        addTearDown(sub.cancel);
         client.refuse['send'] = FakeMatrixClient.forbidden();
-        await controller.edit(original, '', currentText: 'my cat');
+        await _Sink(client, sent).edit(original, '', currentText: 'my cat');
         await pumpEventQueue();
-        expect(
-          editableText(original.getDisplayEvent(controller.timelineOf(r'$1')!)),
-          'my cat',
+        expect(client.calls, contains('send $_room m.room.message'));
+        expect(synced, isEmpty);
+      });
+
+      test('does not notify anybody twice', () async {
+        // Of two edits only the newest is loaded; the one before notified Bob.
+        final original = event(r'$1', 'my cat');
+        final edit = event(r'$3', 'my cat @Bob', edits: r'$1')
+          ..status = EventStatus.synced;
+        final mentions = edit.content.remove('m.mentions');
+        (edit.content['m.new_content']! as Map)['m.mentions'] = mentions;
+        final timeline = Timeline(
+          room: client.getRoomById(_room)!,
+          chunk: TimelineChunk(events: [edit, original]),
         );
+        await _Loaded(client, sent, timeline).edit(
+          original,
+          'my dog @Bob',
+          currentText: 'my cat @Bob',
+          candidates: const [
+            MentionCandidate(userId: '@bob:example.org', displayName: 'Bob'),
+          ],
+        );
+        expect(client.sentMessages.single.content['m.mentions'], isEmpty);
       });
     });
 

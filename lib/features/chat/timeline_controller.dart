@@ -295,9 +295,6 @@ class TimelineController extends ChangeNotifier {
       );
       await _unlock(timeline, timeline.events);
       if (_disposed) return;
-      // Left over when the app was closed while they were being sent.
-      await _giveUpRemovals([...timeline.events]);
-      if (_disposed) return;
       _rebuildItems();
       notifyListeners();
 
@@ -1595,11 +1592,6 @@ class TimelineController extends ChangeNotifier {
     final shown = timeline == null
         ? original
         : original.getDisplayEvent(timeline);
-    Iterable<Event> editsOf(Timeline? timeline) => timeline == null
-        ? const []
-        : original
-              .aggregatedEvents(timeline, RelationshipTypes.edit)
-              .where((edit) => edit.senderId == original.senderId);
     // What did not go out can be sent once more as it is.
     if (body == currentText.trim() && !shown.status.isError) return;
 
@@ -1619,43 +1611,35 @@ class TimelineController extends ChangeNotifier {
                   msgtype: original.messageType,
                 ),
           originalEventId: original.eventId,
-          // Not those of an edit that did not go out: nobody heard of it.
-          previouslyMentioned: {
-            ...original.mentions.userIds,
-            for (final edit in editsOf(timeline))
-              if (edit.status.isSent) ...edit.mentions.userIds,
-          },
+          previouslyMentioned: _notifiedBy(original, timeline),
         ),
+        // Without a caption nothing on the row could say that this is on its
+        // way or failed, so it stays until the server has taken it away.
+        displayPendingEvent: body.isNotEmpty,
       );
     } catch (error) {
       debugPrint('Could not edit ${original.eventId} in $roomId: $error');
     }
-
-    if (body.isEmpty && timeline != null) {
-      await _giveUpRemovals([...editsOf(timelineOf(original.eventId))]);
-    }
   }
 
-  /// Takes back what in [events] removed a caption and could not be sent.
-  ///
-  /// Without a caption nothing on the row says that the edit failed, and the
-  /// others still see the old one: so does the sender, then.
-  Future<void> _giveUpRemovals(List<Event> events) async {
-    for (final event in events) {
-      if (!event.status.isError ||
-          event.relationshipType != RelationshipTypes.edit ||
-          attachmentKindOf(event) == null) {
-        continue;
-      }
-      final content = event.content.tryGetMap<String, Object?>('m.new_content');
-      if (content == null || attachmentCaption(content) != null) continue;
-      try {
-        await event.cancelSend();
-      } catch (error) {
-        debugPrint('Could not give up the edit ${event.eventId}: $error');
-      }
-    }
-  }
+  /// Who [original] or an edit of it in [timeline] has mentioned. Leaves out
+  /// edits that did not go out: nobody heard of those.
+  Set<String> _notifiedBy(Event original, Timeline? timeline) => {
+    ...original.mentions.userIds,
+    if (timeline != null)
+      for (final edit in original.aggregatedEvents(
+        timeline,
+        RelationshipTypes.edit,
+      ))
+        if (edit.senderId == original.senderId && edit.status.isSent) ...{
+          ...edit.mentions.userIds,
+          // All of them, where the edits before this one are not loaded.
+          ...?edit.content
+              .tryGetMap<String, Object?>('m.new_content')
+              ?.tryGetMap<String, Object?>('m.mentions')
+              ?.tryGetList<String>('user_ids'),
+        },
+  };
 
   /// Our newest message that can still be edited, as (original, display).
   ///
