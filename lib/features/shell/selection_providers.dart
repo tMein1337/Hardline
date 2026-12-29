@@ -36,6 +36,12 @@ class SelectedRoomIds extends Notifier<Map<String, String>> {
   void move({required String spaceId, required String roomId}) =>
       state = {...state, spaceId: roomId};
 
+  /// Puts [to] wherever [from] is open, or nothing.
+  void replace(String from, String? to) => state = {
+    for (final MapEntry(:key, :value) in state.entries)
+      if (value != from) key: value else key: ?to,
+  };
+
   /// Called when a room disappears (left, or removed from the space).
   void clear(String spaceId) => state = {...state}..remove(spaceId);
 
@@ -54,11 +60,21 @@ final selectedRoomIdProvider = Provider<String?>((ref) {
   return ref.watch(selectedRoomIdsProvider)[spaceId];
 });
 
+/// What stands in for the room id of a direct chat with [userId] that is still
+/// being made (`people/starting_chats.dart`). Real ones start with `!`.
+String startingChatId(String userId) => '$_startingPrefix$userId';
+
+const _startingPrefix = 'starting:';
+
+bool isStartingChat(String? roomId) =>
+    roomId?.startsWith(_startingPrefix) ?? false;
+
 /// Which entry of the dock holds [roomId].
 ///
 /// Direct and group chats sit under Home wherever they are filed; the remaining
 /// space-less rooms get an entry of their own.
 String placeOfRoom(Client client, String roomId) {
+  if (isStartingChat(roomId)) return kHomeSpaceId;
   final room = client.getRoomById(roomId);
   if (room != null && isPeopleChat(room)) return kHomeSpaceId;
   return spaceIdOfRoom(client, roomId) ?? kOtherRoomsId;

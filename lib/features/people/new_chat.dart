@@ -195,7 +195,15 @@ class _NewMessageState extends ConsumerState<NewMessage> with PeoplePicking {
     final host = widget.host;
     if (!_isGroup) {
       Navigator.of(context).pop();
-      if (host.mounted) await messagePerson(host, picked.keys.single);
+      final person = picked.values.single;
+      if (host.mounted) {
+        await messagePerson(
+          host,
+          person.userId,
+          name: person.name,
+          avatarMxc: person.avatarMxc,
+        );
+      }
       return;
     }
     // A group is never made without encryption, and this client could not read

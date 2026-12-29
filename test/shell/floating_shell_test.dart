@@ -13,6 +13,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/theme/app_theme_state.dart';
 import 'package:hardline/core/matrix/group_chats.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/people/starting_chats.dart';
+import 'package:hardline/features/chat/message_drafts.dart';
 import 'package:hardline/features/activity/activity_navigation.dart';
 import 'package:hardline/features/chat/composer_focus.dart';
 import 'package:hardline/features/chat/widgets/message_composer.dart';
@@ -123,26 +125,11 @@ class _JoinLog extends LiveKitCallController {
 }
 
 /// Makes a new direct chat only when the test says so.
-class _Client extends FakeMatrixClient {
-  Completer<String>? directChat;
-
-  @override
-  Future<String> startDirectChat(
-    String mxid, {
-    bool? enableEncryption,
-    List<StateEvent>? initialState,
-    bool waitForSync = true,
-    Map<String, dynamic>? powerLevelContentOverride,
-    CreateRoomPreset? preset = CreateRoomPreset.trustedPrivateChat,
-    bool skipExistingChat = false,
-  }) => directChat!.future;
-}
-
 void main() {
-  late _Client client;
+  late FakeMatrixClient client;
 
   setUp(() {
-    client = _Client();
+    client = FakeMatrixClient();
     client.addRoom(_space, name: 'Games', space: true);
     client.addRoom(_inSpace, name: 'Lobby');
     client.child(_space, _inSpace);
@@ -770,27 +757,122 @@ void main() {
         await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
       });
 
-      for (final typing in [false, true]) {
+      for (final elsewhere in [false, true]) {
         testWidgets(
-          'of a new direct chat${typing ? ', but not while typing' : ''}',
+          'of a new direct chat${elsewhere ? ', but not from another' : ''}',
           (tester) async {
             const newcomer = '@nora:example.org';
-            const newDm = '!newdm:example.org';
+            const newDm = '!created1:example.org';
             client.member(_loose, newcomer, displayName: 'Nora');
-            final made = Completer<String>();
-            client.directChat = made;
-            await start(tester);
+            final made = client.createGate = Completer<void>();
+            final container = await start(tester);
             await tester.tap(field(_loose));
-            await pick(tester, 'Nora');
-            expect(caretIn(tester, _loose), isTrue);
-            if (typing) await tester.enterText(field(_loose), 'half a sen');
-            client.addRoom(newDm, members: [newcomer]);
-            made.complete(newDm);
+            await chord(tester, LogicalKeyboardKey.keyK, control: true);
+            await tester.enterText(
+              find.byKey(const Key('search_input')),
+              'Nora',
+            );
+            await tester.pump(const Duration(milliseconds: 200));
             await tester.pumpAndSettle();
-            expect(caretIn(tester, newDm), !typing);
+            await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+            // The chat that is being made has a spinner, which never settles.
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 400));
+            await tester.pump(const Duration(milliseconds: 400));
+            final early = find.byKey(const Key('starting_chat_field'));
+            expect(
+              tester.widget<TextField>(early).focusNode!.hasPrimaryFocus,
+              isTrue,
+            );
+            await tester.enterText(early, 'Hey');
+            if (elsewhere) {
+              openRoomIn(container, _loose);
+              await tester.pump();
+              await tester.pump(const Duration(milliseconds: 400));
+              await tester.enterText(field(_loose), 'half a sen');
+            }
+            made.complete();
+            await tester.pumpAndSettle();
+            expect(
+              container.read(selectedRoomIdProvider),
+              elsewhere ? _loose : newDm,
+            );
+            expect(caretIn(tester, elsewhere ? _loose : newDm), isTrue);
+            expect(container.read(messageDraftsProvider)[newDm], 'Hey');
           },
         );
       }
+
+      testWidgets('of a new direct chat open in the other pane', (
+        tester,
+      ) async {
+        const newcomer = '@nora:example.org';
+        client.member(_loose, newcomer, displayName: 'Nora');
+        final made = client.createGate = Completer<void>();
+        final container = await start(tester);
+        Future<void> settle() async {
+          for (var i = 0; i < 3; i++) {
+            await tester.pump(const Duration(milliseconds: 400));
+          }
+        }
+
+        Future<void> pickNora() async {
+          await chord(tester, LogicalKeyboardKey.keyK, control: true);
+          await tester.enterText(find.byKey(const Key('search_input')), 'Nora');
+          await settle();
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await settle();
+        }
+
+        await pickNora();
+        container.read(splitViewProvider.notifier).openBeside(_loose);
+        await settle();
+        await tester.tap(field(_loose));
+        await settle();
+        expect(caretIn(tester, _loose), isTrue);
+        await pickNora();
+        final early = tester.widget<TextField>(
+          find.byKey(const Key('starting_chat_field')),
+        );
+        expect(early.focusNode!.hasPrimaryFocus, isTrue);
+        made.complete();
+        await tester.pumpAndSettle();
+        expect(caretIn(tester, '!created1:example.org'), isTrue);
+      });
+
+      testWidgets('of a chat being made, picked by its room', (tester) async {
+        const newcomer = '@nora:example.org';
+        const early = '!early:example.org';
+        client.member(_loose, newcomer, displayName: 'Nora');
+        final made = client.createGate = Completer<void>();
+        final container = await start(tester);
+        Future<void> settle() async {
+          for (var i = 0; i < 3; i++) {
+            await tester.pump(const Duration(milliseconds: 400));
+          }
+        }
+
+        unawaited(
+          container.read(startingChatsProvider.notifier).start(newcomer),
+        );
+        await settle();
+        client.addRoom(early, creator: client.me).summary =
+            RoomSummary.fromJson({'m.joined_member_count': 1});
+        client.synced();
+        await settle();
+        expect(container.read(startingRoomsProvider), contains(early));
+        await chord(tester, LogicalKeyboardKey.keyK, control: true);
+        await tester.enterText(find.byKey(const Key('search_input')), 'empty');
+        await settle();
+        await tester.tap(find.byKey(const Key('search_result_room:$early')));
+        await settle();
+        final field = tester.widget<TextField>(
+          find.byKey(const Key('starting_chat_field')),
+        );
+        expect(field.focusNode!.hasPrimaryFocus, isTrue);
+        made.complete();
+        await tester.pumpAndSettle();
+      });
 
       testWidgets('but a room opened otherwise does not', (tester) async {
         final container = await start(tester);

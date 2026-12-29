@@ -171,7 +171,8 @@ class _AppShortcutsState extends ConsumerState<AppShortcuts> {
       }
     });
     ref.listen(selectedRoomIdProvider, (_, roomId) {
-      if (roomId != null) ref.read(recentRoomsProvider.notifier).visit(roomId);
+      if (roomId == null || isStartingChat(roomId)) return;
+      ref.read(recentRoomsProvider.notifier).visit(roomId);
     });
     return widget.child;
   }

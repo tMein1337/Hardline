@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:matrix/matrix.dart';
 
+import '../../people/starting_chats.dart';
 import '../../../core/matrix/group_chats.dart';
 import '../../../core/util/display_name.dart';
 import '../../../theme/theme_context.dart';
@@ -116,6 +117,13 @@ class DirectCallCard extends StatefulWidget {
 }
 
 class _DirectCallCardState extends State<DirectCallCard> {
+  /// [answer], unless the room is not known to be encrypted yet.
+  Future<void> Function() _answering(Future<void> Function() answer) =>
+      () async {
+        if (isHeldBack(context, call.room.id)) return;
+        await answer();
+      };
+
   final _remote = rtc.RTCVideoRenderer();
   final _local = rtc.RTCVideoRenderer();
   bool _renderersReady = false;
@@ -242,7 +250,7 @@ class _DirectCallCardState extends State<DirectCallCard> {
         round(
           video ? Icons.videocam : Icons.call,
           l10n.answer,
-          widget.calls.answer,
+          _answering(widget.calls.answer),
           fill: colors.success,
           key: const Key('direct_call_answer'),
         ),
@@ -411,7 +419,7 @@ class _DirectCallCardState extends State<DirectCallCard> {
             l10n.withVideo,
             colors.textHeader,
             colors.textOnAccent,
-            widget.calls.answer,
+            _answering(widget.calls.answer),
           ),
         button(
           const Key('direct_call_answer'),
@@ -419,7 +427,9 @@ class _DirectCallCardState extends State<DirectCallCard> {
           l10n.accept,
           colors.success,
           colors.textOnAccent,
-          video ? widget.calls.answerWithoutCamera : widget.calls.answer,
+          _answering(
+            video ? widget.calls.answerWithoutCamera : widget.calls.answer,
+          ),
         ),
       ],
       DirectCallPhase.ending => const <Widget>[],

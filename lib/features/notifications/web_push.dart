@@ -39,6 +39,7 @@ import '../accounts/browser_session.dart';
 import '../activity/activity_navigation.dart';
 import '../auth/login_controller.dart';
 import '../home/home_prefs.dart';
+import '../people/starting_chats.dart';
 import '../phone/phone_shell.dart';
 import '../rooms/widgets/room_manage_dialog.dart';
 import '../shell/chat_windows.dart';
@@ -1147,6 +1148,13 @@ final webPushDriverProvider = Provider<void>((ref) {
   // What the person has in front.
   (String?, PhoneTab) place() =>
       (ref.read(selectedRoomIdProvider), ref.read(phoneTabProvider));
+  // A direct chat being made counts as the room it turns into. Not by [ref],
+  // which an account switch takes away.
+  final container = ref.container;
+  bool samePlace((String?, PhoneTab) before, (String?, PhoneTab) now) =>
+      now.$2 == before.$2 &&
+      container.read(startingChatsProvider.notifier).isSame(before.$1, now.$1);
+
   // The click that waits for something unsaved, and where that was.
   ({DateTime at, (String?, PhoneTab) place})? held;
 
@@ -1166,7 +1174,9 @@ final webPushDriverProvider = Provider<void>((ref) {
       final waited = held;
       held = null;
       // The person has gone somewhere else meanwhile.
-      if (waited != null && waited.at == click.at && waited.place != place()) {
+      if (waited != null &&
+          waited.at == click.at &&
+          !samePlace(waited.place, place())) {
         return late = true;
       }
       if (ref
@@ -1190,7 +1200,6 @@ final webPushDriverProvider = Provider<void>((ref) {
       return true;
     });
     if (click == null || late || !ref.mounted) return;
-    final container = ref.container;
     if (click.account != active.storageKey &&
         !await _maySwitch(container, active)) {
       return;
@@ -1219,7 +1228,7 @@ final webPushDriverProvider = Provider<void>((ref) {
             .timeout(const Duration(seconds: 10));
       } catch (_) {}
       // The person has gone somewhere else meanwhile, or begun something.
-      if (placeNow() != before ||
+      if (!samePlace(before, placeNow()) ||
           container.read(pushRoutesProvider).mustStay(switching: false)) {
         return;
       }

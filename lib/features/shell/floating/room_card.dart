@@ -4,6 +4,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../people/starting_chat_view.dart';
+import '../../people/starting_chats.dart';
 import '../../people/new_chat.dart';
 import '../../../core/matrix/room_capabilities.dart';
 import '../../../core/providers/injected_providers.dart';
@@ -83,7 +85,10 @@ class RoomCard extends ConsumerWidget {
         ? l10n.directMessages
         : l10n.rooms;
     // Favourites above, low priority below, each under its own heading.
-    final entries = RoomSections.of(rooms).entries(roomsTitle: roomsTitle);
+    final entries = RoomSections.of(rooms).entries(
+      roomsTitle: roomsTitle,
+      first: isHome ? ref.watch(startingChatsProvider) : const [],
+    );
     final selectedRoomId = ref.watch(selectedRoomIdProvider);
     // With two chats side by side, both rows are marked.
     final visible = ref.watch(visibleRoomIdsProvider);
@@ -142,6 +147,15 @@ class RoomCard extends ConsumerWidget {
                       return CardSectionTitle(
                         entry,
                         key: Key('room_section_$entry'),
+                      );
+                    }
+                    if (entry is StartingChat) {
+                      return StartingChatTile(
+                        chat: entry,
+                        selected: visible.contains(entry.id),
+                        onTap: () => ref
+                            .read(splitViewProvider.notifier)
+                            .openFromList(spaceId: spaceId, roomId: entry.id),
                       );
                     }
                     final room = entry as RoomListItem;

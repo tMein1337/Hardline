@@ -31,10 +31,11 @@ class FakeMatrixClient extends Client {
     : super('fake', database: _NoDatabase());
 
   /// Who this client is signed in as.
-  final String me;
+  String me;
+  bool loggedOut = false;
 
   @override
-  String? get userID => me;
+  String? get userID => loggedOut ? null : me;
 
   /// This device, where a test needs one.
   String? device;
@@ -306,6 +307,12 @@ class FakeMatrixClient extends Client {
     if (eventType == EventTypes.RoomCreate) {
       if (unsyncedCreate[roomId] case final content?) return content;
     }
+    if (eventType == EventTypes.Encryption) {
+      if (encryptionGate != null) return {'algorithm': 'm.megolm.v1.aes-sha2'};
+      if (getRoomById(roomId)?.getState(eventType) == null) {
+        throw MatrixException.fromJson({'errcode': 'M_NOT_FOUND'});
+      }
+    }
     return getRoomById(roomId)!.getState(eventType, stateKey)!.content;
   }
 
@@ -477,8 +484,106 @@ class FakeMatrixClient extends Client {
         })
       >[];
 
+  /// People with devices that can read encrypted messages.
+  final Set<String> withKeys = {};
+
+  /// Holds back the SDK's own look at everybody's devices until it completes.
+  Completer<void>? keysGate;
+
+  /// How often that look at them fails, which the SDK says nothing about.
+  int keysFail = 0;
+  final _devices = <String, DeviceKeysList>{};
+
+  @override
+  Map<String, DeviceKeysList> get userDeviceKeys => {
+    ...super.userDeviceKeys,
+    ..._devices,
+  };
+
+  @override
+  Future<void> updateUserDeviceKeys({Set<String>? additionalUsers}) async {
+    await keysGate?.future;
+    calls.add('devices ${additionalUsers?.join(',') ?? ''}');
+    if (keysFail > 0) {
+      keysFail--;
+      return;
+    }
+    for (final userId in withKeys.intersection(additionalUsers ?? {})) {
+      _devices[userId] = DeviceKeysList(userId, this)
+        ..deviceKeys = {
+          'DEVICE': DeviceKeys.fromMatrixDeviceKeys(
+            MatrixDeviceKeys(userId, 'DEVICE', [], {}, {}),
+            this,
+          ),
+        };
+    }
+  }
+
+  /// Whether what is written to the list of direct chats comes down sync.
+  bool directChatsSync = true;
+
+  /// The list of direct chats as last written.
+  Map<String, Object?>? directChatsWritten;
+
+  /// Homeservers that do not answer when asked for somebody's devices.
+  final Set<String> unreachable = {};
+
+  @override
+  Future<QueryKeysResponse> queryKeys(
+    Map<String, List<String>> deviceKeys, {
+    int? timeout,
+  }) async => QueryKeysResponse(
+    deviceKeys: {
+      for (final userId in deviceKeys.keys)
+        if (withKeys.contains(userId))
+          userId: {'DEVICE': MatrixDeviceKeys(userId, 'DEVICE', [], {}, {})},
+    },
+    failures: {
+      for (final userId in deviceKeys.keys)
+        if (unreachable.contains(userId.domain)) userId.domain!: {},
+    },
+  );
+
+  /// The list of direct chats as the homeserver has it, which may be ahead of
+  /// the one here.
+  @override
+  Future<Map<String, Object?>> getAccountData(
+    String userId,
+    String type,
+  ) async {
+    if (type != 'm.direct') return super.getAccountData(userId, type);
+    final content = directChatsWritten ?? accountData[type]?.content;
+    if (content != null) return content;
+    throw MatrixException.fromJson({'errcode': 'M_NOT_FOUND', 'error': ''});
+  }
+
+  /// The list of direct chats, which comes back down sync at once. Anything
+  /// else goes the usual way, to [httpClient].
+  @override
+  Future<void> setAccountData(
+    String userId,
+    String type,
+    Map<String, Object?> content,
+  ) async {
+    if (type != 'm.direct') return super.setAccountData(userId, type, content);
+    _request('account-data $type');
+    directChatsWritten = content;
+    if (!directChatsSync) return;
+    accountData[type] = BasicEvent(type: type, content: content);
+    synced();
+  }
+
   /// Holds back `/createRoom` until it completes.
   Completer<void>? createGate;
+
+  /// Holds back the sync that brings a room made here until it completes.
+  Completer<void>? arrivalGate;
+
+  /// Holds back the sync that says a room made here is encrypted.
+  Completer<void>? encryptionGate;
+
+  /// Whether the answer to `/createRoom` gets lost, though the room is made.
+  bool loseCreated = false;
 
   /// Makes the room and brings it down sync with the state it was asked for.
   @override
@@ -506,17 +611,51 @@ class FakeMatrixClient extends Client {
       powerLevels: powerLevelContentOverride ?? const {},
     ));
     final id = '!created${created.length}:example.org';
-    addRoom(
-      id,
-      name: name,
-      creator: me,
-      levels: {me: 100},
-      powerLevels: powerLevelContentOverride ?? const {},
-    );
-    for (final event in initialState ?? const <StateEvent>[]) {
-      state(id, event.type, event.content, stateKey: event.stateKey ?? '');
+    void arrive() {
+      addRoom(
+        id,
+        name: name,
+        creator: me,
+        levels: {me: 100},
+        powerLevels: powerLevelContentOverride ?? const {},
+      );
+      for (final event in initialState ?? const <StateEvent>[]) {
+        void bring() => state(
+          id,
+          event.type,
+          event.content,
+          stateKey: event.stateKey ?? '',
+        );
+        if (encryptionGate case final gate?
+            when event.type == EventTypes.Encryption) {
+          unawaited(
+            gate.future.then((_) {
+              bring();
+              synced();
+            }),
+          );
+        } else {
+          bring();
+        }
+      }
+      getRoomById(id)!.summary = RoomSummary.fromJson({
+        'm.heroes': [...?invite],
+        'm.joined_member_count': 1,
+        'm.invited_member_count': invite?.length ?? 0,
+      });
+      for (final userId in invite ?? const <String>[]) {
+        _membership(id, userId, Membership.invite);
+      }
+      synced();
     }
-    synced();
+
+    if (arrivalGate case final gate?) {
+      joinedOnServer = [...joinedOnServer, id];
+      unawaited(gate.future.then((_) => arrive()));
+    } else {
+      arrive();
+    }
+    if (loseCreated) throw Exception('504');
     return id;
   }
 
@@ -723,6 +862,9 @@ class FakeMatrixClient extends Client {
     return roomIdOrAlias.toString();
   }
 
+  /// Holds back the answer to a join until it completes.
+  Completer<void>? joinGate;
+
   @override
   Future<String> joinRoom(
     Object? roomIdOrAlias, {
@@ -730,7 +872,9 @@ class FakeMatrixClient extends Client {
     String? reason,
     ThirdPartySigned? thirdPartySigned,
   }) async {
+    await joinGate?.future;
     _request('join $roomIdOrAlias via=${via?.join(',') ?? ''}');
+    getRoomById(roomIdOrAlias.toString())?.membership = Membership.join;
     return roomIdOrAlias.toString();
   }
 

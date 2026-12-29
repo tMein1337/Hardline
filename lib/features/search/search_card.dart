@@ -17,6 +17,8 @@ import '../common/hoverable.dart';
 import '../common/mx_avatar.dart';
 import '../notifications/push_routes.dart';
 import '../people/person_actions.dart';
+import '../shell/selection_providers.dart';
+import '../people/starting_chats.dart';
 import '../people/person_cards.dart';
 import '../shell/chat_windows.dart';
 import '../shell/floating/floating_card.dart';
@@ -106,8 +108,8 @@ class JoinPersonCallAction extends SearchAction {
 }
 
 class MessagePersonAction extends SearchAction {
-  const MessagePersonAction(this.userId);
-  final String userId;
+  const MessagePersonAction(this.person);
+  final PersonResult person;
 }
 
 class ProfileAction extends SearchAction {
@@ -122,6 +124,11 @@ void _run(BuildContext context, WidgetRef ref, SearchAction action) {
   final typing = TypingWatch(ref);
   void write(String roomId) {
     if (isPhoneLayout(context)) return;
+    // Shown as the chat that is still being made.
+    if (ref.read(startingRoomsProvider)[roomId] case final chat?) {
+      ref.read(startingChatsProvider.notifier).focusOpened(chat.id);
+      return;
+    }
     ref.read(composerFocusProvider.notifier).request(roomId, typing);
   }
 
@@ -156,10 +163,21 @@ void _run(BuildContext context, WidgetRef ref, SearchAction action) {
           joinFromActivity(context, ref, call.id, call.voiceJoinability),
         );
       }
-    case MessagePersonAction(:final userId):
+    case MessagePersonAction(:final person):
+      final opening = messagePerson(
+        context,
+        person.userId,
+        name: person.displayName,
+        avatarMxc: person.avatarMxc,
+      );
+      // A chat still being made takes the caret itself, and hands it on.
+      final starting = ref.read(
+        startingChatProvider(startingChatId(person.userId)),
+      );
       unawaited(
-        messagePerson(context, userId).then((roomId) {
-          if (roomId != null && context.mounted) write(roomId);
+        opening.then((roomId) {
+          if (roomId == null || starting != null || !context.mounted) return;
+          write(roomId);
         }),
       );
     case ProfileAction(:final person):
@@ -392,7 +410,7 @@ class _SearchCardState extends ConsumerState<SearchCard> {
     final action = switch (result) {
       RoomResult(:final room) => OpenRoomAction(room.id),
       CallResult() => JoinCallAction(result),
-      PersonResult(:final userId) => MessagePersonAction(userId),
+      PersonResult() => MessagePersonAction(result),
       MessageResult(:final message) => JumpAction(
         message.roomId,
         message.eventId,

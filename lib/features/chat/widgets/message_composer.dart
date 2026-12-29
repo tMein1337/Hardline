@@ -63,6 +63,7 @@ import '../../phone/phone_layout.dart';
 import '../../shell/floating/first_start_tour.dart';
 import '../../common/notice.dart';
 import '../composer_focus.dart';
+import '../../people/starting_chats.dart';
 import '../../common/emoji_text.dart';
 
 /// The message input.
@@ -78,6 +79,7 @@ class MessageComposer extends ConsumerStatefulWidget {
     this.threadRootId,
     this.autofocus = false,
     this.onAutofocus,
+    this.cursor,
     this.tourTarget = false,
     this.jumpAnswers,
     this.focusOnOpen = false,
@@ -95,6 +97,9 @@ class MessageComposer extends ConsumerStatefulWidget {
 
   /// Called once [autofocus] has been acted on.
   final VoidCallback? onAutofocus;
+
+  /// Where the cursor starts in the draft; at its end when null.
+  final TextSelection? cursor;
 
   /// Whether the first-start tour points at this composer's plus: the room's
   /// own chat, not a thread, a call's chat or a search preview beside it.
@@ -263,7 +268,10 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     } else if (draft.isNotEmpty) {
       _shortcodes.kept = {...?names};
       _controller.text = draft;
-      _controller.selection = TextSelection.collapsed(offset: draft.length);
+      final cursor = widget.cursor;
+      _controller.selection = cursor != null && cursor.end <= draft.length
+          ? cursor
+          : TextSelection.collapsed(offset: draft.length);
     }
   }
 
@@ -307,7 +315,10 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   String get scope => _scope;
 
   @override
-  bool get hasUnsent => _controller.text.trim().isNotEmpty || _voice.isActive;
+  bool get hasUnsent =>
+      _controller.text.trim().isNotEmpty ||
+      _voice.isActive ||
+      _waitingVoice != null;
 
   @override
   bool get focused => _focus.hasFocus;
@@ -343,7 +354,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   /// the settings say otherwise, but neither an edit nor a recording, nor
   /// what is being got ready to send.
   bool get _unsaved {
-    if (_recordingVoice || _sending) return true;
+    if (_recordingVoice || _sending || _waitingVoice != null) return true;
     var draft = _controller.text;
     if (ref.read(composerTargetProvider(_scope)) case EditTarget(:final text)) {
       if (_controller.text != text) return true;
@@ -441,6 +452,40 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     }
   }
 
+  /// Puts [text] below what is being written, or was before an edit. With a
+  /// [cursor] in it, typing goes on there.
+  void _addUnsent(String text, TextSelection? cursor) {
+    if (cursor != null && !_editing) _focus.requestFocus();
+    if (cursor != null && _editing) {
+      // Typing on in an edit would change the old message, and the focus falls
+      // back to it as the other text field goes.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _editing) _focus.unfocus();
+      });
+    }
+    if (text.isEmpty) return;
+    String below(String before) => before.isEmpty ? text : '$before\n$text';
+    if (_editing) {
+      final draft = _stashedDraft = below(_stashedDraft ?? '');
+      // This composer may go before the edit ends.
+      ref.read(messageDraftsProvider.notifier).set(_scope, draft);
+      return;
+    }
+    final before = _controller.value;
+    final after = below(before.text);
+    final start = after.length - text.length;
+    _controller.value = TextEditingValue(
+      text: after,
+      selection: cursor != null && cursor.isValid
+          ? cursor.copyWith(
+              baseOffset: start + cursor.baseOffset,
+              extentOffset: start + cursor.extentOffset,
+            )
+          : before.selection,
+    );
+    _onChanged(after);
+  }
+
   /// Puts [text] in at the cursor (or the end), with a space on either side
   /// where one is missing, and focuses the field.
   void _insert(String text) {
@@ -463,8 +508,16 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     _focus.requestFocus();
   }
 
+  /// Whether the room is one of a direct chat still being made, which may not
+  /// be known to be encrypted yet.
+  bool get _starting =>
+      ref.read(startingRoomsProvider).containsKey(widget.roomId);
+
+  /// As [_starting], and says so.
+  bool _heldBack() => isHeldBack(context, widget.roomId);
+
   Future<void> _send() async {
-    if (_sending) return;
+    if (_sending || _starting) return;
     _live.touches++;
 
     final text = _controller.text;
@@ -588,13 +641,22 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   }
 
   Future<void> _stopAndSendVoice() async {
+    // Goes on recording.
+    if (_heldBack()) return;
     final draft = await _voice.stop();
     if (draft != null) _sendVoiceDraft(draft);
   }
 
+  /// A recording that reached its limit while the room was held back.
+  VoiceDraft? _waitingVoice;
+
   void _sendVoiceDraft(VoiceDraft draft) {
     _live.touches++;
     if (!mounted) return;
+    if (_heldBack()) {
+      _waitingVoice = draft;
+      return;
+    }
     final target = ref.read(composerTargetProvider(_scope));
     final inReplyTo = target is ReplyTarget ? target.event : null;
     if (inReplyTo != null) {
@@ -964,9 +1026,16 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
       _onTargetChanged,
     );
     ref.listen(roomDraftProvider(_scope), _onDraftChanged);
+    ref.listen(startingRoomsProvider, (_, starting) {
+      final draft = _waitingVoice;
+      if (draft == null || starting.containsKey(widget.roomId)) return;
+      _waitingVoice = null;
+      _sendVoiceDraft(draft);
+    });
     ref.listen(composerFocusProvider, (_, _) => unawaited(_focusIfAsked()));
     ref.listen<ComposerInsertion?>(composerInsertProvider, (_, next) {
-      if (next != null && next.roomId == _scope) _insert(next.text);
+      if (next == null || next.roomId != _scope) return;
+      next.unsent ? _addUnsent(next.text, next.cursor) : _insert(next.text);
     });
 
     return UnsavedInput(
@@ -1084,8 +1153,12 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
       chatPrefsProvider.select((prefs) => prefs.showFormattingBar),
     );
 
+    final starting = ref.watch(
+      startingRoomsProvider.select((rooms) => rooms.containsKey(widget.roomId)),
+    );
     final canSend =
         !_sending &&
+        !starting &&
         !blocked &&
         !pollUnfinished &&
         (hasText ||
@@ -1255,7 +1328,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
                                               key: const Key('composer_voice'),
                                               icon: Icons.mic_none_rounded,
                                               tooltip: l10n.recordVoiceMessage,
-                                              onPressed: _sending
+                                              onPressed: _sending || starting
                                                   ? null
                                                   : () => unawaited(
                                                       _startVoice(),
@@ -1267,6 +1340,8 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
                                                 ? l10n.removeFilesServerWill
                                                 : pollUnfinished
                                                 ? l10n.pollNeedsQuestionTwo
+                                                : starting
+                                                ? l10n.startingChat
                                                 : l10n.send,
                                             onPressed: canSend ? _send : null,
                                           ),
@@ -1318,6 +1393,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   }
 
   Future<void> _sendSticker(StickerChoice sticker) async {
+    if (_heldBack()) return;
     _live.touches++;
     final target = ref.read(composerTargetProvider(_scope));
     final inReplyTo = target is ReplyTarget ? target.event : null;
@@ -1387,9 +1463,10 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   }
 
   Future<void> _shareLocation() async {
+    if (_heldBack()) return;
     _live.touches++;
     final picked = await askForLocation(context);
-    if (picked == null || !mounted) return;
+    if (picked == null || !mounted || _heldBack()) return;
     // Into the thread and as the reply, like everything else sent from here.
     final target = ref.read(composerTargetProvider(_scope));
     final inReplyTo = target is ReplyTarget ? target.event : null;

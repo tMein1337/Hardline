@@ -6,6 +6,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../people/starting_chat_view.dart';
+import '../people/starting_chats.dart';
 import '../common/measure_size.dart';
 import '../common/notice.dart';
 import '../shell/floating/floating_card.dart';
@@ -54,6 +56,11 @@ class ChatPanel extends ConsumerWidget {
   Widget _content(BuildContext context, WidgetRef ref) {
     final roomId = this.roomId ?? ref.watch(selectedRoomIdProvider);
     if (roomId == null) return const _NoRoomView();
+
+    // A direct chat that is still being made shows that.
+    if (ref.watch(startingChatProvider(roomId)) case final starting?) {
+      return StartingChatView(chat: starting, onClose: onClose, onSwap: onSwap);
+    }
 
     // A room *is* selected; we just cannot read it yet — it was left, or the
     // sync that would describe it has not arrived. Deliberately not
@@ -144,6 +151,7 @@ class _FloatingChatState extends ConsumerState<_FloatingChat> {
     final header = widget.header;
     final controller = ref.watch(callControllerProvider);
     final timeline = ref.watch(timelinePreferredProvider);
+    final starting = ref.read(startingChatsProvider.notifier);
     // On a phone the cards keep clear of the notch and the home indicator,
     // and who is typing shows in the header, above the keyboard.
     final phone = isPhoneLayout(context);
@@ -197,6 +205,10 @@ class _FloatingChatState extends ConsumerState<_FloatingChat> {
                           roomId: roomId,
                           roomName: header.name,
                           jumpAnswers: _jumpAnswers,
+                          // Somebody was typing here while it was being made.
+                          autofocus: starting.takesFocus(roomId),
+                          cursor: starting.cursorIn(roomId),
+                          onAutofocus: () => starting.focusTaken(roomId),
                           focusOnOpen: true,
                           // Not in a chat window: the tour's card is in the main
                           // window, and the ring would show there without it.

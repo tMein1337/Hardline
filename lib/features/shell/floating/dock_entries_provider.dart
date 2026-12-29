@@ -8,6 +8,7 @@ import '../../../core/matrix/room_buckets.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../core/providers/matrix_tick_provider.dart';
 import '../../../core/util/snapshot_list.dart';
+import '../../people/starting_chats.dart';
 import '../../rooms/room_list_item.dart';
 import '../../rooms/room_list_provider.dart';
 import '../../spaces/space_list_provider.dart';
@@ -99,11 +100,17 @@ final dockEntriesProvider = Provider<ListSnapshot<SpaceSummary>>((ref) {
 /// The rooms the room card lists for the dock entry [spaceId].
 ///
 /// Home lists every direct chat; everything else is the room list of the
-/// same id.
+/// same id. A chat still being made has a row of its own.
 final floatingRoomListProvider = Provider.family((ref, String spaceId) {
-  return ref.watch(
+  final rooms = ref.watch(
     roomListProvider(spaceId == kHomeSpaceId ? kDirectRoomsId : spaceId),
   );
+  final starting = ref.watch(startingRoomsProvider);
+  if (!rooms.items.any((room) => starting.containsKey(room.id))) return rooms;
+  return ListSnapshot([
+    for (final room in rooms.items)
+      if (!starting.containsKey(room.id)) room,
+  ]);
 });
 
 /// The direct chats pinned to [zone] that still exist, in their order there.
