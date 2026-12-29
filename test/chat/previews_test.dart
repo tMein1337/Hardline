@@ -93,6 +93,19 @@ void main() {
       expect(siblings.map((e) => e.eventId), ['e3', 'e4']);
     });
 
+    test('takes an edited one as it was first sent', () {
+      final items = <TimelineItem>[
+        MessageItem(
+          event: file('edit', '@a:x'),
+          original: file('e2', '@a:x'),
+          showHeader: false,
+        ),
+        MessageItem(event: file('e1', '@a:x'), showHeader: true),
+      ];
+      final siblings = viewerSiblings(items, file('e2', '@a:x'));
+      expect(siblings.map((e) => e.eventId), ['e1', 'e2']);
+    });
+
     test('never offers to open something that would run', () {
       expect(canOpenExternally(file('setup.exe', '@a:x')), isTrue);
       final exe = Event(

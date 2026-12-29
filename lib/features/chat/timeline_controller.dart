@@ -1573,7 +1573,8 @@ class TimelineController extends ChangeNotifier {
   /// The local echo of the edit is folded into the message straight away by
   /// the timeline's aggregation, so the row changes before the server answers.
   /// Text identical to what the message already says sends nothing — an edit
-  /// event that changes nothing would still mark the message edited.
+  /// event that changes nothing would still mark the message edited. Unless
+  /// that text is an edit that could not be sent.
   Future<void> edit(
     Event original,
     String text, {
@@ -1583,7 +1584,6 @@ class TimelineController extends ChangeNotifier {
     final body = text.trim();
     final caption = hasEditableCaption(original);
     if (body.isEmpty && !caption) return;
-    if (body == currentText.trim()) return;
 
     final room = client.getRoomById(roomId);
     if (room == null) return;
@@ -1592,6 +1592,8 @@ class TimelineController extends ChangeNotifier {
     final shown = timeline == null
         ? original
         : original.getDisplayEvent(timeline);
+    // What did not go out can be sent once more as it is.
+    if (body == currentText.trim() && !shown.status.isError) return;
 
     try {
       await room.sendEvent(
@@ -1614,6 +1616,22 @@ class TimelineController extends ChangeNotifier {
       );
     } catch (error) {
       debugPrint('Could not edit ${original.eventId} in $roomId: $error');
+    }
+
+    // Without a caption nothing on the row says that the edit failed, and
+    // the others still see the old one: so does the sender, then.
+    final now = timelineOf(original.eventId);
+    if (body.isEmpty && now != null) {
+      for (final edit in [
+        ...original.aggregatedEvents(now, RelationshipTypes.edit),
+      ]) {
+        final content = edit.content.tryGetMap<String, Object?>(
+          'm.new_content',
+        );
+        if (edit.status.isError && attachmentCaption(content ?? {}) == null) {
+          await edit.cancelSend();
+        }
+      }
     }
   }
 

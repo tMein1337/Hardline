@@ -96,3 +96,12 @@ String? bodyWithoutQuote(Map<String, Object?> content) {
   final isReply = relation is Map && relation['m.in_reply_to'] is Map;
   return body != null && isReply ? stripReplyFallback(body) : body;
 }
+
+/// The event to load the attachment of [shown] from: the message as first
+/// sent, where [shown] is an edit of it.
+///
+/// An edit changes the caption only. Its id is new, and changes once more
+/// when the server has it; and until then the SDK looks for the file in the
+/// cache of uploads, and gives the edit up when it is not there.
+Event attachmentSource(Event shown, Event? original) =>
+    original != null && attachmentKindOf(original) != null ? original : shown;

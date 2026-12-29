@@ -30,6 +30,8 @@ import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
 import 'package:matrix/matrix.dart';
+// ignore: implementation_imports
+import 'package:matrix/src/models/timeline_chunk.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/fake_matrix.dart';
@@ -49,6 +51,16 @@ class _Sink extends TimelineController {
     Event? inReplyTo,
     String? threadRootId,
   }) async => sent.add(text);
+}
+
+/// Has [timeline] loaded.
+class _Loaded extends _Sink {
+  _Loaded(super.client, super.sent, this.loaded);
+
+  final Timeline loaded;
+
+  @override
+  Timeline? timelineOf(String eventId) => loaded;
 }
 
 void main() {
@@ -335,6 +347,63 @@ void main() {
           expect(find.textContaining('my song'), findsOneWidget);
         });
       }
+    });
+
+    group('an edit that was not sent', () {
+      Event event(String id, String body, {String? edits}) => Event(
+        content: {
+          'msgtype': MessageTypes.Image,
+          'body': body,
+          'filename': 'cat.png',
+          'url': 'mxc://x/cat',
+          if (edits != null) ...{
+            'm.new_content': {
+              'msgtype': MessageTypes.Image,
+              'body': body,
+              'filename': 'cat.png',
+              'url': 'mxc://x/cat',
+            },
+            'm.relates_to': {'rel_type': 'm.replace', 'event_id': edits},
+          },
+        },
+        type: EventTypes.Message,
+        eventId: id,
+        senderId: client.me,
+        originServerTs: DateTime(2026),
+        room: client.getRoomById(_room)!,
+        status: edits == null ? EventStatus.synced : EventStatus.error,
+      );
+
+      (_Loaded, Event) failed(String caption) {
+        final original = event(r'$1', 'my cat');
+        final timeline = Timeline(
+          room: client.getRoomById(_room)!,
+          chunk: TimelineChunk(
+            events: [
+              event('txn', caption, edits: r'$1'),
+              original,
+            ],
+          ),
+        );
+        return (_Loaded(client, sent, timeline), original);
+      }
+
+      test('can be sent once more as it is', () async {
+        final (controller, original) = failed('my dog');
+        await controller.edit(original, 'my dog', currentText: 'my dog');
+        expect(client.sentMessages, hasLength(1));
+      });
+
+      test('is given up when it removes the caption', () async {
+        final (controller, original) = failed('cat.png');
+        client.refuse['send'] = FakeMatrixClient.forbidden();
+        await controller.edit(original, '', currentText: 'my cat');
+        await pumpEventQueue();
+        expect(
+          editableText(original.getDisplayEvent(controller.timelineOf(r'$1')!)),
+          'my cat',
+        );
+      });
     });
 
     group('editing a picture', () {
