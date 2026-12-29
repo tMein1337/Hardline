@@ -675,14 +675,14 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   Future<void> _pickFiles({bool media = false}) async {
     final before = TypingSnapshot.now();
     final windows = ref.read(windowReturnProvider);
-    var presses = windows.presses;
     final window = windowViewId;
+    var presses = windows.pressesIn(window);
     final touches = _live.touchesIn[window];
-    _live.picking.add(window);
+    _live.picking.add(this);
     try {
       final picked = await pickAttachments(media: media);
       if (!mounted) return;
-      presses = windows.presses;
+      presses = windows.pressesIn(window);
       setState(() => _staging++);
       try {
         await stagePicked(ref, roomId: _scope, files: picked);
@@ -692,9 +692,9 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
       }
       await windows.broughtBack();
     } finally {
-      _live.picking.remove(window);
+      _live.picking.remove(this);
     }
-    if (!mounted || _live.picking.contains(window)) return;
+    if (!mounted || _live.picksIn(window)) return;
     // The dialog took the keyboard. What is written next belongs with the
     // file, in a thread as well; unless somebody went on writing elsewhere,
     // which a dialog of its own process lets them.
@@ -714,14 +714,14 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     if (onTop &&
         !elsewhere &&
         !_recordingVoice &&
+        // A click decides itself where the keyboard goes.
+        presses == windows.pressesIn(window) &&
         touches == _live.touchesIn[window] &&
         !ref.read(pushToTalkTypesProvider)() &&
         !isPhoneLayout(context) &&
         !onScreenKeyboard) {
       // The focus could bring the window forward from behind.
       if (!windows.inFront(window)) return windows.returnTo(_focus, window);
-      // A click decides itself where the keyboard goes.
-      if (windows.presses != presses) return;
       ref.read(composerFocusProvider.notifier).returnedAt = DateTime.now();
       _takeKeyboardBack();
     }

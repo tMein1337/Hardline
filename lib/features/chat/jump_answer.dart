@@ -71,10 +71,14 @@ class LiveComposers {
     touchesIn.update(viewId, (n) => n + 1, ifAbsent: () => 1);
   }
 
-  /// The windows that files are being picked in, once for each file dialog,
-  /// until its files are in the tray. Coming back leaves the caret alone that
-  /// long: it belongs to the composer they are for.
-  final List<int?> picking = [];
+  /// The composers that files are being picked for, once for each file dialog,
+  /// until its files are in the tray.
+  final List<LiveComposer> picking = [];
+
+  /// Whether one on screen in the window [viewId] waits for its files. Coming
+  /// back leaves the caret alone that long: it belongs to that composer.
+  bool picksIn(int? viewId) =>
+      picking.any((c) => c.windowViewId == viewId && all.contains(c));
 }
 
 final liveComposersProvider = Provider<LiveComposers>((ref) => LiveComposers());

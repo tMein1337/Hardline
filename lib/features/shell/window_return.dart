@@ -54,8 +54,10 @@ class WindowReturn {
   _Front? _front;
   int _presses = 0;
 
-  /// Clicks so far, for [stillAt].
-  int get presses => _presses;
+  final Map<int?, int> _pressesIn = {};
+
+  /// How often somebody has clicked in the window [viewId].
+  int pressesIn(int? viewId) => _pressesIn[viewId] ?? 0;
 
   /// The window last clicked while it was not in front: the click that brings
   /// a window forward may be heard of before the window is.
@@ -103,6 +105,7 @@ class WindowReturn {
         .read(chatWindowsProvider)
         .any((entry) => entry.viewId == event.viewId);
     final window = (viewId: chat ? event.viewId : null);
+    _pressesIn.update(window.viewId, (n) => n + 1, ifAbsent: () => 1);
     if (!chat) _dialogs.clear();
     _endBringingBack();
     if (window != _front) {
@@ -191,6 +194,7 @@ class WindowReturn {
     if (front == _front) return;
     final left = _front;
     _front = front;
+    if (left == (viewId: null)) _leftRoom = _roomIn(null);
     if (front == null) return _rememberField(left?.viewId);
     if (front.viewId == _bringingBack) _endBringingBack();
     _ref.read(composerFocusProvider.notifier).returnedAt = DateTime.now();
@@ -209,14 +213,17 @@ class WindowReturn {
       return;
     }
     final field = _leftFields.remove(front.viewId);
-    final opened = front.viewId == null && _opened;
-    _opened = false;
+    final notified = front.viewId == null && _notified;
+    if (front.viewId == null) _notified = false;
     if (clicked) return;
     final presses = _presses;
     // Whoever closes a chat window selects its room right after.
     scheduleMicrotask(() {
       if (!_ref.mounted) return;
       if (_front != front) return _keepFor(front.viewId, field);
+      // Such as the room of a chat window just closed.
+      final opened =
+          front.viewId == null && (notified || _roomIn(null) != _leftRoom);
       unawaited(_return(front.viewId, presses, field, opened: opened));
     });
   }
@@ -289,17 +296,20 @@ class WindowReturn {
   bool _leaveCaret(int? viewId, int presses, {bool opened = false}) =>
       _presses != presses ||
       !inFront(viewId) ||
-      _ref.read(liveComposersProvider).picking.contains(viewId) ||
+      _ref.read(liveComposersProvider).picksIn(viewId) ||
       !_keyboardIsFree(viewId, opened: opened);
 
   /// Whether a notification opened a room while the main window was behind.
-  bool _opened = false;
+  bool _notified = false;
+
+  /// The room written in there as it was left.
+  String? _leftRoom;
 
   /// For a notification that opened [roomId] in the main window. With that
   /// still behind, its return does the same.
   void write(String roomId) {
     if (!inFront(null)) {
-      _opened = true;
+      _notified = true;
       return;
     }
     if (!_wantsCaret || _askedInSearch(roomId)) return;

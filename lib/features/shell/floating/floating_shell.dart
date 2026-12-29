@@ -379,8 +379,9 @@ class _FloatingShellState extends ConsumerState<FloatingShell> {
                       child: AnimatedOpacity(
                         opacity: sideShown ? 1 : 0,
                         duration: const Duration(milliseconds: 200),
+                        // Nor is written in out of sight.
                         child: ExcludeFocus(
-                          excluding: tourStep != null,
+                          excluding: tourStep != null || !sideShown,
                           child: _SideColumn(
                             showSecond: rich && prefs.showSecondSideCard,
                             onClose: () => ref

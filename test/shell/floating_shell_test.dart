@@ -1072,6 +1072,45 @@ void main() {
           comeBack(tester);
           await tester.pumpAndSettle();
           expect(caretIn(tester, _loose), isTrue);
+          // Or another room came up there meanwhile.
+          focus.requestFocus();
+          await tester.pumpAndSettle();
+          leave(tester);
+          openRoomIn(container, _inSpace);
+          comeBack(tester);
+          await tester.pumpAndSettle();
+          expect(caretIn(tester, _inSpace), isTrue);
+        }, variant: desktop);
+
+        testWidgets('not one in a side card out of sight', (tester) async {
+          await startAway(tester);
+          final prefs = ProviderScope.containerOf(
+            tester.element(find.byType(FloatingShell)),
+          ).read(shellPrefsProvider.notifier);
+          Future<void> side(bool open) async {
+            await prefs.update(
+              (p) => p.copyWith(
+                sideCardOpen: open,
+                sideCardOpenWide: open,
+                sideTab: SideTab.members,
+              ),
+            );
+            await tester.pumpAndSettle();
+          }
+
+          await side(true);
+          final search = find.descendant(
+            of: find.byKey(const Key('side_members_search')),
+            matching: find.byType(EditableText),
+          );
+          tester.widget<EditableText>(search).focusNode.requestFocus();
+          await tester.pumpAndSettle();
+          expect(caretIn(tester, _loose), isFalse);
+          await side(false);
+          leave(tester);
+          comeBack(tester);
+          await tester.pumpAndSettle();
+          expect(caretIn(tester, _loose), isTrue);
         }, variant: desktop);
 
         testWidgets('one in a card over the room too', (tester) async {
@@ -1162,13 +1201,14 @@ void main() {
         testWidgets('but not while files are on their way', (tester) async {
           final container = await startAway(tester);
           // Another composer of the window, such as a thread, will take it.
-          final picking = container.read(liveComposersProvider).picking;
-          picking.add(null);
+          final live = container.read(liveComposersProvider);
+          final other = live.all.first;
+          live.picking.add(other);
           leave(tester);
           comeBack(tester);
           await tester.pumpAndSettle();
           expect(caretIn(tester, _loose), isFalse);
-          picking.remove(null);
+          live.picking.remove(other);
           leave(tester);
           comeBack(tester);
           await tester.pumpAndSettle();
