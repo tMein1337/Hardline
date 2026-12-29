@@ -632,7 +632,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
       final first = !_roomsBefore.containsKey(userId);
       if (first) _waitedFor.remove(userId);
       if (encrypt) {
-        _sealed[userId] = chat;
+        _sealed[userId] = chat._withoutRoom();
       } else {
         _sealed.remove(userId);
       }
@@ -786,21 +786,22 @@ class StartingChats extends Notifier<List<StartingChat>> {
     // The room is there before its state is. Written in now, a message would
     // go out in the clear.
     if (!_isEncryptedHere(client, roomId)) {
-      if (!await _isEncrypted(client, roomId) &&
-          !(_sealed.containsKey(userId) &&
-              _isOurs(client, roomId) &&
-              await _encrypt(client, roomId))) {
-        _unsure.remove(roomId);
-        _plain.add(roomId);
-        return;
-      }
       try {
+        if (!await _isEncrypted(client, roomId) &&
+            !(_sealed.containsKey(userId) &&
+                _isOurs(client, roomId) &&
+                await _encrypt(client, roomId))) {
+          _unsure.remove(roomId);
+          _plain.add(roomId);
+          return;
+        }
         await _until(
           client,
           () => _isEncryptedHere(client, roomId),
           _kArrivalPatience,
         );
-      } on TimeoutException {
+      } catch (_) {
+        // Nor tried again by itself, which would go on without a pause.
         if (_of(userId) case final chat?) _unsure[roomId] = chat;
         rethrow;
       }

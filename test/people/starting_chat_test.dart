@@ -289,6 +289,30 @@ void main() {
     expect(client.directChats[_sofia], [_made]);
   });
 
+  testWidgets('does not ask for encryption over and over', (tester) async {
+    client
+      ..withKeys.add(_sofia)
+      ..loseCreated = true
+      ..encryptionGate = Completer<void>()
+      ..refuse['read'] = MatrixException.fromJson({'errcode': 'M_NOT_FOUND'})
+      ..refuse['state'] = MatrixException.fromJson({
+        'errcode': 'M_LIMIT_EXCEEDED',
+      });
+    await pump(tester);
+    await message(tester);
+    await step(tester);
+    client.synced();
+    await step(tester);
+    expect(find.byKey(const Key('starting_chat_failed')), findsOneWidget);
+    expect(
+      client.calls.where((call) => call.startsWith('state ')),
+      hasLength(1),
+    );
+    await tester.tap(find.byKey(const Key('starting_chat_close')));
+    await step(tester);
+    expect(container.read(startingRoomsProvider), contains(_made));
+  });
+
   testWidgets('holds back a room that comes before the answer', (tester) async {
     const early = '!early:example.org';
     client.createGate = Completer<void>();
