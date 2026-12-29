@@ -12,6 +12,7 @@ import '../../theme/app_layout.dart';
 import '../../core/platform/file_dialog.dart';
 import '../chat/composer_focus.dart';
 import '../chat/jump_answer.dart';
+import '../people/starting_chats.dart';
 import '../phone/phone_layout.dart';
 import '../voice/call_controller_provider.dart';
 import '../voice/call_view_provider.dart';
@@ -19,6 +20,7 @@ import '../voice/push_to_talk_provider.dart';
 import 'chat_window_scope.dart';
 import 'chat_windows.dart';
 import 'floating/first_start_tour.dart';
+import 'selection_providers.dart';
 import 'split_view.dart';
 
 /// Which of the app's windows is in front; [viewId] is null for the main one.
@@ -226,7 +228,11 @@ class WindowReturn {
       if (_front != front) return _keepFor(front.viewId, field);
       // Such as the room of a chat window just closed.
       final opened =
-          front.viewId == null && (notified || _roomIn(null) != _leftRoom);
+          front.viewId == null &&
+          (notified ||
+              !_ref
+                  .read(startingChatsProvider.notifier)
+                  .isSame(_leftRoom, _roomIn(null)));
       unawaited(_return(front.viewId, presses, field, opened: opened));
     });
   }
@@ -271,7 +277,7 @@ class WindowReturn {
   /// leaves only a note in the main one.
   String? _roomIn(int? viewId) {
     if (viewId == null) {
-      final roomId = _ref.read(activeRoomIdProvider);
+      final roomId = _ref.read(activeChatIdProvider);
       return _ref.read(roomsInWindowsProvider).contains(roomId) ? null : roomId;
     }
     for (final entry in _ref.read(chatWindowsProvider)) {
@@ -337,14 +343,26 @@ class WindowReturn {
     });
   }
 
-  void _request(String roomId, int? viewId, int presses, {FocusNode? over}) =>
-      _ref
-          .read(composerFocusProvider.notifier)
-          .request(
-            roomId,
-            returning: true,
-            unless: () => _leaveCaret(viewId, presses, over: over),
-          );
+  void _request(String roomId, int? viewId, int presses, {FocusNode? over}) {
+    // Still being made, a direct chat has a text field of its own.
+    final starting = isStartingChat(roomId)
+        ? roomId
+        : _ref.read(startingRoomsProvider)[roomId]?.id;
+    if (starting != null) {
+      WidgetsBinding.instance.endOfFrame.then((_) {
+        if (!_ref.mounted || _leaveCaret(viewId, presses, over: over)) return;
+        _ref.read(startingChatsProvider.notifier).focusNow(starting);
+      });
+      return;
+    }
+    _ref
+        .read(composerFocusProvider.notifier)
+        .request(
+          roomId,
+          returning: true,
+          unless: () => _leaveCaret(viewId, presses, over: over),
+        );
+  }
 
   /// Whether nothing in the window [viewId] needs the keyboard: a text field,
   /// selected text (which would lose the selection), the first-start tour, a

@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../people/starting_chats.dart';
 import '../../theme/app_layout.dart';
 import '../../theme/theme_context.dart';
 import '../chat/backgrounds/chat_background.dart';
@@ -106,6 +107,10 @@ class _PhoneShellBodyState extends ConsumerState<_PhoneShellBody> {
   // Each opening of a chat is a layer of its own: the same chat opened again
   // while it still slides away must not share that layer's key.
   String? _shownRoom;
+
+  /// The room the latest opening was of; see the stand-in ids of chats that
+  /// are still being made.
+  String? _openedAs;
   int _openings = 0;
 
   /// The opening whose layer has slid all the way in, and so covers the tabs.
@@ -122,8 +127,17 @@ class _PhoneShellBodyState extends ConsumerState<_PhoneShellBody> {
     final tab = ref.watch(phoneTabProvider);
     final roomId = ref.watch(selectedRoomIdProvider);
     if (roomId != _shownRoom) {
+      // A chat that has been made stays the layer it was while it was being
+      // made; only its content changes.
+      final made =
+          roomId != null &&
+          ref.read(startingChatsProvider.notifier).becameOf(_shownRoom) ==
+              roomId;
       _shownRoom = roomId;
-      if (roomId != null) _openings++;
+      if (roomId != null && !made) {
+        _openings++;
+        _openedAs = roomId;
+      }
     }
     // From the moment it starts to slide away, the tabs are drawn again.
     final covered = roomId != null && _arrivedOpening == _openings;
@@ -254,7 +268,7 @@ class _PhoneShellBodyState extends ConsumerState<_PhoneShellBody> {
               child: roomId == null
                   ? const SizedBox.shrink(key: Key('phone_no_chat'))
                   : _ChatLayer(
-                      key: ValueKey('phone_chat_${roomId}_$_openings'),
+                      key: ValueKey('phone_chat_${_openedAs}_$_openings'),
                       roomId: roomId,
                       opening: _openings,
                     ),

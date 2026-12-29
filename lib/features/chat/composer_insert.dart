@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show TextSelection;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Text something outside the composer wants typed into it, such as a
@@ -12,10 +13,20 @@ class ComposerInsertion {
     required this.roomId,
     required this.text,
     required this.serial,
+    this.unsent = false,
+    this.cursor,
   });
 
   final String roomId;
   final String text;
+
+  /// Whether it is a message begun elsewhere, which goes below what is being
+  /// written here rather than to the cursor, and not into an edit.
+  final bool unsent;
+
+  /// Where the cursor was in an [unsent] text that was being typed, which then
+  /// goes on here; null leaves cursor and focus alone.
+  final TextSelection? cursor;
 
   /// Distinguishes two identical requests in a row.
   final int serial;
@@ -27,10 +38,17 @@ class ComposerInsert extends Notifier<ComposerInsertion?> {
   @override
   ComposerInsertion? build() => null;
 
-  void insert(String roomId, String text) => state = ComposerInsertion(
+  void insert(
+    String roomId,
+    String text, {
+    bool unsent = false,
+    TextSelection? cursor,
+  }) => state = ComposerInsertion(
     roomId: roomId,
     text: text,
     serial: (state?.serial ?? 0) + 1,
+    unsent: unsent,
+    cursor: cursor,
   );
 }
 

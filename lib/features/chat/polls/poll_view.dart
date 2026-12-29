@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../people/starting_chats.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/hoverable.dart';
 import '../timeline_provider.dart';
@@ -195,7 +196,7 @@ class _PollCard extends StatelessWidget {
                 showResults: tally.showResults,
                 onTap: tally.ended || !event.status.isSent
                     ? null
-                    : () => unawaited(_vote(answer.id)),
+                    : () => unawaited(_vote(context, answer.id)),
               ),
             Row(
               children: [
@@ -208,7 +209,7 @@ class _PollCard extends StatelessWidget {
                 if (_canEnd)
                   Hoverable(
                     key: Key('poll_end_${event.eventId}'),
-                    onTap: () => unawaited(_end()),
+                    onTap: () => unawaited(_end(context)),
                     builder: (context, hovered) => Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 8,
@@ -234,8 +235,9 @@ class _PollCard extends StatelessWidget {
     );
   }
 
-  Future<void> _vote(String answerId) async {
+  Future<void> _vote(BuildContext context, String answerId) async {
     if (tally.mine.length == 1 && tally.mine.contains(answerId)) return;
+    if (isHeldBack(context, event.room.id)) return;
     try {
       await event.answerPoll([answerId]);
     } catch (error) {
@@ -243,7 +245,8 @@ class _PollCard extends StatelessWidget {
     }
   }
 
-  Future<void> _end() async {
+  Future<void> _end(BuildContext context) async {
+    if (isHeldBack(context, event.room.id)) return;
     try {
       await event.endPoll();
     } catch (error) {

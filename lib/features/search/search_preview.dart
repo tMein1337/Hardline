@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart' show Event;
 
+import '../people/starting_chats.dart';
 import '../rooms/widgets/room_avatar.dart';
 import '../../core/matrix/room_buckets.dart';
 import '../../core/providers/injected_providers.dart';
@@ -240,35 +241,42 @@ class _MessagePreviewState extends ConsumerState<_MessagePreview> {
                 );
               },
             ),
-            composer: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Flexible(
-                  child: Focus(
-                    onFocusChange: (focused) =>
-                        unawaited(_replyOnFocus(focused)),
-                    skipTraversal: true,
-                    canRequestFocus: false,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
-                      child: MessageComposer(
-                        key: ValueKey('search_composer_${_message.roomId}'),
-                        roomId: _message.roomId,
-                        roomName: r.roomName,
+            composer:
+                ref.watch(startingRoomsProvider).containsKey(_message.roomId)
+                ? const SizedBox.shrink()
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Flexible(
+                        child: Focus(
+                          onFocusChange: (focused) =>
+                              unawaited(_replyOnFocus(focused)),
+                          skipTraversal: true,
+                          canRequestFocus: false,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
+                            child: MessageComposer(
+                              key: ValueKey(
+                                'search_composer_${_message.roomId}',
+                              ),
+                              roomId: _message.roomId,
+                              roomName: r.roomName,
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                        child: Text(
+                          l10n.enterSendsHereSearch,
+                          style: text.timestamp.copyWith(
+                            color: colors.textFaint,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-                  child: Text(
-                    l10n.enterSendsHereSearch,
-                    style: text.timestamp.copyWith(color: colors.textFaint),
-                  ),
-                ),
-              ],
-            ),
           ),
         ),
       ],
@@ -484,7 +492,7 @@ class _PersonPreview extends ConsumerWidget {
               key: const Key('search_preview_message'),
               label: l10n.message2,
               strong: true,
-              onTap: () => onAction(MessagePersonAction(person.userId)),
+              onTap: () => onAction(MessagePersonAction(person)),
             ),
             const SizedBox(width: 8),
             _SmallButton(

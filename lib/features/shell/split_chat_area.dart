@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../theme/theme_context.dart';
 import '../chat/chat_panel.dart';
+import '../people/starting_chats.dart';
 import '../rooms/room_list_provider.dart';
 import 'floating/shell_prefs.dart';
 import 'pane_drag.dart';
@@ -103,7 +104,9 @@ class _SplitChatAreaState extends ConsumerState<SplitChatArea> {
     if (secondRoom == null) return _limit(first);
 
     // The room was left, or is gone: nothing to show beside the first.
-    final gone = ref.watch(roomHeaderProvider(secondRoom)) == null;
+    final gone =
+        ref.watch(roomHeaderProvider(secondRoom)) == null &&
+        ref.watch(startingChatProvider(secondRoom)) == null;
     if (gone) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && ref.read(splitViewProvider).roomId == secondRoom) {

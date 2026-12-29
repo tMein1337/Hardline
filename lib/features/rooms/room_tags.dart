@@ -93,10 +93,14 @@ class RoomSections {
 
   /// The list flattened for a `ListView.builder`: a [String] is a heading, a
   /// [RoomListItem] a row. [roomsTitle] heads the ordinary rooms; null leaves
-  /// them without one.
-  List<Object> entries({String? roomsTitle}) => [
+  /// them without one. [first] are rows of another kind before those.
+  List<Object> entries({String? roomsTitle, List<Object> first = const []}) => [
     if (favourites.isNotEmpty) ...[l10n.favourites, ...favourites],
-    if (rooms.isNotEmpty) ...[?roomsTitle, ...rooms],
+    if (first.isNotEmpty || rooms.isNotEmpty) ...[
+      ?roomsTitle,
+      ...first,
+      ...rooms,
+    ],
     if (lowPriority.isNotEmpty) ...[l10n.lowPriority, ...lowPriority],
   ];
 }

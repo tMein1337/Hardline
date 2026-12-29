@@ -21,7 +21,9 @@ import '../accounts/account_actions.dart';
 import '../accounts/account_registry.dart';
 import '../accounts/account_windows.dart';
 import '../accounts/active_client.dart';
+import '../people/starting_chats.dart';
 import '../settings/system/system_prefs.dart';
+import '../spaces/space_summary.dart';
 import 'chat_window_scope.dart';
 import 'selection_providers.dart';
 import 'split_view.dart';
@@ -526,6 +528,13 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
     required String roomName,
     bool beside = true,
   }) async {
+    // Not to be written in yet: the chat that says so opens instead.
+    if (ref.read(startingRoomsProvider).containsKey(roomId)) {
+      ref
+          .read(splitViewProvider.notifier)
+          .open(spaceId: kHomeSpaceId, roomId: roomId);
+      return true;
+    }
     final existing = entryFor(roomId);
     if (existing != null) {
       unawaited(_platform.show(existing.viewId));

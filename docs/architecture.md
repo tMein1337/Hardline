@@ -101,7 +101,9 @@ timeline beside it.
 ## Writing after Ctrl+K
 
 Picking a room or person in search puts the caret in the composer of that chat
-(`chat/composer_focus.dart`), except in the phone layout.
+(`chat/composer_focus.dart`), except in the phone layout. A [direct chat
+still being made](#starting-a-direct-chat) takes it itself and hands it on to
+the room.
 
 The composer often appears only after the chat opens, so the search leaves a
 request that it picks up. The request lapses after five seconds, or once
@@ -231,6 +233,29 @@ is created (`features/people/new_chat.dart`).
 - **No version upgrade:** the server would not copy the marker.
 
 Other clients show a normal private room.
+
+## Starting a direct chat
+
+Making the room takes several answers from the homeserver, so the chat opens at
+once under a stand-in id, `starting:@user:server`, and trades it for the room id
+when the room is ready (`people/starting_chats.dart`).
+
+- **The stand-in id sits in the normal selection.** Code that takes the open
+  room's id must expect it: ask `isStartingChat`. Text, caret and focus move to
+  the room with the chat.
+- **Nobody writes in the room before it is ready.** The sync can bring it before
+  its encryption state, and a message would then go out in the clear. Every way
+  to send into a room or call there has to leave out `startingRoomsProvider`;
+  only the developer tools do not.
+- **A lost answer is not a refusal.** The room may exist, and a second one means
+  a second invite. Trying again first looks for a room that was not there
+  before.
+- **A pending invite from the person is joined instead.** After two refusals the
+  chat goes on without it: a dead invite cannot be told from a slow server.
+- **`m.direct` is written from the server's copy,** since it is replaced as a
+  whole. The chat opens even if that fails, and it is tried again later.
+- **Everything belongs to one account.** Unfinished chats are set aside when the
+  account changes and come back with it. They do not survive a restart.
 
 ## Inviting people
 

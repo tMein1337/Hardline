@@ -6,61 +6,137 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../shell/chat_windows.dart';
+import '../shell/selection_providers.dart';
 import '../shell/split_view.dart';
+import 'starting_chats.dart';
 import '../../core/providers/injected_providers.dart';
 import '../activity/activity_navigation.dart';
 import '../chat/composer_insert.dart';
 import '../rooms/room_list_item.dart';
 import '../spaces/space_summary.dart';
+import '../voice/call_controller_provider.dart';
+import '../voice/direct_calls/direct_calls.dart';
 import '../voice/floating/side_call.dart';
 import '../voice/join_voice_action.dart';
+import '../voice/livekit_call_controller.dart';
 import '../../l10n/l10n.dart';
 import '../common/notice.dart';
 import '../common/emoji_text.dart';
 
 /// The direct chat with [userId], made if there is none yet, then opened.
 ///
-/// Returns its id, or null when the homeserver refused (reported in a
-/// notice).
+/// Returns its id, or null when the homeserver refused.
 ///
 /// Takes no WidgetRef: starting a chat waits for the homeserver, and the card
 /// it is usually started from has closed by then.
-Future<String?> messagePerson(BuildContext context, String userId) async {
+///
+/// A new one opens at once and says itself that it is being made, or that it
+/// could not be; [name] and [avatarMxc] are what it shows until then.
+Future<String?> messagePerson(
+  BuildContext context,
+  String userId, {
+  String? name,
+  String? avatarMxc,
+}) async {
   final providers = ProviderScope.containerOf(context, listen: false);
   final client = providers.read(clientProvider);
   final notices = Notices.maybeOf(context);
-  try {
-    final untouched = providers.read(splitViewProvider.notifier).untouched();
-    final roomId =
-        client.getDirectChatFromUserId(userId) ??
-        await client.startDirectChat(userId);
-    // Sync may not have said yet that it is a direct chat.
-    openRoomIn(
-      providers,
-      roomId,
-      spaceId: kHomeSpaceId,
-      takeFocus: untouched(),
-    );
-    return roomId;
-  } catch (error) {
-    notices?.failed(l10n.couldNotStartChat(error));
-    return null;
+  // Sync may not have said yet that it is a direct chat.
+  void open(String roomId) =>
+      openRoomIn(providers, roomId, spaceId: kHomeSpaceId);
+  final starting = providers.read(startingChatsProvider.notifier);
+  // One asked for before; now it may be only about writing.
+  starting.forgetCall(userId);
+  final there = starting.isStarting(userId)
+      ? null
+      : starting.justMade(userId) ?? client.getDirectChatFromUserId(userId);
+  // One they have asked for is joined first, as part of starting.
+  if (there != null &&
+      !providers.read(startingRoomsProvider).containsKey(there) &&
+      client.getRoomById(there)?.membership == Membership.join) {
+    open(there);
+    return there;
+  }
+  final id = startingChatId(userId);
+  final started = starting.start(userId, name: name, avatarMxc: avatarMxc);
+  final visible = providers.read(visibleRoomIdsProvider).contains(id);
+  if (!visible) starting.focusOnOpen(id);
+  open(id);
+  if (visible) starting.focusNow(id);
+  final roomId = await started;
+  if (roomId == null) _sayIfUnseen(providers, notices, id);
+  return roomId;
+}
+
+/// Tries [chat], which failed, once more.
+Future<void> startAgain(BuildContext context, StartingChat chat) async {
+  final providers = ProviderScope.containerOf(context, listen: false);
+  final notices = Notices.maybeOf(context);
+  final starting = providers.read(startingChatsProvider.notifier);
+  if (await starting.start(chat.userId) != null) return;
+  _sayIfUnseen(providers, notices, chat.id);
+}
+
+/// Says that the chat [id] failed to whoever is somewhere else by now: the
+/// chat that says so itself is not on screen.
+void _sayIfUnseen(ProviderContainer providers, Notices? notices, String id) {
+  if (providers.read(visibleRoomIdsProvider).contains(id)) return;
+  if (providers.read(startingChatProvider(id))?.error case final error?) {
+    notices?.failed(l10n.couldNotStartChat(startingChatReason(error)));
   }
 }
 
+/// How long after asking for a call it is still joined.
+const _kCallPatience = Duration(minutes: 3);
+
 /// Opens the direct chat with [userId] and joins its call, with the same
 /// consent step as every other way into a call.
-Future<void> callPerson(BuildContext context, String userId) async {
+Future<void> callPerson(
+  BuildContext context,
+  String userId, {
+  String? name,
+  String? avatarMxc,
+}) async {
   // Opening the chat may close the page this was asked from, and joining may
   // have a question to ask after that.
   final host = Navigator.of(context, rootNavigator: true).context;
-  final roomId = await messagePerson(context, userId);
+  final providers = ProviderScope.containerOf(host, listen: false);
+  final asked = DateTime.now();
+  Object? inCall() {
+    // Not one that only rings.
+    final direct = providers.read(directCallsProvider).call;
+    if (direct != null && !direct.isRinging) return direct;
+    final call = providers.read(callControllerProvider);
+    return switch (call.status) {
+      CallStatus.joining || CallStatus.connected => call.roomId,
+      _ => null,
+    };
+  }
+
+  final before = inCall();
+  final starting = providers.read(startingChatsProvider.notifier);
+  final opening = messagePerson(
+    context,
+    userId,
+    name: name,
+    avatarMxc: avatarMxc,
+  );
+  final stillAsked = starting.askForCall(userId);
+  var roomId = await opening;
+  // Late, or by trying again. Not after long: nobody expects a call then.
+  roomId ??= await starting.made(userId);
+  if (!stillAsked()) return;
+  if (DateTime.now().difference(asked) > _kCallPatience) return;
   if (roomId == null || !host.mounted) return;
-  final client = ProviderScope.containerOf(
-    host,
-    listen: false,
-  ).read(clientProvider);
-  final room = client.getRoomById(roomId);
+  // Making the chat took a while, and they have gone somewhere else.
+  if (!providers.read(visibleRoomIdsProvider).contains(roomId) &&
+      !providers.read(roomsInWindowsProvider).contains(roomId)) {
+    return;
+  }
+  // Or have joined another call, which this one would end.
+  if (inCall() case final now? when now != before) return;
+  final room = providers.read(clientProvider).getRoomById(roomId);
   if (room == null) return;
   await joinVoiceCall(host, roomId, RoomListItem.from(room).voiceJoinability);
 }
