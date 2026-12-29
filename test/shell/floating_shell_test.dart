@@ -1080,6 +1080,13 @@ void main() {
           comeBack(tester);
           await tester.pumpAndSettle();
           expect(caretIn(tester, _inSpace), isTrue);
+          // With a field of its own to write in, such as a thread.
+          leave(tester);
+          openRoomIn(container, _loose);
+          comeBack(tester);
+          focus.requestFocus();
+          await tester.pumpAndSettle();
+          expect(focus.hasPrimaryFocus, isTrue);
         }, variant: desktop);
 
         testWidgets('not one in a side card out of sight', (tester) async {

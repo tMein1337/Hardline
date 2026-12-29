@@ -194,7 +194,10 @@ class WindowReturn {
     if (front == _front) return;
     final left = _front;
     _front = front;
-    if (left == (viewId: null)) _leftRoom = _roomIn(null);
+    if (left == (viewId: null)) {
+      _leftRoom = _roomIn(null);
+      _fieldBefore = _field;
+    }
     if (front == null) return _rememberField(left?.viewId);
     if (front.viewId == _bringingBack) _endBringingBack();
     _ref.read(composerFocusProvider.notifier).returnedAt = DateTime.now();
@@ -261,7 +264,7 @@ class WindowReturn {
     }
     final roomId = _roomIn(viewId);
     if (roomId == null || _askedInSearch(roomId)) return;
-    _request(roomId, viewId, presses, opened: opened);
+    _request(roomId, viewId, presses, over: opened ? _fieldBefore : null);
   }
 
   /// The room written in in the window [viewId]. One in a window of its own
@@ -293,17 +296,18 @@ class WindowReturn {
   /// A click, such as the one that brought the window forward, decides itself
   /// where the keyboard goes. And while the app is behind, Flutter keeps to
   /// itself what had the focus.
-  bool _leaveCaret(int? viewId, int presses, {bool opened = false}) =>
+  bool _leaveCaret(int? viewId, int presses, {FocusNode? over}) =>
       _presses != presses ||
       !inFront(viewId) ||
       _ref.read(liveComposersProvider).picksIn(viewId) ||
-      !_keyboardIsFree(viewId, opened: opened);
+      !_keyboardIsFree(viewId, over: over);
 
   /// Whether a notification opened a room while the main window was behind.
   bool _notified = false;
 
-  /// The room written in there as it was left.
+  /// The room written in there as it was left, and the text field used last.
   String? _leftRoom;
+  FocusNode? _fieldBefore;
 
   /// For a notification that opened [roomId] in the main window. With that
   /// still behind, its return does the same.
@@ -313,7 +317,7 @@ class WindowReturn {
       return;
     }
     if (!_wantsCaret || _askedInSearch(roomId)) return;
-    _request(roomId, null, _presses, opened: true);
+    _request(roomId, null, _presses, over: FocusManager.instance.primaryFocus);
   }
 
   /// A browser selects all of a line that gets the focus.
@@ -333,25 +337,21 @@ class WindowReturn {
     });
   }
 
-  void _request(
-    String roomId,
-    int? viewId,
-    int presses, {
-    bool opened = false,
-  }) => _ref
-      .read(composerFocusProvider.notifier)
-      .request(
-        roomId,
-        returning: true,
-        unless: () => _leaveCaret(viewId, presses, opened: opened),
-      );
+  void _request(String roomId, int? viewId, int presses, {FocusNode? over}) =>
+      _ref
+          .read(composerFocusProvider.notifier)
+          .request(
+            roomId,
+            returning: true,
+            unless: () => _leaveCaret(viewId, presses, over: over),
+          );
 
   /// Whether nothing in the window [viewId] needs the keyboard: a text field,
   /// selected text (which would lose the selection), the first-start tour, a
   /// call on the stage, or a push-to-talk key that would be typed. A button
   /// or a row reached with Tab does not: coming back is for writing. Nor does
-  /// a text field, such as a thread, with the room just [opened].
-  bool _keyboardIsFree(int? viewId, {bool opened = false}) {
+  /// the text field [over], used before the room was opened.
+  bool _keyboardIsFree(int? viewId, {FocusNode? over}) {
     if (_ref.read(pushToTalkTypesProvider)()) return false;
     if (viewId == null) {
       if (_ref.read(tourProvider) != null) return false;
@@ -373,7 +373,7 @@ class WindowReturn {
     final field = context.findAncestorWidgetOfExactType<EditableText>();
     if (field != null) {
       // The text of a message is one too, once it has been clicked.
-      if (!field.readOnly) return opened;
+      if (!field.readOnly) return field.focusNode == over;
       final selection = field.controller.selection;
       return !selection.isValid || selection.isCollapsed;
     }
