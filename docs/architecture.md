@@ -110,9 +110,20 @@ somebody types elsewhere.
 ## Writing after coming back
 
 A window that comes to the front, by Alt+Tab, the taskbar or a notification,
-puts the caret in its chat's composer (`shell/window_return.dart`). Another text
-field, selected text, a dialog, the first-start tour and a call on the stage
-keep the keyboard, and so does a click.
+puts the caret in its chat's composer (`shell/window_return.dart`), or back in
+the text field it was left from, such as a thread. The phone layout is left
+alone.
+
+- **What keeps the keyboard:** a click, another text field, selected text, a
+  dialog, the first-start tour, a call on the stage, and push to talk with a key
+  that types.
+- **Keys still held from the other program:** an Enter or Escape right after
+  coming back waits for its release. If it repeats, or is let go within 40 ms,
+  it does nothing.
+- **File dialogs:** open them through `fileDialog`
+  (`core/platform/file_dialog.dart`). They belong to the main window, so a chat
+  window has to be brought forward again afterwards. Nothing is sent until
+  picked files are in the tray, and the caret then goes to their composer.
 
 ## Answering after a jump
 
