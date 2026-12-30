@@ -219,13 +219,8 @@ Future<void> _giveUp(
         (room.summary.mJoinedMemberCount ?? 0) +
         (room.summary.mInvitedMemberCount ?? 0);
     return people > 1 ||
-        const {
-          EventTypes.Message,
-          EventTypes.Encrypted,
-          EventTypes.Sticker,
-          EventTypes.CallInvite,
-          PollEventContent.startType,
-        }.contains(room.lastEvent?.type) ||
+        // Nothing that making a room brings counts there.
+        room.lastEvent != null ||
         // Somebody is in a call there.
         (room.states[kCallMemberEventType]?.values.any(
               (member) => member.content.isNotEmpty,
