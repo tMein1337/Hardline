@@ -139,6 +139,13 @@ void main() {
       for (final shape in [
         squircle,
         squircle.copyWith(side: const BorderSide(width: 2)),
+        // Halfway through an animation, as the speaking ring has it.
+        ShapeBorder.lerp(
+              squircle.copyWith(side: const BorderSide(width: 1)),
+              squircle.copyWith(side: const BorderSide(width: 3)),
+              0.5,
+            )!
+            as OutlinedBorder,
       ]) {
         await tester.pumpWidget(
           Center(

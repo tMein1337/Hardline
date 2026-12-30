@@ -176,4 +176,24 @@ class SquircleBorder extends RoundedSuperellipseBorder {
   @override
   ShapeBorder scale(double t) =>
       SquircleBorder(side: side.scale(t), borderRadius: borderRadius * t);
+
+  // The steps of an animation are squircles too, or the corners would jump
+  // at its start and end.
+  @override
+  ShapeBorder? lerpFrom(ShapeBorder? a, double t) =>
+      a is SquircleBorder ? _lerp(a, this, t) : super.lerpFrom(a, t);
+
+  @override
+  ShapeBorder? lerpTo(ShapeBorder? b, double t) =>
+      b is SquircleBorder ? _lerp(this, b, t) : super.lerpTo(b, t);
+
+  static SquircleBorder _lerp(SquircleBorder a, SquircleBorder b, double t) =>
+      SquircleBorder(
+        side: BorderSide.lerp(a.side, b.side, t),
+        borderRadius: BorderRadiusGeometry.lerp(
+          a.borderRadius,
+          b.borderRadius,
+          t,
+        ),
+      );
 }
