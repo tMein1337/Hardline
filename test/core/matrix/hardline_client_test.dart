@@ -218,8 +218,9 @@ void main() {
           'one_time_key_counts': {'signed_curve25519': 1000},
         };
       };
+      // Answers before the upload and after it, but not the lookup.
       var asked = 0;
-      api['/client/v3/keys/query'] = (_) => asked++ == 0
+      api['/client/v3/keys/query'] = (_) => asked++ < 2
           ? {
               'device_keys': {
                 client.userID: {
@@ -227,7 +228,7 @@ void main() {
                     'user_id': client.userID,
                     'device_id': client.deviceID,
                     'algorithms': <String>[],
-                    'keys': second,
+                    'keys': first,
                   },
                 },
               },

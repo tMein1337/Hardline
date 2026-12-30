@@ -760,6 +760,12 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
       }
     }
 
+    // The room may have been encrypted meanwhile. The files stay in the tray.
+    if (mounted && isEncryptionDown(context, widget.roomId)) {
+      if (_controller.text.isEmpty) _setText(caption);
+      return;
+    }
+
     // Cleared before the upload, not after: sendFileEvent already shows a
     // pending tile in the timeline, so leaving the chips up would show the same
     // files twice for the length of the upload.

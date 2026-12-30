@@ -206,6 +206,9 @@ class HardlineClient extends Client {
     final manager = started.olmManager;
     final device = deviceID!;
     final half = await _halfPublishedAccount(device);
+    // Throws when the homeserver does not answer what is asked for next. Once
+    // the keys are out, others send room keys that could not be received.
+    await queryKeys({userID!: []});
     Object? failure;
     try {
       // Publishes a new one by itself.
