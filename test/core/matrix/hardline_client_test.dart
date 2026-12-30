@@ -1,0 +1,236 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// Against the SDK's fake homeserver. The second half needs vodozemac's native
+// library; see test/settings/encryption_setup_test.dart for
+// HARDLINE_VODOZEMAC_LIB. It is loaded in the middle of a test on purpose:
+// that is what "Try again" is about.
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/core/matrix/hardline_client.dart';
+import 'package:hardline/core/matrix/plain_sends.dart';
+import 'package:hardline/features/chat/message_item.dart';
+import 'package:hardline/features/chat/timeline_controller.dart';
+import 'package:matrix/encryption/utils/pickle_key.dart';
+import 'package:matrix/matrix.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:vodozemac/vodozemac.dart' as vod;
+
+const _roomId = '!1234:fakeServer.notExisting';
+
+void main() {
+  final libraryPath = Platform.environment['HARDLINE_VODOZEMAC_LIB'];
+  late HardlineClient client;
+
+  setUpAll(() {
+    Logs().level = Level.error;
+    sqfliteFfiInit();
+  });
+
+  setUp(() async {
+    client = HardlineClient(
+      'hardline-test',
+      httpClient: FakeMatrixApi(),
+      database: await MatrixSdkDatabase.init(
+        'hardline_client_test',
+        database: await databaseFactoryFfi.openDatabase(
+          inMemoryDatabasePath,
+          options: OpenDatabaseOptions(singleInstance: false),
+        ),
+        sqfliteFactory: databaseFactoryFfi,
+      ),
+    );
+    FakeMatrixApi.client = client;
+    await client.checkHomeserver(
+      Uri.parse('https://fakeServer.notExisting'),
+      checkWellKnown: false,
+    );
+    await client.init(
+      newToken: 'abcd',
+      newUserID: '@test:fakeServer.notExisting',
+      newHomeserver: client.homeserver,
+      newDeviceName: 'Hardline test',
+      newDeviceID: 'GHTYAJCE',
+    );
+    await client.abortSync();
+    FakeMatrixApi.calledEndpoints.clear();
+  });
+
+  tearDown(() => client.dispose(closeDatabase: true));
+
+  Room room({required bool encrypted}) {
+    final room = Room(id: _roomId, client: client);
+    client.rooms
+      ..removeWhere((other) => other.id == _roomId)
+      ..add(room);
+    if (encrypted) {
+      room.setState(
+        StrippedStateEvent(
+          type: EventTypes.Encryption,
+          content: {'algorithm': AlgorithmTypes.megolmV1AesSha2},
+          senderId: '@alice:example.com',
+          stateKey: '',
+        ),
+      );
+    }
+    return room;
+  }
+
+  List<String> sent() => [
+    for (final endpoint in FakeMatrixApi.calledEndpoints.keys)
+      if (endpoint.contains('/send/')) endpoint,
+  ];
+
+  test('sends nothing in the clear in an encrypted room', () async {
+    final secret = room(encrypted: true);
+    expect(client.encryptionEnabled, isFalse);
+    // Marked as not sent, and not tried again.
+    await expectLater(
+      secret.sendTextEvent('secret'),
+      throwsA(isA<PlainSendRefused>()),
+    );
+    await expectLater(
+      client.sendMessage(_roomId, EventTypes.Reaction, 'txn', {
+        'm.relates_to': {
+          'rel_type': RelationshipTypes.reaction,
+          'event_id': r'$e',
+          'key': 'x',
+        },
+      }),
+      throwsA(isA<PlainSendRefused>()),
+    );
+    await expectLater(
+      sendInTheClear(
+        '!other:example.org',
+        () => client.sendMessage(_roomId, EventTypes.Message, 'txn', {}),
+      ),
+      throwsA(isA<PlainSendRefused>()),
+    );
+    expect(sent(), isEmpty);
+  });
+
+  test('sends what was confirmed', () async {
+    final secret = room(encrypted: true);
+    await sendInTheClear(
+      _roomId,
+      () => secret.sendTextEvent('hi', txid: 'confirmed'),
+    );
+    expect(sent().single, contains('/send/m.room.message/confirmed'));
+  });
+
+  test('leaves rooms that are not encrypted alone', () async {
+    await room(encrypted: false).sendTextEvent('hi', txid: 'open');
+    expect(sent().single, contains('/send/m.room.message/open'));
+  });
+
+  test('does not start the encryption without the library', () async {
+    expect(await client.startEncryption(), isFalse);
+    expect(client.encryptionEnabled, isFalse);
+  });
+
+  test(
+    'encrypts once the library is there',
+    skip: libraryPath == null,
+    () async {
+      expect(client.encryptionEnabled, isFalse);
+      await vod.init(wasmPath: './', libraryPath: libraryPath!);
+      final open = await _receive(client);
+      final chat = TimelineController(client: client, roomId: _roomId);
+      await chat.start();
+      expect(_bodies(chat), isNot(contains('from before')));
+      var started = 0;
+      final sub = client.onEncryptionStarted.listen((_) => started++);
+
+      expect(
+        await Future.wait([client.startEncryption(), client.startEncryption()]),
+        [true, true],
+      );
+      await pumpEventQueue();
+      expect(started, 1);
+      // What came before is read as well.
+      final limit = DateTime.now().add(const Duration(seconds: 5));
+      while (!_bodies(chat).contains('from before') &&
+          DateTime.now().isBefore(limit)) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(_bodies(chat), contains('from before'));
+      expect(open.lastEvent?.body, 'from before');
+      chat.dispose();
+      expect(client.encryptionEnabled, isTrue);
+      expect(client.identityKey, isNotEmpty);
+      final stored = await client.database.getClient(client.clientName);
+      expect(stored?['olm_account'], isNotNull);
+
+      await room(encrypted: true).sendTextEvent('secret', txid: 'later');
+      expect(sent().single, contains('/send/m.room.encrypted/later'));
+
+      await client.clear();
+      expect(client.encryptionEnabled, isFalse);
+      await sub.cancel();
+    },
+  );
+}
+
+List<String> _bodies(TimelineController chat) => [
+  for (final item in chat.items.whereType<MessageItem>()) item.event.body,
+];
+
+/// Has [client] receive an encrypted message, and stores its key.
+Future<Room> _receive(HardlineClient client) async {
+  final outbound = vod.GroupSession();
+  final key = vod.InboundGroupSession(outbound.sessionKey);
+  await client.database.storeInboundGroupSession(
+    _roomId,
+    key.sessionId,
+    key.toPickleEncrypted(client.userID!.toPickleKey()),
+    jsonEncode({
+      'algorithm': AlgorithmTypes.megolmV1AesSha2,
+      'room_id': _roomId,
+      'session_id': key.sessionId,
+      'sender_key': 'alice',
+    }),
+    '{}',
+    '{}',
+    'alice',
+    '{}',
+  );
+  await client.handleSync(
+    SyncUpdate(
+      nextBatch: 'next',
+      rooms: RoomsUpdate(
+        join: {
+          _roomId: JoinedRoomUpdate(
+            timeline: TimelineUpdate(
+              limited: false,
+              events: [
+                MatrixEvent(
+                  type: EventTypes.Encrypted,
+                  eventId: r'$locked',
+                  senderId: '@alice:example.com',
+                  originServerTs: DateTime(2026),
+                  content: {
+                    'algorithm': AlgorithmTypes.megolmV1AesSha2,
+                    'session_id': key.sessionId,
+                    'sender_key': 'alice',
+                    'device_id': 'ALICE',
+                    'ciphertext': outbound.encrypt(
+                      jsonEncode({
+                        'type': EventTypes.Message,
+                        'room_id': _roomId,
+                        'content': {'msgtype': 'm.text', 'body': 'from before'},
+                      }),
+                    ),
+                  },
+                ),
+              ],
+            ),
+          ),
+        },
+      ),
+    ),
+  );
+  return client.getRoomById(_roomId)!;
+}

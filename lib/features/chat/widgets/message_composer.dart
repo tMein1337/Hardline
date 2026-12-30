@@ -15,6 +15,7 @@ import '../../shell/split_view.dart';
 import '../../shell/window_return.dart';
 import '../../voice/push_to_talk_provider.dart';
 import '../../rooms/room_list_provider.dart';
+import '../../../core/matrix/plain_sends.dart';
 import '../../../core/matrix/transfers.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../core/util/display_name.dart';
@@ -66,6 +67,7 @@ import '../../phone/phone_layout.dart';
 import '../../shell/floating/first_start_tour.dart';
 import '../../common/notice.dart';
 import '../composer_focus.dart';
+import '../../people/encryption_down.dart';
 import '../../people/starting_chats.dart';
 import '../../common/emoji_text.dart';
 
@@ -526,7 +528,60 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   /// As [_starting], and says so.
   bool _heldBack() => isHeldBack(context, widget.roomId);
 
-  Future<void> _send() async {
+  /// The card's "Send anyway": shows what is written once more, and sends it
+  /// in the clear if that is confirmed.
+  Future<void> _sendAnyway() async {
+    final target = ref.read(composerTargetProvider(_scope));
+    if (!_mayGoInTheClear(target)) return;
+    final written = _controller.text;
+    final sure = await confirmSendInTheClear(
+      context,
+      _shortcodes.finish(
+        written,
+        before: target is EditTarget ? target.text : '',
+      ),
+    );
+    if (!mounted) return;
+    // Another window may have changed it meanwhile. Only what was shown goes.
+    if (sure &&
+        _controller.text == written &&
+        ref.read(composerTargetProvider(_scope)) == target &&
+        _mayGoInTheClear(target)) {
+      await _send(inTheClear: true);
+    } else {
+      _takeKeyboardBack();
+    }
+  }
+
+  /// Whether there is something the question of [_sendAnyway] can show in
+  /// full: text, and nothing else. The edit of a caption carries the file's
+  /// key as well.
+  bool _mayGoInTheClear(ComposerTarget? target) =>
+      !_sending &&
+      !_starting &&
+      !_awaitsFiles(target) &&
+      _controller.text.trim().isNotEmpty &&
+      (target is EditTarget
+          ? !hasEditableCaption(target.event)
+          : ref.read(roomAttachmentsProvider(_scope)).isEmpty &&
+                ref.read(roomPollDraftProvider(_scope)) == null);
+
+  /// Has the card above offer [_sendAnyway], or not. Once this frame is built:
+  /// the card is built before the composer.
+  void _offerSendAnyway(bool offer) {
+    final card = SendAnywayScope.maybeOf(context);
+    final send = offer ? _sendAnyway : null;
+    if (card == null || card.value == send) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) card.value = send;
+    });
+  }
+
+  /// Runs [send], in the clear if that is what was confirmed.
+  Future<T> _through<T>(bool inTheClear, Future<T> Function() send) =>
+      inTheClear ? sendInTheClear(widget.roomId, send) : send();
+
+  Future<void> _send({bool inTheClear = false}) async {
     final target = ref.read(composerTargetProvider(_scope));
     if (_sending || _starting || _awaitsFiles(target)) return;
     _live.touch(windowViewId);
@@ -535,12 +590,18 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     final attachments = ref.read(roomAttachmentsProvider(_scope));
 
     if (target is EditTarget) {
-      await _sendEdit(target, _shortcodes.finish(text, before: target.text));
+      if (!inTheClear && _heldBack()) return;
+      await _sendEdit(
+        target,
+        _shortcodes.finish(text, before: target.text),
+        inTheClear: inTheClear,
+      );
       return;
     }
 
     final poll = ref.read(roomPollDraftProvider(_scope));
     if (text.trim().isEmpty && attachments.isEmpty && poll == null) return;
+    if (!inTheClear && _heldBack()) return;
     // Enter must not silently discard the file the server would refuse.
     if (attachments.any((attachment) => !attachment.isValid)) return;
     // Nor send half a poll.
@@ -575,11 +636,14 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
       }
 
       if (attachments.isEmpty) {
-        await controller.send(
-          finished,
-          candidates: ref.read(mentionCandidatesProvider(widget.roomId)),
-          inReplyTo: inReplyTo,
-          threadRootId: widget.threadRootId,
+        await _through(
+          inTheClear,
+          () => controller.send(
+            finished,
+            candidates: ref.read(mentionCandidatesProvider(widget.roomId)),
+            inReplyTo: inReplyTo,
+            threadRootId: widget.threadRootId,
+          ),
         );
       } else {
         await _sendAttachments(controller, attachments, finished, inReplyTo);
@@ -597,7 +661,11 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   /// act from editing it. An attachment loses its caption instead, since it
   /// is still there without one. Staged attachments stay in the tray for the
   /// next message — an edit can only change text.
-  Future<void> _sendEdit(EditTarget target, String text) async {
+  Future<void> _sendEdit(
+    EditTarget target,
+    String text, {
+    bool inTheClear = false,
+  }) async {
     // Clearing the target is what restores the stashed draft.
     ref.read(composerTargetsProvider.notifier).clear(_scope);
     unawaited(_typing?.stop());
@@ -605,14 +673,17 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     // Read now: a failure can come after the room was left.
     final notices = Notices.maybeOf(context);
     try {
-      final done = await ref
-          .read(timelineControllerProvider(widget.roomId))
-          .edit(
-            target.event,
-            text,
-            currentText: target.text,
-            candidates: ref.read(mentionCandidatesProvider(widget.roomId)),
-          );
+      final done = await _through(
+        inTheClear,
+        () => ref
+            .read(timelineControllerProvider(widget.roomId))
+            .edit(
+              target.event,
+              text,
+              currentText: target.text,
+              candidates: ref.read(mentionCandidatesProvider(widget.roomId)),
+            ),
+      );
       if (!done) notices?.failed(l10n.couldNotEditMessage);
     } finally {
       if (mounted) setState(() => _sending = false);
@@ -645,6 +716,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   }
 
   Future<void> _startVoice() async {
+    if (isEncryptionDown(context, widget.roomId)) return;
     // Two sounds at once helps nobody: whatever plays stops.
     ref.read(voicePlaybackProvider).pauseAll();
     await _voice.start();
@@ -1297,7 +1369,10 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     final starting = ref.watch(
       startingRoomsProvider.select((rooms) => rooms.containsKey(widget.roomId)),
     );
+    final down = ref.watch(encryptionDownProvider(widget.roomId));
+    _offerSendAnyway(down && !_recordingVoice && _mayGoInTheClear(target));
     final canSend =
+        !down &&
         !_sending &&
         !_awaitsFiles(target) &&
         !starting &&
@@ -1484,6 +1559,8 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
                                                 ? l10n.removeFilesServerWill
                                                 : pollUnfinished
                                                 ? l10n.pollNeedsQuestionTwo
+                                                : down
+                                                ? l10n.encryptionDown
                                                 : starting
                                                 ? l10n.startingChat
                                                 : l10n.send,

@@ -136,7 +136,7 @@ Future<void> _ring(
 }) async {
   final notices = Notices.maybeOf(host);
   // May not be known to be encrypted yet.
-  if (isHeldBack(host, room.id)) return;
+  if (isHeldBack(host, room.id, calling: true)) return;
   try {
     await ref.read(directCallsProvider).start(room, userId, video: video);
   } catch (error) {

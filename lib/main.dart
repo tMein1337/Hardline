@@ -348,7 +348,9 @@ Widget hardlineRoot({
   overrides: [
     bootClientProvider.overrideWithValue(boot),
     prefsProvider.overrideWithValue(prefs),
-    encryptionAvailableProvider.overrideWithValue(encryptionAvailable),
+    encryptionAvailableProvider.overrideWith(
+      (ref) => encryptionAvailable || ref.watch(encryptionLoadedLaterProvider),
+    ),
     bootPassphraseProvider.overrideWithValue(passphrase),
     bootSystemKeyProvider.overrideWithValue(systemKey),
     windowAccountProvider.overrideWithValue(windowAccount),

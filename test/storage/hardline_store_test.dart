@@ -277,6 +277,46 @@ void main() {
     await store.close();
   });
 
+  test('a start without encryption keeps the account of the device', () async {
+    final store = await openAt();
+    Future<void> update(String device, String? account) => store.updateClient(
+      'https://example.org',
+      'token',
+      null,
+      null,
+      '@me:example.org',
+      device,
+      null,
+      null,
+      account,
+      null,
+    );
+    Future<Object?> account() async =>
+        (await store.getClient('test_client'))?['olm_account'];
+
+    await store.insertClient(
+      'test_client',
+      'https://example.org',
+      'token',
+      null,
+      null,
+      '@me:example.org',
+      'DEVICE',
+      null,
+      null,
+      'pickled',
+      null,
+    );
+    await update('DEVICE', null);
+    expect(await account(), 'pickled');
+    await update('DEVICE', 'newer');
+    expect(await account(), 'newer');
+    // Another device must not get the keys of this one.
+    await update('OTHER', null);
+    expect(await account(), isNull);
+    await store.close();
+  });
+
   test('values round-trip and go when the store is cleared', () async {
     final store = await openAt();
     await store.writeValue('home_for_you_v1', 'first');

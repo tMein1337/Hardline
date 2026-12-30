@@ -33,6 +33,16 @@ Future<bool> initEncryption() => _initialised ??= _load();
 
 Future<bool>? _initialised;
 
+/// [initEncryption] once more, if it failed. The bridge takes a second try
+/// then: it only counts itself initialised at the very end.
+Future<bool> retryEncryption() async {
+  final last = _initialised;
+  if (last != null && await last) return true;
+  // Somebody else may be trying already.
+  if (identical(_initialised, last)) _initialised = _load();
+  return initEncryption();
+}
+
 Future<bool> _load() async {
   try {
     // In a browser the library is a script and a wasm file beside the app

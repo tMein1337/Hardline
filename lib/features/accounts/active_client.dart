@@ -52,6 +52,18 @@ final encryptionAvailableProvider = Provider<bool>(
   ),
 );
 
+/// Whether the library loaded after the start after all, by "Try again" in an
+/// encrypted room (`encryption_down.dart`).
+class EncryptionLoadedLater extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void set() => state = true;
+}
+
+final encryptionLoadedLaterProvider =
+    NotifierProvider<EncryptionLoadedLater, bool>(EncryptionLoadedLater.new);
+
 /// Sole owner of live [Client] instances.
 ///
 /// The invariant this enforces used to be structural — `clientProvider` was an

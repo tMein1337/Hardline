@@ -1,0 +1,75 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+/// What may go out in the clear in a room that is encrypted: nothing, but for
+/// a message somebody confirmed.
+library;
+
+import 'dart:async';
+
+import 'package:matrix/matrix.dart';
+
+/// A send that was refused because it would have gone out in the clear.
+///
+/// A forbidden request to the SDK, which then marks the message as not sent
+/// and does not try again.
+class PlainSendRefused extends MatrixException {
+  PlainSendRefused()
+    : super.fromJson({
+        'errcode': 'M_FORBIDDEN',
+        'error': 'Not sent: the room is encrypted, and this app cannot encrypt',
+      });
+}
+
+/// The one send that was confirmed, for as long as it runs.
+class _Confirmed {
+  _Confirmed(this.roomId);
+
+  final String roomId;
+  bool over = false;
+}
+
+/// Runs [send], which may put a message in the clear in [roomId] although the
+/// room is encrypted. Only once somebody has confirmed that very message.
+///
+/// Covers what [send] does itself and waits for. Nothing after it, such as
+/// sending again what failed.
+Future<T> sendInTheClear<T>(String roomId, Future<T> Function() send) async {
+  final confirmed = _Confirmed(roomId);
+  try {
+    return await runZoned(send, zoneValues: {_Confirmed: confirmed});
+  } finally {
+    confirmed.over = true;
+  }
+}
+
+/// Whether the running code is a [sendInTheClear] for [roomId].
+bool mayGoInTheClear(String roomId) => switch (Zone.current[_Confirmed]) {
+  final _Confirmed confirmed => !confirmed.over && confirmed.roomId == roomId,
+  _ => false,
+};
+
+/// [content] without the copy of the message it answers. The SDK puts one in
+/// front of every reply, and that message was encrypted.
+Map<String, Object?> withoutQuote(Map<String, Object?> content) {
+  final relation = content['m.relates_to'];
+  if (relation is! Map || relation['m.in_reply_to'] == null) return content;
+  // Only the thread's newest message, which is not quoted.
+  if (relation['is_falling_back'] == true) return content;
+  final result = {...content};
+  if (content['body'] case final String body when body.startsWith('> <')) {
+    // Every quoted line starts like that, and an empty one ends the quote.
+    final lines = body.split('\n');
+    final end = lines.indexWhere((line) => !line.startsWith('> '));
+    result['body'] = end < 0
+        ? ''
+        : lines.skip(lines[end].isEmpty ? end + 1 : end).join('\n');
+  }
+  if (content['formatted_body'] case final String html) {
+    result['formatted_body'] = html.replaceFirst(
+      RegExp('<mx-reply>.*</mx-reply>', caseSensitive: false, dotAll: true),
+      '',
+    );
+  }
+  return result;
+}

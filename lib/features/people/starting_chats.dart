@@ -19,6 +19,7 @@ import '../common/notice.dart';
 import '../shell/chat_windows.dart';
 import '../shell/selection_providers.dart';
 import '../shell/split_view.dart';
+import 'encryption_down.dart';
 import 'plain_chat.dart';
 
 /// How long the new room may take to come down sync before it counts as a
@@ -1196,11 +1197,14 @@ final startingRoomsProvider = Provider<Map<String, StartingChat>>((ref) {
   return ref.read(startingChatsProvider.notifier).heldBack;
 });
 
-/// Whether nobody is to send or call in [roomId] yet, see
-/// [startingRoomsProvider]. Says so as well.
-bool isHeldBack(BuildContext context, String roomId) {
+/// Whether nobody is to send or call in [roomId]: not yet, see
+/// [startingRoomsProvider], or because it could not be encrypted, see
+/// [isEncryptionDown]. Says so as well.
+bool isHeldBack(BuildContext context, String roomId, {bool calling = false}) {
   final providers = ProviderScope.containerOf(context, listen: false);
-  if (!providers.read(startingRoomsProvider).containsKey(roomId)) return false;
+  if (!providers.read(startingRoomsProvider).containsKey(roomId)) {
+    return isEncryptionDown(context, roomId, calling: calling);
+  }
   Notices.maybeOf(context)?.info(l10n.startingChat);
   return true;
 }

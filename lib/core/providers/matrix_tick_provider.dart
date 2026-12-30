@@ -66,6 +66,9 @@ class MatrixTick extends Notifier<int> {
     _debounce = Timer(_debounceWindow, _emit);
   }
 
+  /// For a change that comes with no sync.
+  void bump() => _emit();
+
   void _emit() {
     _debounce?.cancel();
     _debounce = null;

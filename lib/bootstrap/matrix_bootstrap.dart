@@ -15,6 +15,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../core/matrix/hardline_client.dart';
 import '../core/matrix/media_cache.dart';
 import '../core/matrix/media_limit.dart';
 import '../core/matrix/transfers.dart';
@@ -210,7 +211,7 @@ Client _client(
   required NativeImplementations nativeImplementations,
   http.Client? httpClient,
 }) {
-  return Client(
+  return HardlineClient(
     clientName,
     database: database,
     // Password, plus what a browser sign-in ends in. Without the last two,

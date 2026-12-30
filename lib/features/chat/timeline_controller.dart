@@ -9,6 +9,7 @@ import 'package:matrix/matrix.dart';
 // ignore: implementation_imports
 import 'package:matrix/src/models/timeline_chunk.dart';
 
+import '../../core/matrix/hardline_client.dart';
 import '../../core/matrix/key_backup.dart';
 import '../../core/matrix/transfers.dart';
 
@@ -117,6 +118,9 @@ class TimelineController extends ChangeNotifier {
   /// Fires when this session can open the key backup, e.g. after the recovery
   /// key was entered; see [_onSecretStored].
   StreamSubscription<String>? _secretSub;
+
+  /// Fires when a session opened without encryption has it after all.
+  StreamSubscription<void>? _encryptionSub;
 
   /// The backup was not reached: [_onSync] tries again after [_backupRetry],
   /// which grows with every failure.
@@ -290,9 +294,12 @@ class TimelineController extends ChangeNotifier {
         if (window != null) unawaited(_decryptIn(window, {sessionId}));
         unawaited(_decryptBeside(timeline, {sessionId}));
       });
-      _secretSub = client.encryption?.ssss.onSecretStored.stream.listen(
-        (_) => unawaited(_onSecretStored()),
-      );
+      _listenForSecrets();
+      if (client case final HardlineClient client) {
+        _encryptionSub = client.onEncryptionStarted.listen(
+          (_) => unawaited(_onEncryptionStarted()),
+        );
+      }
       await _unlock(timeline, timeline.events);
       if (_disposed) return;
       _rebuildItems();
@@ -1415,6 +1422,35 @@ class TimelineController extends ChangeNotifier {
     await _askBackup();
   }
 
+  void _listenForSecrets() {
+    unawaited(_secretSub?.cancel());
+    _secretSub = client.encryption?.ssss.onSecretStored.stream.listen(
+      (_) => unawaited(_onSecretStored()),
+    );
+  }
+
+  /// Reads what came while this app could not decrypt. None of it is marked as
+  /// [isLocked] yet: the SDK does so when it first tries.
+  Future<void> _onEncryptionStarted() async {
+    _listenForSecrets();
+    for (final timeline in {?_live, ?_window}) {
+      final locked = _lockedIn(timeline).toList();
+      for (final event in locked) {
+        if (!event.redacted) event.content['can_request_session'] = true;
+      }
+      if (identical(timeline, _live)) {
+        await _unlock(timeline, locked);
+      } else {
+        // Not stored, as in [_decryptIn].
+        await _decryptEvents(timeline, (_) => true);
+        _requestKeys(_lockedIn(timeline));
+      }
+      if (_disposed) return;
+    }
+    _rebuildItems();
+    notifyListeners();
+  }
+
   void _backupFailed() {
     _backupPending = true;
     _backupRetry = DateTime.now().add(_backupWait);
@@ -1965,6 +2001,7 @@ class TimelineController extends ChangeNotifier {
     _deletionSub?.cancel();
     _keySub?.cancel();
     _secretSub?.cancel();
+    _encryptionSub?.cancel();
     // The Timeline holds five live stream subscriptions. Leaking one set per
     // room switch means decryption keeps running for rooms that are closed.
     _closeWindow();

@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../people/starting_chats.dart';
 import '../../theme/theme_context.dart';
 import '../chat/composer_target.dart';
 import '../chat/reactions.dart';
@@ -178,6 +179,11 @@ Future<void> showMessageSheet(
             onPick: (key) {
               Navigator.of(sheetContext).pop();
               final summary = reactions.where((r) => r.key == key).firstOrNull;
+              // Ours can be taken back all the same.
+              if (summary?.myEventId == null &&
+                  isHeldBack(host, original.roomId!)) {
+                return;
+              }
               final controller = container.read(provider);
               unawaited(
                 summary == null
@@ -187,6 +193,7 @@ Future<void> showMessageSheet(
             },
             onMore: () async {
               Navigator.of(sheetContext).pop();
+              if (isHeldBack(host, original.roomId!)) return;
               final key = await showReactionPicker(host, anchor: Rect.zero);
               if (key == null) return;
               await container.read(provider).react(original, key);
