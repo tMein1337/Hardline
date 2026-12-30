@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/providers/injected_providers.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/theme_context.dart';
 import '../common/app_tooltip.dart';
@@ -28,33 +29,43 @@ enum PlainChatReason {
   unknown,
 }
 
-/// The new direct chats that turned out unencrypted, by room, until the note
-/// that says so is put away.
-class PlainChats extends Notifier<Map<String, PlainChatReason>> {
+/// A room as one account sees it: two of them here may both be in it, and the
+/// reason is about the one that made it.
+typedef PlainChat = ({String? account, String roomId});
+
+/// The new direct chats that turned out unencrypted, until the note that says
+/// so is put away.
+class PlainChats extends Notifier<Map<PlainChat, PlainChatReason>> {
   @override
-  Map<String, PlainChatReason> build() => const {};
+  Map<PlainChat, PlainChatReason> build() => const {};
 
-  void add(String roomId, PlainChatReason reason) =>
-      state = {...state, roomId: reason};
+  void add(PlainChat chat, PlainChatReason reason) =>
+      state = {...state, chat: reason};
 
-  void dismiss(String roomId) => state = {...state}..remove(roomId);
+  void dismiss(PlainChat chat) => state = {...state}..remove(chat);
 }
 
 final plainChatsProvider =
-    NotifierProvider<PlainChats, Map<String, PlainChatReason>>(PlainChats.new);
+    NotifierProvider<PlainChats, Map<PlainChat, PlainChatReason>>(
+      PlainChats.new,
+    );
 
 /// Says above the composer that a new direct chat is not encrypted. Sending
 /// does not wait for it to be put away.
 class PlainChatNote extends ConsumerWidget {
-  const PlainChatNote({super.key, required this.header});
+  const PlainChatNote({super.key, required this.roomId});
 
-  final RoomHeader header;
+  final String roomId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final reason = ref.watch(plainChatsProvider.select((s) => s[header.id]));
+    final chat = (account: ref.watch(clientProvider).userID, roomId: roomId);
+    final reason = ref.watch(plainChatsProvider.select((s) => s[chat]));
+    final header = ref.watch(roomHeaderProvider(roomId));
     // It can still be encrypted later, from here or another device.
-    if (reason == null || header.isEncrypted) return const SizedBox.shrink();
+    if (reason == null || header == null || header.isEncrypted) {
+      return const SizedBox.shrink();
+    }
     final colors = context.colors;
     final phone = isPhoneLayout(context);
     final why = switch (reason) {
@@ -100,7 +111,7 @@ class PlainChatNote extends ConsumerWidget {
                         : null,
                   ),
                   onPressed: () =>
-                      ref.read(plainChatsProvider.notifier).dismiss(header.id),
+                      ref.read(plainChatsProvider.notifier).dismiss(chat),
                   child: Text(l10n.ok),
                 ),
               ),

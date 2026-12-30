@@ -737,6 +737,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
       ref.notifyListeners();
     } else {
       _isPlain(
+        session._me,
         roomId,
         session.client.encryptionEnabled
             ? PlainChatReason.person
@@ -805,6 +806,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
 
   /// Waits for the room, and for what it takes to write in it.
   Future<void> _arrive(Client client, String userId, String roomId) async {
+    final me = client.userID;
     await _until(client, () => _isIn(client, roomId), _kArrivalPatience);
     if (_plain.contains(roomId)) return;
     // The room is there before its state is. Written in now, a message would
@@ -816,6 +818,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
           if (!wanted || !await _encrypt(client, roomId)) {
             _unsure.remove(roomId);
             _isPlain(
+              me,
               roomId,
               wanted ? PlainChatReason.homeserver : PlainChatReason.unknown,
             );
@@ -839,9 +842,12 @@ class StartingChats extends Notifier<List<StartingChat>> {
   }
 
   /// Notes that the room is not encrypted, which its chat then says.
-  void _isPlain(String roomId, PlainChatReason reason) {
+  void _isPlain(String? account, String roomId, PlainChatReason reason) {
     _plain.add(roomId);
-    ref.read(plainChatsProvider.notifier).add(roomId, reason);
+    ref.read(plainChatsProvider.notifier).add((
+      account: account,
+      roomId: roomId,
+    ), reason);
   }
 
   /// Makes up for a homeserver that left the encryption out of the new room.

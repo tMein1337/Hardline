@@ -9,6 +9,7 @@ import '../../chat/jump_answer.dart';
 import '../../chat/widgets/message_composer.dart';
 import '../../chat/widgets/message_list.dart';
 import '../../common/short_space.dart';
+import '../../people/plain_chat.dart';
 import '../../phone/phone_layout.dart';
 import '../../rooms/room_list_provider.dart';
 import '../../shell/chat_window_scope.dart';
@@ -193,11 +194,20 @@ class _SideChatViewState extends ConsumerState<SideChatView> {
       ),
       composer: Padding(
         padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
-        child: MessageComposer(
-          roomId: roomId,
-          roomName: name,
-          jumpAnswers: _jumpAnswers,
-          focusOnOpen: ref.watch(sideCardShownProvider),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            PlainChatNote(roomId: roomId),
+            Flexible(
+              child: MessageComposer(
+                roomId: roomId,
+                roomName: name,
+                jumpAnswers: _jumpAnswers,
+                focusOnOpen: ref.watch(sideCardShownProvider),
+              ),
+            ),
+          ],
         ),
       ),
     );

@@ -22,6 +22,7 @@ import '../chat/widgets/message_composer.dart';
 import '../common/hoverable.dart';
 import '../common/mx_avatar.dart';
 import '../common/short_space.dart';
+import '../people/plain_chat.dart';
 import '../people/presence_provider.dart';
 import '../voice/voice_participants_provider.dart';
 import '../voice/widgets/stream_badges.dart';
@@ -248,6 +249,10 @@ class _MessagePreviewState extends ConsumerState<_MessagePreview> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: PlainChatNote(roomId: _message.roomId),
+                      ),
                       Flexible(
                         child: Focus(
                           onFocusChange: (focused) =>

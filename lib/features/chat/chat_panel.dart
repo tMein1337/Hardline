@@ -200,7 +200,7 @@ class _FloatingChatState extends ConsumerState<_FloatingChat> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (!phone) TypingIndicator(roomId: roomId),
-                      PlainChatNote(header: header),
+                      PlainChatNote(roomId: roomId),
                       Flexible(
                         child: MessageComposer(
                           key: ValueKey(roomId),

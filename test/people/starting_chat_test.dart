@@ -506,13 +506,34 @@ void main() {
     await pump(tester);
     unawaited(message(tester));
     await step(tester);
-    expect(container.read(plainChatsProvider), {_made: PlainChatReason.person});
+    expect(container.read(plainChatsProvider), {
+      (account: client.userID, roomId: _made): PlainChatReason.person,
+    });
     client.state(_made, EventTypes.Encryption, {
       'algorithm': 'm.megolm.v1.aes-sha2',
     });
     client.synced();
     await step(tester);
     expect(find.byKey(const Key('plain_chat_note')), findsNothing);
+  });
+
+  testWidgets('the note is only for the account that made the chat', (
+    tester,
+  ) async {
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    final note = find.byKey(const Key('plain_chat_note'));
+    final notes = container.read(plainChatsProvider.notifier);
+    final mine = (account: client.userID, roomId: _made);
+    expect(note, findsOneWidget);
+    notes.dismiss(mine);
+    notes.add((account: _lena, roomId: _made), PlainChatReason.person);
+    await step(tester);
+    expect(note, findsNothing);
+    notes.add(mine, PlainChatReason.person);
+    await step(tester);
+    expect(note, findsOneWidget);
   });
 
   testWidgets('a refusal is said in the chat, and can be tried again', (

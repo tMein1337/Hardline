@@ -12,6 +12,7 @@ import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/chat/composer_insert.dart';
 import 'package:hardline/features/common/context_card.dart';
 import 'package:hardline/features/people/person_cards.dart';
+import 'package:hardline/features/people/plain_chat.dart';
 import 'package:hardline/features/shell/chat_windows.dart';
 import 'package:hardline/features/shell/floating/floating_shell.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
@@ -881,6 +882,23 @@ void main() {
       await mention(tester);
       expect(find.byType(CallStage), findsNothing);
       expect(composer(tester).controller!.text, '@lena ');
+      await close(tester);
+    });
+
+    testWidgets('says there that a new chat is not encrypted', (tester) async {
+      await pump(tester);
+      container.read(plainChatsProvider.notifier).add((
+        account: container.read(clientProvider).userID,
+        roomId: _room,
+      ), PlainChatReason.homeserver);
+      await mention(tester);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('side_chat')),
+          matching: find.byKey(const Key('plain_chat_note')),
+        ),
+        findsOneWidget,
+      );
       await close(tester);
     });
 
