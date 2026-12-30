@@ -351,6 +351,7 @@ Widget hardlineRoot({
       if (!ref.watch(encryptionLoadedLaterProvider)) return false;
       // An account opened before that may still be without.
       ref.watch(encryptionRetryProvider);
+      ref.watch(matrixTickProvider);
       final client = ref.watch(clientProvider);
       return !client.isLogged() || client.encryptionEnabled;
     }),
