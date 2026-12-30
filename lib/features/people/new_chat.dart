@@ -25,9 +25,9 @@ import '../spaces/space_summary.dart';
 import '../spaces/widgets/create_room_dialog.dart';
 import '../spaces/widgets/invite_people_dialog.dart';
 import '../voice/matrix_rtc_membership.dart';
+import 'new_room_encryption.dart';
 import 'people_picker.dart';
 import 'person_actions.dart';
-import 'plain_chat.dart';
 import 'starting_groups.dart';
 
 /// What the plus above the rooms of [spaceId] is called.
@@ -118,71 +118,39 @@ createGroupChat(
   final client = providers.read(clientProvider);
   // Now: signed out meanwhile, the client has none.
   final account = client.userID;
-  final starting = providers.read(startingGroupsProvider.notifier);
-  final asked = starting.ask(client);
-  Future<String> create({required bool encrypted}) => client.createRoom(
-    name: name.isEmpty ? null : name,
-    visibility: mx.Visibility.private,
-    preset: CreateRoomPreset.privateChat,
-    initialState: [
-      if (encrypted)
-        StateEvent(type: EventTypes.Encryption, content: _encryption),
-      StateEvent(
-        type: kGroupChatType,
-        content: {...kGroupChatContent, kGroupRequestKey: asked.request},
-      ),
-    ],
-    powerLevelContentOverride: {
-      'invite': 0,
-      // Whoever starts a call rings the others, which mentions the room.
-      'notifications': {'room': 0},
-      'events': {
-        ...kNewRoomEventLevels,
-        EventTypes.RoomName: 0,
-        // Name and topic are edited together, see RoomCapabilities.
-        EventTypes.RoomTopic: 0,
-        EventTypes.RoomAvatar: 0,
-        kGroupChatType: 100,
+  Future<bool> encrypt(String roomId) =>
+      settleEncryption(providers, client, account: account, roomId: roomId);
+  final roomId = await createToEncrypt(
+    providers,
+    client,
+    create: ({required encrypted, required request}) => client.createRoom(
+      name: name.isEmpty ? null : name,
+      visibility: mx.Visibility.private,
+      preset: CreateRoomPreset.privateChat,
+      initialState: [
+        if (encrypted) kEncryptionEvent,
+        StateEvent(
+          type: kGroupChatType,
+          content: {...kGroupChatContent, kGroupRequestKey: request},
+        ),
+      ],
+      powerLevelContentOverride: {
+        'invite': 0,
+        // Whoever starts a call rings the others, which mentions the room.
+        'notifications': {'room': 0},
+        'events': {
+          ...kNewRoomEventLevels,
+          EventTypes.RoomName: 0,
+          // Name and topic are edited together, see RoomCapabilities.
+          EventTypes.RoomTopic: 0,
+          EventTypes.RoomAvatar: 0,
+          kGroupChatType: 100,
+        },
       },
-    },
+    ),
+    // This try has failed by then.
+    late: (roomId) => _giveUp(client, roomId, encrypt),
   );
-  // Unencrypted, the group can be written in once it says so.
-  Future<bool> encrypt(String roomId) async {
-    final encrypted = await _encrypt(client, roomId);
-    if (!encrypted) {
-      providers.read(plainChatsProvider.notifier).add((
-        account: account,
-        roomId: roomId,
-      ), PlainChatReason.homeserver);
-      starting.plain(roomId);
-    }
-    return encrypted;
-  }
-
-  final String roomId;
-  try {
-    // Refused with the encryption, it may be made without: whether it can have
-    // that is asked below.
-    roomId = await create(encrypted: true).onError<MatrixException>(
-      (_, _) => create(encrypted: false),
-      test: _isRefusal,
-    );
-  } catch (error) {
-    if (error is MatrixException &&
-        (_isRefusal(error) || error.error != MatrixError.M_UNKNOWN)) {
-      // It says that there is no room.
-      starting.refused(asked);
-    } else {
-      // The room may be there all the same. This try has failed by then.
-      unawaited(
-        starting.lost(client, asked).then((roomId) async {
-          if (roomId != null) await _giveUp(client, roomId, encrypt);
-        }),
-      );
-    }
-    rethrow;
-  }
-  starting.made(asked, roomId);
   final bool encrypted;
   try {
     encrypted = await encrypt(roomId);
@@ -236,13 +204,13 @@ Future<void> _giveUp(
         await encrypt(roomId);
         return;
       }
-      if (!left) await _answer(() => client.leaveRoom(roomId));
+      if (!left) await answerTo(() => client.leaveRoom(roomId));
       left = true;
-      await _answer(() => client.forgetRoom(roomId));
+      await answerTo(() => client.forgetRoom(roomId));
       return;
     } catch (error) {
       debugPrint('Giving up the group chat $roomId failed: $error');
-      if (error is MatrixException && _isRefusal(error)) refusals++;
+      if (error is MatrixException && isRefusal(error)) refusals++;
     }
     await Future<void>.delayed(Duration(seconds: 15 * min(tries, 10)));
     try {
@@ -250,85 +218,6 @@ Future<void> _giveUp(
     } catch (_) {
       return;
     }
-  }
-}
-
-/// Whether the homeserver said no, rather than that something went wrong. It
-/// may have a code of its own for it.
-bool _isRefusal(MatrixException error) => switch (error.error) {
-  MatrixError.M_LIMIT_EXCEEDED || MatrixError.M_UNKNOWN_TOKEN => false,
-  MatrixError.M_UNKNOWN =>
-    error.raw['errcode'] is String &&
-        !const {'M_UNKNOWN', 'M_MISSING_TOKEN'}.contains(error.raw['errcode']),
-  _ => true,
-};
-
-/// What the homeserver says to [request], which may take it a while each time.
-Future<T> _answer<T>(Future<T> Function() request) =>
-    waitingOutLimits(() => request().timeout(const Duration(seconds: 20)));
-
-Map<String, Object?> get _encryption => {
-  'algorithm': Client.supportedGroupEncryptionAlgorithms.first,
-};
-
-/// Makes sure that the homeserver has the room just made encrypted: it may
-/// have left that out without a word, and is then asked for it once more.
-///
-/// False when it refuses, or says yes and still has it unencrypted. Throws when
-/// it does not say.
-Future<bool> _encrypt(Client client, String roomId) async {
-  for (var tries = 1; ; tries++) {
-    try {
-      if (await _isEncrypted(client, roomId)) return true;
-      if (!await _setEncrypted(client, roomId, last: tries == 3)) {
-        // It may refuse because it is about to do that by itself.
-        await Future<void>.delayed(const Duration(seconds: 2));
-        return await _isEncrypted(client, roomId);
-      }
-      if (await _isEncrypted(client, roomId)) return true;
-      if (tries == 3) return false;
-    } catch (_) {
-      if (tries == 3) rethrow;
-    }
-    await Future<void>.delayed(const Duration(seconds: 2));
-  }
-}
-
-/// False when the homeserver refuses. Other codes may also stand for something
-/// passing, and only counts the [last] time.
-Future<bool> _setEncrypted(
-  Client client,
-  String roomId, {
-  required bool last,
-}) async {
-  try {
-    await _answer(
-      () => client.setRoomStateWithKey(
-        roomId,
-        EventTypes.Encryption,
-        '',
-        _encryption,
-      ),
-    );
-    return true;
-  } on MatrixException catch (error) {
-    if (error.error == MatrixError.M_FORBIDDEN || last && _isRefusal(error)) {
-      return false;
-    }
-    rethrow;
-  }
-}
-
-Future<bool> _isEncrypted(Client client, String roomId) async {
-  if (client.getRoomById(roomId)?.encrypted ?? false) return true;
-  try {
-    final content = await _answer(
-      () => client.getRoomStateWithKey(roomId, EventTypes.Encryption, ''),
-    );
-    return content['algorithm'] is String;
-  } on MatrixException catch (error) {
-    if (error.error == MatrixError.M_NOT_FOUND) return false;
-    rethrow;
   }
 }
 

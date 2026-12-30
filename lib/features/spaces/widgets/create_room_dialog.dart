@@ -1,17 +1,20 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 // `Visibility` is both a Flutter widget and a Matrix enum, so the SDK is
 // prefixed here rather than hiding one name and leaving the next edit to
 // rediscover the clash.
 import 'package:matrix/matrix.dart' as mx;
-import 'package:matrix/matrix.dart' show EventTypes, StateEvent;
 
 import '../../../theme/app_layout.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
+import '../../people/new_room_encryption.dart';
+import '../../people/starting_groups.dart';
 import '../../settings/widgets/settings_layout.dart';
 import '../../shell/selection_providers.dart';
 import '../../shell/split_view.dart';
@@ -110,6 +113,11 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
   /// leave two rooms of the same name, one of them outside the space.
   String? _createdRoomId;
 
+  /// Whether it is known if that room is encrypted, and whether that goes on
+  /// being asked without this dialog.
+  bool _settled = false;
+  bool _settling = false;
+
   @override
   void dispose() {
     _name.dispose();
@@ -132,9 +140,46 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
       _error = null;
     });
 
+    // Outlives this dialog.
+    final providers = ProviderScope.containerOf(context, listen: false);
     try {
-      final client = ref.read(clientProvider);
+      final client = providers.read(clientProvider);
+      final account = client.userID;
       final topic = _topic.text.trim();
+      final public = _public;
+
+      Future<bool> settle(String roomId) =>
+          settleEncryption(providers, client, account: account, roomId: roomId);
+
+      Future<String> makeRoom({
+        required bool encrypted,
+        Map<String, Object?>? creationContent,
+      }) => client.createRoom(
+        name: name,
+        topic: topic.isEmpty ? null : topic,
+        visibility: public ? mx.Visibility.public : mx.Visibility.private,
+        preset: public
+            ? mx.CreateRoomPreset.publicChat
+            : mx.CreateRoomPreset.privateChat,
+        creationContent: creationContent,
+        initialState: [if (encrypted) kEncryptionEvent],
+        // Calls need `org.matrix.msc3401.call.member` to be sendable
+        // by ordinary members. Synapse's default `state_default: 50`
+        // means only moderators could join a call in a room made here
+        // — the exact situation issue #7.1 was about, arriving fresh
+        // in every new room. Set at creation, where it costs nothing
+        // and needs nobody's consent, rather than left for the first
+        // person who tries to call.
+        //
+        // As an override, not as `initial_state`: a power-levels event
+        // there replaces the preset's whole event rather than merging
+        // into it, so the creator lost their 100 and nobody could
+        // administer the room. The override is merged, but only one
+        // level deep: an `events` map given here replaces the server's
+        // default one, so it repeats Synapse's defaults to keep
+        // power levels, encryption, ACLs and tombstones admin-only.
+        powerLevelContentOverride: {'events': kNewRoomEventLevels},
+      );
 
       final roomId = _createdRoomId ??= _isSpace
           ? await client.createSpace(
@@ -145,39 +190,42 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
                   : mx.Visibility.private,
               waitForSync: true,
             )
-          : await client.createRoom(
-              name: name,
-              topic: topic.isEmpty ? null : topic,
-              visibility: _public
-                  ? mx.Visibility.public
-                  : mx.Visibility.private,
-              preset: _public
-                  ? mx.CreateRoomPreset.publicChat
-                  : mx.CreateRoomPreset.privateChat,
-              initialState: [
-                if (_encrypted)
-                  StateEvent(
-                    type: EventTypes.Encryption,
-                    content: {'algorithm': 'm.megolm.v1.aes-sha2'},
-                  ),
-              ],
-              // Calls need `org.matrix.msc3401.call.member` to be sendable
-              // by ordinary members. Synapse's default `state_default: 50`
-              // means only moderators could join a call in a room made here
-              // — the exact situation issue #7.1 was about, arriving fresh
-              // in every new room. Set at creation, where it costs nothing
-              // and needs nobody's consent, rather than left for the first
-              // person who tries to call.
-              //
-              // As an override, not as `initial_state`: a power-levels event
-              // there replaces the preset's whole event rather than merging
-              // into it, so the creator lost their 100 and nobody could
-              // administer the room. The override is merged, but only one
-              // level deep: an `events` map given here replaces the server's
-              // default one, so it repeats Synapse's defaults to keep
-              // power levels, encryption, ACLs and tombstones admin-only.
-              powerLevelContentOverride: {'events': kNewRoomEventLevels},
-            );
+          : _encrypted
+          ? await createToEncrypt(
+              providers,
+              client,
+              create: ({required encrypted, required request}) => makeRoom(
+                encrypted: encrypted,
+                creationContent: {kRoomRequestKey: request},
+              ),
+              late: (roomId) {
+                // Trying again goes on with it rather than making another.
+                if (mounted &&
+                    !_busy &&
+                    _encrypted &&
+                    _name.text.trim() == name) {
+                  setState(() => _createdRoomId ??= roomId);
+                }
+                return settleLater(client, roomId, () => settle(roomId));
+              },
+            )
+          : await makeRoom(encrypted: false);
+
+      // The homeserver may have left the encryption out without a word. Before
+      // anybody can find the room.
+      if (!_isSpace && _encrypted && !_settled) {
+        try {
+          await settle(roomId);
+          _settled = true;
+        } catch (_) {
+          // The room stays, and this may be closed now.
+          if (!_settling) {
+            _settling = true;
+            unawaited(settleLater(client, roomId, () => settle(roomId)));
+          }
+          rethrow;
+        }
+      }
 
       // Adding it to the space is a second request, and one that can fail on
       // its own: the room exists either way, so a failure here is reported
@@ -228,6 +276,7 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
   }
 
   String _describe(Object error) {
+    if (error is TimeoutException) return l10n.homeserverDidNotAnswer;
     final text = error.toString();
     if (text.contains('M_FORBIDDEN')) {
       return l10n.cannotCreateKind(widget.kind.noun);

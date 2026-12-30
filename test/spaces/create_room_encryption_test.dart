@@ -1,0 +1,233 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/people/plain_chat.dart';
+import 'package:hardline/features/people/starting_chats.dart';
+import 'package:hardline/features/settings/widgets/settings_layout.dart';
+import 'package:hardline/features/shell/selection_providers.dart';
+import 'package:hardline/features/spaces/widgets/create_room_dialog.dart';
+import 'package:hardline/theme/metrics.dart';
+import 'package:hardline/theme/palettes.dart';
+import 'package:hardline/theme/theme_builder.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/fake_matrix.dart';
+
+const _made = '!created1:example.org';
+const _space = '!space:example.org';
+const _read = 'read $_made m.room.encryption';
+const _encrypt = 'state $_made m.room.encryption';
+
+void main() {
+  late FakeMatrixClient client;
+  late ProviderContainer container;
+
+  setUp(() {
+    client = FakeMatrixClient();
+    client.addRoom(_space, space: true, levels: {client.me: 100});
+  });
+
+  Future<void> open(WidgetTester tester, {String? space}) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    container = ProviderContainer(
+      overrides: [
+        prefsProvider.overrideWithValue(prefs),
+        clientProvider.overrideWithValue(client),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => CreateRoomDialog.show(
+                  context,
+                  kind: CreateKind.room,
+                  parentSpaceId: space,
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'Raid');
+  }
+
+  Future<void> create(WidgetTester tester) async {
+    await tester.tap(find.text('Create'));
+    await tester.pump();
+  }
+
+  /// Three tries, two seconds apart.
+  Future<void> waitOut(WidgetTester tester) async {
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(const Duration(seconds: 2));
+    }
+    await tester.pumpAndSettle();
+  }
+
+  Set<String> heldBack() => container.read(heldBackRoomsProvider);
+
+  testWidgets('a room made encrypted just opens', (tester) async {
+    await open(tester);
+    await create(tester);
+    await tester.pumpAndSettle();
+    expect(find.byType(CreateRoomDialog), findsNothing);
+    expect(container.read(selectedRoomIdProvider), _made);
+    expect(client.calls, ['create Raid']);
+    expect(heldBack(), isEmpty);
+    expect(container.read(plainChatsProvider), isEmpty);
+  });
+
+  testWidgets('one made without encryption on purpose is not asked about', (
+    tester,
+  ) async {
+    await open(tester);
+    await tester.tap(find.byType(SettingsSwitchTile).last);
+    await tester.pumpAndSettle();
+    await create(tester);
+    await tester.pumpAndSettle();
+    expect(client.calls, ['create Raid']);
+    expect(client.getRoomById(_made)!.encrypted, isFalse);
+    expect(heldBack(), isEmpty);
+    expect(container.read(plainChatsProvider), isEmpty);
+  });
+
+  testWidgets('left out without a word, the encryption is asked for again', (
+    tester,
+  ) async {
+    client.dropsEncryption = true;
+    await open(tester, space: _space);
+    await create(tester);
+    await tester.pumpAndSettle();
+    expect(client.calls.take(3), ['create Raid', _read, _encrypt]);
+    // Nobody finds it in the space before.
+    expect(
+      client.calls.indexWhere((call) => call.contains('m.space.child')),
+      greaterThan(2),
+    );
+    expect(client.getRoomById(_made)!.encrypted, isTrue);
+    expect(container.read(selectedRoomIdsProvider)[_space], _made);
+    expect(container.read(plainChatsProvider), isEmpty);
+  });
+
+  for (final outright in [false, true]) {
+    testWidgets('a homeserver that refuses it ${outright ? 'outright ' : ''}'
+        'gets a room that says so', (tester) async {
+      client
+        ..dropsEncryption = !outright
+        ..refusesEncryptedRooms = outright
+        ..refuseLines[_encrypt] = FakeMatrixClient.forbidden();
+      await open(tester);
+      await create(tester);
+      expect(heldBack(), {_made});
+      await waitOut(tester);
+      expect(container.read(selectedRoomIdProvider), _made);
+      expect(
+        container
+            .read(plainChatsProvider)[(account: client.me, roomId: _made)]
+            ?.reason,
+        PlainChatReason.homeserver,
+      );
+      expect(heldBack(), isEmpty);
+    });
+  }
+
+  testWidgets('a room is held back until sync says that it is encrypted', (
+    tester,
+  ) async {
+    final gate = client.encryptionGate = Completer<void>();
+    await open(tester);
+    await create(tester);
+    await tester.pumpAndSettle();
+    expect(container.read(selectedRoomIdProvider), _made);
+    expect(heldBack(), {_made});
+    gate.complete();
+    await tester.pump(const Duration(seconds: 1));
+    expect(heldBack(), isEmpty);
+    expect(container.read(plainChatsProvider), isEmpty);
+  });
+
+  testWidgets('without an answer, trying again goes on with the same room', (
+    tester,
+  ) async {
+    client
+      ..dropsEncryption = true
+      ..refuseLines[_read] = Exception('502');
+    await open(tester);
+    await create(tester);
+    await waitOut(tester);
+    expect(find.byType(CreateRoomDialog), findsOneWidget);
+    expect(find.textContaining('502'), findsOneWidget);
+    expect(heldBack(), {_made});
+
+    client.refuseLines.clear();
+    await create(tester);
+    await waitOut(tester);
+    expect(client.created, hasLength(1));
+    expect(client.getRoomById(_made)!.encrypted, isTrue);
+    expect(container.read(selectedRoomIdProvider), _made);
+    // What asks in the background finds it settled.
+    await tester.pump(const Duration(seconds: 15));
+    client.synced();
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('without an answer, it is asked for after the dialog is closed', (
+    tester,
+  ) async {
+    client
+      ..dropsEncryption = true
+      ..refuseLines[_read] = Exception('502');
+    await open(tester);
+    await create(tester);
+    await waitOut(tester);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(heldBack(), {_made});
+
+    client.refuseLines.clear();
+    await tester.pump(const Duration(seconds: 15));
+    client.synced();
+    await tester.pump(const Duration(seconds: 1));
+    expect(client.getRoomById(_made)!.encrypted, isTrue);
+    expect(heldBack(), isEmpty);
+  });
+
+  testWidgets('a room whose answer got lost is found, not made twice', (
+    tester,
+  ) async {
+    client
+      ..dropsEncryption = true
+      ..loseCreated = true;
+    await open(tester);
+    await create(tester);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('504'), findsOneWidget);
+    expect(heldBack(), {_made});
+
+    await create(tester);
+    await waitOut(tester);
+    expect(client.created, hasLength(1));
+    expect(client.getRoomById(_made)!.encrypted, isTrue);
+    expect(container.read(selectedRoomIdProvider), _made);
+    await tester.pump(const Duration(seconds: 15));
+    client.synced();
+    await tester.pump(const Duration(seconds: 1));
+  });
+}

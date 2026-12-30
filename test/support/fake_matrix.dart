@@ -633,6 +633,12 @@ class FakeMatrixClient extends Client {
         levels: {me: 100},
         powerLevels: powerLevelContentOverride ?? const {},
       );
+      if (creationContent != null) {
+        state(id, EventTypes.RoomCreate, {
+          'room_version': '10',
+          ...creationContent,
+        });
+      }
       for (final event in initialState ?? const <StateEvent>[]) {
         if (dropsEncryption && event.type == EventTypes.Encryption) continue;
         void bring() => state(

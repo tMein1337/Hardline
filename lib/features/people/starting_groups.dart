@@ -11,10 +11,10 @@ import '../../core/matrix/group_chats.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/providers/matrix_tick_provider.dart';
 
-/// A group chat asked for: by which account, the rooms it was in before, and
-/// the id its marker carries under [kGroupRequestKey].
+/// A group chat, or another room that is to be encrypted, asked for: by which account, the rooms it was in before, and
+/// the id it carries under [kGroupRequestKey].
 ///
-/// Some time after the answer was [lost], only the marker tells its room.
+/// Some time after the answer was [lost], only that id tells its room.
 typedef AskedGroup = ({
   String? account,
   Set<String> before,
@@ -22,12 +22,18 @@ typedef AskedGroup = ({
   DateTime? lost,
 });
 
-/// Tells the room of a group chat whose answer was lost, or is not there yet.
+/// Tells the room whose answer was lost, or is not there yet: in the marker of
+/// a group chat.
 const kGroupRequestKey = 'request';
+
+/// The same in what any other room is created with.
+const kRoomRequestKey = 'io.hardline.request';
 
 /// Whether [room] was made for [group].
 bool _isFor(Room room, AskedGroup group) =>
-    room.getState(kGroupChatType)?.content[kGroupRequestKey] == group.request;
+    room.getState(kGroupChatType)?.content[kGroupRequestKey] == group.request ||
+    room.getState(EventTypes.RoomCreate)?.content[kRoomRequestKey] ==
+        group.request;
 
 /// Whether [room] may be made for [group]: sync may bring it before the marker.
 bool _mayBeFor(Room room, AskedGroup group) =>
@@ -41,7 +47,7 @@ bool _mayBeFor(Room room, AskedGroup group) =>
         room.getState(kGroupChatType) == null &&
         room.getState(EventTypes.RoomCreate)?.senderId == room.client.userID;
 
-/// The group chats being made here.
+/// The group chats being made here, and the other rooms to be encrypted.
 @immutable
 class StartingGroups {
   const StartingGroups({
@@ -137,8 +143,8 @@ final startingGroupsProvider =
       StartingGroupsNotifier.new,
     );
 
-/// The rooms of group chats not known to be encrypted yet, however long sync
-/// takes to say so. Written in now, a message would go out in the clear.
+/// The new rooms of [StartingGroups] not known to be encrypted yet, however long
+/// sync takes to say so. Written in now, a message would go out in the clear.
 final startingGroupRoomsProvider = Provider<Set<String>>((ref) {
   final groups = ref.watch(startingGroupsProvider);
   if (groups.asked.isEmpty && groups.made.isEmpty) return const {};
