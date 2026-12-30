@@ -61,11 +61,14 @@ class HardlineClient extends Client {
 
   Future<bool>? _starting;
 
+  /// The part of [_starting] that [dispose] has to wait for.
+  Future<void>? _storing;
+
   /// Starts the encryption of a session that was opened without, once the
   /// library is there. False when that did not work: nothing is encrypted or
   /// read then, as before.
   Future<bool> startEncryption() =>
-      _starting ??= _start().whenComplete(() => _starting = null);
+      _starting ??= _start().whenComplete(() => _starting = _storing = null);
 
   Future<bool> _start() async {
     if (encryption != null) return encryptionEnabled;
@@ -98,19 +101,37 @@ class HardlineClient extends Client {
   }
 
   Future<bool> _finish(bool Function() gone) async {
-    final started = await _loadAccount(gone);
+    final loading = _loadAccount(gone);
+    _storing = loading;
+    final started = await loading;
     if (started == null) return false;
     final known = await runZoned(
       _lookUpDevices,
       zoneValues: {_startingKey: started},
     );
-    // An event may be on its way to [_listening], which keeps none from here on.
-    await Future<void>.delayed(Duration.zero);
-    if (!known || gone()) {
+    if (known && !gone()) {
+      try {
+        // Between two syncs, which are transactions as well: nobody would read
+        // an event that saw no encryption, but is delivered when there is one.
+        await database.transaction(() async {
+          await Future<void>.delayed(Duration.zero);
+          if (!gone()) _late = started;
+        });
+      } catch (error) {
+        debugPrint('Could not start the encryption: $error');
+      }
+    }
+    if (_late != started) {
       await started.dispose();
       return false;
     }
-    _late = started;
+    await (_storing = _catchUp(started));
+    _started.add(null);
+    return true;
+  }
+
+  /// Looks up and reads what has come in meanwhile.
+  Future<void> _catchUp(Encryption started) async {
     for (final id in _changed) {
       userDeviceKeys[id]?.outdated = true;
     }
@@ -129,8 +150,6 @@ class HardlineClient extends Client {
       final readable = await started.decryptRoomEvent(last);
       if (identical(room.lastEvent, last)) room.lastEvent = readable;
     }
-    _started.add(null);
-    return true;
   }
 
   /// Whose devices changed meanwhile was noted, but not looked up.
@@ -477,7 +496,7 @@ class HardlineClient extends Client {
     }
     // An account that is being published still has to be stored.
     try {
-      await _starting?.timeout(const Duration(seconds: 10));
+      await _storing?.timeout(const Duration(seconds: 10));
     } catch (error) {
       debugPrint('The encryption was still starting: $error');
     }

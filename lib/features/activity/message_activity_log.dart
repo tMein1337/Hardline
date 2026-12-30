@@ -133,6 +133,7 @@ class MessageActivityLog extends Notifier<ActivityLogState> {
   Timer? _debounce;
   DateTime _lastEmit = DateTime.fromMillisecondsSinceEpoch(0);
   bool _backfilling = false;
+  bool _backfillAgain = false;
   bool _disposed = false;
 
   @override
@@ -152,7 +153,9 @@ class MessageActivityLog extends Notifier<ActivityLogState> {
         _seedFromLastEvents(client);
         _schedule();
         // The one at the start could not read anything encrypted.
-        if (prefs.backfillOnLaunch) unawaited(backfillNow());
+        if (!prefs.backfillOnLaunch) return;
+        _backfillAgain = _backfilling;
+        unawaited(backfillNow());
       });
       ref.onDispose(started.cancel);
     }
@@ -253,6 +256,9 @@ class MessageActivityLog extends Notifier<ActivityLogState> {
     } finally {
       _backfilling = false;
     }
+    if (!_backfillAgain || _disposed) return;
+    _backfillAgain = false;
+    await backfillNow();
   }
 
   /// Fetches one room's slice, returning how many records it contributed.
