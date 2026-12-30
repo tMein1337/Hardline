@@ -759,8 +759,10 @@ abstract final class AppPalettes {
 }
 
 /// The glows of the built-in chat backgrounds. Fixed rather than taken from
-/// the palette: they are pictures behind the chat, like a wallpaper, and a
-/// dim layer over them keeps any palette's text readable.
+/// the palette: they are pictures behind the chat, like a wallpaper.
+///
+/// Text lies directly on them, so each has a second, pale set of glows for
+/// light palettes, drawn over the palette's own timeline colour.
 abstract final class ChatBackdropColors {
   static const auroraBase = Color(0xFF111116);
   static const auroraViolet = Color(0x8C6E46C8);
@@ -773,6 +775,15 @@ abstract final class ChatBackdropColors {
 
   static const dotsBase = Color(0xFF151517);
   static const dot = Color(0x12FFFFFF);
+
+  // Strong enough to see, and pale enough that muted text stays above 4.5:1
+  // at the standard dim in every built-in light palette.
+  static const auroraVioletLight = Color(0x3A6E46C8);
+  static const auroraTealLight = Color(0x47148C87);
+  static const auroraOrangeLight = Color(0x3DFF7A18);
+  static const emberOrangeLight = Color(0x33BE5014);
+  static const emberPlumLight = Color(0x298C2864);
+  static const dotLight = Color(0x1F000000);
 
   static const dim = Color(0xFF000000);
 }

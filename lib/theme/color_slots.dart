@@ -503,6 +503,11 @@ class AppPalette extends ThemeExtension<AppPalette> {
   /// True when the palette reads as dark, used to pick a [Brightness].
   bool get isDark => timelineBackground.computeLuminance() < 0.5;
 
+  /// Whether text is darker than what it lies on. In a theme in the middle
+  /// tones [isDark] does not say so, and what goes under text has to know.
+  bool get hasDarkText =>
+      textPrimary.computeLuminance() < timelineBackground.computeLuminance();
+
   // ── ThemeExtension ─────────────────────────────────────────────────────
   @override
   AppPalette copyWith({Map<String, Color>? slots, List<Color>? avatarPalette}) {
