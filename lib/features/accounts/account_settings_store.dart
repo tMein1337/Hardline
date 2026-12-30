@@ -26,6 +26,7 @@ import 'account_registry.dart';
 /// The preference keys that belong to one account, as `<prefix>:<user id>`.
 const kPerAccountPrefixes = [
   'activity_prefs_v1',
+  'dock_chats_v1',
   'own_status_v1',
   'pinned_dms_v1',
   'pinned_dms_top_v1',
@@ -258,6 +259,7 @@ final keptSettingsRestorerProvider = Provider<void>((ref) {
         ..invalidate(pinnedDmsProvider)
         ..invalidate(pinnedTopDmsProvider)
         ..invalidate(spaceOrderProvider)
+        ..invalidate(dockedChatsProvider)
         ..invalidate(voicePrefsProvider);
     } catch (error) {
       debugPrint('Could not restore the kept settings of $userId: $error');

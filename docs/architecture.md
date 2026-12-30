@@ -307,12 +307,19 @@ new place that opens the card passes it as `PersonRef.roomId`, or gets no rows.
 
 "Other rooms" (`kOtherRoomsId`, `@other`) is an entry like any space.
 `dock_entries_provider.dart` puts the dock together: `dockPinsProvider` is the
-pin zone, chats and spaces mixed, and `dockSpacesProvider` everything below. The
-phone's Spaces sheet draws the same lists. A pinned space keeps its place in
-`spaceOrderProvider`, which is empty until somebody moves one.
+pin zone and `dockListProvider` everything below, both with chats and spaces
+mixed. The phone's Spaces sheet draws the same lists. What is pinned keeps its
+place below in `spaceOrderProvider`, which is empty until somebody moves
+something.
 
-A drag (`shell/floating/dm_drag.dart`) opens the pin zone, which pushes the dock
-down under a resting pointer. So a drop counts only once `DragPointer` says the
+Any joined chat can be in either part and stays in its room list as well. Which
+chats are below the pin zone is in `dockedChatsProvider`, not in the order: the
+order is synced as a whole and the newest wins, so a chat added on another
+computer would be lost with it. `dockEntriesProvider` has only the places a room
+can be listed under, so no chats.
+
+A drag (`shell/floating/dm_drag.dart`) slides a hidden dock in and opens the pin
+zone, so the dock moves under a resting pointer. So a drop counts only once `DragPointer` says the
 pointer went somewhere (`away`, `awayInList`). Whatever moves the list during a
 drag has to end in `moveInPlace()`, or the gap stays where the pointer was.
 

@@ -482,7 +482,8 @@ String _entries(Set<String> kinds) => {
       'preview_templates_v1/disabled' => l10n.syncEntriesTemplates,
       'security_prefs_v1/trustedSites' => l10n.syncEntriesSites,
       'pinned_dms_v1/entries' ||
-      'pinned_dms_top_v1/entries' => l10n.syncEntriesPins,
+      'pinned_dms_top_v1/entries' ||
+      'dock_chats_v1/entries' => l10n.syncEntriesPins,
       'activity_prefs_v1/following' => l10n.syncEntriesFollowing,
       'voice_prefs_v1/users' => l10n.syncEntriesVolumes,
       _ => null,

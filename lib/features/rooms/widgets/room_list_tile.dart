@@ -39,7 +39,7 @@ class RoomListTile extends ConsumerWidget {
     required this.selected,
     required this.onTap,
     this.onDoubleTap,
-    this.pinnedToDock = false,
+    this.inDock = false,
   });
 
   final RoomListItem room;
@@ -50,10 +50,9 @@ class RoomListTile extends ConsumerWidget {
   /// (`joinOnDoubleClick`). The first click still opens the room at once.
   final VoidCallback? onDoubleTap;
 
-  /// Whether this direct chat is pinned to the spaces dock: a small pin says
-  /// so. Pinning itself is done by dragging the row into a pin zone, or from
-  /// the person menu.
-  final bool pinnedToDock;
+  /// Whether this chat has an entry of its own in the spaces dock: a small pin
+  /// says so. It gets there by dragging the row, or from its menu.
+  final bool inDock;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -161,10 +160,10 @@ class RoomListTile extends ConsumerWidget {
                 _NotifyLevelIcon(roomId: room.id),
                 _InWindowIcon(roomId: room.id),
                 _BesideMark(roomId: room.id),
-                if (pinnedToDock) ...[
+                if (inDock) ...[
                   const SizedBox(width: 4),
                   AppTooltip(
-                    message: l10n.pinnedToDockZone,
+                    message: l10n.inTheDock,
                     child: Icon(
                       Icons.push_pin_outlined,
                       key: Key('room_pinned_dock_${room.id}'),

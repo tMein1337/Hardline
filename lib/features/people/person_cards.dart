@@ -21,7 +21,9 @@ import '../rooms/widgets/moderation_rows.dart';
 import '../rooms/widgets/room_menu.dart';
 import '../settings/settings_screen.dart';
 import '../shell/chat_windows.dart';
+import '../shell/floating/dock_entries_provider.dart';
 import '../shell/floating/pinned_dms.dart';
+import '../shell/floating/space_order.dart';
 import 'person_actions.dart';
 import 'presence_provider.dart';
 import '../../l10n/l10n.dart';
@@ -188,7 +190,7 @@ class _PersonMenu extends ConsumerWidget {
         ],
         if (person.directRoomId case final roomId?) ...[
           kContextDivider,
-          ...dmPinActions(ref, roomId),
+          ...chatPinActions(ref, roomId, people: true),
           if (directRoom != null)
             ...roomListActions(
               host,
@@ -213,19 +215,37 @@ class _PersonMenu extends ConsumerWidget {
   }
 }
 
-/// Pin or unpin a direct chat in each pin zone: the drag into a zone, for
-/// keyboards and for anyone who would rather not drag. The person menu and,
-/// for a chat with nobody else in it, the room menu both offer them.
+/// Pin or unpin a chat in each pin zone it can go to: the drag into a zone,
+/// for keyboards and for anyone who would rather not drag. The person menu
+/// and the room menu both offer them.
 ///
-/// The phone layout shows the dock's pins in its spaces sheet, but has no
-/// top zone.
-List<CardAction> dmPinActions(WidgetRef ref, String roomId) => [
+/// Only [people] go to the top of Home. The phone layout shows the dock in
+/// its spaces sheet, but has no top zone.
+List<CardAction> chatPinActions(
+  WidgetRef ref,
+  String roomId, {
+  required bool people,
+}) => [
   for (final zone
-      in ref.watch(phoneLayoutActiveProvider)
-          ? const [PinZone.dock]
-          : const [PinZone.top, PinZone.dock])
+      in people && !ref.watch(phoneLayoutActiveProvider)
+          ? const [PinZone.top, PinZone.dock]
+          : const [PinZone.dock])
     _pinAction(ref, zone, roomId),
+  // Among the spaces of the dock, below its pin zone.
+  if (ref.watch(dockListProvider).items.any((item) => item.id == roomId))
+    _removeFromDock(ref, roomId),
 ];
+
+CardAction _removeFromDock(WidgetRef ref, String roomId) {
+  // Read now, as in [_pinAction].
+  final docked = ref.read(dockedChatsProvider.notifier);
+  return CardAction(
+    key: const Key('person_menu_remove_dock'),
+    label: l10n.removeFromDock,
+    icon: Icons.remove_circle_outline,
+    onTap: () => docked.remove(roomId),
+  );
+}
 
 /// Pin a space to the dock, or unpin it.
 CardAction spacePinAction(WidgetRef ref, String spaceId) =>

@@ -149,12 +149,8 @@ class SplitView extends Notifier<SplitViewState> {
   /// Selects [roomId] under an entry that lists it: the open one if it does,
   /// or the list beside the chat would not be the one the chat is in.
   void _selectFirst(String roomId) {
-    var spaceId = ref.read(selectedSpaceIdProvider);
-    final listed = ref.read(floatingRoomListProvider(spaceId)).items;
-    if (!listed.any((room) => room.id == roomId)) {
-      spaceId = placeOfRoom(ref.read(clientProvider), roomId);
-      ref.read(selectedSpaceIdProvider.notifier).select(spaceId);
-    }
+    final spaceId = placeToOpen(ref.read, roomId);
+    ref.read(selectedSpaceIdProvider.notifier).select(spaceId);
     ref
         .read(selectedRoomIdsProvider.notifier)
         .move(spaceId: spaceId, roomId: roomId);
