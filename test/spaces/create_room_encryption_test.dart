@@ -230,4 +230,82 @@ void main() {
     client.synced();
     await tester.pump(const Duration(seconds: 1));
   });
+
+  testWidgets('trying again waits for a room that is still on its way', (
+    tester,
+  ) async {
+    final gate = client.arrivalGate = Completer<void>();
+    client.loseCreated = true;
+    await open(tester);
+    await create(tester);
+    await tester.pump(const Duration(seconds: 1));
+    await create(tester);
+    await tester.pump(const Duration(seconds: 2));
+    expect(client.created, hasLength(1));
+    gate.complete();
+    await waitOut(tester);
+    expect(client.created, hasLength(1));
+    expect(container.read(selectedRoomIdProvider), _made);
+    await tester.pump(const Duration(seconds: 15));
+    client.synced();
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('a lost room that comes after another was made is left', (
+    tester,
+  ) async {
+    const second = '!created2:example.org';
+    final gate = client.arrivalGate = Completer<void>();
+    client.loseCreated = true;
+    await open(tester);
+    await create(tester);
+    await tester.pump(const Duration(seconds: 1));
+    client
+      ..loseCreated = false
+      ..arrivalGate = null;
+    await create(tester);
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+    expect(container.read(selectedRoomIdProvider), second);
+    gate.complete();
+    await tester.pump(const Duration(seconds: 1));
+    expect(client.calls, containsAll(['leave $_made', 'forget $_made']));
+    expect(client.calls, isNot(contains('leave $second')));
+  });
+
+  testWidgets('a room settled after the dialog was closed joins its space', (
+    tester,
+  ) async {
+    client
+      ..dropsEncryption = true
+      ..refuseLines[_read] = Exception('502');
+    await open(tester, space: _space);
+    await create(tester);
+    await waitOut(tester);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    bool inSpace() => client.calls.any((c) => c.contains('m.space.child'));
+    expect(inSpace(), isFalse);
+    client.refuseLines.clear();
+    await tester.pump(const Duration(seconds: 15));
+    client.synced();
+    await tester.pump(const Duration(seconds: 1));
+    expect(inSpace(), isTrue);
+  });
+
+  testWidgets('a lost room does not hold back one made without encryption', (
+    tester,
+  ) async {
+    client.refuse['create'] = Exception('504');
+    await open(tester);
+    await create(tester);
+    await tester.pump(const Duration(seconds: 1));
+    client.refuse.clear();
+    await tester.tap(find.byType(SettingsSwitchTile).last);
+    await tester.pumpAndSettle();
+    await create(tester);
+    await tester.pumpAndSettle();
+    expect(container.read(selectedRoomIdProvider), _made);
+    expect(heldBack(), isEmpty);
+  });
 }

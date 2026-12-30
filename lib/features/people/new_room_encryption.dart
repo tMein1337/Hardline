@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
 import '../rooms/room_members.dart';
+import '../voice/matrix_rtc_membership.dart';
 import 'plain_chat.dart';
 import 'starting_groups.dart';
 
@@ -48,9 +49,7 @@ Future<String> createToEncrypt(
     starting.made(asked, roomId);
     return roomId;
   } catch (error) {
-    if (error is MatrixException &&
-        (isRefusal(error) || error.error != MatrixError.M_UNKNOWN)) {
-      // It says that there is no room.
+    if (madeNoRoom(error)) {
       starting.refused(asked);
     } else {
       unawaited(
@@ -87,7 +86,7 @@ Future<bool> settleEncryption(
 Future<void> settleLater(
   Client client,
   String roomId,
-  Future<bool> Function() settle,
+  Future<void> Function() settle,
 ) async {
   final account = client.userID;
   for (var tries = 1; ; tries++) {
@@ -110,6 +109,62 @@ Future<void> settleLater(
     }
   }
 }
+
+/// Leaves the empty [roomId]. If that fails too, again once the homeserver is
+/// back, but not for ever when it says no.
+///
+/// One that is used by then is kept, and [encrypt] is what is tried again.
+Future<void> giveUpRoom(
+  Client client,
+  String roomId,
+  Future<bool> Function(String roomId) encrypt,
+) async {
+  bool used() {
+    final room = client.getRoomById(roomId);
+    if (room == null) return false;
+    final people =
+        (room.summary.mJoinedMemberCount ?? 0) +
+        (room.summary.mInvitedMemberCount ?? 0);
+    return people > 1 ||
+        // Nothing that making a room brings counts there.
+        room.lastEvent != null ||
+        // Somebody is in a call there.
+        (room.states[kCallMemberEventType]?.values.any(
+              (member) => member.content.isNotEmpty,
+            ) ??
+            false);
+  }
+
+  var left = false;
+  var refusals = 0;
+  for (var tries = 1; refusals < 10; tries++) {
+    try {
+      if (!left && used()) {
+        await encrypt(roomId);
+        return;
+      }
+      if (!left) await answerTo(() => client.leaveRoom(roomId));
+      left = true;
+      await answerTo(() => client.forgetRoom(roomId));
+      return;
+    } catch (error) {
+      debugPrint('Giving up $roomId failed: $error');
+      if (error is MatrixException && isRefusal(error)) refusals++;
+    }
+    await Future<void>.delayed(Duration(seconds: 15 * min(tries, 10)));
+    try {
+      await client.onSync.stream.first;
+    } catch (_) {
+      return;
+    }
+  }
+}
+
+/// Whether [error] says that there is no room, rather than that the answer got
+/// lost.
+bool madeNoRoom(Object error) =>
+    error is MatrixException &&
+    (isRefusal(error) || error.error != MatrixError.M_UNKNOWN);
 
 /// Whether the homeserver said no, rather than that something went wrong. It
 /// may have a code of its own for it.

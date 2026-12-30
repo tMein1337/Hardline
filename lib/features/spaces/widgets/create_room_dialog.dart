@@ -67,6 +67,11 @@ const kNewRoomEventLevels = <String, int>{
   'org.matrix.msc3401.call.member': 0,
 };
 
+typedef _Form = ({String name, String topic, bool public, bool encrypted});
+
+/// How long trying again waits for the room of a request whose answer got lost.
+const _kLostPatience = Duration(seconds: 10);
+
 class CreateRoomDialog extends ConsumerStatefulWidget {
   const CreateRoomDialog({super.key, required this.kind, this.parentSpaceId});
 
@@ -117,6 +122,24 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
   /// being asked without this dialog.
   bool _settled = false;
   bool _settling = false;
+
+  /// The rooms that are in the space already.
+  final _inSpace = <String>{};
+
+  /// The form of a request whose answer got lost, and who waits for its room.
+  _Form? _lost;
+  Completer<void>? _arrival;
+
+  /// Whether a room is being asked for now, and lost ones found meanwhile.
+  bool _making = false;
+  final _found = <String>[];
+
+  _Form get _form => (
+    name: _name.text.trim(),
+    topic: _topic.text.trim(),
+    public: _public,
+    encrypted: _encrypted,
+  );
 
   @override
   void dispose() {
@@ -181,35 +204,104 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
         powerLevelContentOverride: {'events': kNewRoomEventLevels},
       );
 
-      final roomId = _createdRoomId ??= _isSpace
-          ? await client.createSpace(
-              name: name,
-              topic: topic.isEmpty ? null : topic,
-              visibility: _public
-                  ? mx.Visibility.public
-                  : mx.Visibility.private,
-              waitForSync: true,
-            )
-          : _encrypted
-          ? await createToEncrypt(
+      final parentId = widget.parentSpaceId;
+      Future<void> addToSpace(String roomId) async {
+        if (parentId == null || _isSpace) return;
+        final space = client.getRoomById(parentId);
+        if (space != null && space.isSpace) await space.setSpaceChild(roomId);
+        _inSpace.add(roomId);
+      }
+
+      // For when nobody presses Create again.
+      Future<void> finishLater(String roomId) =>
+          settleLater(client, roomId, () async {
+            await settle(roomId);
+            if (_inSpace.contains(roomId)) return;
+            try {
+              await addToSpace(roomId);
+            } on mx.MatrixException catch (error) {
+              if (!isRefusal(error)) rethrow;
+            }
+            if (parentId != null) {
+              providers.invalidate(spaceHierarchyProvider(parentId));
+            }
+          });
+
+      final form = _form;
+      // One that arrives late is taken for the one asked for, or left when
+      // there is another by then.
+      Future<void> arrivedLate(String roomId) async {
+        if (_making) {
+          _found.add(roomId);
+        } else if (_createdRoomId case final other? when other != roomId) {
+          await giveUpRoom(client, roomId, settle);
+        } else {
+          final arrival = _arrival;
+          if (arrival != null) {
+            if (form == _lost) {
+              _createdRoomId = roomId;
+              _settling = true;
+              arrival.complete();
+              _arrival = null;
+            }
+          } else if (mounted && form == _form) {
+            setState(() => _createdRoomId = roomId);
+            _settling = true;
+          }
+          await finishLater(roomId);
+        }
+      }
+
+      Future<String> make(Future<String> Function() ask) async {
+        _making = true;
+        try {
+          return _createdRoomId = await ask();
+        } finally {
+          _making = false;
+          for (final roomId in [..._found]) {
+            unawaited(arrivedLate(roomId));
+          }
+          _found.clear();
+        }
+      }
+
+      if (_createdRoomId == null && _lost == form) {
+        final arrival = _arrival = Completer();
+        await arrival.future.timeout(_kLostPatience, onTimeout: () {});
+        _arrival = null;
+      }
+      final String roomId;
+      if (_createdRoomId case final made?) {
+        roomId = made;
+      } else if (_isSpace) {
+        roomId = _createdRoomId = await client.createSpace(
+          name: name,
+          topic: topic.isEmpty ? null : topic,
+          visibility: public ? mx.Visibility.public : mx.Visibility.private,
+          waitForSync: true,
+        );
+      } else if (form.encrypted) {
+        roomId = await make(() async {
+          try {
+            return await createToEncrypt(
               providers,
               client,
               create: ({required encrypted, required request}) => makeRoom(
                 encrypted: encrypted,
                 creationContent: {kRoomRequestKey: request},
               ),
-              late: (roomId) {
-                // Trying again goes on with it rather than making another.
-                if (mounted &&
-                    !_busy &&
-                    _encrypted &&
-                    _name.text.trim() == name) {
-                  setState(() => _createdRoomId ??= roomId);
-                }
-                return settleLater(client, roomId, () => settle(roomId));
-              },
-            )
-          : await makeRoom(encrypted: false);
+              late: arrivedLate,
+            );
+          } catch (error) {
+            _lost = madeNoRoom(error) ? null : form;
+            rethrow;
+          }
+        });
+      } else {
+        roomId = await make(() => makeRoom(encrypted: false));
+        // Not to be taken for one whose answer got lost.
+        providers.read(startingGroupsProvider.notifier).plain(roomId);
+      }
 
       // The homeserver may have left the encryption out without a word. Before
       // anybody can find the room.
@@ -221,7 +313,7 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
           // The room stays, and this may be closed now.
           if (!_settling) {
             _settling = true;
-            unawaited(settleLater(client, roomId, () => settle(roomId)));
+            unawaited(finishLater(roomId));
           }
           rethrow;
         }
@@ -230,13 +322,7 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
       // Adding it to the space is a second request, and one that can fail on
       // its own: the room exists either way, so a failure here is reported
       // without pretending the whole thing did not happen.
-      final parentId = widget.parentSpaceId;
-      if (parentId != null && !_isSpace) {
-        final space = client.getRoomById(parentId);
-        if (space != null && space.isSpace) {
-          await space.setSpaceChild(roomId);
-        }
-      }
+      if (!_inSpace.contains(roomId)) await addToSpace(roomId);
 
       if (!mounted) return;
       Navigator.of(context).pop();

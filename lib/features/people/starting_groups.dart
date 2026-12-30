@@ -38,7 +38,9 @@ bool _isFor(Room room, AskedGroup group) =>
 /// Whether [room] may be made for [group]: sync may bring it before the marker.
 bool _mayBeFor(Room room, AskedGroup group) =>
     _isFor(room, group) ||
-    (group.lost == null ||
+    // Made for another one.
+    room.getState(EventTypes.RoomCreate)?.content[kRoomRequestKey] == null &&
+        (group.lost == null ||
             DateTime.now().difference(group.lost!) <
                 const Duration(minutes: 1)) &&
         !room.isSpace &&
@@ -62,7 +64,8 @@ class StartingGroups {
   /// The rooms made. They stay in it, see [startingGroupRoomsProvider].
   final Set<String> made;
 
-  /// Those of them the homeserver will not have encrypted.
+  /// Those of them the homeserver will not have encrypted, and rooms made
+  /// without on purpose.
   final Set<String> plain;
 }
 
@@ -158,6 +161,7 @@ final startingGroupRoomsProvider = Provider<Set<String>>((ref) {
     if (groups.asked.isNotEmpty)
       for (final room in client.rooms)
         if (!room.encrypted &&
+            !groups.plain.contains(room.id) &&
             groups.asked.any((group) => _mayBeFor(room, group)))
           room.id,
   };

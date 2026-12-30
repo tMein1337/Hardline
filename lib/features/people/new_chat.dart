@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:async';
-import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -24,7 +23,6 @@ import '../settings/widgets/settings_dialog.dart';
 import '../spaces/space_summary.dart';
 import '../spaces/widgets/create_room_dialog.dart';
 import '../spaces/widgets/invite_people_dialog.dart';
-import '../voice/matrix_rtc_membership.dart';
 import 'new_room_encryption.dart';
 import 'people_picker.dart';
 import 'person_actions.dart';
@@ -149,7 +147,7 @@ createGroupChat(
       },
     ),
     // This try has failed by then.
-    late: (roomId) => _giveUp(client, roomId, encrypt),
+    late: (roomId) => giveUpRoom(client, roomId, encrypt),
   );
   final bool encrypted;
   try {
@@ -157,7 +155,7 @@ createGroupChat(
   } catch (_) {
     // Whether it is encrypted is not known. Nobody is in it yet, and the next
     // try makes another.
-    unawaited(_giveUp(client, roomId, encrypt));
+    unawaited(giveUpRoom(client, roomId, encrypt));
     rethrow;
   }
   final failed = <KnownPerson, Object>{};
@@ -169,56 +167,6 @@ createGroupChat(
     }
   }
   return (roomId: roomId, encrypted: encrypted, failed: failed);
-}
-
-/// Leaves the empty [roomId]. If that fails too, again once the homeserver is
-/// back, but not for ever when it says no.
-///
-/// One that is used by then is kept, and [encrypt] is what is tried again.
-Future<void> _giveUp(
-  Client client,
-  String roomId,
-  Future<bool> Function(String roomId) encrypt,
-) async {
-  bool used() {
-    final room = client.getRoomById(roomId);
-    if (room == null) return false;
-    final people =
-        (room.summary.mJoinedMemberCount ?? 0) +
-        (room.summary.mInvitedMemberCount ?? 0);
-    return people > 1 ||
-        // Nothing that making a room brings counts there.
-        room.lastEvent != null ||
-        // Somebody is in a call there.
-        (room.states[kCallMemberEventType]?.values.any(
-              (member) => member.content.isNotEmpty,
-            ) ??
-            false);
-  }
-
-  var left = false;
-  var refusals = 0;
-  for (var tries = 1; refusals < 10; tries++) {
-    try {
-      if (!left && used()) {
-        await encrypt(roomId);
-        return;
-      }
-      if (!left) await answerTo(() => client.leaveRoom(roomId));
-      left = true;
-      await answerTo(() => client.forgetRoom(roomId));
-      return;
-    } catch (error) {
-      debugPrint('Giving up the group chat $roomId failed: $error');
-      if (error is MatrixException && isRefusal(error)) refusals++;
-    }
-    await Future<void>.delayed(Duration(seconds: 15 * min(tries, 10)));
-    try {
-      await client.onSync.stream.first;
-    } catch (_) {
-      return;
-    }
-  }
 }
 
 class NewMessage extends ConsumerStatefulWidget {
