@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -200,8 +201,8 @@ createGroupChat(
   return (roomId: roomId, encrypted: encrypted, failed: failed);
 }
 
-/// Leaves the empty [roomId]. If that fails too, again later, for as long as
-/// that takes a homeserver to recover.
+/// Leaves the empty [roomId]. If that fails too, again once the homeserver is
+/// back, but not for ever when it says no.
 ///
 /// One that is used by then is kept, and [encrypt] is what is tried again.
 Future<void> _giveUp(
@@ -219,11 +220,16 @@ Future<void> _giveUp(
         const {
           EventTypes.Message,
           EventTypes.Encrypted,
+          EventTypes.Sticker,
+          EventTypes.CallInvite,
+          EventTypes.GroupCallMember,
+          PollEventContent.startType,
         }.contains(room.lastEvent?.type);
   }
 
   var left = false;
-  for (var tries = 1; tries <= 10; tries++) {
+  var refusals = 0;
+  for (var tries = 1; refusals < 10; tries++) {
     try {
       if (!left && used()) {
         await encrypt(roomId);
@@ -235,8 +241,14 @@ Future<void> _giveUp(
       return;
     } catch (error) {
       debugPrint('Giving up the group chat $roomId failed: $error');
+      if (error is MatrixException) refusals++;
     }
-    await Future<void>.delayed(Duration(seconds: 15 * tries));
+    await Future<void>.delayed(Duration(seconds: 15 * min(tries, 10)));
+    try {
+      await client.onSync.stream.first;
+    } catch (_) {
+      return;
+    }
   }
 }
 
@@ -265,7 +277,11 @@ Future<bool> _encrypt(Client client, String roomId) async {
   for (var tries = 1; ; tries++) {
     try {
       if (await _isEncrypted(client, roomId)) return true;
-      if (!await _setEncrypted(client, roomId, last: tries == 3)) return false;
+      if (!await _setEncrypted(client, roomId, last: tries == 3)) {
+        // It may refuse because it is about to do that by itself.
+        await Future<void>.delayed(const Duration(seconds: 2));
+        return await _isEncrypted(client, roomId);
+      }
       if (await _isEncrypted(client, roomId)) return true;
       if (tries == 3) return false;
     } catch (_) {

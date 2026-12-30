@@ -274,6 +274,21 @@ void main() {
       });
     }
 
+    testWidgets('and refuses it because it is doing that itself is trusted', (
+      tester,
+    ) async {
+      client.refuseLines[encrypt] = FakeMatrixClient.forbidden();
+      await make(tester);
+      await tester.pump(const Duration(seconds: 1));
+      client.state(_made, EventTypes.Encryption, {
+        'algorithm': 'm.megolm.v1.aes-sha2',
+      });
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(container.read(plainChatsProvider), isEmpty);
+      expect(container.read(selectedRoomIdProvider), _made);
+    });
+
     testWidgets('and only says that it has it now, neither', (tester) async {
       client.holdState = true;
       await make(tester);
@@ -386,6 +401,8 @@ void main() {
     expect(client.calls.where((call) => call == leave), hasLength(1));
     client.refuse.clear();
     await tester.pump(const Duration(seconds: 15));
+    client.synced();
+    await tester.pumpAndSettle(const Duration(seconds: 1));
     expect(client.calls.where((call) => call == leave), hasLength(2));
     expect(client.calls.last, 'forget $_made');
   });
@@ -447,6 +464,9 @@ void main() {
       'm.invited_member_count': 1,
     });
     await tester.pump(const Duration(seconds: 15));
+    client.synced();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 2));
     expect(client.calls, isNot(contains('leave $_made')));
     expect(container.read(plainChatsProvider), hasLength(1));
     expect(container.read(heldBackRoomsProvider), isEmpty);
