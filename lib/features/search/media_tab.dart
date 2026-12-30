@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../core/matrix/key_backup.dart';
 import '../../core/matrix/avatar_uri_provider.dart';
 import '../../core/providers/injected_providers.dart';
 import '../people/encryption_down.dart';
@@ -474,7 +475,7 @@ class _PhotoTileState extends ConsumerState<_PhotoTile> {
         await room?.getEventById(message.eventId);
     if (event == null) return null;
     return resolveAttachmentImage(
-      event,
+      await readableEvent(event),
       headers: ref.read(mediaRequestHeaders),
     );
   }

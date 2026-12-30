@@ -102,6 +102,20 @@ class HardlineClient extends Client {
           ..addAll(stored);
         _devicesReloaded = true;
       }
+      // The SDK asks for the members of one room after the other. That can take
+      // longer than what is timed below, which finds them loaded then.
+      for (final room in rooms.toList()) {
+        if (_closed) return false;
+        if (!room.encrypted || room.membership != Membership.join) continue;
+        try {
+          await room.requestParticipants([
+            Membership.join,
+            Membership.invite,
+          ], true);
+        } catch (error) {
+          debugPrint('Could not load the members of ${room.id}: $error');
+        }
+      }
       // Another try goes on with what the last one was still waiting for.
       userDeviceKeys[userID]?.outdated = true;
       await updateUserDeviceKeys().timeout(const Duration(minutes: 1));

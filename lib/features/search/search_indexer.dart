@@ -185,10 +185,7 @@ class SearchIndexer extends Notifier<IndexerState> {
           limit: backfillPerRoom,
         );
         await _apply(
-          [
-            for (final event in events)
-              isUntried(event) ? await _decrypt(event) : event,
-          ],
+          [for (final event in events) await readableEvent(event)],
           index,
           generation,
         );

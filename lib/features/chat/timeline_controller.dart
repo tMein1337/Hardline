@@ -605,12 +605,8 @@ class TimelineController extends ChangeNotifier {
     });
   }
 
-  /// [event] decrypted, if it was looked up before this app could.
-  Future<Event?> _readable(Event? event) async {
-    final encryption = client.encryption;
-    if (event == null || encryption == null || !isUntried(event)) return event;
-    return encryption.decryptRoomEvent(event);
-  }
+  static Future<Event?> _readable(Event? event) async =>
+      event == null ? null : readableEvent(event);
 
   /// Lets a failed lookup in [cache] be tried again, but not at once.
   ///
