@@ -34,6 +34,9 @@ class HardlineClient extends Client {
   /// the SDK has it after a sign-in.
   String? _halfPublished;
 
+  /// Whether [userDeviceKeys] is what the store had, see [_lookUpDevices].
+  bool _devicesReloaded = false;
+
   bool _closed = false;
 
   @override
@@ -86,17 +89,22 @@ class HardlineClient extends Client {
   /// Whose devices changed meanwhile was noted, but not looked up.
   Future<bool> _lookUpDevices() async {
     try {
-      // The SDK left them out at the start, unable to check them. Without
-      // them, it would forget which ones were verified or blocked.
-      final stored = await database.getUserDeviceKeys(this);
-      userDeviceKeys
-        ..clear()
-        ..addAll(stored);
-      // All of them: a change noted just now may not be stored yet.
-      for (final list in stored.values) {
-        list.outdated = true;
+      if (!_devicesReloaded) {
+        // The SDK left them out at the start, unable to check them. Without
+        // them, it would forget which ones were verified or blocked.
+        final stored = await database.getUserDeviceKeys(this);
+        // All of them: a change noted just now may not be stored yet.
+        for (final list in stored.values) {
+          list.outdated = true;
+        }
+        userDeviceKeys
+          ..clear()
+          ..addAll(stored);
+        _devicesReloaded = true;
       }
-      await updateUserDeviceKeys().timeout(const Duration(seconds: 30));
+      // Another try goes on with what the last one was still waiting for.
+      userDeviceKeys[userID]?.outdated = true;
+      await updateUserDeviceKeys().timeout(const Duration(minutes: 1));
     } catch (error) {
       debugPrint('Could not look up devices: $error');
     }
@@ -232,6 +240,7 @@ class HardlineClient extends Client {
     } finally {
       _late = null;
       _halfPublished = null;
+      _devicesReloaded = false;
     }
   }
 

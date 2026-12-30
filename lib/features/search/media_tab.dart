@@ -9,6 +9,7 @@ import 'package:matrix/matrix.dart';
 
 import '../../core/matrix/avatar_uri_provider.dart';
 import '../../core/providers/injected_providers.dart';
+import '../people/encryption_down.dart';
 import '../../theme/theme_context.dart';
 import '../activity/activity_navigation.dart';
 import '../chat/widgets/attachment_image.dart';
@@ -459,7 +460,7 @@ class _PhotoTile extends ConsumerStatefulWidget {
 }
 
 class _PhotoTileState extends ConsumerState<_PhotoTile> {
-  late final Future<ImageProvider?> _image = _load();
+  late Future<ImageProvider?> _image = _load();
 
   Future<ImageProvider?> _load() async {
     final message = widget.result.message;
@@ -482,6 +483,13 @@ class _PhotoTileState extends ConsumerState<_PhotoTile> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final message = widget.result.message;
+    // It could not be decrypted before.
+    ref.listen(encryptionDownProvider(message.roomId), (_, down) {
+      if (down) return;
+      setState(() {
+        _image = _load();
+      });
+    });
     return Hoverable(
       key: Key('media_photo_${message.eventId}'),
       // Deep: the tab lists messages from far back in the room.

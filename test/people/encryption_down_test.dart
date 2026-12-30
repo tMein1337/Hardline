@@ -109,15 +109,6 @@ void main() {
   String text(WidgetTester tester) =>
       tester.widget<TextField>(_field).controller!.text;
 
-  Event message(Map<String, Object?> content) => Event(
-    content: content,
-    type: EventTypes.Message,
-    eventId: r'$mine',
-    senderId: client.me,
-    originServerTs: DateTime(2026),
-    room: client.getRoomById(_room)!,
-  );
-
   testWidgets('Enter sends nothing and keeps the text', (tester) async {
     await pump(tester);
     expect(find.byKey(_card), findsOneWidget);
@@ -195,34 +186,27 @@ void main() {
     expect(find.byKey(_anyway), findsNothing);
   });
 
-  testWidgets('offers it for an edit, but not of a caption', (tester) async {
+  testWidgets('holds back an edit, and does not offer it', (tester) async {
     await pump(tester);
-    final targets = container.read(composerTargetsProvider.notifier);
-    targets.edit(message({'msgtype': 'm.text', 'body': 'old'}), text: 'old');
+    container
+        .read(composerTargetsProvider.notifier)
+        .edit(
+          Event(
+            content: {'msgtype': 'm.text', 'body': 'old'},
+            type: EventTypes.Message,
+            eventId: r'$mine',
+            senderId: client.me,
+            originServerTs: DateTime(2026),
+            room: client.getRoomById(_room)!,
+          ),
+          text: 'old',
+        );
     await tester.pumpAndSettle();
     await tester.enterText(_field, 'new');
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(sent, isEmpty);
     expect(text(tester), 'new');
-    await tester.tap(find.byKey(_anyway));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(_yes));
-    await tester.pumpAndSettle();
-    expect(sent, [('new', true)]);
-
-    targets.edit(
-      message({
-        'msgtype': 'm.image',
-        'body': 'old',
-        'filename': 'a.png',
-        'file': {'url': 'mxc://example.org/a'},
-      }),
-      text: 'old',
-    );
-    await tester.pumpAndSettle();
-    await tester.enterText(_field, 'new');
-    await tester.pumpAndSettle();
     expect(find.byKey(_anyway), findsNothing);
   });
 

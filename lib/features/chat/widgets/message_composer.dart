@@ -536,10 +536,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     final written = _controller.text;
     final sure = await confirmSendInTheClear(
       context,
-      _shortcodes.finish(
-        written,
-        before: target is EditTarget ? target.text : '',
-      ),
+      _shortcodes.finish(written),
     );
     if (!mounted) return;
     // Another window may have changed it meanwhile. Only what was shown goes.
@@ -554,17 +551,16 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   }
 
   /// Whether there is something the question of [_sendAnyway] can show in
-  /// full: text, and nothing else. The edit of a caption carries the file's
-  /// key as well.
+  /// full: text, and nothing else. Not an edit: other clients drop one in the
+  /// clear, and go on showing the old text.
   bool _mayGoInTheClear(ComposerTarget? target) =>
       !_sending &&
       !_starting &&
       !_awaitsFiles(target) &&
       _controller.text.trim().isNotEmpty &&
-      (target is EditTarget
-          ? !hasEditableCaption(target.event)
-          : ref.read(roomAttachmentsProvider(_scope)).isEmpty &&
-                ref.read(roomPollDraftProvider(_scope)) == null);
+      target is! EditTarget &&
+      ref.read(roomAttachmentsProvider(_scope)).isEmpty &&
+      ref.read(roomPollDraftProvider(_scope)) == null;
 
   /// Has the card above offer [_sendAnyway], or not. Once this frame is built:
   /// the card is built before the composer.
@@ -577,10 +573,6 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     });
   }
 
-  /// Runs [send], in the clear if that is what was confirmed.
-  Future<T> _through<T>(bool inTheClear, Future<T> Function() send) =>
-      inTheClear ? sendInTheClear(widget.roomId, send) : send();
-
   Future<void> _send({bool inTheClear = false}) async {
     final target = ref.read(composerTargetProvider(_scope));
     if (_sending || _starting || _awaitsFiles(target)) return;
@@ -590,12 +582,8 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     final attachments = ref.read(roomAttachmentsProvider(_scope));
 
     if (target is EditTarget) {
-      if (!inTheClear && _heldBack()) return;
-      await _sendEdit(
-        target,
-        _shortcodes.finish(text, before: target.text),
-        inTheClear: inTheClear,
-      );
+      if (_heldBack()) return;
+      await _sendEdit(target, _shortcodes.finish(text, before: target.text));
       return;
     }
 
@@ -636,15 +624,13 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
       }
 
       if (attachments.isEmpty) {
-        await _through(
-          inTheClear,
-          () => controller.send(
-            finished,
-            candidates: ref.read(mentionCandidatesProvider(widget.roomId)),
-            inReplyTo: inReplyTo,
-            threadRootId: widget.threadRootId,
-          ),
+        Future<void> send() => controller.send(
+          finished,
+          candidates: ref.read(mentionCandidatesProvider(widget.roomId)),
+          inReplyTo: inReplyTo,
+          threadRootId: widget.threadRootId,
         );
+        await (inTheClear ? sendInTheClear(widget.roomId, send) : send());
       } else {
         await _sendAttachments(controller, attachments, finished, inReplyTo);
       }
@@ -661,11 +647,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   /// act from editing it. An attachment loses its caption instead, since it
   /// is still there without one. Staged attachments stay in the tray for the
   /// next message — an edit can only change text.
-  Future<void> _sendEdit(
-    EditTarget target,
-    String text, {
-    bool inTheClear = false,
-  }) async {
+  Future<void> _sendEdit(EditTarget target, String text) async {
     // Clearing the target is what restores the stashed draft.
     ref.read(composerTargetsProvider.notifier).clear(_scope);
     unawaited(_typing?.stop());
@@ -673,17 +655,14 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     // Read now: a failure can come after the room was left.
     final notices = Notices.maybeOf(context);
     try {
-      final done = await _through(
-        inTheClear,
-        () => ref
-            .read(timelineControllerProvider(widget.roomId))
-            .edit(
-              target.event,
-              text,
-              currentText: target.text,
-              candidates: ref.read(mentionCandidatesProvider(widget.roomId)),
-            ),
-      );
+      final done = await ref
+          .read(timelineControllerProvider(widget.roomId))
+          .edit(
+            target.event,
+            text,
+            currentText: target.text,
+            candidates: ref.read(mentionCandidatesProvider(widget.roomId)),
+          );
       if (!done) notices?.failed(l10n.couldNotEditMessage);
     } finally {
       if (mounted) setState(() => _sending = false);

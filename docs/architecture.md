@@ -364,7 +364,7 @@ can start the encryption later.
 - **The interface asks first.** Every way to send or call has to ask
   `isHeldBack` (`people/starting_chats.dart`), which also says why nothing went
   out. Otherwise the message fails without a reason.
-- **"Send anyway" is for one text message.** `sendInTheClear`
+- **"Send anyway" is for one new text message.** `sendInTheClear`
   (`core/matrix/plain_sends.dart`) binds the consent to the room and the running
   send. The quote in front of a reply is taken out: the answered message was
   encrypted.
