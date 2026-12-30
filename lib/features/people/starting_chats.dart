@@ -188,7 +188,11 @@ class StartingChats extends Notifier<List<StartingChat>> {
   /// The chats an encrypted room was asked for, by person.
   final _sealed = <String, StartingChat>{};
 
-  /// The rooms made without encryption.
+  /// The ones of them nobody could be asked about: not asked again without
+  /// being told to.
+  final _unanswered = <String>{};
+
+  /// The rooms encryption was not asked for. The homeserver may have added it.
   final _plain = <String>{};
 
   /// Whose direct chat a room is, until a sync says so as well.
@@ -277,6 +281,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
     _waitedFor.clear();
     _closed.clear();
     _unsure.clear();
+    _unanswered.clear();
     _plain.clear();
     _sealed.clear();
     _invites.clear();
@@ -391,10 +396,16 @@ class StartingChats extends Notifier<List<StartingChat>> {
     }
     final unsure = _unsure.length;
     _unsure.removeWhere((roomId, _) => _isEncryptedHere(client, roomId));
+    _unanswered.removeWhere((roomId) => !_unsure.containsKey(roomId));
     if (_unsure.length != unsure) ref.notifyListeners();
     // Back in the list for as long as nobody is to write in the room.
     for (final MapEntry(key: roomId, value: chat) in _unsure.entries) {
       if (!_isIn(client, roomId) || _of(chat.userId) != null) continue;
+      // Their chat goes on in another room, and would come back at every sync.
+      if (_unanswered.contains(roomId) &&
+          _usable(client, client.getDirectChatFromUserId(chat.userId))) {
+        continue;
+      }
       final error = chat.error ?? TimeoutException(null);
       state = [chat._with(roomId: roomId, error: error), ...state];
     }
@@ -455,7 +466,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
       final there = _there(client, chat);
       if (there == null) continue;
       // Would only fail the same way, and hide that it did.
-      if (_unsure.containsKey(there)) continue;
+      if (_unanswered.contains(there)) continue;
       _put(chat._with(roomId: there, error: chat.error));
       unawaited(start(chat.userId));
     }
@@ -463,6 +474,9 @@ class StartingChats extends Notifier<List<StartingChat>> {
 
   /// The room for [chat] that we are in already, wherever it is from.
   String? _there(Client client, StartingChat chat) => [
+    // Not asked about yet, which only going on with it does.
+    if (_unsure.containsKey(chat.roomId) && !_unanswered.contains(chat.roomId))
+      chat.roomId,
     client.getDirectChatFromUserId(chat.userId),
     chat.roomId,
     for (final MapEntry(key: roomId, value: userId) in _invites.entries)
@@ -625,6 +639,12 @@ class StartingChats extends Notifier<List<StartingChat>> {
       (room.summary.mJoinedMemberCount ?? 0) +
       (room.summary.mInvitedMemberCount ?? 0);
 
+  /// Whether we are in the room, and know whether it is encrypted.
+  bool _usable(Client client, String? roomId) =>
+      roomId != null &&
+      _isIn(client, roomId) &&
+      (!_unsure.containsKey(roomId) || _isEncryptedHere(client, roomId));
+
   static bool _isIn(Client client, String roomId) =>
       client.getRoomById(roomId)?.membership == Membership.join;
 
@@ -724,7 +744,6 @@ class StartingChats extends Notifier<List<StartingChat>> {
   }) {
     final userId = asked.userId;
     if (!ref.mounted) return;
-    final encrypted = plain == null;
     if (plain != null) {
       _notePlain(
         session._me,
@@ -741,18 +760,18 @@ class StartingChats extends Notifier<List<StartingChat>> {
           : (left?.made, left?.unsure);
       if (made != null) {
         made[userId] = roomId;
-        if (encrypted) unsure?[roomId] = asked;
+        unsure?[roomId] = asked;
         return;
       }
       if (_gone(_session) || _session._me != session._me) return;
       session = _session;
     }
-    if (encrypted) {
+    // Found by the sync before this answer, it is open and was asked about.
+    if (!wasStarting(roomId)) {
       _unsure[roomId] = asked;
-      ref.notifyListeners();
-    } else {
-      _plain.add(roomId);
+      if (plain != null) _plain.add(roomId);
     }
+    ref.notifyListeners();
     // An answer given up on that came after all, beside the next one.
     if (_made[userId] case final other? when other != roomId) {
       _markClosed(session, userId, other);
@@ -817,30 +836,15 @@ class StartingChats extends Notifier<List<StartingChat>> {
   Future<void> _arrive(Client client, String userId, String roomId) async {
     final me = client.userID;
     await _until(client, () => _isIn(client, roomId), _kArrivalPatience);
-    // Not asked for encrypted, but the homeserver may do that by itself.
-    final plain = _plain.contains(roomId);
-    if (plain &&
-        (_isEncryptedHere(client, roomId) ||
-            !await _isEncrypted(
-              client,
-              roomId,
-              tries: 2,
-              patience: const Duration(seconds: 4),
-              otherwise: false,
-            ))) {
-      return;
-    }
-    // Known by now, so trying again does not take silence for a no.
-    if (plain) _plain.remove(roomId);
     // The room is there before its state is. Written in now, a message would
     // go out in the clear.
     if (!_isEncryptedHere(client, roomId)) {
       try {
+        // Also when it was not asked for: the homeserver may do it by itself.
         if (!await _isEncrypted(client, roomId)) {
           final wanted = _sealed.containsKey(userId) && _isOurs(client, roomId);
           if (!wanted || !await _encrypt(client, roomId)) {
             _unsure.remove(roomId);
-            _plain.add(roomId);
             _notePlain(
               me,
               roomId,
@@ -858,12 +862,13 @@ class StartingChats extends Notifier<List<StartingChat>> {
       } catch (_) {
         // Nor tried again by itself, which would go on without a pause.
         if (_of(userId) case final chat?) _unsure[roomId] = chat;
+        _unanswered.add(roomId);
         ref.notifyListeners();
         rethrow;
       }
     }
-    // Without a device there is nothing to learn.
-    if (!plain) await _learnKeys(client, userId);
+    // Without a device there is nothing to learn, unless that was a while ago.
+    if (!_plain.remove(roomId)) await _learnKeys(client, userId);
   }
 
   /// Notes that the room is not encrypted, which its chat then says.
@@ -897,27 +902,21 @@ class StartingChats extends Notifier<List<StartingChat>> {
   static bool _isEncryptedHere(Client client, String roomId) =>
       client.getRoomById(roomId)?.encrypted ?? false;
 
-  /// Whether the homeserver has the room encrypted, or [otherwise] when it does
-  /// not say.
-  static Future<bool> _isEncrypted(
-    Client client,
-    String roomId, {
-    int tries = 3,
-    Duration patience = _kAnswerPatience,
-    bool otherwise = true,
-  }) async {
-    for (var tried = 0; tried < tries; tried++) {
-      if (tried > 0) await Future<void>.delayed(const Duration(seconds: 2));
+  /// Whether the homeserver has the room encrypted. Assumed when it does not
+  /// say.
+  static Future<bool> _isEncrypted(Client client, String roomId) async {
+    for (var tries = 0; tries < 3; tries++) {
+      if (tries > 0) await Future<void>.delayed(const Duration(seconds: 2));
       try {
         await client
             .getRoomStateWithKey(roomId, EventTypes.Encryption, '')
-            .timeout(patience);
+            .timeout(_kAnswerPatience);
         return true;
       } on MatrixException catch (error) {
         if (error.error == MatrixError.M_NOT_FOUND) return false;
       } catch (_) {}
     }
-    return otherwise;
+    return true;
   }
 
   /// Files the room under direct messages, and waits for that to come back.

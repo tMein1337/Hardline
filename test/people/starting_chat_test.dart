@@ -491,16 +491,106 @@ void main() {
     expect(container.read(startingRoomsProvider), isEmpty);
   });
 
-  testWidgets('opens an unencrypted room when nobody says whether it is', (
-    tester,
-  ) async {
-    client.refuse['read'] = FakeMatrixClient.forbidden();
+  testWidgets('does not take silence for an unencrypted room', (tester) async {
+    // A homeserver that takes longer than anybody waits, then does not say.
+    client.readGate = Completer<void>();
     await pump(tester);
     unawaited(message(tester));
     await step(tester);
-    await tester.pump(const Duration(seconds: 2));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(seconds: 5));
+    }
+    expect(container.read(selectedRoomIdProvider), _id);
+    expect(container.read(startingRoomsProvider), contains(_made));
+    for (var i = 0; i < 25; i++) {
+      await tester.pump(const Duration(seconds: 5));
+    }
+    await step(tester);
+    expect(find.byKey(const Key('starting_chat_failed')), findsOneWidget);
+    // Not asked again at every sync, and held back all the while.
+    final asked = client.calls.where((call) => call.startsWith('read '));
+    final before = asked.length;
+    client.synced();
+    await step(tester);
+    expect(asked, hasLength(before));
+    await tester.tap(find.byKey(const Key('starting_chat_close')));
+    await step(tester);
+    expect(container.read(startingRoomsProvider), contains(_made));
+    // It answers again: not encrypted, so the chat opens and says so.
+    client.readGate!.complete();
+    unawaited(message(tester));
     await step(tester);
     expect(container.read(selectedRoomIdProvider), _made);
+    expect(container.read(startingRoomsProvider), isEmpty);
+    expect(find.byKey(const Key('plain_chat_note')), findsOneWidget);
+  });
+
+  testWidgets('waits for a slow homeserver to say it is not encrypted', (
+    tester,
+  ) async {
+    client.readGate = Completer<void>();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    await tester.pump(const Duration(seconds: 20));
+    expect(container.read(selectedRoomIdProvider), _id);
+    client.readGate!.complete();
+    await step(tester);
+    expect(container.read(selectedRoomIdProvider), _made);
+    expect(find.byKey(const Key('plain_chat_note')), findsOneWidget);
+  });
+
+  testWidgets('a late answer does not hold back a chat already open', (
+    tester,
+  ) async {
+    client.createGate = Completer<void>();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    await tester.pump(const Duration(seconds: 61));
+    await step(tester);
+    client
+        .addRoom(_made, creator: client.me, members: [_sofia])
+        .summary = RoomSummary.fromJson({
+      'm.joined_member_count': 1,
+      'm.invited_member_count': 1,
+      'm.heroes': [_sofia],
+    });
+    client.synced();
+    await step(tester);
+    expect(container.read(selectedRoomIdProvider), _made);
+    client
+      ..readGate = Completer<void>()
+      ..createGate!.complete();
+    await step(tester);
+    expect(client.created, hasLength(1));
+    expect(container.read(startingRoomsProvider), isEmpty);
+    client.readGate!.complete();
+    await step(tester);
+  });
+
+  testWidgets('asks about an unencrypted room that comes after Close', (
+    tester,
+  ) async {
+    client
+      ..arrivalGate = Completer<void>()
+      ..readGate = Completer<void>();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    await tester.pump(const Duration(seconds: 31));
+    await step(tester);
+    await tester.tap(find.byKey(const Key('starting_chat_close')));
+    await step(tester);
+    client.arrivalGate!.complete();
+    await step(tester);
+    expect(container.read(startingRoomsProvider), contains(_made));
+    client.readGate!.complete();
+    await step(tester);
+    expect(container.read(startingRoomsProvider), isEmpty);
+    expect(container.read(startingChatsProvider), isEmpty);
+    // Not opened, as it was closed.
+    expect(container.read(selectedRoomIdProvider), isNull);
   });
 
   for (final phone in [false, true]) {
