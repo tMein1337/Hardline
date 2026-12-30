@@ -304,6 +304,7 @@ class FakeMatrixClient extends Client {
       );
     }
     _request('read $roomId $eventType');
+    if (readGate case final gate?) await gate.future;
     if (eventType == EventTypes.RoomCreate) {
       if (unsyncedCreate[roomId] case final content?) return content;
     }
@@ -581,6 +582,9 @@ class FakeMatrixClient extends Client {
 
   /// Holds back the sync that says a room made here is encrypted.
   Completer<void>? encryptionGate;
+
+  /// Holds back the answers about a single state event until it completes.
+  Completer<void>? readGate;
 
   /// Whether the answer to `/createRoom` gets lost, though the room is made.
   bool loseCreated = false;
