@@ -454,10 +454,7 @@ void main() {
       'algorithm': 'm.megolm.v1.aes-sha2',
     });
     client.synced();
-    // Asks for devices Sofia does not have.
-    for (var i = 0; i < 4; i++) {
-      await tester.pump(const Duration(seconds: 2));
-    }
+    await step(tester);
     expect(container.read(selectedRoomIdProvider), _made);
     expect(find.byKey(const Key('plain_chat_note')), findsNothing);
   });
@@ -468,6 +465,8 @@ void main() {
     client.refuse['read'] = FakeMatrixClient.forbidden();
     await pump(tester);
     unawaited(message(tester));
+    await step(tester);
+    await tester.pump(const Duration(seconds: 2));
     await step(tester);
     expect(container.read(selectedRoomIdProvider), _made);
   });
