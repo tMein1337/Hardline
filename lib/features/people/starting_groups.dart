@@ -14,12 +14,12 @@ import '../../core/providers/matrix_tick_provider.dart';
 /// A group chat asked for: by which account, the rooms it was in before, and
 /// the id its marker carries under [kGroupRequestKey].
 ///
-/// Once the answer is [lost], only the marker tells its room.
+/// Some time after the answer was [lost], only the marker tells its room.
 typedef AskedGroup = ({
   String? account,
   Set<String> before,
   String request,
-  bool lost,
+  DateTime? lost,
 });
 
 /// Tells the room of a group chat whose answer was lost, or is not there yet.
@@ -32,7 +32,9 @@ bool _isFor(Room room, AskedGroup group) =>
 /// Whether [room] may be made for [group]: sync may bring it before the marker.
 bool _mayBeFor(Room room, AskedGroup group) =>
     _isFor(room, group) ||
-    !group.lost &&
+    (group.lost == null ||
+            DateTime.now().difference(group.lost!) <
+                const Duration(minutes: 1)) &&
         !room.isSpace &&
         !group.before.contains(room.id) &&
         group.account == room.client.userID &&
@@ -72,7 +74,7 @@ class StartingGroupsNotifier extends Notifier<StartingGroups> {
         for (var i = 0; i < 8; i++)
           _random.nextInt(0x10000).toRadixString(16).padLeft(4, '0'),
       ].join(),
-      lost: false,
+      lost: null,
     );
     _set(asked: [...state.asked, group]);
     return group;
@@ -96,7 +98,7 @@ class StartingGroupsNotifier extends Notifier<StartingGroups> {
           account: group.account,
           before: group.before,
           request: group.request,
-          lost: true,
+          lost: DateTime.now(),
         ),
       ],
     );

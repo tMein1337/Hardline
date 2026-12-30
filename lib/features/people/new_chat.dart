@@ -24,6 +24,7 @@ import '../settings/widgets/settings_dialog.dart';
 import '../spaces/space_summary.dart';
 import '../spaces/widgets/create_room_dialog.dart';
 import '../spaces/widgets/invite_people_dialog.dart';
+import '../voice/matrix_rtc_membership.dart';
 import 'people_picker.dart';
 import 'person_actions.dart';
 import 'plain_chat.dart';
@@ -169,6 +170,7 @@ createGroupChat(
   } catch (error) {
     if (error is MatrixException &&
         (_isRefusal(error) || error.error != MatrixError.M_UNKNOWN)) {
+      // It says that there is no room.
       starting.refused(asked);
     } else {
       // The room may be there all the same. This try has failed by then.
@@ -222,9 +224,13 @@ Future<void> _giveUp(
           EventTypes.Encrypted,
           EventTypes.Sticker,
           EventTypes.CallInvite,
-          EventTypes.GroupCallMember,
           PollEventContent.startType,
-        }.contains(room.lastEvent?.type);
+        }.contains(room.lastEvent?.type) ||
+        // Somebody is in a call there.
+        (room.states[kCallMemberEventType]?.values.any(
+              (member) => member.content.isNotEmpty,
+            ) ??
+            false);
   }
 
   var left = false;
@@ -241,7 +247,7 @@ Future<void> _giveUp(
       return;
     } catch (error) {
       debugPrint('Giving up the group chat $roomId failed: $error');
-      if (error is MatrixException) refusals++;
+      if (error is MatrixException && _isRefusal(error)) refusals++;
     }
     await Future<void>.delayed(Duration(seconds: 15 * min(tries, 10)));
     try {
@@ -252,13 +258,15 @@ Future<void> _giveUp(
   }
 }
 
-/// Whether the homeserver said no, rather than that something went wrong. Some
-/// have a code of their own for it.
-bool _isRefusal(MatrixException error) =>
-    error.error == MatrixError.M_FORBIDDEN ||
-    error.error == MatrixError.M_UNKNOWN &&
-        error.raw['errcode'] is String &&
-        error.raw['errcode'] != MatrixError.M_UNKNOWN.name;
+/// Whether the homeserver said no, rather than that something went wrong. It
+/// may have a code of its own for it.
+bool _isRefusal(MatrixException error) => switch (error.error) {
+  MatrixError.M_LIMIT_EXCEEDED || MatrixError.M_UNKNOWN_TOKEN => false,
+  MatrixError.M_UNKNOWN =>
+    error.raw['errcode'] is String &&
+        !const {'M_UNKNOWN', 'M_MISSING_TOKEN'}.contains(error.raw['errcode']),
+  _ => true,
+};
 
 /// What the homeserver says to [request], which may take it a while each time.
 Future<T> _answer<T>(Future<T> Function() request) =>
@@ -291,8 +299,8 @@ Future<bool> _encrypt(Client client, String roomId) async {
   }
 }
 
-/// False when the homeserver refuses. A code of its own may also stand for
-/// something passing, and only counts the [last] time.
+/// False when the homeserver refuses. Other codes may also stand for something
+/// passing, and only counts the [last] time.
 Future<bool> _setEncrypted(
   Client client,
   String roomId, {
