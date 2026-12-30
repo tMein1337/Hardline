@@ -83,6 +83,20 @@ void main() {
 
   Set<String> heldBack() => container.read(heldBackRoomsProvider);
 
+  /// A create request whose answer is lost and whose room is on its way until
+  /// the gate opens.
+  Future<Completer<void>> lose(WidgetTester tester, {String? space}) async {
+    final gate = client.arrivalGate = Completer<void>();
+    client.loseCreated = true;
+    await open(tester, space: space);
+    await create(tester);
+    await tester.pump(const Duration(seconds: 1));
+    client
+      ..loseCreated = false
+      ..arrivalGate = null;
+    return gate;
+  }
+
   testWidgets('a room made encrypted just opens', (tester) async {
     await open(tester);
     await create(tester);
@@ -255,14 +269,8 @@ void main() {
     tester,
   ) async {
     const second = '!created2:example.org';
-    final gate = client.arrivalGate = Completer<void>();
-    client.loseCreated = true;
-    await open(tester);
-    await create(tester);
-    await tester.pump(const Duration(seconds: 1));
-    client
-      ..loseCreated = false
-      ..arrivalGate = null;
+    client.limitsNewRooms = true;
+    final gate = await lose(tester);
     await create(tester);
     await tester.pump(const Duration(seconds: 10));
     await tester.pumpAndSettle();
@@ -308,20 +316,6 @@ void main() {
     expect(container.read(selectedRoomIdProvider), _made);
     expect(heldBack(), isEmpty);
   });
-
-  /// A create request whose answer is lost and whose room is on its way until
-  /// the gate opens.
-  Future<Completer<void>> lose(WidgetTester tester) async {
-    final gate = client.arrivalGate = Completer<void>();
-    client.loseCreated = true;
-    await open(tester);
-    await create(tester);
-    await tester.pump(const Duration(seconds: 1));
-    client
-      ..loseCreated = false
-      ..arrivalGate = null;
-    return gate;
-  }
 
   testWidgets('a lost room is not taken for one asked for differently', (
     tester,
@@ -387,5 +381,32 @@ void main() {
     client.synced();
     await tester.pump(const Duration(seconds: 3));
     expect(container.read(plainChatsProvider), isEmpty);
+  });
+
+  testWidgets('of two rooms, the space gets the one asked for last', (
+    tester,
+  ) async {
+    const second = '!created2:example.org';
+    final gate = await lose(tester, space: _space);
+    gate.complete();
+    await tester.pump(const Duration(seconds: 1));
+    client
+      ..dropsEncryption = true
+      ..refuse['read'] = Exception('502')
+      ..refuse['leave'] = Exception('502');
+    await tester.enterText(find.byType(TextField).first, 'Raid 2');
+    await create(tester);
+    await waitOut(tester);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    client.refuse.clear();
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(seconds: 30));
+      client.synced();
+      await tester.pump(const Duration(seconds: 3));
+    }
+    expect(client.calls, contains('leave $_made'));
+    final added = client.calls.where((call) => call.contains('m.space.child'));
+    expect(added, ['state $_space m.space.child $second']);
   });
 }

@@ -110,22 +110,19 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
   bool _busy = false;
   String? _error;
 
-  /// The rooms made so far, by what was asked for: by an earlier press whose
-  /// next step failed, or by one whose answer got lost, once sync brought it.
-  ///
-  /// Create stays on offer after a failure, and pressing it again must retry
-  /// only the step that failed: making the room a second time would leave two
-  /// rooms of the same name, one of them outside the space.
+  /// The rooms whose answer got lost, once sync has brought them, by what was
+  /// asked for.
   final _made = <_Form, String>{};
 
-  /// Those whose answer got lost and that are not here yet.
+  /// The same for those that are not here yet.
   final _lost = <_Form, Completer<String?>>{};
 
-  /// Whether the homeserver has answered with a room.
-  bool _answered = false;
-
-  /// The room this ended with. Any other is left again.
-  String? _done;
+  /// The room to go on with. Any other is left again.
+  ///
+  /// Create stays on offer when a step after making it failed, and pressing it
+  /// again must retry only that step: making the room a second time would leave
+  /// two rooms of the same name, one of them outside the space.
+  String? _kept;
 
   /// The rooms known to be encrypted or not, and those in the space.
   final _settled = <String>{};
@@ -152,7 +149,7 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
 
   /// Whether what the form describes can still change: not while a request
   /// runs, and not once the room exists, where an edit would be ignored.
-  bool get _locked => _busy || _answered;
+  bool get _locked => _busy || _kept != null;
 
   Future<void> _create() async {
     final name = _name.text.trim();
@@ -223,8 +220,10 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
       // For when nobody presses Create again.
       Future<void> finishLater(String roomId) =>
           settleLater(client, roomId, () async {
+            bool surplus() => _kept != null && _kept != roomId;
+            if (surplus()) return true;
             if (!_settled.contains(roomId)) await settle(roomId);
-            if (_inSpace.contains(roomId)) return true;
+            if (surplus() || _inSpace.contains(roomId)) return true;
             // It may still be left for another one.
             if (mounted) return false;
             try {
@@ -240,7 +239,7 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
 
       final form = _form;
       Future<void> arrivedLate(String roomId) async {
-        if (_done != null || _made.containsKey(form)) {
+        if (_kept != null || _made.containsKey(form)) {
           return giveUpRoom(client, roomId, settle);
         }
         _made[form] = roomId;
@@ -284,15 +283,12 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
         // Closed meanwhile.
         if (arrived == null && !mounted) return;
       }
-      var roomId = _made[form];
-      if (roomId == null) {
-        roomId = await make();
-        // An earlier one may have come in the meantime.
-        final other = _made[form];
-        _made[form] = roomId;
-        _answered = true;
-        if (other != null) unawaited(giveUpRoom(client, other, settle));
+      final roomId = _kept ?? _made[form] ?? await make();
+      _kept = roomId;
+      for (final other in _made.values) {
+        if (other != roomId) unawaited(giveUpRoom(client, other, settle));
       }
+      _made.clear();
 
       // The homeserver may have left the encryption out without a word. Before
       // anybody can find the room.
@@ -310,11 +306,6 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
       // its own: the room exists either way, so a failure here is reported
       // without pretending the whole thing did not happen.
       if (!_inSpace.contains(roomId)) await addToSpace(roomId);
-
-      _done = roomId;
-      for (final other in _made.values) {
-        if (other != roomId) unawaited(giveUpRoom(client, other, settle));
-      }
 
       if (!mounted) return;
       Navigator.of(context).pop();

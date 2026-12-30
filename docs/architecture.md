@@ -244,7 +244,8 @@ Other clients show a normal private room.
 "Create a room" checks the encryption the same way
 (`people/new_room_encryption.dart`), but keeps the room if the homeserver does
 not say: trying again goes on with it, and Hardline keeps asking after the
-dialog is closed.
+dialog is closed. A room that is not settled when Hardline quits is an ordinary
+one after the restart.
 
 A voice message recorded while a chat is held back is only sent when somebody
 presses send, even if it reaches its time limit.

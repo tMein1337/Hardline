@@ -124,9 +124,13 @@ Future<void> giveUpRoom(
   String roomId,
   Future<bool> Function(String roomId) encrypt,
 ) async {
-  bool used() {
+  Future<bool> used() async {
     final room = client.getRoomById(roomId);
     if (room == null) return false;
+    // Only stands in for the newest message until that is known.
+    if (room.lastEvent?.type == EventTypes.refreshingLastEvent) {
+      await room.refreshLastEvent();
+    }
     final people =
         (room.summary.mJoinedMemberCount ?? 0) +
         (room.summary.mInvitedMemberCount ?? 0);
@@ -144,7 +148,7 @@ Future<void> giveUpRoom(
   var refusals = 0;
   for (var tries = 1; refusals < 10; tries++) {
     try {
-      if (!left && used()) {
+      if (!left && await used()) {
         await encrypt(roomId);
         return;
       }

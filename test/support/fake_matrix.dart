@@ -580,6 +580,10 @@ class FakeMatrixClient extends Client {
   /// Whether a room asked for with encryption is not made at all.
   bool refusesEncryptedRooms = false;
 
+  /// Whether sync gives only a part of the timeline of a room made here. The
+  /// rest has nothing in it.
+  bool limitsNewRooms = false;
+
   /// Holds back `/createRoom` until it completes.
   Completer<void>? createGate;
 
@@ -594,6 +598,25 @@ class FakeMatrixClient extends Client {
 
   /// Whether the answer to `/createRoom` gets lost, though the room is made.
   bool loseCreated = false;
+
+  @override
+  Future<GetRoomEventsResponse> getRoomEvents(
+    String roomId,
+    Direction dir, {
+    String? from,
+    String? to,
+    int? limit,
+    String? filter,
+  }) async => limitsNewRooms
+      ? GetRoomEventsResponse(chunk: const [], start: 'start')
+      : super.getRoomEvents(
+          roomId,
+          dir,
+          from: from,
+          to: to,
+          limit: limit,
+          filter: filter,
+        );
 
   /// Makes the room and brings it down sync with the state it was asked for.
   @override
@@ -638,6 +661,18 @@ class FakeMatrixClient extends Client {
           'room_version': '10',
           ...creationContent,
         });
+      }
+      if (limitsNewRooms) {
+        // As the SDK does when it was not given the whole timeline.
+        final room = getRoomById(id)!;
+        room.lastEvent = Event(
+          type: EventTypes.refreshingLastEvent,
+          content: const {},
+          room: room,
+          eventId: 'refreshing',
+          senderId: me,
+          originServerTs: DateTime(2026),
+        );
       }
       for (final event in initialState ?? const <StateEvent>[]) {
         if (dropsEncryption && event.type == EventTypes.Encryption) continue;
