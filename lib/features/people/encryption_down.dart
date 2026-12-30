@@ -49,32 +49,42 @@ bool isEncryptionDown(
   return true;
 }
 
+/// What went wrong with "Try again".
+enum RetryFailure {
+  library,
+
+  /// Loaded, but the homeserver could not be asked for what it takes.
+  server,
+}
+
 /// "Try again": loads the library once more, and starts the encryption of the
 /// open account.
-class EncryptionRetry extends Notifier<({bool busy, bool failed})> {
+class EncryptionRetry extends Notifier<({bool busy, RetryFailure? failure})> {
   @override
-  ({bool busy, bool failed}) build() => (busy: false, failed: false);
+  ({bool busy, RetryFailure? failure}) build() => (busy: false, failure: null);
 
   Future<void> run() async {
     if (state.busy) return;
-    state = (busy: true, failed: state.failed);
-    var works = false;
+    state = (busy: true, failure: state.failure);
+    RetryFailure? failure = RetryFailure.library;
     try {
       if (await retryEncryption()) {
         ref.read(encryptionLoadedLaterProvider.notifier).set();
         final client = ref.read(clientProvider);
-        works = client is HardlineClient && await client.startEncryption();
+        failure = client is HardlineClient && await client.startEncryption()
+            ? null
+            : RetryFailure.server;
       }
     } catch (error) {
       debugPrint('Could not load the encryption again: $error');
     }
-    state = (busy: false, failed: !works);
-    if (works) ref.read(matrixTickProvider.notifier).bump();
+    state = (busy: false, failure: failure);
+    if (failure == null) ref.read(matrixTickProvider.notifier).bump();
   }
 }
 
 final encryptionRetryProvider =
-    NotifierProvider<EncryptionRetry, ({bool busy, bool failed})>(
+    NotifierProvider<EncryptionRetry, ({bool busy, RetryFailure? failure})>(
       EncryptionRetry.new,
     );
 
@@ -167,8 +177,10 @@ class EncryptionDownCard extends ConsumerWidget {
                                 style: context.text.username,
                               ),
                               Text(
-                                retry.failed && !retry.busy
-                                    ? (kIsWeb
+                                retry.failure != null && !retry.busy
+                                    ? (kIsWeb ||
+                                              retry.failure ==
+                                                  RetryFailure.server
                                           ? l10n.encryptionDownConnection
                                           : l10n.encryptionDownReinstall)
                                     : sendAnyway != null

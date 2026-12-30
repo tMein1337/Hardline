@@ -1338,12 +1338,12 @@ class TimelineController extends ChangeNotifier {
   }
 
   /// Decrypts what [window] could not read before the keys of [sessions]
-  /// came.
-  Future<void> _decryptIn(Timeline window, Set<String> sessions) async {
-    if (sessions.isEmpty) return;
+  /// came, or everything if that is null.
+  Future<void> _decryptIn(Timeline window, Set<String>? sessions) async {
+    if (sessions != null && sessions.isEmpty) return;
     final changed = await _decryptEvents(
       window,
-      (event) => sessions.contains(event.content['session_id']),
+      (event) => sessions?.contains(event.content['session_id']) ?? true,
     );
     if (!changed || _disposed || !identical(window, _window)) return;
     _rebuildItems();
@@ -1440,8 +1440,7 @@ class TimelineController extends ChangeNotifier {
       if (identical(timeline, _live)) {
         await _unlock(timeline, _lockedIn(timeline));
       } else {
-        // Not stored, as in [_decryptIn].
-        await _decryptEvents(timeline, (_) => true);
+        await _decryptIn(timeline, null);
         _requestKeys(_lockedIn(timeline));
       }
       if (_disposed) return;

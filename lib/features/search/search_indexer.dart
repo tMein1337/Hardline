@@ -153,9 +153,17 @@ class SearchIndexer extends Notifier<IndexerState> {
       ..add(client.onHistoryEvent.stream.listen(queue));
     if (client case final HardlineClient client) {
       _subscriptions.add(
-        client.onEncryptionStarted.listen(
-          (_) => unawaited(_backfill(client, index, generation)),
-        ),
+        client.onEncryptionStarted.listen((_) {
+          unawaited(_backfill(client, index, generation));
+          // Their keys may have been there all along.
+          for (final MapEntry(key: id, value: history) in _histories.entries) {
+            final room = client.getRoomById(id);
+            if (room == null) continue;
+            for (final session in history.waiting.keys.toList()) {
+              unawaited(_keyArrived(room, history, session, index, generation));
+            }
+          }
+        }),
       );
     }
     await _backfill(client, index, generation);

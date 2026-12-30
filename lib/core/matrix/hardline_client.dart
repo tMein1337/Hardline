@@ -50,8 +50,8 @@ class HardlineClient extends Client {
   Future<bool>? _starting;
 
   /// Starts the encryption of a session that was opened without, once the
-  /// library is there. False when that did not work, and nothing has changed
-  /// then.
+  /// library is there. False when that did not work: nothing is encrypted or
+  /// read then, as before.
   Future<bool> startEncryption() =>
       _starting ??= _start().whenComplete(() => _starting = null);
 
@@ -126,37 +126,59 @@ class HardlineClient extends Client {
   /// The encryption with the account of this device. Null when that failed.
   Future<Encryption?> _loadAccount(bool Function() gone) async {
     final started = Encryption(client: this);
-    String? account;
     try {
       final stored = await database.getClient(clientName);
-      account = stored?['olm_account'] as String?;
-      // Makes an account and publishes it when there is none yet. Throws
-      // while the library is not there.
-      await started.init(account ?? _halfPublished);
+      var account = stored?['olm_account'] as String?;
       if (account == null) {
-        if (_halfPublished != null &&
-            !await started.olmManager.uploadKeys(
-              uploadDeviceKeys: true,
-              updateDatabase: false,
-            )) {
-          throw StateError('The keys were not accepted');
-        }
-        final pickled = started.pickledOlmAccount;
+        account = await _publishAccount(started);
         // Published, so it must not get lost.
-        if (pickled != null && (_closed || !gone())) {
-          await database.updateClientKeys(pickled);
+        if (_closed || !gone()) {
+          await database.updateClientKeys(account);
           _halfPublished = null;
         }
       }
+      // Throws while the library is not there.
+      await started.init(account);
       if (!gone() && started.enabled) return started;
     } catch (error) {
       debugPrint('Could not start the encryption: $error');
-      if (account == null && !gone()) {
-        _halfPublished = started.pickledOlmAccount ?? _halfPublished;
-      }
     }
     await started.dispose();
     return null;
+  }
+
+  /// Makes an account for this device, or takes [_halfPublished], and
+  /// publishes its keys.
+  Future<String> _publishAccount(Encryption started) async {
+    final manager = started.olmManager;
+    final (user, device) = (userID!, deviceID!);
+    Object? failure;
+    try {
+      // Publishes a new one by itself.
+      await manager.init(olmAccount: _halfPublished, deviceId: device);
+      if (_halfPublished != null &&
+          !await manager.uploadKeys(
+            uploadDeviceKeys: true,
+            updateDatabase: false,
+          )) {
+        failure = StateError('The keys were not accepted');
+      }
+    } catch (error) {
+      failure = error;
+    }
+    final account = manager.pickledOlmAccount;
+    if (account == null) throw failure ?? StateError('No account');
+    if (failure != null) {
+      _halfPublished = account;
+      // The SDK goes by a count, which is off when the server has keys left
+      // from an earlier account.
+      final published = (await queryKeys({user: []})).deviceKeys?[user];
+      if (published?[device]?.keys['ed25519:$device'] !=
+          started.fingerprintKey) {
+        throw failure;
+      }
+    }
+    return account;
   }
 
   /// Not without the library. No signature can be checked then, and the SDK

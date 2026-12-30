@@ -180,7 +180,6 @@ void main() {
       await client.updateUserDeviceKeys(additionalUsers: {_alice});
       final api = FakeMatrixApi.currentApi!.api['POST']!;
       final query = api['/client/v3/keys/query']!;
-      final upload = api['/client/v3/keys/upload']!;
       // One of hers was blocked before.
       final known = (await client.queryKeys({_alice: []})).deviceKeys![_alice]!;
       final MapEntry(key: blocked, value: device) = known.entries.first;
@@ -217,9 +216,26 @@ void main() {
       Object? second;
       api['/client/v3/keys/upload'] = (request) {
         second ??= identity(request);
-        return upload(request);
+        // Keys left from an earlier account count as well.
+        return {
+          'one_time_key_counts': {'signed_curve25519': 1000},
+        };
       };
-      api['/client/v3/keys/query'] = (_) => throw const SocketException('gone');
+      var asked = 0;
+      api['/client/v3/keys/query'] = (_) => asked++ == 0
+          ? {
+              'device_keys': {
+                client.userID: {
+                  client.deviceID: {
+                    'user_id': client.userID,
+                    'device_id': client.deviceID,
+                    'algorithms': <String>[],
+                    'keys': second,
+                  },
+                },
+              },
+            }
+          : throw const SocketException('gone');
       expect(await client.startEncryption(), isFalse);
       expect(second, first);
       expect(await account(), isNotNull);
