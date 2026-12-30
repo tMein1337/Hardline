@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
 import '../../theme/theme_context.dart';
+import '../chat/composer_focus.dart';
 import '../chat/chat_prefs.dart';
 import '../chat/message_drafts.dart';
 import '../chat/widgets/composer_card.dart';
@@ -250,24 +251,32 @@ class _ComposerState extends ConsumerState<_Composer> {
     super.initState();
     // For [dispose], which may not use `ref` any more.
     _starting = ref.read(startingChatsProvider.notifier);
-    _focus.addListener(
-      () => _starting.typingIn(
+    _focus.addListener(() {
+      // Held down since before.
+      _heldEnter =
+          _focus.hasFocus &&
+          HardwareKeyboard.instance.logicalKeysPressed.any(_enters.contains);
+      _starting.typingIn(
         widget.chat.id,
         cursor: _focus.hasFocus ? () => _text.selection : null,
-      ),
-    );
+      );
+    });
     _starting.addField(widget.chat.id, _takeFocus);
     if (!_starting.takesFocus(widget.chat.id)) return;
     _starting.focusTaken(widget.chat.id);
     _takeFocus();
   }
 
-  void _takeFocus() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      // Not on a phone, where the keyboard would come up unasked.
-      if (!mounted || isPhoneLayout(context)) return;
-      if (ModalRoute.isCurrentOf(context) ?? true) _focus.requestFocus();
-    });
+  void _takeFocus({bool now = false}) {
+    if (!now) {
+      WidgetsBinding.instance
+        ..addPostFrameCallback((_) => _takeFocus(now: true))
+        ..ensureVisualUpdate();
+      return;
+    }
+    // Not on a phone, where the keyboard would come up unasked.
+    if (!mounted || isPhoneLayout(context)) return;
+    if (ModalRoute.isCurrentOf(context) ?? true) _focus.requestFocus();
   }
 
   @override
@@ -279,8 +288,36 @@ class _ComposerState extends ConsumerState<_Composer> {
     super.dispose();
   }
 
+  /// The [ComposerFocus.returnedAt] since when a key was pressed here.
+  DateTime? _pressedSince;
+
+  /// Whether an Enter is down that may be held since before coming back, see
+  /// the chat's own composer. Here it only ever makes new lines.
+  bool _heldEnter = false;
+  static final _enters = {
+    LogicalKeyboardKey.enter,
+    LogicalKeyboardKey.numpadEnter,
+  };
+
   /// The keys that send in the chat's own composer do nothing yet.
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event is KeyDownEvent &&
+        !event.synthesized &&
+        !modifierKeys.contains(event.logicalKey)) {
+      final returnedAt = ref.read(composerFocusProvider.notifier).returnedAt;
+      _heldEnter =
+          _enters.contains(event.logicalKey) &&
+          !HardwareKeyboard.instance.isShiftPressed &&
+          returnedAt != null &&
+          returnedAt != _pressedSince &&
+          DateTime.now().difference(returnedAt) <
+              const Duration(milliseconds: 1200);
+      _pressedSince = returnedAt;
+    }
+    if (_heldEnter && _enters.contains(event.logicalKey)) {
+      if (event is KeyUpEvent) _heldEnter = false;
+      return KeyEventResult.handled;
+    }
     if (event is KeyUpEvent || event.logicalKey != LogicalKeyboardKey.enter) {
       return KeyEventResult.ignored;
     }

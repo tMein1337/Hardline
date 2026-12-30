@@ -264,18 +264,19 @@ class SplitPaneScope extends InheritedWidget {
 /// search and the media tab are about. Null for a chat that is still being
 /// made: there is no room yet for them to be about.
 final activeRoomIdProvider = Provider<String?>((ref) {
-  final roomId = _activeId(ref);
+  final roomId = ref.watch(activeChatIdProvider);
   return isStartingChat(roomId) ? null : roomId;
 });
 
-String? _activeId(Ref ref) {
+/// The same, with the stand-in id of a chat still being made.
+final activeChatIdProvider = Provider<String?>((ref) {
   final split = ref.watch(splitViewProvider);
   // The phone layout shows one chat; a split left from a wider window is
   // not on screen there.
   final phone = ref.watch(phoneLayoutActiveProvider);
   if (!phone && split.isOpen && split.secondFocused) return split.roomId;
   return ref.watch(selectedRoomIdProvider);
-}
+});
 
 /// Every room on screen in the main window right now: one or two. Chat
 /// windows have their own (`roomsInFrontProvider` in `chat_windows.dart`).

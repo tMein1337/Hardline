@@ -129,7 +129,9 @@ void _run(BuildContext context, WidgetRef ref, SearchAction action) {
       ref.read(startingChatsProvider.notifier).focusOpened(chat.id);
       return;
     }
-    ref.read(composerFocusProvider.notifier).request(roomId, typing);
+    ref
+        .read(composerFocusProvider.notifier)
+        .request(roomId, unless: () => typing.movedOn);
   }
 
   switch (action) {

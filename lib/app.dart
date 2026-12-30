@@ -14,6 +14,7 @@ import 'features/phone/browser_safe_area.dart';
 import 'features/settings/sync/settings_sync.dart';
 import 'features/shell/chat_window_views.dart';
 import 'features/shell/chat_windows.dart';
+import 'features/shell/window_return.dart';
 import 'features/settings/system/system_prefs.dart';
 import 'features/settings/system/window_geometry.dart';
 import 'l10n/l10n.dart';
@@ -50,6 +51,7 @@ class HardlineApp extends ConsumerWidget {
     if (!ref.watch(isAccountWindowProvider)) ref.watch(trayEffectsProvider);
     ref.watch(windowTitleEffectsProvider);
     ref.watch(windowGeometryEffectsProvider);
+    ref.watch(windowReturnProvider);
     if (kIsWeb) {
       ref.watch(removedSettingsReloadProvider);
       ref.watch(browserSessionEffectsProvider);

@@ -139,6 +139,10 @@ void main() {
 
     test('labels', () {
       expect(pushToTalkKeyLabel(0x56), 'V');
+      expect(pushToTalkTypes(0x56), isTrue);
+      expect(pushToTalkTypes(0x7C), isFalse);
+      expect(pushToTalkTypes(0xA0), isFalse);
+      expect(pushToTalkTypes(PushToTalkMouse.back), isFalse);
       expect(pushToTalkKeyLabel(0x7C), 'F13');
       expect(pushToTalkKeyLabel(0xA0), 'Left Shift');
       expect(pushToTalkKeyLabel(PushToTalkMouse.back), 'Mouse button 4');

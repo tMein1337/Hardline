@@ -53,6 +53,15 @@ class ComposerTargets extends Notifier<Map<String, ComposerTarget>> {
   void edit(Event original, {required String text, String? scope}) =>
       _set(scope ?? original.roomId!, EditTarget(original, text: text));
 
+  /// The message last given up by [giveUp].
+  String? givenUp;
+
+  /// As somebody does by hand; [clear] also follows a send.
+  void giveUp(String roomId) {
+    givenUp = state[roomId]?.event.eventId;
+    clear(roomId);
+  }
+
   void clear(String roomId) {
     if (!state.containsKey(roomId)) return;
     state = {...state}..remove(roomId);

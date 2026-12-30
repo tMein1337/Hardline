@@ -16,7 +16,12 @@ import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/people/starting_chats.dart';
 import 'package:hardline/features/chat/message_drafts.dart';
 import 'package:hardline/features/activity/activity_navigation.dart';
+import 'package:hardline/features/chat/attachments/attachment_limits.dart';
+import 'package:hardline/features/chat/chat_prefs.dart';
 import 'package:hardline/features/chat/composer_focus.dart';
+import 'package:hardline/features/chat/widgets/composer_card.dart';
+import 'package:hardline/features/chat/composer_target.dart';
+import 'package:hardline/features/chat/jump_answer.dart';
 import 'package:hardline/features/chat/widgets/message_composer.dart';
 import 'package:hardline/features/chat/widgets/empty_chat_view.dart';
 import 'package:hardline/features/common/context_card.dart';
@@ -38,8 +43,10 @@ import 'package:hardline/features/shell/floating/space_order.dart';
 import 'package:hardline/features/shell/room_navigation.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
 import 'package:hardline/features/shell/split_view.dart';
+import 'package:hardline/features/shell/window_return.dart';
 import 'package:hardline/features/spaces/space_summary.dart';
 import 'package:hardline/features/shell/floating/fill_cards.dart';
+import 'package:hardline/features/shell/floating/first_start_tour.dart';
 import 'package:hardline/features/voice/call_controller_provider.dart';
 import 'package:hardline/features/voice/livekit_call_controller.dart';
 import 'package:hardline/features/voice/speaking_participants.dart';
@@ -315,6 +322,7 @@ void main() {
       LiveKitCallController? call,
       List<Room> live = const [],
       double textScale = kDefaultTextScale,
+      Future<int?>? uploadLimit,
     }) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
@@ -332,6 +340,8 @@ void main() {
           overrides: [
             prefsProvider.overrideWithValue(prefs),
             clientProvider.overrideWithValue(client),
+            if (uploadLimit != null)
+              maxUploadSizeProvider.overrideWith((_) => uploadLimit),
             callControllerProvider.overrideWith((ref) {
               if (call != null) return call;
               final log = _JoinLog(client, ref);
@@ -879,6 +889,690 @@ void main() {
         openRoomIn(container, _inSpace);
         await tester.pumpAndSettle();
         expect(caretIn(tester, _inSpace), isFalse);
+      });
+
+      group('and so does coming back to the window', () {
+        void leave(WidgetTester tester) => tester.binding
+            .handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+
+        void comeBack(WidgetTester tester) => tester.binding
+            .handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+
+        Future<ProviderContainer> startAway(WidgetTester tester) async {
+          final container = await start(tester);
+          final sub = container.listen(windowReturnProvider, (_, _) {});
+          addTearDown(sub.close);
+          addTearDown(() => comeBack(tester));
+          return container;
+        }
+
+        // The default in tests is a phone, whose keyboard would come up.
+        final desktop = TargetPlatformVariant.desktop();
+
+        testWidgets('with a chat open', (tester) async {
+          await startAway(tester);
+          expect(caretIn(tester, _loose), isFalse);
+          leave(tester);
+          await tester.pumpAndSettle();
+          expect(caretIn(tester, _loose), isFalse);
+          comeBack(tester);
+          await tester.pumpAndSettle();
+          expect(caretIn(tester, _loose), isTrue);
+        }, variant: desktop);
+
+        testWidgets('with a direct chat still being made', (tester) async {
+          const newcomer = '@nora:example.org';
+          client.member(_loose, newcomer, displayName: 'Nora');
+          final made = client.createGate = Completer<void>();
+          final container = await startAway(tester);
+          Future<void> settle() async {
+            for (var i = 0; i < 3; i++) {
+              await tester.pump(const Duration(milliseconds: 400));
+            }
+          }
+
+          unawaited(
+            container.read(startingChatsProvider.notifier).start(newcomer),
+          );
+          openRoomIn(container, startingChatId(newcomer));
+          await settle();
+          FocusNode early() => tester
+              .widget<TextField>(find.byKey(const Key('starting_chat_field')))
+              .focusNode!;
+          expect(early().hasPrimaryFocus, isFalse);
+          leave(tester);
+          comeBack(tester);
+          await settle();
+          expect(early().hasPrimaryFocus, isTrue);
+          // An Enter still held makes no new lines, one pressed later does.
+          await container
+              .read(chatPrefsProvider.notifier)
+              .update((p) => p.copyWith(ctrlEnterSends: true));
+          bool handled(KeyEvent event) =>
+              early().ancestors
+                  .firstWhere((node) => node.onKeyEvent != null)
+                  .onKeyEvent!(early(), event) ==
+              KeyEventResult.handled;
+          const down = KeyDownEvent(
+            physicalKey: PhysicalKeyboardKey.enter,
+            logicalKey: LogicalKeyboardKey.enter,
+            timeStamp: Duration.zero,
+          );
+          expect(handled(down), isTrue);
+          expect(
+            handled(
+              const KeyRepeatEvent(
+                physicalKey: PhysicalKeyboardKey.enter,
+                logicalKey: LogicalKeyboardKey.enter,
+                timeStamp: Duration.zero,
+              ),
+            ),
+            isTrue,
+          );
+          handled(
+            const KeyUpEvent(
+              physicalKey: PhysicalKeyboardKey.enter,
+              logicalKey: LogicalKeyboardKey.enter,
+              timeStamp: Duration.zero,
+            ),
+          );
+          expect(handled(down), isFalse);
+          // Its room is there just as somebody comes back.
+          early().unfocus();
+          await settle();
+          leave(tester);
+          comeBack(tester);
+          made.complete();
+          await tester.pumpAndSettle();
+          expect(caretIn(tester, '!created1:example.org'), isTrue);
+        }, variant: desktop);
+
+        testWidgets('not in an edit where such a chat ends up', (tester) async {
+          const newcomer = '@nora:example.org';
+          const newDm = '!created1:example.org';
+          client.member(_loose, newcomer, displayName: 'Nora');
+          final made = client.createGate = Completer<void>();
+          final container = await startAway(tester);
+          unawaited(
+            container.read(startingChatsProvider.notifier).start(newcomer),
+          );
+          openRoomIn(container, startingChatId(newcomer));
+          Future<void> settle() async {
+            for (var i = 0; i < 3; i++) {
+              await tester.pump(const Duration(milliseconds: 400));
+            }
+          }
+
+          await settle();
+          // Held down since before the field got the caret.
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+          final early = tester
+              .widget<TextField>(find.byKey(const Key('starting_chat_field')))
+              .focusNode!;
+          early.requestFocus();
+          await settle();
+          final keys = early.ancestors.firstWhere((n) => n.onKeyEvent != null);
+          expect(
+            keys.onKeyEvent!(
+              early,
+              const KeyRepeatEvent(
+                physicalKey: PhysicalKeyboardKey.enter,
+                logicalKey: LogicalKeyboardKey.enter,
+                timeStamp: Duration.zero,
+              ),
+            ),
+            KeyEventResult.handled,
+          );
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+          early.unfocus();
+          await settle();
+          leave(tester);
+          made.complete();
+          await tester.pumpAndSettle();
+          expect(container.read(selectedRoomIdProvider), newDm);
+          final targets = container.read(composerTargetsProvider.notifier);
+          targets.edit(
+            Event(
+              content: {'msgtype': MessageTypes.Text, 'body': 'old'},
+              type: EventTypes.Message,
+              eventId: r'$1',
+              senderId: client.me,
+              originServerTs: DateTime(2026),
+              room: client.getRoomById(newDm)!,
+            ),
+            text: 'old',
+          );
+          await tester.pumpAndSettle();
+          // Beginning the edit has asked for the focus, which the hand-over
+          // of a chat being made does not.
+          tester.widget<EditableText>(field(newDm)).focusNode.unfocus();
+          await tester.pumpAndSettle();
+          // Lost just before leaving, the window would get it back.
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 350)),
+          );
+          comeBack(tester);
+          await tester.pumpAndSettle();
+          expect(caretIn(tester, newDm), isFalse);
+          leave(tester);
+          comeBack(tester);
+          await tester.pumpAndSettle();
+          expect(caretIn(tester, newDm), isFalse);
+          // Without the edit it is a room like any other.
+          targets.clear(newDm);
+          leave(tester);
+          comeBack(tester);
+          await tester.pumpAndSettle();
+          expect(caretIn(tester, newDm), isTrue);
+        }, variant: desktop);
+
+        testWidgets('with a direct chat that failed', (tester) async {
+          const newcomer = '@nora:example.org';
+          client.member(_loose, newcomer, displayName: 'Nora');
+          final made = client.createGate = Completer<void>();
+          final container = await startAway(tester);
+          unawaited(
+            container.read(startingChatsProvider.notifier).start(newcomer),
+          );
+          openRoomIn(container, startingChatId(newcomer));
+          await tester.pump();
+          made.completeError(
+            MatrixException.fromJson({'errcode': 'M_FORBIDDEN'}),
+          );
+          // No spinner any more that keeps drawing.
+          await tester.pumpAndSettle();
+          leave(tester);
+          comeBack(tester);
+          await tester.pumpAndSettle();
+          expect(
+            tester
+                .widget<TextField>(find.byKey(const Key('starting_chat_field')))
+                .focusNode!
+                .hasPrimaryFocus,
+            isTrue,
+          );
+        }, variant: desktop);
+
+        testWidgets('with the room of one, there early', (tester) async {
+          const newcomer = '@nora:example.org';
+          const early = '!early:example.org';
+          client.member(_loose, newcomer, displayName: 'Nora');
+          final made = client.createGate = Completer<void>();
+          final container = await startAway(tester);
+          unawaited(
+            container.read(startingChatsProvider.notifier).start(newcomer),
+          );
+          await tester.pump(const Duration(milliseconds: 400));
+          client.addRoom(early, creator: client.me).summary =
+              RoomSummary.fromJson({'m.joined_member_count': 1});
+          client.synced();
+          await tester.pump(const Duration(milliseconds: 400));
+          expect(container.read(startingRoomsProvider), contains(early));
+          container
+              .read(selectedRoomIdsProvider.notifier)
+              .select(spaceId: kOtherRoomsId, roomId: early);
+          for (var i = 0; i < 3; i++) {
+            await tester.pump(const Duration(milliseconds: 400));
+          }
+          leave(tester);
+          comeBack(tester);
+          for (var i = 0; i < 3; i++) {
+            await tester.pump(const Duration(milliseconds: 400));
+          }
+          expect(caretIn(tester, early), isTrue);
+          made.complete();
+          await tester.pumpAndSettle();
+        }, variant: desktop);
+
+        testWidgets('with two, in the active one', (tester) async {
+          final container = await startAway(tester);
+          container.read(splitViewProvider.notifier).openBeside(_inSpace);
+          await tester.pumpAndSettle();
+          leave(tester);
+          comeBack(tester);
+          await tester.pumpAndSettle();
+          expect(caretIn(tester, _inSpace), isTrue);
+          container.read(splitViewProvider.notifier).focus(second: false);
+          await tester.pumpAndSettle();
+          leave(tester);
+          comeBack(tester);
+          await tester.pumpAndSettle();
+          expect(caretIn(tester, _loose), isTrue);
+        }, variant: desktop);
+
+        testWidgets('or a notification for the other one', (tester) async {
+          final container = await startAway(tester);
+          container.read(splitViewProvider.notifier).openBeside(_inSpace);
+          await tester.pumpAndSettle();
+          openRoomIn(container, _loose);
+          container.read(windowReturnProvider).write(_loose);
+          await tester.pumpAndSettle();
+          expect(caretIn(tester, _loose), isTrue);
+          openRoomIn(container, _inSpace);
+          container.read(windowReturnProvider).write(_inSpace);
+          await tester.pumpAndSettle();
+          expect(caretIn(tester, _inSpace), isTrue);
+          expect(caretIn(tester, _loose), isFalse);
+        }, variant: desktop);
+
+        testWidgets('but the search keeps the keyboard', (tester) async {
+          await startAway(tester);
+          await chord(tester, LogicalKeyboardKey.keyK, control: true);
+          await tester.pumpAndSettle();
+          leave(tester);
+          comeBack(tester);
+          await tester.pumpAndSettle();
+          expect(caretIn(tester, _loose), isFalse);
+          final search = tester.widget<EditableText>(
+            find.descendant(
+              of: find.byKey(const Key('search_input')),
+              matching: find.byType(EditableText),
+            ),
+          );
+          expect(search.focusNode.hasPrimaryFocus, isTrue);
+        }, variant: desktop);
+
+        testWidgets('but the first-start tour keeps it', (tester) async {
+          final container = await startAway(tester);
+          container.read(tourProvider.notifier).start();
+          await tester.pumpAndSettle();
+          leave(tester);
+          comeBack(tester);
+          await tester.pumpAndSettle();
+          expect(caretIn(tester, _loose), isFalse);
+        }, variant: desktop);
+
+        testWidgets('but a click decides itself', (tester) async {
+          await startAway(tester);
+          leave(tester);
+          comeBack(tester);
+          await tester.tapAt(const Offset(720, 400));
+          await tester.pumpAndSettle();
+          expect(caretIn(tester, _loose), isFalse);
+        }, variant: desktop);
+
+        testWidgets('also one heard of before the window', (tester) async {
+          await startAway(tester);
+          leave(tester);
+          await tester.tapAt(const Offset(720, 400));
+          comeBack(tester);
+          await tester.pumpAndSettle();
+          expect(caretIn(tester, _loose), isFalse);
+          // The next return is without one.
+          leave(tester);
+          comeBack(tester);
+          await tester.pumpAndSettle();
+          expect(caretIn(tester, _loose), isTrue);
+        }, variant: desktop);
+
+        testWidgets('but not while the window is behind again', (tester) async {
+          final container = await startAway(tester);
+          leave(tester);
+          comeBack(tester);
+          await tester.idle();
+          leave(tester);
+          container.read(windowReturnProvider).write(_loose);
+          await tester.pumpAndSettle();
+          expect(caretIn(tester, _loose), isFalse);
+        }, variant: desktop);
+
+        testWidgets('and a held Enter sends nothing', (tester) async {
+          await startAway(tester);
+          // Also with the caret there all along.
+          await tester.enterText(field(_loose), 'half');
+          await tester.pumpAndSettle();
+          leave(tester);
+          comeBack(tester);
+          await tester.pumpAndSettle();
+          expect(caretIn(tester, _loose), isTrue);
+          final live = ProviderScope.containerOf(
+            tester.element(find.byType(FloatingShell)),
+          ).read(liveComposersProvider);
+          final before = live.touches;
+          // Told of on coming back, it is no key pressed since.
+          await tester.sendKeyEvent(LogicalKeyboardKey.capsLock);
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+          await tester.sendKeyRepeatEvent(LogicalKeyboardKey.enter);
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+          expect(live.touches, before);
+          expect(
+            tester.widget<EditableText>(field(_loose)).controller.text,
+            'half',
+          );
+          // Nor one let go of at once, however late a busy app hears of it.
+          leave(tester);
+          comeBack(tester);
+          await tester.pumpAndSettle();
+          final node = FocusManager.instance.primaryFocus!.ancestors.firstWhere(
+            (node) => node.onKeyEvent != null,
+          );
+          node.onKeyEvent!(
+            node,
+            const KeyDownEvent(
+              physicalKey: PhysicalKeyboardKey.enter,
+              logicalKey: LogicalKeyboardKey.enter,
+              timeStamp: Duration(seconds: 5),
+            ),
+          );
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 60)),
+          );
+          node.onKeyEvent!(
+            node,
+            const KeyUpEvent(
+              physicalKey: PhysicalKeyboardKey.enter,
+              logicalKey: LogicalKeyboardKey.enter,
+              timeStamp: Duration(seconds: 5, milliseconds: 10),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(live.touches, before);
+          // Let go like any other press right after coming back, it does.
+          leave(tester);
+          await tester.pumpAndSettle();
+          FocusManager.instance.primaryFocus?.unfocus();
+          await tester.pumpAndSettle();
+          comeBack(tester);
+          await tester.pumpAndSettle();
+          expect(caretIn(tester, _loose), isTrue);
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 60)),
+          );
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+          await tester.pumpAndSettle();
+          expect(live.touches, greaterThan(before));
+        }, variant: desktop);
+
+        testWidgets('a field left by the browser gets it back', (tester) async {
+          await startAway(tester);
+          final focus = FocusNode();
+          final overlay = OverlayEntry(
+            builder: (_) => Material(child: TextField(focusNode: focus)),
+          );
+          addTearDown(focus.dispose);
+          addTearDown(overlay.dispose);
+          addTearDown(overlay.remove);
+          tester
+              .state<OverlayState>(find.byType(Overlay).first)
+              .insert(overlay);
+          await tester.pumpAndSettle();
+          focus.requestFocus();
+          await tester.pumpAndSettle();
+          // The web engine closes the text input as the page loses the focus.
+          focus.unfocus();
+          await tester.pumpAndSettle();
+          leave(tester);
+          comeBack(tester);
+          await tester.pumpAndSettle();
+          expect(focus.hasPrimaryFocus, isTrue);
+        }, variant: desktop);
+
+        testWidgets('picking files too', (tester) async {
+          const channel = MethodChannel('plugins.flutter.io/file_selector');
+          final messenger = tester.binding.defaultBinaryMessenger;
+          messenger.setMockMethodCallHandler(channel, (_) async => null);
+          addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+          final container = await start(tester);
+          await tester.enterText(field(_loose), 'see attachment');
+          final live = container.read(liveComposersProvider);
+          final before = live.touches;
+          await tester.tap(find.byKey(const Key('composer_add')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const Key('composer_add_media')));
+          await tester.pumpAndSettle();
+          expect(caretIn(tester, _loose), isTrue);
+          // The Enter that closed the dialog, still held.
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+          await tester.sendKeyRepeatEvent(LogicalKeyboardKey.enter);
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+          expect(live.touches, before);
+        }, variant: desktop);
+
+        testWidgets('unless a notification opened the room', (tester) async {
+          final container = await startAway(tester);
+          final focus = FocusNode();
+          final overlay = OverlayEntry(
+            builder: (_) => Material(child: TextField(focusNode: focus)),
+          );
+          addTearDown(focus.dispose);
+          addTearDown(overlay.dispose);
+          addTearDown(overlay.remove);
+          tester
+              .state<OverlayState>(find.byType(Overlay).first)
+              .insert(overlay);
+          await tester.pumpAndSettle();
+          focus.requestFocus();
+          await tester.pumpAndSettle();
+          // In front only for a moment, it is not forgotten.
+          leave(tester);
+          comeBack(tester);
+          await tester.idle();
+          leave(tester);
+          FocusManager.instance.primaryFocus?.unfocus();
+          await tester.pumpAndSettle();
+          comeBack(tester);
+          await tester.pumpAndSettle();
+          expect(focus.hasPrimaryFocus, isTrue);
+          leave(tester);
+          container.read(windowReturnProvider).write(_loose);
+          comeBack(tester);
+          await tester.pumpAndSettle();
+          expect(caretIn(tester, _loose), isTrue);
+          // Or another room came up there meanwhile.
+          focus.requestFocus();
+          await tester.pumpAndSettle();
+          leave(tester);
+          openRoomIn(container, _inSpace);
+          comeBack(tester);
+          await tester.pumpAndSettle();
+          expect(caretIn(tester, _inSpace), isTrue);
+          // With a field of its own to write in, such as a thread.
+          leave(tester);
+          openRoomIn(container, _loose);
+          comeBack(tester);
+          focus.requestFocus();
+          await tester.pumpAndSettle();
+          expect(focus.hasPrimaryFocus, isTrue);
+        }, variant: desktop);
+
+        testWidgets('not one in a side card out of sight', (tester) async {
+          await startAway(tester);
+          final prefs = ProviderScope.containerOf(
+            tester.element(find.byType(FloatingShell)),
+          ).read(shellPrefsProvider.notifier);
+          Future<void> side(bool open) async {
+            await prefs.update(
+              (p) => p.copyWith(
+                sideCardOpen: open,
+                sideCardOpenWide: open,
+                sideTab: SideTab.members,
+              ),
+            );
+            await tester.pumpAndSettle();
+          }
+
+          await side(true);
+          final search = find.descendant(
+            of: find.byKey(const Key('side_members_search')),
+            matching: find.byType(EditableText),
+          );
+          tester.widget<EditableText>(search).focusNode.requestFocus();
+          await tester.pumpAndSettle();
+          expect(caretIn(tester, _loose), isFalse);
+          await side(false);
+          leave(tester);
+          comeBack(tester);
+          await tester.pumpAndSettle();
+          expect(caretIn(tester, _loose), isTrue);
+        }, variant: desktop);
+
+        testWidgets('one in a card over the room too', (tester) async {
+          final container = await startAway(tester);
+          final focus = FocusNode();
+          addTearDown(focus.dispose);
+          unawaited(
+            showDialog<void>(
+              context: tester.element(find.byType(FloatingShell)),
+              builder: (_) => Material(child: TextField(focusNode: focus)),
+            ),
+          );
+          await tester.pumpAndSettle();
+          leave(tester);
+          // As a thread does whose files arrived meanwhile.
+          container.read(windowReturnProvider).returnTo(focus, null);
+          comeBack(tester);
+          await tester.pumpAndSettle();
+          expect(focus.hasPrimaryFocus, isTrue);
+          // Never written in before, it still shows its caret.
+          expect(
+            tester
+                .widget<EditableText>(
+                  find.byWidgetPredicate(
+                    (w) => w is EditableText && w.focusNode == focus,
+                  ),
+                )
+                .controller
+                .selection
+                .isValid,
+            isTrue,
+          );
+        }, variant: desktop);
+
+        testWidgets('and a caption waits for its files', (tester) async {
+          const channel = MethodChannel('plugins.flutter.io/file_selector');
+          final messenger = tester.binding.defaultBinaryMessenger;
+          messenger.setMockMethodCallHandler(
+            channel,
+            (_) async => ['/nowhere/photo.png'],
+          );
+          addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+          final limit = Completer<int?>();
+          await pump(tester, uploadLimit: limit.future);
+          final container = ProviderScope.containerOf(
+            tester.element(find.byType(FloatingShell)),
+          );
+          openRoomIn(container, _loose);
+          await tester.pumpAndSettle();
+          await tester.enterText(field(_loose), 'caption');
+          await tester.pumpAndSettle();
+          ComposerSendButton button() =>
+              tester.widget(find.byType(ComposerSendButton).first);
+          expect(button().onPressed, isNotNull);
+          await tester.tap(find.byKey(const Key('composer_add')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const Key('composer_add_media')));
+          for (var i = 0; i < 5; i++) {
+            await tester.pump(const Duration(milliseconds: 100));
+          }
+          expect(button().onPressed, isNull);
+          expect(button().sending, isTrue);
+          await tester.runAsync(() async {
+            limit.complete(null);
+            await Future<void>.delayed(const Duration(milliseconds: 100));
+          });
+          await tester.pumpAndSettle();
+          expect(button().sending, isFalse);
+          expect(caretIn(tester, _loose), isTrue);
+          // Not from behind, but on the way back.
+          FocusManager.instance.primaryFocus?.unfocus();
+          await tester.pumpAndSettle();
+          final dialog = Completer<Object?>();
+          messenger.setMockMethodCallHandler(channel, (_) => dialog.future);
+          await tester.tap(find.byKey(const Key('composer_add')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const Key('composer_add_media')));
+          await tester.pumpAndSettle();
+          leave(tester);
+          dialog.complete(null);
+          await tester.pumpAndSettle();
+          expect(caretIn(tester, _loose), isFalse);
+          comeBack(tester);
+          await tester.pumpAndSettle();
+          expect(caretIn(tester, _loose), isTrue);
+        }, variant: desktop);
+
+        testWidgets('but not while files are on their way', (tester) async {
+          final container = await startAway(tester);
+          // Another composer of the window, such as a thread, will take it.
+          final live = container.read(liveComposersProvider);
+          final other = live.all.first;
+          live.picking.add(other);
+          leave(tester);
+          comeBack(tester);
+          await tester.pumpAndSettle();
+          expect(caretIn(tester, _loose), isFalse);
+          live.picking.remove(other);
+          leave(tester);
+          comeBack(tester);
+          await tester.pumpAndSettle();
+          expect(caretIn(tester, _loose), isTrue);
+        }, variant: desktop);
+
+        testWidgets('and a held Escape gives up no reply', (tester) async {
+          final container = await startAway(tester);
+          final room = container.read(clientProvider).getRoomById(_loose)!;
+          container
+              .read(composerTargetsProvider.notifier)
+              .replyTo(
+                Event(
+                  content: {'msgtype': MessageTypes.Text, 'body': 'hi'},
+                  type: EventTypes.Message,
+                  eventId: '\$1',
+                  senderId: '@ada:example.org',
+                  originServerTs: DateTime(2026),
+                  room: room,
+                ),
+              );
+          await tester.pumpAndSettle();
+          leave(tester);
+          comeBack(tester);
+          await tester.pumpAndSettle();
+          Object? target() => container.read(composerTargetProvider(_loose));
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.escape);
+          await tester.sendKeyRepeatEvent(LogicalKeyboardKey.escape);
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.escape);
+          expect(target(), isNotNull);
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          expect(target(), isNull);
+          await tester.pumpAndSettle();
+        }, variant: desktop);
+
+        testWidgets('but selected text stays selected', (tester) async {
+          await startAway(tester);
+          final focus = FocusNode();
+          final text = TextEditingController(text: 'some message');
+          addTearDown(focus.dispose);
+          addTearDown(text.dispose);
+          final overlay = OverlayEntry(
+            builder: (_) => Material(
+              child: TextField(
+                controller: text,
+                focusNode: focus,
+                readOnly: true,
+              ),
+            ),
+          );
+          addTearDown(overlay.dispose);
+          addTearDown(overlay.remove);
+          tester
+              .state<OverlayState>(find.byType(Overlay).first)
+              .insert(overlay);
+          await tester.pumpAndSettle();
+          focus.requestFocus();
+          text.selection = const TextSelection(baseOffset: 0, extentOffset: 4);
+          await tester.pumpAndSettle();
+          leave(tester);
+          comeBack(tester);
+          await tester.pumpAndSettle();
+          expect(focus.hasPrimaryFocus, isTrue);
+          // Only clicked, it does not need the keyboard.
+          text.selection = const TextSelection.collapsed(offset: 4);
+          leave(tester);
+          comeBack(tester);
+          await tester.pumpAndSettle();
+          expect(caretIn(tester, _loose), isTrue);
+        }, variant: desktop);
       });
     });
 

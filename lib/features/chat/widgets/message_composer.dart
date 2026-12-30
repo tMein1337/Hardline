@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +12,8 @@ import 'package:matrix/matrix.dart';
 
 import '../../shell/chat_windows.dart';
 import '../../shell/split_view.dart';
+import '../../shell/window_return.dart';
+import '../../voice/push_to_talk_provider.dart';
 import '../../rooms/room_list_provider.dart';
 import '../../../core/matrix/transfers.dart';
 import '../../../core/providers/injected_providers.dart';
@@ -222,6 +225,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     // else is not typing, and the badge would otherwise stand until the
     // server's own timeout.
     _focus.addListener(() {
+      _heldKey = null;
       if (_focus.hasFocus) {
         // Held down since it picked in the search card, say: its repeats are
         // not new lines.
@@ -296,7 +300,13 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     // Somebody may have gone to another chat in the meantime.
     final left =
         window == null && ref.read(activeRoomIdProvider) != widget.roomId;
-    if (request.stale || request.typing.movedOn || left || !onTop) return;
+    if (request.stale || left || !onTop) return;
+    if (request.unless()) return;
+    if (request.returning) {
+      // Nobody asked for the note that recording failed to go.
+      if (_recordingVoice) return;
+      ref.read(composerFocusProvider.notifier).returnedTo = _scope;
+    }
     _takeCaret();
   }
 
@@ -433,8 +443,8 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   /// conversation out for the grid, and a settings action that invalidates the
   /// account-sync provider rebuilds the whole shell. Neither is navigation the
   /// user would describe as leaving the room.
-  void _onChanged(String text) {
-    _live.touches++;
+  void _onChanged(String text, {bool handedOver = false}) {
+    _live.touch(windowViewId, handedOver: handedOver);
     _typing?.onChanged(text);
     _refreshSuggestions();
     // The text of a message being edited is not a draft of a new one.
@@ -483,7 +493,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
             )
           : before.selection,
     );
-    _onChanged(after);
+    _onChanged(after, handedOver: true);
   }
 
   /// Puts [text] in at the cursor (or the end), with a space on either side
@@ -517,12 +527,12 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   bool _heldBack() => isHeldBack(context, widget.roomId);
 
   Future<void> _send() async {
-    if (_sending || _starting) return;
-    _live.touches++;
+    final target = ref.read(composerTargetProvider(_scope));
+    if (_sending || _starting || _awaitsFiles(target)) return;
+    _live.touch(windowViewId);
 
     final text = _controller.text;
     final attachments = ref.read(roomAttachmentsProvider(_scope));
-    final target = ref.read(composerTargetProvider(_scope));
 
     if (target is EditTarget) {
       await _sendEdit(target, _shortcodes.finish(text, before: target.text));
@@ -610,7 +620,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     }
   }
 
-  /// After a send. Not when somebody has gone to the chat beside this one in
+  /// After a send or a dialog. Not when somebody has gone to the chat beside this one in
   /// the meantime.
   void _takeKeyboardBack() {
     if (mounted && !SplitPaneScope.leftBehind(context)) _focus.requestFocus();
@@ -651,7 +661,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   VoiceDraft? _waitingVoice;
 
   void _sendVoiceDraft(VoiceDraft draft) {
-    _live.touches++;
+    _live.touch(windowViewId);
     if (!mounted) return;
     if (_heldBack()) {
       _waitingVoice = draft;
@@ -715,10 +725,68 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     );
   });
 
+  /// Picks on their way into the tray: the first files wait for the homeserver
+  /// to say how big they may be.
+  int _staging = 0;
+
+  /// What is written may be the caption of files that are not there yet. An
+  /// edit has none.
+  bool _awaitsFiles(ComposerTarget? target) =>
+      _staging > 0 && target is! EditTarget;
+
   Future<void> _pickFiles({bool media = false}) async {
-    final picked = await pickAttachments(media: media);
-    if (!mounted) return;
-    await stagePicked(ref, roomId: _scope, files: picked);
+    final before = TypingSnapshot.now();
+    final windows = ref.read(windowReturnProvider);
+    final window = windowViewId;
+    var presses = windows.pressesIn(window);
+    final touches = _live.touchesIn[window];
+    _live.picking.add(this);
+    try {
+      final picked = await pickAttachments(media: media);
+      if (!mounted) return;
+      presses = windows.pressesIn(window);
+      setState(() => _staging++);
+      try {
+        await stagePicked(ref, roomId: _scope, files: picked);
+      } finally {
+        _staging--;
+        if (mounted) setState(() {});
+      }
+      await windows.broughtBack();
+    } finally {
+      _live.picking.remove(this);
+    }
+    if (!mounted || _live.picksIn(window)) return;
+    // The dialog took the keyboard. What is written next belongs with the
+    // file, in a thread as well; unless somebody went on writing elsewhere,
+    // which a dialog of its own process lets them.
+    // Coming back may have put the caret into the room's composer; any other
+    // field somebody has gone to themselves.
+    final returnedTo = ref.read(composerFocusProvider.notifier).returnedTo;
+    // A field in another window only has the focus because that one was in
+    // front for a moment.
+    final focused = FocusManager.instance.primaryFocus?.context;
+    final elsewhere =
+        before.movedOn &&
+        (focused == null ||
+            !focused.mounted ||
+            ChatWindowScope.viewIdOf(focused) == window) &&
+        !_focus.hasFocus &&
+        !_live.all.any((c) => c.focused && c.scope == returnedTo);
+    if (onTop &&
+        !elsewhere &&
+        !_recordingVoice &&
+        // A click decides itself where the keyboard goes.
+        presses == windows.pressesIn(window) &&
+        touches == _live.touchesIn[window] &&
+        !ref.read(pushToTalkTypesProvider)() &&
+        !isPhoneLayout(context) &&
+        !onScreenKeyboard) {
+      // The focus could bring the window forward from behind.
+      if (!windows.inFront(window)) return windows.returnTo(_focus, window);
+      ref.read(composerFocusProvider.notifier).returnedAt = DateTime.now();
+      _takeKeyboardBack();
+    }
   }
 
   /// Stages whatever a paste turned up. Returns false to let the normal text
@@ -912,11 +980,82 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   /// as it is held down.
   LogicalKeyboardKey? _pickedWith;
 
+  /// The [ComposerFocus.returnedAt] since when a key was pressed here.
+  DateTime? _pressedSince;
+
+  /// An Enter pressed right after coming back, until it shows whether it is
+  /// the one that brought the window forward from another program, still held:
+  /// Windows reports the first repeat of that as pressed. If more repeats
+  /// come it was, and does nothing. Let go without one, or followed by another
+  /// key, it does what it always does. Except let go sooner than a finger
+  /// would: that is more likely the end of a held one, and an Enter to be
+  /// pressed again is better than half a message sent. The same goes for an
+  /// Escape that would give up a reply or an edit: it may have closed a file
+  /// dialog.
+  KeyDownEvent? _heldKey;
+  DateTime _heldKeyAt = DateTime(0);
+  bool _heldKeyControl = false;
+
+  static const _shortestPress = Duration(milliseconds: 40);
+
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    final press =
+        event is KeyDownEvent &&
+        !event.synthesized &&
+        !modifierKeys.contains(event.logicalKey);
+    if (_heldKey case final enter?) {
+      final same = event.logicalKey == enter.logicalKey;
+      if (same || press) _heldKey = null;
+      final pressed = same
+          ? event is KeyUpEvent &&
+                // By the keyboard's clock where it has one: a busy app hears
+                // of both late, or at once.
+                (event.timeStamp == enter.timeStamp &&
+                            event.timeStamp == Duration.zero
+                        ? DateTime.now().difference(_heldKeyAt)
+                        : event.timeStamp - enter.timeStamp) >
+                    _shortestPress
+          : press;
+      if (pressed &&
+          _onPress(enter, heldControl: _heldKeyControl) ==
+              KeyEventResult.ignored &&
+          enter.logicalKey != LogicalKeyboardKey.escape) {
+        // What the text field would have made of it.
+        _insertNewline();
+      }
+    }
+    if (press) {
+      // Asked only now: Windows gives the focus back before it says that the
+      // window is in front.
+      final returnedAt = ref.read(composerFocusProvider.notifier).returnedAt;
+      final first = returnedAt != _pressedSince;
+      _pressedSince = returnedAt;
+      final keyboard = HardwareKeyboard.instance;
+      if ((event.logicalKey == LogicalKeyboardKey.enter ||
+              event.logicalKey == LogicalKeyboardKey.numpadEnter ||
+              (event.logicalKey == LogicalKeyboardKey.escape &&
+                  ref.read(composerTargetProvider(_scope)) != null)) &&
+          !keyboard.isShiftPressed &&
+          // Browsers on a Mac do not say when a key let go of had Cmd down.
+          !(kIsWeb &&
+              defaultTargetPlatform == TargetPlatform.macOS &&
+              keyboard.isMetaPressed) &&
+          first &&
+          returnedAt != null &&
+          // The longest a keyboard waits before it repeats is a second.
+          DateTime.now().difference(returnedAt) <
+              const Duration(milliseconds: 1200)) {
+        _pickedWith = event.logicalKey;
+        _heldKey = event;
+        _heldKeyAt = DateTime.now();
+        _heldKeyControl = keyboard.isControlPressed || keyboard.isMetaPressed;
+        return KeyEventResult.handled;
+      }
+    }
     if (event is KeyRepeatEvent && event.logicalKey == _pickedWith) {
       return KeyEventResult.handled;
     }
-    if (event is KeyDownEvent || event.logicalKey == _pickedWith) {
+    if (press || event.logicalKey == _pickedWith) {
       _pickedWith = null;
     }
     // A key held down goes on moving through the list, and must not reach the
@@ -935,10 +1074,17 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
       }
     }
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    return _onPress(event);
+  }
 
+  /// [heldControl]: for a key held back, whether Ctrl or Cmd was down as it was
+  /// pressed, whatever is by now. Shift was not.
+  KeyEventResult _onPress(KeyDownEvent event, {bool? heldControl}) {
     final keyboard = HardwareKeyboard.instance;
-    if ((keyboard.isControlPressed || keyboard.isMetaPressed) &&
-        !keyboard.isAltPressed) {
+    final shift = heldControl == null && keyboard.isShiftPressed;
+    final control =
+        heldControl ?? (keyboard.isControlPressed || keyboard.isMetaPressed);
+    if (control && !keyboard.isAltPressed) {
       final format = switch (event.logicalKey) {
         LogicalKeyboardKey.keyB => ComposerFormat.bold,
         LogicalKeyboardKey.keyI => ComposerFormat.italic,
@@ -968,10 +1114,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
         case LogicalKeyboardKey.tab when selected != null:
         // Shift+Enter is a new line and Ctrl+Enter sends, list or no list.
         case LogicalKeyboardKey.enter
-            when selected != null &&
-                !keyboard.isShiftPressed &&
-                !keyboard.isControlPressed &&
-                !keyboard.isMetaPressed:
+            when selected != null && !shift && !control:
           _pickedWith = event.logicalKey;
           suggestions[selected].onPick();
           return KeyEventResult.handled;
@@ -992,20 +1135,18 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     // otherwise the key is left alone, as it always was.
     if (event.logicalKey == LogicalKeyboardKey.escape &&
         ref.read(composerTargetProvider(_scope)) != null) {
-      ref.read(composerTargetsProvider.notifier).clear(_scope);
+      ref.read(composerTargetsProvider.notifier).giveUp(_scope);
       return KeyEventResult.handled;
     }
 
     if (event.logicalKey != LogicalKeyboardKey.enter) {
       return KeyEventResult.ignored;
     }
-    final keys = HardwareKeyboard.instance;
-    if (keys.isShiftPressed) {
+    if (shift) {
       return KeyEventResult.ignored; // let the newline through
     }
     // Settings › Chat: Ctrl+Enter sends and a plain Enter is a new line.
-    if (ref.read(chatPrefsProvider).ctrlEnterSends &&
-        !(keys.isControlPressed || keys.isMetaPressed)) {
+    if (ref.read(chatPrefsProvider).ctrlEnterSends && !control) {
       _insertNewline();
       return KeyEventResult.handled;
     }
@@ -1158,6 +1299,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     );
     final canSend =
         !_sending &&
+        !_awaitsFiles(target) &&
         !starting &&
         !blocked &&
         !pollUnfinished &&
@@ -1173,7 +1315,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
         ComposerTargetBlock(
           target: target,
           onCancel: () =>
-              ref.read(composerTargetsProvider.notifier).clear(_scope),
+              ref.read(composerTargetsProvider.notifier).giveUp(_scope),
         ),
       if (poll != null && target is! EditTarget) PollBlock(roomId: _scope),
       if (attachments.isNotEmpty)
@@ -1335,7 +1477,9 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
                                                     ),
                                             ),
                                           ComposerSendButton(
-                                            sending: _sending,
+                                            sending:
+                                                _sending ||
+                                                _awaitsFiles(target),
                                             tooltip: blocked
                                                 ? l10n.removeFilesServerWill
                                                 : pollUnfinished
@@ -1394,7 +1538,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
 
   Future<void> _sendSticker(StickerChoice sticker) async {
     if (_heldBack()) return;
-    _live.touches++;
+    _live.touch(windowViewId);
     final target = ref.read(composerTargetProvider(_scope));
     final inReplyTo = target is ReplyTarget ? target.event : null;
     if (inReplyTo != null) {
@@ -1464,7 +1608,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
 
   Future<void> _shareLocation() async {
     if (_heldBack()) return;
-    _live.touches++;
+    _live.touch(windowViewId);
     final picked = await askForLocation(context);
     if (picked == null || !mounted || _heldBack()) return;
     // Into the thread and as the reply, like everything else sent from here.

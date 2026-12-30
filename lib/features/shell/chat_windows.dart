@@ -999,6 +999,9 @@ class MainWindowStateNotifier extends Notifier<MainWindowState> {
 
   @override
   MainWindowState build() {
+    // [ChatWindows] stops listening to the runner then, and asks again once a
+    // window is wanted: until then nothing would correct this.
+    ref.watch(clientProvider);
     ref.onDispose(() {
       for (final waiter in _waiting) {
         waiter.complete();

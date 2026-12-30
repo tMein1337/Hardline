@@ -112,6 +112,7 @@ class _MessagePreviewState extends ConsumerState<_MessagePreview> {
   void initState() {
     super.initState();
     _live = ref.read(liveComposersProvider);
+    ref.read(composerTargetsProvider.notifier).givenUp = null;
   }
 
   @override
@@ -139,6 +140,12 @@ class _MessagePreviewState extends ConsumerState<_MessagePreview> {
     final roomId = _message.roomId;
     final before = ref.read(composerTargetsProvider)[roomId];
     if (before?.event.eventId == _message.eventId) return;
+    // Taken back here, and the focus is only back from a file dialog, say.
+    if (before == null &&
+        ref.read(composerTargetsProvider.notifier).givenUp ==
+            _message.eventId) {
+      return;
+    }
     if (before != null && !(before is ReplyTarget && before.automatic)) return;
     // Asked before the message is fetched: what is typed here meanwhile is
     // meant for it, and never for the one answered before. That one was only

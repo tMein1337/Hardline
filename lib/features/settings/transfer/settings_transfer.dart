@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderOrFamily;
 
+import '../../../core/platform/file_dialog.dart';
 import '../../../core/app_info.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../l10n/l10n.dart';
@@ -160,10 +161,12 @@ Future<void> importSettingsFile(BuildContext context) async {
   final notices = Notices.of(context);
   final SettingsFile file;
   try {
-    final picked = await openFile(
-      acceptedTypeGroups: [
-        XTypeGroup(label: l10n.settingsFile, extensions: const ['json']),
-      ],
+    final picked = await fileDialog(
+      () => openFile(
+        acceptedTypeGroups: [
+          XTypeGroup(label: l10n.settingsFile, extensions: const ['json']),
+        ],
+      ),
     );
     if (picked == null) return;
     file = decodeSettingsFile(await picked.readAsString());

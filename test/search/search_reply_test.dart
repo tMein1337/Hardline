@@ -204,6 +204,31 @@ void main() {
     matching: find.byType(EditableText),
   );
 
+  testWidgets('an answer taken back in the preview stays so', (tester) async {
+    await pump(tester);
+    await search(tester);
+    await tester.tap(preview);
+    await settle(tester);
+    Object? target() => container.read(composerTargetsProvider)[_builds];
+    // As a file dialog does.
+    Future<void> focusAgain() async {
+      FocusManager.instance.primaryFocus!.unfocus();
+      await settle(tester);
+      tester.widget<EditableText>(preview).focusNode.requestFocus();
+      await settle(tester);
+    }
+
+    expect(target(), isNotNull);
+    // Sent, the next one answers it as well.
+    container.read(composerTargetsProvider.notifier).clear(_builds);
+    await focusAgain();
+    expect(target(), isNotNull);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    expect(target(), isNull);
+    await focusAgain();
+    expect(target(), isNull);
+  });
+
   testWidgets('typing in the preview before the hit is fetched answers it', (
     tester,
   ) async {
@@ -366,9 +391,10 @@ void main() {
           ),
         ),
       );
+      final watch = TypingWatch(ref);
       container
           .read(composerFocusProvider.notifier)
-          .request(_builds, TypingWatch(ref));
+          .request(_builds, unless: () => watch.movedOn);
       await tester.pump();
       if (typing) {
         await tester.enterText(find.byKey(const Key('elsewhere')), 'filter');

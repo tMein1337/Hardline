@@ -97,8 +97,11 @@ Future<void> openThread(
     final prefs = ref.read(shellPrefsProvider.notifier);
     // Read before waiting: a menu's [ref] is gone soon after its card closes.
     final shown = ref.read(sideCardShownProvider);
-    await prefs.showTab(SideTab.threads);
-    if (!shown) await prefs.setSideCard(open: true);
+    // At once: a card out of sight takes no caret.
+    await Future.wait([
+      prefs.showTab(SideTab.threads),
+      if (!shown) prefs.setSideCard(open: true),
+    ]);
     return;
   }
 

@@ -16,6 +16,12 @@ const kPhoneTouchTarget = 44.0;
 @visibleForTesting
 bool debugPhoneLayoutEverywhere = false;
 
+/// Whether a text field that gets the focus brings up a keyboard over the
+/// screen, on a tablet as well: no field takes it unasked there.
+bool get onScreenKeyboard =>
+    defaultTargetPlatform == TargetPlatform.iOS ||
+    defaultTargetPlatform == TargetPlatform.android;
+
 /// Whether [context] is laid out for a phone.
 ///
 /// Only the web build has a phone layout: a phone runs Hardline in the

@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart' show Client;
 
+import '../../../core/platform/file_dialog.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
 import '../../chat/attachments/attachment_picker_source.dart';
@@ -93,12 +94,14 @@ class _RoomKeysCardState extends ConsumerState<RoomKeysCard> {
     // The container, not `ref`: the card can be gone by the
     // time the picker returns, and `ref` throws once it is.
     final providers = ProviderScope.containerOf(context, listen: false);
-    final file = await openFile(
-      acceptedTypeGroups: [
-        XTypeGroup(label: l10n.roomKeys, extensions: ['txt']),
-        // Element names the file element-keys.txt, but people rename things.
-        XTypeGroup(label: l10n.allFiles),
-      ],
+    final file = await fileDialog(
+      () => openFile(
+        acceptedTypeGroups: [
+          XTypeGroup(label: l10n.roomKeys, extensions: ['txt']),
+          // Element names the file element-keys.txt, but people rename things.
+          XTypeGroup(label: l10n.allFiles),
+        ],
+      ),
     );
     if (file == null || !context.mounted) return;
 

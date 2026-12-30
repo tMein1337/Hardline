@@ -44,6 +44,7 @@ import '../phone/phone_shell.dart';
 import '../rooms/widgets/room_manage_dialog.dart';
 import '../shell/chat_windows.dart';
 import '../shell/selection_providers.dart';
+import '../shell/window_return.dart';
 import '../spaces/space_summary.dart';
 import '../voice/call_controller_provider.dart';
 import '../voice/call_view_provider.dart';
@@ -1252,6 +1253,7 @@ final webPushDriverProvider = Provider<void>((ref) {
       container.read(timelinePreferredProvider.notifier).showTimeline();
     }
     openRoomIn(container, click.room);
+    container.read(windowReturnProvider).write(click.room);
   }
 
   /// The rooms whose messages are in view: no page lies over the chats, nor

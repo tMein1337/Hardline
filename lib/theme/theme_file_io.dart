@@ -14,6 +14,7 @@ import 'dart:io';
 import 'package:file_selector/file_selector.dart';
 import 'package:path/path.dart' as p;
 
+import '../core/platform/file_dialog.dart';
 import '../features/chat/attachments/attachment_picker_source.dart';
 import 'theme_entry.dart';
 import 'theme_file.dart';
@@ -43,10 +44,12 @@ Future<String?> exportTheme(ThemeEntry entry) async {
 /// `FileSystemException` if it cannot be read at all; the pane turns both into
 /// one notice.
 Future<ThemeEntry?> importTheme() async {
-  final file = await openFile(
-    acceptedTypeGroups: [
-      XTypeGroup(label: l10n.theme, extensions: ['json']),
-    ],
+  final file = await fileDialog(
+    () => openFile(
+      acceptedTypeGroups: [
+        XTypeGroup(label: l10n.theme, extensions: ['json']),
+      ],
+    ),
   );
   if (file == null) return null;
 
