@@ -585,6 +585,13 @@ void main() {
       find.text('Encryption is unavailable in this build.'),
       findsOneWidget,
     );
+    expect(
+      find.descendant(
+        of: find.byType(EncryptionMark),
+        matching: find.byIcon(Icons.lock_open),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('sends without the note being put away', (tester) async {

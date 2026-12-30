@@ -184,8 +184,8 @@ class _Note extends ConsumerWidget {
 }
 
 /// The padlock beside a chat's name: closed when it is encrypted, open when it
-/// is a chat with people that is not. Other rooms often are not on purpose, and
-/// get none.
+/// is a chat with people that is not, or this app cannot encrypt. Other rooms
+/// often are not on purpose, and get none.
 class EncryptionMark extends ConsumerWidget {
   const EncryptionMark({
     super.key,
@@ -202,8 +202,10 @@ class EncryptionMark extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final encrypted = header.isEncrypted;
-    if (!encrypted &&
+    // What an app that cannot encrypt sends goes out in the clear all the same.
+    final encrypted =
+        header.isEncrypted && ref.watch(clientProvider).encryptionEnabled;
+    if (!header.isEncrypted &&
         (!header.isDirect ||
             // Not known yet.
             ref.watch(startingRoomsProvider).containsKey(header.id))) {
