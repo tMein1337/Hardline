@@ -16,6 +16,7 @@ import '../../core/providers/matrix_tick_provider.dart';
 ///
 /// Some time after the answer was [lost], only that id tells its room.
 typedef AskedGroup = ({
+  bool isGroup,
   String? account,
   Set<String> before,
   String request,
@@ -38,8 +39,10 @@ bool _isFor(Room room, AskedGroup group) =>
 /// Whether [room] may be made for [group]: sync may bring it before the marker.
 bool _mayBeFor(Room room, AskedGroup group) =>
     _isFor(room, group) ||
-    // Made for another one.
-    room.getState(EventTypes.RoomCreate)?.content[kRoomRequestKey] == null &&
+    // Any other room has the id from the start.
+    group.isGroup &&
+        room.getState(EventTypes.RoomCreate)?.content[kRoomRequestKey] ==
+            null &&
         (group.lost == null ||
             DateTime.now().difference(group.lost!) <
                 const Duration(minutes: 1)) &&
@@ -64,8 +67,7 @@ class StartingGroups {
   /// The rooms made. They stay in it, see [startingGroupRoomsProvider].
   final Set<String> made;
 
-  /// Those of them the homeserver will not have encrypted, and rooms made
-  /// without on purpose.
+  /// Those of them the homeserver will not have encrypted.
   final Set<String> plain;
 }
 
@@ -75,8 +77,9 @@ class StartingGroupsNotifier extends Notifier<StartingGroups> {
   @override
   StartingGroups build() => const StartingGroups();
 
-  AskedGroup ask(Client client) {
+  AskedGroup ask(Client client, {required bool isGroup}) {
     final group = (
+      isGroup: isGroup,
       account: client.userID,
       before: {for (final room in client.rooms) room.id},
       request: [
@@ -104,6 +107,7 @@ class StartingGroupsNotifier extends Notifier<StartingGroups> {
       asked: [
         ..._without(group),
         (
+          isGroup: group.isGroup,
           account: group.account,
           before: group.before,
           request: group.request,
@@ -161,7 +165,6 @@ final startingGroupRoomsProvider = Provider<Set<String>>((ref) {
     if (groups.asked.isNotEmpty)
       for (final room in client.rooms)
         if (!room.encrypted &&
-            !groups.plain.contains(room.id) &&
             groups.asked.any((group) => _mayBeFor(room, group)))
           room.id,
   };

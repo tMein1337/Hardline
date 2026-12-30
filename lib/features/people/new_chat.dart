@@ -121,6 +121,7 @@ createGroupChat(
   final roomId = await createToEncrypt(
     providers,
     client,
+    isGroup: true,
     create: ({required encrypted, required request}) => client.createRoom(
       name: name.isEmpty ? null : name,
       visibility: mx.Visibility.private,

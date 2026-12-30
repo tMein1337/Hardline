@@ -28,6 +28,7 @@ final kEncryptionEvent = StateEvent(
 Future<String> createToEncrypt(
   ProviderContainer providers,
   Client client, {
+  required bool isGroup,
   required Future<String> Function({
     required bool encrypted,
     required String request,
@@ -36,7 +37,7 @@ Future<String> createToEncrypt(
   required Future<void> Function(String roomId) late,
 }) async {
   final starting = providers.read(startingGroupsProvider.notifier);
-  final asked = starting.ask(client);
+  final asked = starting.ask(client, isGroup: isGroup);
   final request = asked.request;
   try {
     // Refused with the encryption, it may be made without: whether it can have
@@ -81,14 +82,16 @@ Future<bool> settleEncryption(
   return encrypted;
 }
 
-/// Goes on with [settle] until the homeserver says whether [roomId] is
-/// encrypted: it is held back until then, and nobody else would ask.
+/// Runs [step] every now and then until it says that it is done, or [roomId] is
+/// left. Until its encryption is known a room is held back, and nobody else
+/// would ask.
 Future<void> settleLater(
   Client client,
   String roomId,
-  Future<void> Function() settle,
+  Future<bool> Function() step,
 ) async {
   final account = client.userID;
+  var here = false;
   for (var tries = 1; ; tries++) {
     await Future<void>.delayed(Duration(seconds: 15 * min(tries, 10)));
     try {
@@ -99,13 +102,15 @@ Future<void> settleLater(
     // Signed out, the client goes on with another account.
     if (client.userID != account) return;
     final room = client.getRoomById(roomId);
-    // Left, or not here yet.
-    if (room?.membership != Membership.join) continue;
+    if (room?.membership != Membership.join) {
+      if (here) return;
+      continue;
+    }
+    here = true;
     try {
-      await settle();
-      return;
+      if (await step()) return;
     } catch (error) {
-      debugPrint('Whether $roomId is encrypted is not known: $error');
+      debugPrint('Going on with $roomId failed: $error');
     }
   }
 }

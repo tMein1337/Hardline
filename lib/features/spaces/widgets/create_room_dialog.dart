@@ -110,29 +110,29 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
   bool _busy = false;
   String? _error;
 
-  /// The room already made by an earlier press, when adding it to the space
-  /// failed afterwards.
+  /// The rooms made so far, by what was asked for: by an earlier press whose
+  /// next step failed, or by one whose answer got lost, once sync brought it.
   ///
-  /// Create stays on offer after that failure, and pressing it again must
-  /// retry only the step that failed: making the room a second time would
-  /// leave two rooms of the same name, one of them outside the space.
-  String? _createdRoomId;
+  /// Create stays on offer after a failure, and pressing it again must retry
+  /// only the step that failed: making the room a second time would leave two
+  /// rooms of the same name, one of them outside the space.
+  final _made = <_Form, String>{};
 
-  /// Whether it is known if that room is encrypted, and whether that goes on
-  /// being asked without this dialog.
-  bool _settled = false;
-  bool _settling = false;
+  /// Those whose answer got lost and that are not here yet.
+  final _lost = <_Form, Completer<String?>>{};
 
-  /// The rooms that are in the space already.
+  /// Whether the homeserver has answered with a room.
+  bool _answered = false;
+
+  /// The room this ended with. Any other is left again.
+  String? _done;
+
+  /// The rooms known to be encrypted or not, and those in the space.
+  final _settled = <String>{};
   final _inSpace = <String>{};
 
-  /// The form of a request whose answer got lost, and who waits for its room.
-  _Form? _lost;
-  Completer<void>? _arrival;
-
-  /// Whether a room is being asked for now, and lost ones found meanwhile.
-  bool _making = false;
-  final _found = <String>[];
+  /// Those gone on with in the background.
+  final _finishing = <String>{};
 
   _Form get _form => (
     name: _name.text.trim(),
@@ -152,7 +152,7 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
 
   /// Whether what the form describes can still change: not while a request
   /// runs, and not once the room exists, where an edit would be ignored.
-  bool get _locked => _busy || _createdRoomId != null;
+  bool get _locked => _busy || _answered;
 
   Future<void> _create() async {
     final name = _name.text.trim();
@@ -171,8 +171,16 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
       final topic = _topic.text.trim();
       final public = _public;
 
-      Future<bool> settle(String roomId) =>
-          settleEncryption(providers, client, account: account, roomId: roomId);
+      Future<bool> settle(String roomId) async {
+        final encrypted = await settleEncryption(
+          providers,
+          client,
+          account: account,
+          roomId: roomId,
+        );
+        _settled.add(roomId);
+        return encrypted;
+      }
 
       Future<String> makeRoom({
         required bool encrypted,
@@ -215,8 +223,10 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
       // For when nobody presses Create again.
       Future<void> finishLater(String roomId) =>
           settleLater(client, roomId, () async {
-            await settle(roomId);
-            if (_inSpace.contains(roomId)) return;
+            if (!_settled.contains(roomId)) await settle(roomId);
+            if (_inSpace.contains(roomId)) return true;
+            // It may still be left for another one.
+            if (mounted) return false;
             try {
               await addToSpace(roomId);
             } on mx.MatrixException catch (error) {
@@ -225,96 +235,73 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
             if (parentId != null) {
               providers.invalidate(spaceHierarchyProvider(parentId));
             }
+            return true;
           });
 
       final form = _form;
-      // One that arrives late is taken for the one asked for, or left when
-      // there is another by then.
       Future<void> arrivedLate(String roomId) async {
-        if (_making) {
-          _found.add(roomId);
-        } else if (_createdRoomId case final other? when other != roomId) {
-          await giveUpRoom(client, roomId, settle);
-        } else {
-          final arrival = _arrival;
-          if (arrival != null) {
-            if (form == _lost) {
-              _createdRoomId = roomId;
-              _settling = true;
-              arrival.complete();
-              _arrival = null;
-            }
-          } else if (mounted && form == _form) {
-            setState(() => _createdRoomId = roomId);
-            _settling = true;
-          }
-          await finishLater(roomId);
+        if (_done != null || _made.containsKey(form)) {
+          return giveUpRoom(client, roomId, settle);
         }
+        _made[form] = roomId;
+        _lost.remove(form)?.complete(roomId);
+        _finishing.add(roomId);
+        await finishLater(roomId);
       }
 
-      Future<String> make(Future<String> Function() ask) async {
-        _making = true;
+      Future<String> make() async {
+        if (_isSpace) {
+          return client.createSpace(
+            name: name,
+            topic: topic.isEmpty ? null : topic,
+            visibility: public ? mx.Visibility.public : mx.Visibility.private,
+            waitForSync: true,
+          );
+        }
+        if (!form.encrypted) return makeRoom(encrypted: false);
         try {
-          return _createdRoomId = await ask();
-        } finally {
-          _making = false;
-          for (final roomId in [..._found]) {
-            unawaited(arrivedLate(roomId));
-          }
-          _found.clear();
+          return await createToEncrypt(
+            providers,
+            client,
+            isGroup: false,
+            create: ({required encrypted, required request}) => makeRoom(
+              encrypted: encrypted,
+              creationContent: {kRoomRequestKey: request},
+            ),
+            late: arrivedLate,
+          );
+        } catch (error) {
+          if (!madeNoRoom(error)) _lost[form] ??= Completer();
+          rethrow;
         }
       }
 
-      if (_createdRoomId == null && _lost == form) {
-        final arrival = _arrival = Completer();
-        await arrival.future.timeout(_kLostPatience, onTimeout: () {});
-        _arrival = null;
-      }
-      final String roomId;
-      if (_createdRoomId case final made?) {
-        roomId = made;
-      } else if (_isSpace) {
-        roomId = _createdRoomId = await client.createSpace(
-          name: name,
-          topic: topic.isEmpty ? null : topic,
-          visibility: public ? mx.Visibility.public : mx.Visibility.private,
-          waitForSync: true,
+      if (_lost[form] case final arrival?) {
+        final arrived = await arrival.future.timeout(
+          _kLostPatience,
+          onTimeout: () => null,
         );
-      } else if (form.encrypted) {
-        roomId = await make(() async {
-          try {
-            return await createToEncrypt(
-              providers,
-              client,
-              create: ({required encrypted, required request}) => makeRoom(
-                encrypted: encrypted,
-                creationContent: {kRoomRequestKey: request},
-              ),
-              late: arrivedLate,
-            );
-          } catch (error) {
-            _lost = madeNoRoom(error) ? null : form;
-            rethrow;
-          }
-        });
-      } else {
-        roomId = await make(() => makeRoom(encrypted: false));
-        // Not to be taken for one whose answer got lost.
-        providers.read(startingGroupsProvider.notifier).plain(roomId);
+        // Closed meanwhile.
+        if (arrived == null && !mounted) return;
+      }
+      var roomId = _made[form];
+      if (roomId == null) {
+        roomId = await make();
+        // An earlier one may have come in the meantime.
+        final other = _made[form];
+        _made[form] = roomId;
+        _answered = true;
+        if (other != null) unawaited(giveUpRoom(client, other, settle));
       }
 
       // The homeserver may have left the encryption out without a word. Before
       // anybody can find the room.
-      if (!_isSpace && _encrypted && !_settled) {
+      if (!_isSpace && form.encrypted && !_settled.contains(roomId)) {
         try {
           await settle(roomId);
-          _settled = true;
         } catch (_) {
           // The room stays, and this may be closed now.
-          if (!_settling) {
-            _settling = true;
-            unawaited(finishLater(roomId));
-          }
+          if (_finishing.add(roomId)) unawaited(finishLater(roomId));
           rethrow;
         }
       }
@@ -323,6 +310,11 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
       // its own: the room exists either way, so a failure here is reported
       // without pretending the whole thing did not happen.
       if (!_inSpace.contains(roomId)) await addToSpace(roomId);
+
+      _done = roomId;
+      for (final other in _made.values) {
+        if (other != roomId) unawaited(giveUpRoom(client, other, settle));
+      }
 
       if (!mounted) return;
       Navigator.of(context).pop();

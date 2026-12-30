@@ -308,4 +308,84 @@ void main() {
     expect(container.read(selectedRoomIdProvider), _made);
     expect(heldBack(), isEmpty);
   });
+
+  /// A create request whose answer is lost and whose room is on its way until
+  /// the gate opens.
+  Future<Completer<void>> lose(WidgetTester tester) async {
+    final gate = client.arrivalGate = Completer<void>();
+    client.loseCreated = true;
+    await open(tester);
+    await create(tester);
+    await tester.pump(const Duration(seconds: 1));
+    client
+      ..loseCreated = false
+      ..arrivalGate = null;
+    return gate;
+  }
+
+  testWidgets('a lost room is not taken for one asked for differently', (
+    tester,
+  ) async {
+    const second = '!created2:example.org';
+    final gate = await lose(tester);
+    await tester.enterText(find.byType(TextField).first, 'Raid 2');
+    gate.complete();
+    await tester.pump(const Duration(seconds: 1));
+    await create(tester);
+    await tester.pumpAndSettle();
+    expect(container.read(selectedRoomIdProvider), second);
+    expect(client.calls, contains('leave $_made'));
+    await tester.pump(const Duration(seconds: 15));
+    client.synced();
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('and is, once that is asked for again', (tester) async {
+    final gate = await lose(tester);
+    await tester.enterText(find.byType(TextField).first, 'Raid 2');
+    gate.complete();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.enterText(find.byType(TextField).first, 'Raid');
+    await create(tester);
+    await tester.pumpAndSettle();
+    expect(client.created, hasLength(1));
+    expect(container.read(selectedRoomIdProvider), _made);
+    await tester.pump(const Duration(seconds: 15));
+    client.synced();
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('closed while waiting for a lost room, it makes no other', (
+    tester,
+  ) async {
+    await lose(tester);
+    await create(tester);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect(find.byType(CreateRoomDialog), findsNothing);
+    await tester.pump(const Duration(seconds: 11));
+    expect(client.created, hasLength(1));
+  });
+
+  testWidgets('the note does not come back once it was put away', (
+    tester,
+  ) async {
+    client
+      ..dropsEncryption = true
+      ..refuseLines[_read] = Exception('502');
+    await open(tester);
+    await create(tester);
+    await waitOut(tester);
+    client.refuseLines
+      ..clear()
+      ..[_encrypt] = FakeMatrixClient.forbidden();
+    await create(tester);
+    await waitOut(tester);
+    final notes = container.read(plainChatsProvider.notifier);
+    notes.dismiss(container.read(plainChatsProvider).keys.single);
+    await tester.pump(const Duration(seconds: 15));
+    client.synced();
+    await tester.pump(const Duration(seconds: 3));
+    expect(container.read(plainChatsProvider), isEmpty);
+  });
 }

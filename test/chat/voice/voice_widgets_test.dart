@@ -210,7 +210,7 @@ void main() {
       await until(tester, () => recorders.last?.started ?? false);
       if (hold) {
         final starting = container.read(startingGroupsProvider.notifier);
-        starting.made(starting.ask(client), _room);
+        starting.made(starting.ask(client, isGroup: false), _room);
         await tester.pump();
         expect(container.read(heldBackRoomsProvider), {_room});
       }
