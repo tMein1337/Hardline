@@ -489,6 +489,56 @@ void main() {
     });
   }
 
+  testWidgets('names the person, whatever the room is called', (tester) async {
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    client.state(_made, EventTypes.RoomName, {'name': 'Weekend'});
+    client.synced();
+    await step(tester);
+    expect(
+      find.text('Sofia has no device that can read encrypted messages.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('leaves the composer room where there is little', (tester) async {
+    final container = ProviderContainer(
+      overrides: [clientProvider.overrideWithValue(client)],
+    );
+    addTearDown(container.dispose);
+    container.read(plainChatsProvider.notifier).add((
+      account: client.userID,
+      roomId: _lenaRoom,
+    ), PlainChatReason.homeserver);
+    for (final height in [90.0, 60.0, 400.0]) {
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.bottomCenter,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: height),
+                  child: const PlainChatNote(
+                    roomId: _lenaRoom,
+                    composer: SizedBox(key: Key('composer'), height: 54),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await step(tester);
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(find.byKey(const Key('composer'))).height, 54);
+      expect(find.byKey(const Key('plain_chat_note')), findsOneWidget);
+    }
+  });
+
   testWidgets('sends without the note being put away', (tester) async {
     await pump(tester);
     unawaited(message(tester));
@@ -506,9 +556,7 @@ void main() {
     await pump(tester);
     unawaited(message(tester));
     await step(tester);
-    expect(container.read(plainChatsProvider), {
-      (account: client.userID, roomId: _made): PlainChatReason.person,
-    });
+    expect(container.read(plainChatsProvider), hasLength(1));
     client.state(_made, EventTypes.Encryption, {
       'algorithm': 'm.megolm.v1.aes-sha2',
     });

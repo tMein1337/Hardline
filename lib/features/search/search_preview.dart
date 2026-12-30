@@ -249,10 +249,6 @@ class _MessagePreviewState extends ConsumerState<_MessagePreview> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        child: PlainChatNote(roomId: _message.roomId),
-                      ),
                       Flexible(
                         child: Focus(
                           onFocusChange: (focused) =>
@@ -261,12 +257,15 @@ class _MessagePreviewState extends ConsumerState<_MessagePreview> {
                           canRequestFocus: false,
                           child: Padding(
                             padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
-                            child: MessageComposer(
-                              key: ValueKey(
-                                'search_composer_${_message.roomId}',
-                              ),
+                            child: PlainChatNote(
                               roomId: _message.roomId,
-                              roomName: r.roomName,
+                              composer: MessageComposer(
+                                key: ValueKey(
+                                  'search_composer_${_message.roomId}',
+                                ),
+                                roomId: _message.roomId,
+                                roomName: r.roomName,
+                              ),
                             ),
                           ),
                         ),

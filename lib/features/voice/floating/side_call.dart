@@ -194,20 +194,14 @@ class _SideChatViewState extends ConsumerState<SideChatView> {
       ),
       composer: Padding(
         padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            PlainChatNote(roomId: roomId),
-            Flexible(
-              child: MessageComposer(
-                roomId: roomId,
-                roomName: name,
-                jumpAnswers: _jumpAnswers,
-                focusOnOpen: ref.watch(sideCardShownProvider),
-              ),
-            ),
-          ],
+        child: PlainChatNote(
+          roomId: roomId,
+          composer: MessageComposer(
+            roomId: roomId,
+            roomName: name,
+            jumpAnswers: _jumpAnswers,
+            focusOnOpen: ref.watch(sideCardShownProvider),
+          ),
         ),
       ),
     );

@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -33,44 +35,89 @@ enum PlainChatReason {
 /// reason is about the one that made it.
 typedef PlainChat = ({String? account, String roomId});
 
+/// Why, and who it is with for [PlainChatReason.person]: the room may go by
+/// another name.
+typedef PlainChatNews = ({PlainChatReason reason, String? person});
+
 /// The new direct chats that turned out unencrypted, until the note that says
 /// so is put away.
-class PlainChats extends Notifier<Map<PlainChat, PlainChatReason>> {
+class PlainChats extends Notifier<Map<PlainChat, PlainChatNews>> {
   @override
-  Map<PlainChat, PlainChatReason> build() => const {};
+  Map<PlainChat, PlainChatNews> build() => const {};
 
-  void add(PlainChat chat, PlainChatReason reason) =>
-      state = {...state, chat: reason};
+  void add(PlainChat chat, PlainChatReason reason, {String? person}) =>
+      state = {...state, chat: (reason: reason, person: person)};
 
   void dismiss(PlainChat chat) => state = {...state}..remove(chat);
 }
 
 final plainChatsProvider =
-    NotifierProvider<PlainChats, Map<PlainChat, PlainChatReason>>(
-      PlainChats.new,
-    );
+    NotifierProvider<PlainChats, Map<PlainChat, PlainChatNews>>(PlainChats.new);
 
-/// Says above the composer that a new direct chat is not encrypted. Sending
-/// does not wait for it to be put away.
-class PlainChatNote extends ConsumerWidget {
-  const PlainChatNote({super.key, required this.roomId});
+/// A chat's [composer], and above it that the chat is not encrypted while that
+/// is news. Sending does not wait for the note to be put away.
+class PlainChatNote extends StatelessWidget {
+  const PlainChatNote({
+    super.key,
+    required this.roomId,
+    required this.composer,
+  });
+
+  final String roomId;
+
+  /// Scrolls by itself where it is taller than the space.
+  final Widget composer;
+
+  /// Always left for [composer]: one line with its buttons.
+  static const _forComposer = 64.0;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final room = math.max(0.0, constraints.maxHeight - _forComposer);
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: room),
+            child: SingleChildScrollView(
+              primary: false,
+              // The card's shadow is outside of it.
+              clipBehavior: room < context.text.sized(140)
+                  ? Clip.hardEdge
+                  : Clip.none,
+              child: _Note(roomId: roomId),
+            ),
+          ),
+          Flexible(child: composer),
+        ],
+      );
+    },
+  );
+}
+
+class _Note extends ConsumerWidget {
+  const _Note({required this.roomId});
 
   final String roomId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final chat = (account: ref.watch(clientProvider).userID, roomId: roomId);
-    final reason = ref.watch(plainChatsProvider.select((s) => s[chat]));
+    final news = ref.watch(plainChatsProvider.select((s) => s[chat]));
     final header = ref.watch(roomHeaderProvider(roomId));
     // It can still be encrypted later, from here or another device.
-    if (reason == null || header == null || header.isEncrypted) {
+    if (news == null || header == null || header.isEncrypted) {
       return const SizedBox.shrink();
     }
     final colors = context.colors;
     final phone = isPhoneLayout(context);
-    final why = switch (reason) {
+    final why = switch (news.reason) {
       PlainChatReason.homeserver => l10n.homeserverAllowsNoEncryption,
-      PlainChatReason.person => l10n.personCannotReadEncrypted(header.name),
+      PlainChatReason.person => l10n.personCannotReadEncrypted(
+        news.person ?? header.name,
+      ),
       PlainChatReason.build => l10n.encryptionUnavailableBuild,
       PlainChatReason.unknown => null,
     };

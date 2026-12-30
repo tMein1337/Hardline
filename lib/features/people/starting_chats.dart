@@ -742,6 +742,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
         session.client.encryptionEnabled
             ? PlainChatReason.person
             : PlainChatReason.build,
+        person: asked.name,
       );
     }
     // An answer given up on that came after all, beside the next one.
@@ -842,12 +843,16 @@ class StartingChats extends Notifier<List<StartingChat>> {
   }
 
   /// Notes that the room is not encrypted, which its chat then says.
-  void _isPlain(String? account, String roomId, PlainChatReason reason) {
+  void _isPlain(
+    String? account,
+    String roomId,
+    PlainChatReason reason, {
+    String? person,
+  }) {
     _plain.add(roomId);
-    ref.read(plainChatsProvider.notifier).add((
-      account: account,
-      roomId: roomId,
-    ), reason);
+    ref
+        .read(plainChatsProvider.notifier)
+        .add((account: account, roomId: roomId), reason, person: person);
   }
 
   /// Makes up for a homeserver that left the encryption out of the new room.
