@@ -2389,7 +2389,7 @@ void main() {
           tester.getCenter(from),
           kind: PointerDeviceKind.mouse,
         );
-        await gesture.moveBy(const Offset(0, 8));
+        await gesture.moveBy(const Offset(0, 20));
         await tester.pumpAndSettle();
         return gesture;
       }
@@ -2439,6 +2439,30 @@ void main() {
           _space,
         ]);
         expect(chat(_loose), findsOneWidget);
+      });
+
+      testWidgets('a shaky click still opens it', (tester) async {
+        await pump(
+          tester,
+          values: {
+            ...open,
+            chatsKey: [_inSpace],
+          },
+        );
+        final c = read(tester);
+        for (final (id, target) in [
+          (_loose, find.byKey(const Key('room_tile_$_loose'))),
+          (_inSpace, chat(_inSpace)),
+        ]) {
+          final gesture = await tester.startGesture(
+            tester.getCenter(target),
+            kind: PointerDeviceKind.mouse,
+          );
+          await gesture.moveBy(const Offset(0, 10));
+          await gesture.up();
+          await tester.pumpAndSettle();
+          expect(c.read(selectedRoomIdProvider), id);
+        }
       });
 
       testWidgets('a room is dragged into the pin zone', (tester) async {
@@ -2491,7 +2515,7 @@ void main() {
             chatsKey: [_dm],
           },
         );
-        for (final by in const [Offset(8, 0), Offset(0, -8), Offset(0, 8)]) {
+        for (final by in const [Offset(20, 0), Offset(0, -20), Offset(0, 20)]) {
           final gesture = await tester.startGesture(
             tester.getCenter(chat(_dm)),
             kind: PointerDeviceKind.mouse,
@@ -2569,7 +2593,7 @@ void main() {
           Offset(tester.getRect(row).left + 6, tester.getCenter(row).dy),
           kind: PointerDeviceKind.mouse,
         );
-        await gesture.moveBy(const Offset(0, 8));
+        await gesture.moveBy(const Offset(0, 20));
         await tester.pumpAndSettle();
         expect(dockOpacity(tester), 1);
         await gesture.moveBy(const Offset(0, 2));
@@ -3209,7 +3233,7 @@ void main() {
         tester.getCenter(find.byKey(const Key('room_tile_$_dm'))),
         kind: PointerDeviceKind.mouse,
       );
-      await gesture.moveBy(const Offset(7, 0));
+      await gesture.moveBy(const Offset(20, 0));
       await tester.pumpAndSettle();
       // Something changes in the dock meanwhile.
       await ProviderScope.containerOf(

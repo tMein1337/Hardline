@@ -304,7 +304,7 @@ class DmDraggable extends ConsumerWidget {
     this.onHeld,
     this.onClick,
     this.unpinsOutside = true,
-    this.mouseSlop,
+    this.mouseSlop = kTouchSlop,
   });
 
   final DmDragData data;
@@ -328,15 +328,15 @@ class DmDraggable extends ConsumerWidget {
   /// a chat out of the dock.
   final bool unpinsOutside;
 
-  /// See [DeviceDraggable.mouseSlop]. Without one, a space takes as much as a
-  /// click may slip, because clicking is what it is mostly for.
-  final double? mouseSlop;
+  /// See [DeviceDraggable.mouseSlop]. As much as a click may slip, unless told
+  /// otherwise: clicking is what chats and spaces are mostly for.
+  final double mouseSlop;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // Read now: the row may be rebuilt away before its pointer goes up.
     final drag = ref.read(dmDragProvider.notifier);
-    // A mouse picks the chat up after a few pixels. A finger has to hold it
+    // A mouse picks the chat up once it moves. A finger has to hold it
     // first, or every swipe through a scrolling list would start a drag.
     return Listener(
       onPointerDown: (event) =>
@@ -369,8 +369,7 @@ class DmDraggable extends ConsumerWidget {
     return DeviceDraggable<DmDragData>(
       touch: touch,
       onPick: ref.read(dmDragProvider.notifier).pointer.claimAt,
-      mouseSlop:
-          mouseSlop ?? (data.space != null ? kTouchSlop : _kMouseDragSlop),
+      mouseSlop: mouseSlop,
       data: data,
       maxSimultaneousDrags: 1,
       dragAnchorStrategy: pointerDragAnchorStrategy,
@@ -421,7 +420,7 @@ class DeviceDraggable<T extends Object> extends Draggable<T> {
     super.key,
     required this.touch,
     required this.onPick,
-    this.mouseSlop = _kMouseDragSlop,
+    required this.mouseSlop,
     required super.child,
     required super.feedback,
     super.data,
@@ -436,7 +435,8 @@ class DeviceDraggable<T extends Object> extends Draggable<T> {
 
   final bool touch;
 
-  /// How far a mouse has to move before a click becomes a drag.
+  /// How far a mouse has to move before a click becomes a drag. Flutter's own
+  /// is 1 px, which turns a slightly shaky click into one.
   final double mouseSlop;
 
   /// Told where the drag starts, before it does; it does not if this is false.
@@ -755,11 +755,6 @@ class _DashPainter extends CustomPainter {
   bool shouldRepaint(_DashPainter old) =>
       old.color != color || old.shape != shape;
 }
-
-/// How far a mouse has to move with the button down before a click becomes
-/// a drag. Flutter's own mouse slop is 1 px, which turns a slightly shaky
-/// click into a drag.
-const _kMouseDragSlop = 6.0;
 
 class _SlopMultiDragGestureRecognizer extends MultiDragGestureRecognizer {
   _SlopMultiDragGestureRecognizer({required this.slop, super.supportedDevices})
