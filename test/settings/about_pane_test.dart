@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/app_info.dart';
 import 'package:hardline/features/settings/panes/about_pane.dart';
@@ -13,6 +14,7 @@ void main() {
   Future<void> pump(
     WidgetTester tester, {
     Size size = const Size(1400, 1100),
+    String? releaseTag,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -20,7 +22,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
-        home: const Scaffold(body: AboutPane()),
+        home: Scaffold(body: AboutPane(releaseTag: releaseTag)),
       ),
     );
   }
@@ -35,6 +37,47 @@ void main() {
     await tester.pump();
     expect(find.textContaining(kWarrantyNotice), findsOneWidget);
     expect(find.textContaining(kCopyright), findsOneWidget);
+  });
+
+  testWidgets('a build from a release links that release', (tester) async {
+    final opened = <String>[];
+    const channel = MethodChannel('plugins.flutter.io/url_launcher');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'launch') {
+        opened.add((call.arguments as Map)['url'] as String);
+      }
+      return true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final button = find.byKey(const Key('about_open_release'));
+    final version = find.textContaining(kLicenseSpdx).first;
+
+    await pump(tester, releaseTag: 'v1.2.3-beta.4');
+    expect(
+      tester.getRect(button).left,
+      greaterThan(tester.getRect(version).right),
+    );
+    await tester.tap(button);
+    await tester.pump();
+    expect(opened, ['$kRepositoryUrl/releases/tag/v1.2.3-beta.4']);
+
+    // Without the width for it the button goes under the version.
+    await pump(tester, size: const Size(390, 740), releaseTag: 'v1.2.3-beta.4');
+    expect(
+      tester.getRect(button).top,
+      greaterThanOrEqualTo(tester.getRect(version).bottom),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('no release link outside the browser or without a tag', (
+    tester,
+  ) async {
+    await pump(tester);
+    expect(find.byKey(const Key('about_open_release')), findsNothing);
+    await pump(tester, releaseTag: 'unknown');
+    expect(find.byKey(const Key('about_open_release')), findsNothing);
   });
 
   testWidgets('a Legal row selects what the aside shows', (tester) async {

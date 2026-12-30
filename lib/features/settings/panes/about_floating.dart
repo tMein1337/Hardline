@@ -16,7 +16,10 @@ enum _AboutDoc { notice, license, source, thirdParty, privacy, security }
 /// "Appropriate Legal Notices" are met by a prominent item in a list of
 /// options, which this is.
 class _FloatingAbout extends StatefulWidget {
-  const _FloatingAbout();
+  const _FloatingAbout({required this.releaseUrl});
+
+  /// The page of the release this build was made from, or null for no link.
+  final String? releaseUrl;
 
   @override
   State<_FloatingAbout> createState() => _FloatingAboutState();
@@ -140,40 +143,7 @@ class _FloatingAboutState extends State<_FloatingAbout> {
       description: l10n.versionLicencesWhereFind,
       aside: side ? _DocCard(doc: shown!) : null,
       children: [
-        SettingsAsideCard(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              const HardlineMark(),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      kAppName,
-                      style: text.title.copyWith(
-                        fontSize: text.sized(17),
-                        color: colors.textHeader,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    SelectableText(
-                      l10n.versionVersionLineLicenseSpdx(
-                        kVersionLine,
-                        kLicenseSpdx,
-                      ),
-                      style: text.timestamp.copyWith(
-                        fontSize: text.sized(12.5),
-                        color: colors.textMuted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
+        _VersionCard(releaseUrl: widget.releaseUrl),
         const SizedBox(height: 22),
         SettingsLabel(l10n.legal),
         row(
@@ -305,6 +275,86 @@ class _FloatingAboutState extends State<_FloatingAbout> {
       ),
     );
     notices?.done(l10n.buildInfoCopied);
+  }
+}
+
+/// The app's name and version, and next to them the way to its release.
+class _VersionCard extends StatelessWidget {
+  const _VersionCard({required this.releaseUrl});
+
+  final String? releaseUrl;
+
+  /// From this width the button fits beside the version without wrapping it.
+  static const _besideWidth = 540.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final text = context.text;
+    final url = releaseUrl;
+
+    final version = Row(
+      children: [
+        const HardlineMark(),
+        const SizedBox(width: 16),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                kAppName,
+                style: text.title.copyWith(
+                  fontSize: text.sized(17),
+                  color: colors.textHeader,
+                ),
+              ),
+              const SizedBox(height: 2),
+              SelectableText(
+                l10n.versionVersionLineLicenseSpdx(kVersionLine, kLicenseSpdx),
+                style: text.timestamp.copyWith(
+                  fontSize: text.sized(12.5),
+                  color: colors.textMuted,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+
+    return SettingsAsideCard(
+      padding: const EdgeInsets.all(14),
+      child: url == null
+          ? version
+          : LayoutBuilder(
+              builder: (context, constraints) {
+                final release = TextButton.icon(
+                  key: const Key('about_open_release'),
+                  style: isPhoneLayout(context)
+                      ? TextButton.styleFrom(
+                          minimumSize: const Size(0, kPhoneTouchTarget),
+                        )
+                      : null,
+                  onPressed: () => AboutPane._open(context, url),
+                  icon: const Icon(Icons.open_in_new, size: 16),
+                  label: Text(l10n.openReleasePage),
+                );
+                if (constraints.maxWidth >= _besideWidth) {
+                  return Row(
+                    children: [
+                      Expanded(child: version),
+                      const SizedBox(width: 16),
+                      release,
+                    ],
+                  );
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [version, const SizedBox(height: 14), release],
+                );
+              },
+            ),
+    );
   }
 }
 

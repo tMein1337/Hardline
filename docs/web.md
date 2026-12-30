@@ -131,11 +131,16 @@ exact commands and uploads the result as `hardline-web`.
 
 ```sh
 flutter pub get
+dart run tool/write_build_info.dart  # version, commit and tag for About
 tool/web/build_vodozemac.sh   # vodozemac for the browser, into web/pkg/
 tool/web/fetch_fonts.sh       # fallback fonts, into web/fallback-fonts/
 tool/web/build_e2ee_worker.sh # call encryption worker, web/e2ee.worker.dart.js
 flutter build web --release
 ```
+
+Built from a release tag, **Settings → About** has a **Release on GitHub**
+button that opens that release; other builds leave it out. `dart run
+tool/write_build_info.dart --reset` undoes the stamp in your checkout.
 
 Before a release or after updating livekit_client, `node
 tool/web/check_e2ee_worker.mjs` checks that the worker derives call keys as the

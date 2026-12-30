@@ -3,6 +3,7 @@
 
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -37,11 +38,16 @@ part 'about_floating.dart';
 /// not at a branch: a recipient is entitled to the source for the binary they
 /// have, and `main` will have moved on. See `kSourceUrlForThisBuild`.
 class AboutPane extends StatelessWidget {
-  const AboutPane({super.key});
+  const AboutPane({super.key, @visibleForTesting this.releaseTag});
+
+  /// Stands in for the tag of a web build, which a test does not have.
+  final String? releaseTag;
 
   @override
   Widget build(BuildContext context) {
-    return const _FloatingAbout();
+    // Only in the browser: elsewhere Settings → Updates links the release.
+    final tag = releaseTag ?? (kIsWeb ? kBuildTag : 'unknown');
+    return _FloatingAbout(releaseUrl: releaseUrlForTag(tag));
   }
 
   static Future<void> _open(BuildContext context, String url) async {
