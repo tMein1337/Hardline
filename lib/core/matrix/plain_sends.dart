@@ -50,7 +50,8 @@ bool isSilentCommand(String text) {
   final body = text.trim();
   return body.startsWith('/') &&
       _silentCommands.contains(
-        body.substring(1).split(RegExp(r'\s')).first.toLowerCase(),
+        // As the SDK does: a line break does not end the name.
+        body.substring(1).split(' ').first.toLowerCase(),
       );
 }
 
