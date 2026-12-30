@@ -10,6 +10,8 @@ import 'package:matrix/matrix.dart';
 /// device's keys. The next start would publish new ones for the same device,
 /// and nobody could write to it any more.
 mixin KeepsOlmAccount on MatrixSdkDatabase {
+  /// Read in the transaction that writes it back: a new one may be stored at
+  /// any time.
   Future<String?> _keptAccount(String userId, String? deviceId) async {
     final stored = await super.getClient(name);
     return stored?['user_id'] == userId && stored?['device_id'] == deviceId
@@ -31,19 +33,25 @@ mixin KeepsOlmAccount on MatrixSdkDatabase {
     String? prevBatch,
     String? olmAccount,
     String? oidcClientId,
-  ) async => super.insertClient(
-    name,
-    homeserverUrl,
-    token,
-    tokenExpiresAt,
-    refreshToken,
-    userId,
-    deviceId,
-    deviceName,
-    prevBatch,
-    olmAccount ?? await _keptAccount(userId, deviceId),
-    oidcClientId,
-  );
+  ) async {
+    late int id;
+    await transaction(() async {
+      id = await super.insertClient(
+        name,
+        homeserverUrl,
+        token,
+        tokenExpiresAt,
+        refreshToken,
+        userId,
+        deviceId,
+        deviceName,
+        prevBatch,
+        olmAccount ?? await _keptAccount(userId, deviceId),
+        oidcClientId,
+      );
+    });
+    return id;
+  }
 
   @override
   Future<void> updateClient(
@@ -57,16 +65,18 @@ mixin KeepsOlmAccount on MatrixSdkDatabase {
     String? prevBatch,
     String? olmAccount,
     String? oidcClientId,
-  ) async => super.updateClient(
-    homeserverUrl,
-    token,
-    tokenExpiresAt,
-    refreshToken,
-    userId,
-    deviceId,
-    deviceName,
-    prevBatch,
-    olmAccount ?? await _keptAccount(userId, deviceId),
-    oidcClientId,
+  ) => transaction(
+    () async => super.updateClient(
+      homeserverUrl,
+      token,
+      tokenExpiresAt,
+      refreshToken,
+      userId,
+      deviceId,
+      deviceName,
+      prevBatch,
+      olmAccount ?? await _keptAccount(userId, deviceId),
+      oidcClientId,
+    ),
   );
 }

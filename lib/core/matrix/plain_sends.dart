@@ -9,7 +9,8 @@ import 'dart:async';
 
 import 'package:matrix/matrix.dart';
 
-/// A send that was refused because it would have gone out in the clear.
+/// A send that was refused because it would have gone out in the clear, or
+/// encrypted for only some of the people.
 ///
 /// A forbidden request to the SDK, which then marks the message as not sent
 /// and does not try again.

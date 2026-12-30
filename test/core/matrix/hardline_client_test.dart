@@ -21,6 +21,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:vodozemac/vodozemac.dart' as vod;
 
 const _roomId = '!1234:fakeServer.notExisting';
+const _otherRoomId = '!5678:fakeServer.notExisting';
 const _alice = '@alice:example.com';
 
 void main() {
@@ -159,7 +160,8 @@ void main() {
     () async {
       expect(client.encryptionEnabled, isFalse);
       await vod.init(wasmPath: './', libraryPath: libraryPath!);
-      final open = await _receive(client);
+      final open = await _receive(client, _roomId);
+      final other = await _receive(client, _otherRoomId);
       final chat = TimelineController(client: client, roomId: _roomId);
       await chat.start();
       expect(_bodies(chat), isNot(contains('from before')));
@@ -177,22 +179,52 @@ void main() {
       await client.updateUserDeviceKeys(additionalUsers: {_alice});
       final api = FakeMatrixApi.currentApi!.api['POST']!;
       final query = api['/client/v3/keys/query']!;
-      bool? early;
-      api['/client/v3/keys/query'] = (request) {
-        early = client.encryptionEnabled;
-        return query(request);
-      };
+      final upload = api['/client/v3/keys/upload']!;
       var started = 0;
       final sub = client.onEncryptionStarted.listen((_) => started++);
+      Future<Object?> account() async =>
+          (await client.database.getClient(client.clientName))?['olm_account'];
+      Object? identity(Object? request) {
+        final body = jsonDecode(request! as String) as Map;
+        return (body['device_keys'] as Map?)?['keys'];
+      }
 
+      // The answer gets lost, but the server may have the keys.
+      Object? first;
+      api['/client/v3/keys/upload'] = (request) {
+        first ??= identity(request);
+        throw const SocketException('gone');
+      };
+      expect(await client.startEncryption(), isFalse);
+      expect(first, isNotNull);
+      expect(client.encryption, isNull);
+      expect(await account(), isNull);
+
+      // The next one publishes the same, but cannot look up any devices.
+      Object? second;
+      api['/client/v3/keys/upload'] = (request) {
+        second ??= identity(request);
+        return upload(request);
+      };
+      api['/client/v3/keys/query'] = (_) => throw const SocketException('gone');
+      expect(await client.startEncryption(), isFalse);
+      expect(second, first);
+      expect(await account(), isNotNull);
+      // It receives, but does not send for only some of the people.
+      expect(client.encryptionEnabled, isTrue);
+      expect(client.encryptsSends, isFalse);
+      await expectLater(
+        client.sendMessage(_roomId, EventTypes.Encrypted, 'txn', {}),
+        throwsA(isA<PlainSendRefused>()),
+      );
+
+      api['/client/v3/keys/query'] = query;
       expect(
         await Future.wait([client.startEncryption(), client.startEncryption()]),
         [true, true],
       );
       await pumpEventQueue();
       expect(started, 1);
-      // Not before it was known whom to encrypt for.
-      expect(early, isFalse);
       expect(client.userDeviceKeys[_alice]!.deviceKeys, isNotEmpty);
       // What came before is read as well.
       final limit = DateTime.now().add(const Duration(seconds: 5));
@@ -203,10 +235,14 @@ void main() {
       expect(_bodies(chat), contains('from before'));
       expect(open.lastEvent?.body, 'from before');
       chat.dispose();
-      expect(client.encryptionEnabled, isTrue);
+      expect(other.lastEvent?.body, 'from before');
+      // Nor does it have to be open at that moment.
+      final later = TimelineController(client: client, roomId: _otherRoomId);
+      await later.start();
+      expect(_bodies(later), contains('from before'));
+      later.dispose();
+      expect(client.encryptsSends, isTrue);
       expect(client.identityKey, isNotEmpty);
-      final stored = await client.database.getClient(client.clientName);
-      expect(stored?['olm_account'], isNotNull);
 
       await room(encrypted: true).sendTextEvent('secret', txid: 'later');
       expect(sent().single, contains('/send/m.room.encrypted/later'));
@@ -224,16 +260,16 @@ List<String> _bodies(TimelineController chat) => [
 ];
 
 /// Has [client] receive an encrypted message, and stores its key.
-Future<Room> _receive(HardlineClient client) async {
+Future<Room> _receive(HardlineClient client, String roomId) async {
   final outbound = vod.GroupSession();
   final key = vod.InboundGroupSession(outbound.sessionKey);
   await client.database.storeInboundGroupSession(
-    _roomId,
+    roomId,
     key.sessionId,
     key.toPickleEncrypted(client.userID!.toPickleKey()),
     jsonEncode({
       'algorithm': AlgorithmTypes.megolmV1AesSha2,
-      'room_id': _roomId,
+      'room_id': roomId,
       'session_id': key.sessionId,
       'sender_key': 'alice',
     }),
@@ -247,7 +283,7 @@ Future<Room> _receive(HardlineClient client) async {
       nextBatch: 'next',
       rooms: RoomsUpdate(
         join: {
-          _roomId: JoinedRoomUpdate(
+          roomId: JoinedRoomUpdate(
             timeline: TimelineUpdate(
               limited: false,
               events: [
@@ -264,7 +300,7 @@ Future<Room> _receive(HardlineClient client) async {
                     'ciphertext': outbound.encrypt(
                       jsonEncode({
                         'type': EventTypes.Message,
-                        'room_id': _roomId,
+                        'room_id': roomId,
                         'content': {'msgtype': 'm.text', 'body': 'from before'},
                       }),
                     ),
@@ -277,5 +313,5 @@ Future<Room> _receive(HardlineClient client) async {
       ),
     ),
   );
-  return client.getRoomById(_roomId)!;
+  return client.getRoomById(roomId)!;
 }

@@ -10,6 +10,7 @@ import 'package:matrix/matrix.dart';
 
 import '../../l10n/matrix_localizations.dart';
 
+import '../../core/matrix/hardline_client.dart';
 import '../../core/matrix/own_receipts.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/util/snapshot_list.dart';
@@ -146,6 +147,13 @@ class MessageActivityLog extends Notifier<ActivityLogState> {
 
     _seedFromLastEvents(client);
     _subscription = client.onTimelineEvent.stream.listen(_onEvent);
+    if (client case final HardlineClient client) {
+      final started = client.onEncryptionStarted.listen((_) {
+        _seedFromLastEvents(client);
+        _schedule();
+      });
+      ref.onDispose(started.cancel);
+    }
 
     ref.onDispose(() {
       _disposed = true;

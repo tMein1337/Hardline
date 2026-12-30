@@ -117,10 +117,7 @@ class LiveSession {
     // which would otherwise never be initialised and never sign in.
     resetBootstrapGuard();
 
-    final b = await buildMatrixClient(
-      encryptionAvailable: encryption,
-      storageKey: 'liveb',
-    );
+    final b = await buildMatrixClient(storageKey: 'liveb');
     await b.checkHomeserver(Uri.parse(homeserver));
     await b.login(
       LoginType.mLoginPassword,
@@ -132,10 +129,7 @@ class LiveSession {
     );
 
     // A, signed out, as `main()` would build it.
-    final unsigned = await buildMatrixClient(
-      encryptionAvailable: encryption,
-      storageKey: kDefaultStorageKey,
-    );
+    final unsigned = await buildMatrixClient(storageKey: kDefaultStorageKey);
 
     await tester.pumpWidget(
       hardlineRoot(

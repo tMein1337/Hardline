@@ -29,14 +29,18 @@ class HardlineClient extends Client {
   /// Started by [startEncryption]. The SDK keeps its own to itself.
   Encryption? _late;
 
-  /// False while [_late] does not know yet whom to encrypt for.
-  bool _ready = true;
+  /// Whether it is known whom to encrypt for. Not at first after a late start,
+  /// when only receiving works.
+  bool _knowsDevices = true;
+
+  /// An account whose keys may be published, although that failed. Another one
+  /// for the same device would not be accepted by others.
+  String? _halfPublished;
+
+  bool _closed = false;
 
   @override
   Encryption? get encryption => _late ?? super.encryption;
-
-  @override
-  bool get encryptionEnabled => _ready && super.encryptionEnabled;
 
   /// Fires when [startEncryption] has: what is loaded can be decrypted now.
   Stream<void> get onEncryptionStarted => _started.stream;
@@ -45,58 +49,76 @@ class HardlineClient extends Client {
   Future<bool>? _starting;
 
   /// Starts the encryption of a session that was opened without, once the
-  /// library is there. False when that did not work.
+  /// library is there. False when messages still cannot be sent encrypted.
   Future<bool> startEncryption() =>
       _starting ??= _start().whenComplete(() => _starting = null);
 
   Future<bool> _start() async {
-    if (encryptionEnabled) return true;
-    if (!isLogged()) return false;
-    final (user, device) = (userID, deviceID);
-    bool signedOut() => !isLogged() || userID != user || deviceID != device;
-    final started = Encryption(client: this);
-    try {
-      final stored = await database.getClient(clientName);
-      final account = stored?['olm_account'] as String?;
-      // Makes an account and publishes it when there is none yet. Throws
-      // while the library is not there.
-      await started.init(account);
-      final pickled = started.pickledOlmAccount;
-      if (signedOut() || pickled == null) {
-        await started.dispose();
-        return false;
+    if (encryption == null) {
+      final started = await _startReceiving();
+      if (started == null) return false;
+      _knowsDevices = false;
+      _late = started;
+      for (final room in rooms.toList()) {
+        final last = room.lastEvent;
+        if (last == null || last.type != EventTypes.Encrypted) continue;
+        final readable = await started.decryptRoomEvent(last);
+        if (identical(room.lastEvent, last)) room.lastEvent = readable;
       }
-      // Its keys are published, so it must not get lost.
-      if (account == null) await database.updateClientKeys(pickled);
-    } catch (error) {
-      debugPrint('Could not start the encryption: $error');
-      await started.dispose();
-      return false;
+      _started.add(null);
     }
-    if (signedOut()) {
-      await started.dispose();
-      return false;
-    }
-    _ready = false;
-    _late = started;
-    // Whose devices changed meanwhile was noted, but not looked up. Nothing is
-    // sent before: it would be encrypted without them.
+    if (_knowsDevices) return true;
+
+    // Whose devices changed meanwhile was noted, but not looked up. The SDK
+    // does not say whether that worked, so it is asked for our own as well.
+    final late = _late;
+    userDeviceKeys[userID]?.outdated = true;
     try {
       await updateUserDeviceKeys().timeout(const Duration(seconds: 10));
     } catch (error) {
       debugPrint('Could not look up devices: $error');
     }
     // Signed out meanwhile, which has ended it.
-    if (!identical(_late, started)) return false;
-    _ready = true;
-    for (final room in rooms.toList()) {
-      final last = room.lastEvent;
-      if (last == null || last.type != EventTypes.Encrypted) continue;
-      final readable = await started.decryptRoomEvent(last);
-      if (identical(room.lastEvent, last)) room.lastEvent = readable;
+    if (_closed || late == null || !identical(_late, late)) return false;
+    return _knowsDevices = userDeviceKeys[userID]?.outdated == false;
+  }
+
+  Future<Encryption?> _startReceiving() async {
+    if (!isLogged()) return null;
+    final (user, device) = (userID, deviceID);
+    bool signedOut() => !isLogged() || userID != user || deviceID != device;
+    final started = Encryption(client: this);
+    String? account;
+    try {
+      final stored = await database.getClient(clientName);
+      account = stored?['olm_account'] as String?;
+      // Makes an account and publishes it when there is none yet. Throws
+      // while the library is not there.
+      await started.init(account ?? _halfPublished);
+      if (account == null) {
+        if (_halfPublished != null &&
+            !await started.olmManager.uploadKeys(
+              uploadDeviceKeys: true,
+              updateDatabase: false,
+            )) {
+          throw StateError('The keys were not accepted');
+        }
+        final pickled = started.pickledOlmAccount;
+        // Published, so it must not get lost.
+        if (!signedOut() && pickled != null) {
+          await database.updateClientKeys(pickled);
+          _halfPublished = null;
+        }
+      }
+      if (!_closed && !signedOut() && started.enabled) return started;
+    } catch (error) {
+      debugPrint('Could not start the encryption: $error');
+      if (account == null && !signedOut()) {
+        _halfPublished = started.pickledOlmAccount ?? _halfPublished;
+      }
     }
-    _started.add(null);
-    return true;
+    await started.dispose();
+    return null;
   }
 
   /// Not without the library. No signature can be checked then, and the SDK
@@ -115,6 +137,11 @@ class HardlineClient extends Client {
     String txnId,
     Map<String, Object?> body,
   ) async {
+    if (!_knowsDevices &&
+        eventType == EventTypes.Encrypted &&
+        !mayGoInTheClear(roomId)) {
+      throw PlainSendRefused();
+    }
     if (!_wouldBePlain(roomId, eventType, body)) {
       return super.sendMessage(roomId, eventType, txnId, body);
     }
@@ -145,17 +172,34 @@ class HardlineClient extends Client {
       await super.clear();
     } finally {
       _late = null;
-      _ready = true;
+      _knowsDevices = true;
+      _halfPublished = null;
     }
   }
 
   @override
   Future<void> dispose({bool closeDatabase = true}) async {
+    _closed = true;
+    // An account that is being published still has to be stored.
+    try {
+      await _starting?.timeout(const Duration(seconds: 10));
+    } catch (error) {
+      debugPrint('The encryption was still starting: $error');
+    }
     try {
       await super.dispose(closeDatabase: closeDatabase);
     } finally {
       _late = null;
-      _ready = true;
     }
   }
+}
+
+extension EncryptsSends on Client {
+  /// Whether what is sent into an encrypted room can be encrypted, for
+  /// everyone there.
+  bool get encryptsSends => switch (this) {
+    final HardlineClient client =>
+      client.encryptionEnabled && client._knowsDevices,
+    _ => encryptionEnabled,
+  };
 }

@@ -732,6 +732,13 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   /// A recording that reached its limit while the room was held back.
   VoiceDraft? _waitingVoice;
 
+  void _sendWaitingVoice() {
+    final draft = _waitingVoice;
+    if (draft == null) return;
+    _waitingVoice = null;
+    _sendVoiceDraft(draft);
+  }
+
   void _sendVoiceDraft(VoiceDraft draft) {
     _live.touch(windowViewId);
     if (!mounted) return;
@@ -1240,10 +1247,10 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     );
     ref.listen(roomDraftProvider(_scope), _onDraftChanged);
     ref.listen(startingRoomsProvider, (_, starting) {
-      final draft = _waitingVoice;
-      if (draft == null || starting.containsKey(widget.roomId)) return;
-      _waitingVoice = null;
-      _sendVoiceDraft(draft);
+      if (!starting.containsKey(widget.roomId)) _sendWaitingVoice();
+    });
+    ref.listen(encryptionDownProvider(widget.roomId), (_, down) {
+      if (!down) _sendWaitingVoice();
     });
     ref.listen(composerFocusProvider, (_, _) => unawaited(_focusIfAsked()));
     ref.listen<ComposerInsertion?>(composerInsertProvider, (_, next) {

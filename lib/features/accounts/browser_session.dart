@@ -223,10 +223,7 @@ void Function(String database, bool expired)? _gone;
 /// database, its values and its settings are deleted and it leaves the list.
 /// An account another tab has open, or one a tab handed to the session
 /// worker a moment ago, is left alone.
-Future<void> clearLeftAccounts(
-  SharedPreferences prefs, {
-  required bool encryptionAvailable,
-}) async {
+Future<void> clearLeftAccounts(SharedPreferences prefs) async {
   _prefs = prefs;
   // A duplicated tab, or one the browser restored, does not inherit the
   // original's account or its values.
@@ -298,7 +295,7 @@ Future<void> clearLeftAccounts(
       ({Uri homeserver, String token})? session;
       var end = _End.over;
       try {
-        session = await _storedSession(key, encryptionAvailable);
+        session = await _storedSession(key);
       } catch (error) {
         // Not known whether it holds a session: kept for another try, for
         // a while ([_keepForRetries]), rather than deleted with a token
@@ -450,12 +447,8 @@ Future<bool> _takeOwnLock(String storageKey) async {
 /// read. The lock stays taken.
 Future<({Uri homeserver, String token})?> _storedSession(
   String storageKey,
-  bool encryptionAvailable,
 ) async {
-  final client = await buildMatrixClient(
-    encryptionAvailable: encryptionAvailable,
-    storageKey: storageKey,
-  );
+  final client = await buildMatrixClient(storageKey: storageKey);
   try {
     final stored = await client.database
         .getClient(client.clientName)

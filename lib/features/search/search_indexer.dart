@@ -9,6 +9,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../core/matrix/hardline_client.dart';
+import '../../core/matrix/key_backup.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/storage/hardline_store.dart';
 import 'search_index.dart';
@@ -149,6 +151,13 @@ class SearchIndexer extends Notifier<IndexerState> {
     _subscriptions
       ..add(client.onTimelineEvent.stream.listen(queue))
       ..add(client.onHistoryEvent.stream.listen(queue));
+    if (client case final HardlineClient client) {
+      _subscriptions.add(
+        client.onEncryptionStarted.listen(
+          (_) => unawaited(_backfill(client, index, generation)),
+        ),
+      );
+    }
     await _backfill(client, index, generation);
   }
 
@@ -167,7 +176,14 @@ class SearchIndexer extends Notifier<IndexerState> {
           room,
           limit: backfillPerRoom,
         );
-        await _apply(events, index, generation);
+        await _apply(
+          [
+            for (final event in events)
+              isUntried(event) ? await _decrypt(event) : event,
+          ],
+          index,
+          generation,
+        );
       } catch (error) {
         // One room's history not loading is not a reason to skip the rest.
         debugPrint('search index: ${room.id}: $error');

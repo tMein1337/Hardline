@@ -93,7 +93,6 @@ class ActiveClientController extends Notifier<ActiveClient> {
     if (previous.storageKey == storageKey) return;
 
     final next = await buildMatrixClient(
-      encryptionAvailable: ref.read(encryptionAvailableProvider),
       storageKey: storageKey,
       storePassphrase: ref.read(devicePassphraseProvider),
     );

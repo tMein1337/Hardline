@@ -160,7 +160,6 @@ Future<void> main(List<String> args) async {
   final Client client;
   try {
     client = await buildMatrixClient(
-      encryptionAvailable: encryptionAvailable,
       storageKey: storageKey,
       storePassphrase: passphrase,
     );
@@ -207,7 +206,7 @@ Future<void> _runWeb(SharedPreferences prefs, bool encryptionAvailable) async {
   // Should that fail (storage full, say), the app starts all the same; the
   // next start tries again.
   try {
-    await clearLeftAccounts(prefs, encryptionAvailable: encryptionAvailable);
+    await clearLeftAccounts(prefs);
   } catch (error) {
     debugPrint('Clearing away closed tabs\' accounts failed: $error');
     await forgetTabAccount();
@@ -222,10 +221,7 @@ Future<void> _runWeb(SharedPreferences prefs, bool encryptionAvailable) async {
   final storageKey = (opened as _Claimed).storageKey;
   final Client client;
   try {
-    client = await buildMatrixClient(
-      encryptionAvailable: encryptionAvailable,
-      storageKey: storageKey,
-    );
+    client = await buildMatrixClient(storageKey: storageKey);
   } catch (e, s) {
     // A browser that keeps no site data (blocked, some private modes, full)
     // refuses IndexedDB; say so rather than leave a blank page.

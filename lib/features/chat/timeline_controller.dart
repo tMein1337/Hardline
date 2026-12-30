@@ -1377,6 +1377,10 @@ class TimelineController extends ChangeNotifier {
   /// from the store as they were when they arrived, even if their key has
   /// come since.
   Future<void> _unlock(Timeline live, Iterable<Event> events) async {
+    if (client.encryption == null) return;
+    for (final event in events) {
+      if (isUntried(event)) event.content['can_request_session'] = true;
+    }
     final locked = {
       for (final event in events)
         if (isLocked(event)) event.eventId,
@@ -1429,17 +1433,12 @@ class TimelineController extends ChangeNotifier {
     );
   }
 
-  /// Reads what came while this app could not decrypt. None of it is marked as
-  /// [isLocked] yet: the SDK does so when it first tries.
+  /// Reads what came while this app could not decrypt.
   Future<void> _onEncryptionStarted() async {
     _listenForSecrets();
     for (final timeline in {?_live, ?_window}) {
-      final locked = _lockedIn(timeline).toList();
-      for (final event in locked) {
-        if (!event.redacted) event.content['can_request_session'] = true;
-      }
       if (identical(timeline, _live)) {
-        await _unlock(timeline, locked);
+        await _unlock(timeline, _lockedIn(timeline));
       } else {
         // Not stored, as in [_decryptIn].
         await _decryptEvents(timeline, (_) => true);
