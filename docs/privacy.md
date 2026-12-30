@@ -346,7 +346,11 @@ visible to the room's members and the homeserver.
 
 A group chat made in Hardline carries a state event, `io.hardline.group`, that
 marks it as one so that Hardline lists it with the direct chats. It holds
-nothing but a version number and is visible in the same way.
+nothing but a version number and a random id, and is visible in the same way.
+
+An encrypted room made with "Create a room" carries a random id in its creation
+event, `io.hardline.request`. Like the one of a group chat, it only tells Hardline which request made
+the room if the homeserver's answer gets lost.
 
 Your homeserver operator can see everything a Matrix homeserver can see. For an
 encrypted room that does not include message content, but it does include

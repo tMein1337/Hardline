@@ -21,6 +21,8 @@ class VoiceRecorderBar extends StatelessWidget {
     required this.recording,
     required this.onSend,
     this.sendButton,
+    this.kept,
+    this.onDiscardKept,
   });
 
   final VoiceRecording recording;
@@ -30,6 +32,10 @@ class VoiceRecorderBar extends StatelessWidget {
   /// a plain icon button when null.
   final Widget Function(VoidCallback? onPressed)? sendButton;
 
+  /// A recording that has ended and waits here for send or discard.
+  final VoiceDraft? kept;
+  final VoidCallback? onDiscardKept;
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: recording,
@@ -38,7 +44,7 @@ class VoiceRecorderBar extends StatelessWidget {
       final small = context.text.timestamp;
       final phase = recording.phase;
       final failed = phase == VoiceRecordingPhase.failed;
-      final canSend = phase == VoiceRecordingPhase.recording;
+      final canSend = kept != null || phase == VoiceRecordingPhase.recording;
 
       return Row(
         key: const Key('voice_recorder_bar'),
@@ -48,7 +54,11 @@ class VoiceRecorderBar extends StatelessWidget {
             key: const Key('voice_discard'),
             icon: failed ? Icons.close : Icons.delete_outline,
             tooltip: failed ? l10n.close : l10n.discard,
-            onPressed: failed ? recording.dismissError : recording.cancel,
+            onPressed: failed
+                ? recording.dismissError
+                : kept != null
+                ? onDiscardKept
+                : recording.cancel,
           ),
           const SizedBox(width: 4),
           if (failed) ...[
@@ -64,7 +74,7 @@ class VoiceRecorderBar extends StatelessWidget {
           ] else ...[
             _RecordingDot(active: phase == VoiceRecordingPhase.recording),
             Text(
-              formatVoiceDuration(recording.elapsed),
+              formatVoiceDuration(kept?.duration ?? recording.elapsed),
               key: const Key('voice_elapsed'),
               style: context.text.inputText.copyWith(
                 color: colors.textHeader,
@@ -73,7 +83,9 @@ class VoiceRecorderBar extends StatelessWidget {
             ),
             Expanded(
               child: Text(
-                phase == VoiceRecordingPhase.stopping
+                kept != null
+                    ? l10n.voiceMessageNotSent
+                    : phase == VoiceRecordingPhase.stopping
                     ? l10n.sending
                     : l10n.recordingVoiceMessage,
                 style: small.copyWith(color: colors.textMuted),
@@ -108,7 +120,7 @@ class _BarButton extends StatelessWidget {
 
   final IconData icon;
   final String tooltip;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {

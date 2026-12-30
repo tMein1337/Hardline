@@ -135,11 +135,14 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   late final VoiceRecording _voice = VoiceRecording(
     createRecorder: ref.read(voiceRecorderFactoryProvider),
     directory: ref.read(voiceTempDirectoryProvider),
-  )..onLimitReached = _sendVoiceDraft;
+    maxLength: ref.read(voiceMaxLengthProvider),
+  )..onLimitReached = _voiceAtLimit;
 
   /// Whether the input row gives way to the recorder.
   bool get _recordingVoice =>
-      _voice.isActive || _voice.phase == VoiceRecordingPhase.failed;
+      _voice.isActive ||
+      _voice.phase == VoiceRecordingPhase.failed ||
+      _waitingVoice != null;
 
   /// The `@…` being completed, and where it starts in the text.
   ///
@@ -646,26 +649,41 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   Future<void> _startVoice() async {
     // Two sounds at once helps nobody: whatever plays stops.
     ref.read(voicePlaybackProvider).pauseAll();
+    _voiceHeldBack = _starting;
     await _voice.start();
   }
 
   Future<void> _stopAndSendVoice() async {
     // Goes on recording.
     if (_heldBack()) return;
-    final draft = await _voice.stop();
+    final draft = _waitingVoice ?? await _voice.stop();
     if (draft != null) _sendVoiceDraft(draft);
   }
 
-  /// A recording that reached its limit while the room was held back.
+  /// A finished recording that only goes when send is pressed: the room may
+  /// turn out not to be encrypted, which nobody has seen yet.
   VoiceDraft? _waitingVoice;
+
+  /// Whether the room was held back at any time during the recording.
+  bool _voiceHeldBack = false;
+
+  void _voiceAtLimit(VoiceDraft draft) {
+    if (_voiceHeldBack || _starting) {
+      _keepVoice(draft);
+    } else {
+      _sendVoiceDraft(draft);
+    }
+  }
+
+  void _keepVoice(VoiceDraft? draft) {
+    if (mounted) setState(() => _waitingVoice = draft);
+  }
 
   void _sendVoiceDraft(VoiceDraft draft) {
     _live.touch(windowViewId);
     if (!mounted) return;
-    if (_heldBack()) {
-      _waitingVoice = draft;
-      return;
-    }
+    if (_heldBack()) return _keepVoice(draft);
+    if (_waitingVoice != null) _keepVoice(null);
     final target = ref.read(composerTargetProvider(_scope));
     final inReplyTo = target is ReplyTarget ? target.event : null;
     if (inReplyTo != null) {
@@ -1167,10 +1185,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     );
     ref.listen(roomDraftProvider(_scope), _onDraftChanged);
     ref.listen(heldBackRoomsProvider, (_, starting) {
-      final draft = _waitingVoice;
-      if (draft == null || starting.contains(widget.roomId)) return;
-      _waitingVoice = null;
-      _sendVoiceDraft(draft);
+      if (starting.contains(widget.roomId)) _voiceHeldBack = true;
     });
     ref.listen(composerFocusProvider, (_, _) => unawaited(_focusIfAsked()));
     ref.listen<ComposerInsertion?>(composerInsertProvider, (_, next) {
@@ -1394,6 +1409,8 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
                                 child: _recordingVoice
                                     ? VoiceRecorderBar(
                                         recording: _voice,
+                                        kept: _waitingVoice,
+                                        onDiscardKept: () => _keepVoice(null),
                                         onSend: () =>
                                             unawaited(_stopAndSendVoice()),
                                         sendButton: (onPressed) =>
