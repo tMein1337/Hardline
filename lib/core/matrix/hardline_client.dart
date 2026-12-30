@@ -68,17 +68,16 @@ class HardlineClient extends Client {
     final (user, device) = (userID, deviceID);
     bool gone() =>
         _closed || !isLogged() || userID != user || deviceID != device;
-    if (!await _loadMembers(gone)) return false;
+    await _loadMembers(gone);
+    if (gone()) return false;
     return await (_finishing = _finish(gone));
   }
 
-  /// Loads whom to look up. The SDK does that as well, but forgets the devices
-  /// of everybody it could not find, with which ones were blocked. It also
-  /// asks for one room after the other, which can take longer than the lookup
-  /// may.
-  Future<bool> _loadMembers(bool Function() gone) async {
+  /// Loads whom to look up. The SDK does that as well, but asks for one room
+  /// after the other, which can take longer than the lookup may.
+  Future<void> _loadMembers(bool Function() gone) async {
     for (final room in rooms.toList()) {
-      if (gone()) return false;
+      if (gone()) return;
       if (!room.encrypted || room.membership != Membership.join) continue;
       try {
         await room.requestParticipants([
@@ -87,16 +86,8 @@ class HardlineClient extends Client {
         ], true);
       } catch (error) {
         debugPrint('Could not load the members of ${room.id}: $error');
-        final status = error is MatrixException
-            ? error.response?.statusCode
-            : null;
-        // Another try gets no other answer to a refusal.
-        final refused =
-            status != null && status >= 400 && status < 500 && status != 429;
-        if (!refused) return false;
       }
     }
-    return true;
   }
 
   Future<bool> _finish(bool Function() gone) async {
@@ -139,7 +130,14 @@ class HardlineClient extends Client {
       }
       // Another try goes on with what the last one was still waiting for.
       userDeviceKeys[userID]?.outdated = true;
-      await updateUserDeviceKeys().timeout(const Duration(minutes: 1));
+      // Named, or the SDK would forget those in a room whose members did not
+      // load, with which devices were blocked.
+      await updateUserDeviceKeys(
+        additionalUsers: {
+          for (final MapEntry(key: id, value: list) in userDeviceKeys.entries)
+            if (list.outdated) id,
+        },
+      ).timeout(const Duration(minutes: 1));
     } catch (error) {
       debugPrint('Could not look up devices: $error');
     }

@@ -185,7 +185,7 @@ class SearchIndexer extends Notifier<IndexerState> {
           limit: backfillPerRoom,
         );
         await _apply(
-          [for (final event in events) await readableEvent(event)],
+          [for (final event in events) await _decryptStored(event)],
           index,
           generation,
         );
@@ -498,6 +498,16 @@ class SearchIndexer extends Notifier<IndexerState> {
     if (encryption == null || event.type != EventTypes.Encrypted) return event;
     // Asks other devices for the key where it may, like the chat does.
     return encryption.decryptRoomEvent(event);
+  }
+
+  /// [event] decrypted, if it came while this app could not. Asks nobody for a
+  /// missing key: this runs over every room at each start.
+  Future<Event> _decryptStored(Event event) async {
+    final session = event.content.tryGet<String>('session_id');
+    if (session == null || !isUntried(event)) return event;
+    final key = await event.room.client.encryption?.keyManager
+        .loadInboundGroupSession(event.room.id, session);
+    return key == null ? event : _decrypt(event);
   }
 
   void _listenForKeys(

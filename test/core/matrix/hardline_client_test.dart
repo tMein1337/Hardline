@@ -168,17 +168,7 @@ void main() {
       expect(_bodies(chat), isNot(contains('from before')));
       // As a quote or the pinned banner looks it up.
       expect((await chat.fetchEvent(r'$locked'))?.type, EventTypes.Encrypted);
-      // She shares this room, and a sync comes by while nothing works.
-      client
-          .getRoomById(_roomId)!
-          .setState(
-            StrippedStateEvent(
-              type: EventTypes.RoomMember,
-              content: {'membership': 'join'},
-              senderId: _alice,
-              stateKey: _alice,
-            ),
-          );
+      // A sync comes by while nothing works.
       await client.updateUserDeviceKeys(additionalUsers: {_alice});
       final api = FakeMatrixApi.currentApi!.api['POST']!;
       final query = api['/client/v3/keys/query']!;
