@@ -1364,14 +1364,15 @@ class TimelineController extends ChangeNotifier {
   }
 
   /// Decrypts what [live] holds beside its messages, such as the replies of a
-  /// thread, for the [sessions] whose key came. The SDK does the messages.
-  Future<void> _decryptBeside(Timeline live, Set<String> sessions) async {
-    if (sessions.isEmpty) return;
+  /// thread, for the [sessions] whose key came, or all of it if that is null.
+  /// The SDK does the messages.
+  Future<void> _decryptBeside(Timeline live, Set<String>? sessions) async {
+    if (sessions != null && sessions.isEmpty) return;
     final messages = {for (final event in live.events) event.eventId};
     final changed = await _decryptEvents(
       live,
       (event) =>
-          sessions.contains(event.content['session_id']) &&
+          (sessions?.contains(event.content['session_id']) ?? true) &&
           !messages.contains(event.eventId),
     );
     if (!changed || _disposed) return;
@@ -1451,11 +1452,13 @@ class TimelineController extends ChangeNotifier {
     }
     for (final timeline in {?_live, ?_window}) {
       if (identical(timeline, _live)) {
-        await _unlock(timeline, _lockedIn(timeline));
+        await _unlock(timeline, timeline.events);
+        // Not stored: the store would take them for the room's oldest.
+        await _decryptBeside(timeline, null);
       } else {
         await _decryptIn(timeline, null);
-        _requestKeys(_lockedIn(timeline));
       }
+      _requestKeys(_lockedIn(timeline));
       if (_disposed) return;
     }
     for (final rootId in _openedThreads.toList()) {
