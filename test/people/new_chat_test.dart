@@ -303,6 +303,46 @@ void main() {
     });
   });
 
+  testWidgets('a group that sync brings before the answer is held back', (
+    tester,
+  ) async {
+    client
+      ..encryptionGate = Completer<void>()
+      ..loseCreated = true;
+    await open(tester);
+    await pick(tester, _alice);
+    await pick(tester, _bob);
+    await go(tester);
+    expect(find.byKey(const Key('new_message_error')), findsOneWidget);
+    expect(container.read(heldBackRoomsProvider), {_made});
+    client.encryptionGate!.complete();
+    await tester.pump(const Duration(seconds: 1));
+    expect(container.read(heldBackRoomsProvider), isEmpty);
+  });
+
+  testWidgets('an empty group that cannot be left is left later', (
+    tester,
+  ) async {
+    const leave = 'leave $_made';
+    client
+      ..encryptionGate = Completer<void>()
+      ..refuse['read'] = Exception('502')
+      ..refuse['leave'] = Exception('502');
+    await open(tester);
+    await pick(tester, _alice);
+    await pick(tester, _bob);
+    await tester.tap(find.byKey(const Key('new_message_go')));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(client.calls.where((call) => call == leave), hasLength(1));
+    client.refuse.clear();
+    client.synced();
+    await tester.pumpAndSettle();
+    expect(client.calls.where((call) => call == leave), hasLength(2));
+    expect(client.calls.last, 'forget $_made');
+  });
+
   testWidgets('a homeserver that wants a pause gets it', (tester) async {
     const read = 'read $_made m.room.encryption';
     client.refuseLines[read] = MatrixException.fromJson({

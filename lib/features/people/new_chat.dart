@@ -116,42 +116,45 @@ createGroupChat(
   final client = providers.read(clientProvider);
   // Now: signed out meanwhile, the client has none.
   final account = client.userID;
-  final roomId = await client.createRoom(
-    name: name.isEmpty ? null : name,
-    visibility: mx.Visibility.private,
-    preset: CreateRoomPreset.privateChat,
-    initialState: [
-      StateEvent(type: EventTypes.Encryption, content: _encryption),
-      StateEvent(type: kGroupChatType, content: {...kGroupChatContent}),
-    ],
-    powerLevelContentOverride: {
-      'invite': 0,
-      // Whoever starts a call rings the others, which mentions the room.
-      'notifications': {'room': 0},
-      'events': {
-        ...kNewRoomEventLevels,
-        EventTypes.RoomName: 0,
-        // Name and topic are edited together, see RoomCapabilities.
-        EventTypes.RoomTopic: 0,
-        EventTypes.RoomAvatar: 0,
-        kGroupChatType: 100,
-      },
-    },
-  );
   final starting = providers.read(startingGroupsProvider.notifier);
-  starting.add(roomId);
+  final asked = starting.ask(client);
+  final String roomId;
+  try {
+    roomId = await client.createRoom(
+      name: name.isEmpty ? null : name,
+      visibility: mx.Visibility.private,
+      preset: CreateRoomPreset.privateChat,
+      initialState: [
+        StateEvent(type: EventTypes.Encryption, content: _encryption),
+        StateEvent(type: kGroupChatType, content: {...kGroupChatContent}),
+      ],
+      powerLevelContentOverride: {
+        'invite': 0,
+        // Whoever starts a call rings the others, which mentions the room.
+        'notifications': {'room': 0},
+        'events': {
+          ...kNewRoomEventLevels,
+          EventTypes.RoomName: 0,
+          // Name and topic are edited together, see RoomCapabilities.
+          EventTypes.RoomTopic: 0,
+          EventTypes.RoomAvatar: 0,
+          kGroupChatType: 100,
+        },
+      },
+    );
+  } on MatrixException catch (error) {
+    // With something wrong at the homeserver, it may be there.
+    if (error.error != MatrixError.M_UNKNOWN) starting.refused(asked);
+    rethrow;
+  }
+  starting.made(asked, roomId);
   final bool encrypted;
   try {
     encrypted = await _encrypt(client, roomId);
   } catch (_) {
     // Whether it is encrypted is not known. Nobody is in it yet, and the next
     // try makes another.
-    try {
-      await _answer(() => client.leaveRoom(roomId));
-      await _answer(() => client.forgetRoom(roomId));
-    } catch (error) {
-      debugPrint('Leaving the group chat $roomId failed: $error');
-    }
+    unawaited(_giveUp(client, roomId));
     rethrow;
   }
   if (!encrypted) {
@@ -159,7 +162,7 @@ createGroupChat(
       account: account,
       roomId: roomId,
     ), PlainChatReason.homeserver);
-    starting.remove(roomId);
+    starting.plain(roomId);
   }
   final failed = <KnownPerson, Object>{};
   for (final person in people) {
@@ -170,6 +173,25 @@ createGroupChat(
     }
   }
   return (roomId: roomId, encrypted: encrypted, failed: failed);
+}
+
+/// Leaves the empty [roomId]. If that fails too, again once the homeserver
+/// answers the next sync.
+Future<void> _giveUp(Client client, String roomId) async {
+  for (var tries = 1; tries <= 5; tries++) {
+    try {
+      await _answer(() => client.leaveRoom(roomId));
+      await _answer(() => client.forgetRoom(roomId));
+      return;
+    } catch (error) {
+      debugPrint('Leaving the group chat $roomId failed: $error');
+    }
+    try {
+      await client.onSync.stream.first;
+    } catch (_) {
+      return;
+    }
+  }
 }
 
 /// What the homeserver says to [request], which may take it a while each time.
