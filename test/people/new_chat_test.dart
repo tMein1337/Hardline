@@ -11,6 +11,7 @@ import 'package:hardline/core/matrix/group_chats.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/people/new_chat.dart';
 import 'package:hardline/features/people/people_picker.dart';
+import 'package:hardline/features/people/plain_chat.dart';
 import 'package:hardline/features/phone/phone_layout.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
 import 'package:hardline/features/spaces/space_summary.dart';
@@ -160,8 +161,9 @@ void main() {
     expect(made.powerLevels['notifications'], {'room': 0});
     expect(events[kGroupChatType], 100);
 
-    expect(client.calls.take(3), [
+    expect(client.calls.take(4), [
       'create Raid night',
+      'read $_made m.room.encryption',
       'invite $_made $_bob',
       'invite $_made $_alice',
     ]);
@@ -212,6 +214,107 @@ void main() {
     await go(tester);
     expect(find.byKey(const Key('new_message_error')), findsOneWidget);
     expect(client.created, isEmpty);
+  });
+
+  group('a homeserver that leaves the encryption out', () {
+    const read = 'read $_made m.room.encryption';
+    const encrypt = 'state $_made m.room.encryption';
+
+    setUp(() {
+      client
+        ..encryptionGate = Completer<void>()
+        ..refuseLines[read] = MatrixException.fromJson({
+          'errcode': 'M_NOT_FOUND',
+        });
+    });
+
+    Future<void> make(WidgetTester tester) async {
+      await open(tester);
+      await pick(tester, _alice);
+      await pick(tester, _bob);
+      await tester.tap(find.byKey(const Key('new_message_go')));
+      await tester.pump();
+    }
+
+    testWidgets('is asked for it before anybody is invited', (tester) async {
+      await make(tester);
+      await tester.pumpAndSettle();
+      expect(client.calls.take(4), [
+        'create',
+        read,
+        encrypt,
+        'invite $_made $_alice',
+      ]);
+      expect(client.getRoomById(_made)!.encrypted, isTrue);
+      expect(container.read(plainChatsProvider), isEmpty);
+      expect(container.read(selectedRoomIdProvider), _made);
+    });
+
+    testWidgets('and refuses it gets a group that says so', (tester) async {
+      client.refuseLines[encrypt] = FakeMatrixClient.forbidden();
+      await make(tester);
+      await tester.pumpAndSettle();
+      expect(client.calls.take(5), [
+        'create',
+        read,
+        encrypt,
+        'invite $_made $_alice',
+        'invite $_made $_bob',
+      ]);
+      expect(container.read(selectedRoomIdProvider), _made);
+      expect(
+        container
+            .read(plainChatsProvider)[(account: client.me, roomId: _made)]
+            ?.reason,
+        PlainChatReason.homeserver,
+      );
+    });
+
+    testWidgets('and says nothing sensible to reading it is not a refusal', (
+      tester,
+    ) async {
+      client.refuseLines[read] = FakeMatrixClient.forbidden();
+      await make(tester);
+      await tester.pump(const Duration(seconds: 1));
+      client.refuseLines[read] = MatrixException.fromJson({
+        'errcode': 'M_NOT_FOUND',
+      });
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(client.getRoomById(_made)!.encrypted, isTrue);
+      expect(container.read(plainChatsProvider), isEmpty);
+    });
+
+    testWidgets('and does not answer is asked again, then given up', (
+      tester,
+    ) async {
+      client.refuseLines[read] = Exception('502');
+      await make(tester);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(client.calls.where((call) => call == read), hasLength(3));
+      expect(client.calls, contains('leave $_made'));
+      expect(client.calls.where((call) => call.startsWith('invite')), isEmpty);
+      expect(find.textContaining('Could not start a chat'), findsOneWidget);
+    });
+  });
+
+  testWidgets('a group only opens once it is encrypted here', (tester) async {
+    client.encryptionGate = Completer<void>();
+    await open(tester);
+    await pick(tester, _alice);
+    await pick(tester, _bob);
+    await tester.tap(find.byKey(const Key('new_message_go')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 5));
+    expect(client.calls, contains('invite $_made $_bob'));
+    expect(container.read(selectedRoomIdProvider), isNot(_made));
+    // However long that takes: the homeserver said that it is.
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(container.read(selectedRoomIdProvider), _made);
+    expect(client.getRoomById(_made)!.encrypted, isTrue);
   });
 
   testWidgets('too many invitations at once are waited out', (tester) async {
