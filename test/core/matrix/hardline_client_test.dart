@@ -203,6 +203,11 @@ void main() {
       expect(first, isNotNull);
       expect(client.encryption, isNull);
       expect(await account(), isNull);
+      // Kept for the next start as well, which would make another one.
+      final half = await client.database.getSSSSCache(
+        'hardline.half_published_account',
+      );
+      expect(half?.content, isNotEmpty);
 
       // The next one publishes the same, but cannot look up any devices.
       Object? second;
@@ -278,6 +283,56 @@ void main() {
       expect(client.encryption, isNull);
       expect(client.encryptionEnabled, isFalse);
       await sub.cancel();
+    },
+  );
+
+  test(
+    'goes on with an account that was not published',
+    skip: libraryPath == null,
+    () async {
+      // Loaded by the test before this one.
+      final account = client.encryption!.pickledOlmAccount!;
+      final database = client.database;
+      await database.storeSSSSCache(
+        'hardline.half_published_account',
+        client.deviceID!,
+        '',
+        account,
+      );
+      await database.updateClient(
+        '${client.homeserver}',
+        'abcd',
+        null,
+        null,
+        client.userID!,
+        client.deviceID,
+        null,
+        null,
+        null,
+        null,
+      );
+      final key = client.fingerprintKey;
+      await client.dispose(closeDatabase: false);
+      FakeMatrixApi.calledEndpoints.clear();
+
+      client = HardlineClient(
+        'hardline-test',
+        httpClient: FakeMatrixApi(),
+        database: database,
+      );
+      FakeMatrixApi.client = client;
+      await client.init(waitForFirstSync: false);
+      expect(client.fingerprintKey, key);
+      Future<String?> left() async => (await database.getSSSSCache(
+        'hardline.half_published_account',
+      ))?.content;
+      final limit = DateTime.now().add(const Duration(seconds: 5));
+      while (await left() != '' && DateTime.now().isBefore(limit)) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(await left(), isEmpty);
+      final uploads = FakeMatrixApi.calledEndpoints['/client/v3/keys/upload']!;
+      expect(uploads.any((body) => '$body'.contains('device_keys')), isTrue);
     },
   );
 }

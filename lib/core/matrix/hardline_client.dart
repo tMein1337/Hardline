@@ -29,10 +29,16 @@ class HardlineClient extends Client {
   /// Started by [startEncryption]. The SDK keeps its own to itself.
   Encryption? _late;
 
-  /// An account whose keys may be published, although that failed. Another one
-  /// for the same device would not be accepted by others. Only for this run, as
-  /// the SDK has it after a sign-in.
-  String? _halfPublished;
+  /// Where the store keeps an account whose keys may be published, although
+  /// that failed. Another one for the same device would not be accepted by
+  /// others. Among the secrets, which go when the session ends.
+  static const _halfPublished = 'hardline.half_published_account';
+
+  Future<String?> _halfPublishedAccount(String? device) async {
+    final stored = await database.getSSSSCache(_halfPublished);
+    final account = stored?.keyId == device ? stored?.content : null;
+    return account == null || account.isEmpty ? null : account;
+  }
 
   /// Whether [userDeviceKeys] is what the store had, see [_lookUpDevices].
   bool _devicesReloaded = false;
@@ -179,7 +185,7 @@ class HardlineClient extends Client {
         // Published, so it must not get lost.
         if (_closed || !gone()) {
           await database.updateClientKeys(account);
-          _halfPublished = null;
+          await database.storeSSSSCache(_halfPublished, '', '', '');
         }
       }
       // Throws while the library is not there.
@@ -192,38 +198,108 @@ class HardlineClient extends Client {
     return null;
   }
 
-  /// Makes an account for this device, or takes [_halfPublished], and
+  /// Makes an account for this device, or takes [_halfPublishedAccount], and
   /// publishes its keys.
   Future<String> _publishAccount(Encryption started) async {
     final manager = started.olmManager;
-    final (user, device) = (userID!, deviceID!);
+    final device = deviceID!;
+    final half = await _halfPublishedAccount(device);
     Object? failure;
     try {
       // Publishes a new one by itself.
-      await manager.init(olmAccount: _halfPublished, deviceId: device);
-      if (_halfPublished != null &&
-          !await manager.uploadKeys(
-            uploadDeviceKeys: true,
-            updateDatabase: false,
-          )) {
-        failure = StateError('The keys were not accepted');
-      }
+      await manager.init(olmAccount: half, deviceId: device);
     } catch (error) {
       failure = error;
     }
     final account = manager.pickledOlmAccount;
     if (account == null) throw failure ?? StateError('No account');
-    if (failure != null) {
-      _halfPublished = account;
-      // The SDK goes by a count, which is off when the server has keys left
-      // from an earlier account.
-      final published = (await queryKeys({user: []})).deviceKeys?[user];
-      if (published?[device]?.keys['ed25519:$device'] !=
-          started.fingerprintKey) {
-        throw failure;
-      }
+    if (half == null && failure == null) return account;
+    await database.storeSSSSCache(_halfPublished, device, '', account);
+    if (!await _publishAgain(started, upload: half != null)) {
+      throw failure ?? StateError('The keys were not accepted');
     }
     return account;
+  }
+
+  /// Whether the keys of [started] are published, after another [upload].
+  Future<bool> _publishAgain(Encryption started, {bool upload = true}) async {
+    final (user, device) = (userID!, deviceID!);
+    if (upload) {
+      try {
+        final done = await started.olmManager.uploadKeys(
+          uploadDeviceKeys: true,
+          updateDatabase: false,
+        );
+        if (done) return true;
+      } catch (error) {
+        debugPrint('Could not publish the keys: $error');
+      }
+    }
+    // The SDK goes by a count, which is off when the server has keys left from
+    // an earlier account.
+    final published = (await queryKeys({user: []})).deviceKeys?[user];
+    return published?[device]?.keys['ed25519:$device'] ==
+        started.fingerprintKey;
+  }
+
+  /// Goes on with an account that [startEncryption] could not publish. The SDK
+  /// would make another one, and end the session if that fails.
+  @override
+  Future<void> init({
+    String? newToken,
+    DateTime? newTokenExpiresAt,
+    String? newRefreshToken,
+    Uri? newHomeserver,
+    String? newUserID,
+    String? newDeviceName,
+    String? newDeviceID,
+    String? newOlmAccount,
+    String? newOidcClientId,
+    bool waitForFirstSync = true,
+    bool waitUntilLoadCompletedLoaded = true,
+    void Function()? onMigration,
+    void Function(InitState)? onInitStateChanged,
+  }) async {
+    String? half;
+    if (newToken == null && !isLogged()) {
+      final stored = await database.getClient(clientName);
+      half = await _halfPublishedAccount(stored?['device_id'] as String?);
+      if (stored?['olm_account'] == null) newOlmAccount ??= half;
+    }
+    await super.init(
+      newToken: newToken,
+      newTokenExpiresAt: newTokenExpiresAt,
+      newRefreshToken: newRefreshToken,
+      newHomeserver: newHomeserver,
+      newUserID: newUserID,
+      newDeviceName: newDeviceName,
+      newDeviceID: newDeviceID,
+      newOlmAccount: newOlmAccount,
+      newOidcClientId: newOidcClientId,
+      waitForFirstSync: waitForFirstSync,
+      waitUntilLoadCompletedLoaded: waitUntilLoadCompletedLoaded,
+      // ignore: deprecated_member_use
+      onMigration: onMigration,
+      onInitStateChanged: onInitStateChanged,
+    );
+    if (half != null) unawaited(_finishPublishing());
+  }
+
+  Future<void> _finishPublishing() async {
+    final running = encryption;
+    if (running == null || !running.enabled) return;
+    try {
+      if (!await _publishAgain(running) || !identical(encryption, running)) {
+        return;
+      }
+      if (running.pickledOlmAccount case final account?) {
+        await database.updateClientKeys(account);
+      }
+      await database.storeSSSSCache(_halfPublished, '', '', '');
+    } catch (error) {
+      // The next start tries again.
+      debugPrint('Could not finish publishing the keys: $error');
+    }
   }
 
   /// Not without the library. No signature can be checked then, and the SDK
@@ -272,7 +348,6 @@ class HardlineClient extends Client {
       await super.clear();
     } finally {
       _late = null;
-      _halfPublished = null;
       _devicesReloaded = false;
     }
   }

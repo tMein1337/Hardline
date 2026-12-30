@@ -69,7 +69,6 @@ class EncryptionRetry extends Notifier<({bool busy, RetryFailure? failure})> {
     RetryFailure? failure = RetryFailure.library;
     try {
       if (await retryEncryption()) {
-        ref.read(encryptionLoadedLaterProvider.notifier).set();
         final client = ref.read(clientProvider);
         failure = client is HardlineClient && await client.startEncryption()
             ? null
@@ -79,7 +78,10 @@ class EncryptionRetry extends Notifier<({bool busy, RetryFailure? failure})> {
       debugPrint('Could not load the encryption again: $error');
     }
     state = (busy: false, failure: failure);
-    if (failure == null) ref.read(matrixTickProvider.notifier).bump();
+    if (failure == null) {
+      ref.read(encryptionLoadedLaterProvider.notifier).set();
+      ref.read(matrixTickProvider.notifier).bump();
+    }
   }
 }
 
