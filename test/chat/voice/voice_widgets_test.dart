@@ -9,10 +9,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/features/activity/activity_navigation.dart';
 import 'package:hardline/features/chat/composer_focus.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/chat/timeline_controller.dart';
+import 'package:hardline/features/chat/timeline_provider.dart';
 import 'package:hardline/features/chat/voice_messages/voice_backends.dart';
 import 'package:hardline/features/chat/voice_messages/voice_playback.dart';
+import 'package:hardline/features/chat/voice_messages/voice_recording.dart';
 import 'package:hardline/features/chat/widgets/message_body.dart';
 import 'package:hardline/features/chat/widgets/message_composer.dart';
+import 'package:hardline/features/people/starting_chats.dart';
+import 'package:hardline/features/people/starting_groups.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
@@ -24,6 +29,20 @@ import 'ogg_fixture.dart';
 import 'voice_fakes.dart';
 
 const _room = '!r:x';
+
+/// Keeps the voice messages sent rather than uploading them.
+class _Sink extends TimelineController {
+  _Sink(Client client, this.sent) : super(client: client, roomId: _room);
+
+  final List<VoiceDraft> sent;
+
+  @override
+  Future<void> sendVoiceMessage(
+    VoiceDraft draft, {
+    Event? inReplyTo,
+    String? threadRootId,
+  }) async => sent.add(draft);
+}
 
 void main() {
   late Directory temp;
@@ -42,6 +61,8 @@ void main() {
     WidgetTester tester,
     Widget child, {
     FakeRecorderFactory? recorders,
+    Duration? maxLength,
+    List<VoiceDraft>? sent,
   }) async {
     tester.view.physicalSize = const Size(1000, 800);
     tester.view.devicePixelRatio = 1;
@@ -54,6 +75,12 @@ void main() {
         clientProvider.overrideWithValue(client),
         voiceTempDirectoryProvider.overrideWithValue(() async => temp),
         voicePlayerFactoryProvider.overrideWithValue(FakePlayerFactory().call),
+        if (sent != null)
+          timelineControllerProvider.overrideWith(
+            (ref, _) => _Sink(client, sent),
+          ),
+        if (maxLength != null)
+          voiceMaxLengthProvider.overrideWithValue(maxLength),
         if (recorders != null)
           voiceRecorderFactoryProvider.overrideWithValue(recorders.call),
       ],
@@ -149,6 +176,95 @@ void main() {
     expect(find.byKey(const Key('voice_recorder_bar')), findsNothing);
     expect(find.byKey(const Key('composer_field')), findsOneWidget);
     expect(recorders.last!.stopped, isTrue);
+  });
+
+  group('a recording that reaches its limit', () {
+    final bar = find.byKey(const Key('voice_recorder_bar'));
+    late ProviderContainer container;
+    late FakeRecorderFactory recorders;
+    late List<VoiceDraft> sent;
+
+    Future<void> until(WidgetTester tester, bool Function() done) async {
+      for (var i = 0; i < 100 && !done(); i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      expect(done(), isTrue);
+    }
+
+    /// Records in a room, which [hold] holds back meanwhile.
+    Future<void> record(WidgetTester tester, {required bool hold}) async {
+      recorders = FakeRecorderFactory(
+        bytes: oggOpusFixture(granule: 48000 * 2),
+      );
+      container = await pump(
+        tester,
+        const MessageComposer(roomId: _room, roomName: 'Lobby'),
+        recorders: recorders,
+        maxLength: const Duration(milliseconds: 800),
+        sent: sent = [],
+      );
+      await tester.tap(find.byKey(const Key('composer_voice')));
+      await until(tester, () => recorders.last?.started ?? false);
+      if (hold) {
+        final starting = container.read(startingGroupsProvider.notifier);
+        starting.made(starting.ask(client, isGroup: false), _room);
+        await tester.pump();
+        expect(container.read(heldBackRoomsProvider), {_room});
+      }
+    }
+
+    Future<void> release(WidgetTester tester) async {
+      container.read(startingGroupsProvider.notifier).plain(_room);
+      await tester.pump();
+      expect(container.read(heldBackRoomsProvider), isEmpty);
+    }
+
+    testWidgets('is sent', (tester) async {
+      await record(tester, hold: false);
+      await until(tester, () => bar.evaluate().isEmpty);
+      expect(sent, hasLength(1));
+    });
+
+    testWidgets('waits for send where the chat was held back', (tester) async {
+      await record(tester, hold: true);
+      await until(
+        tester,
+        () => find.text('Not sent yet').evaluate().isNotEmpty,
+      );
+      // Not while it is held back, nor by itself after that.
+      await tester.tap(find.byTooltip('Send voice message'));
+      await tester.pump();
+      expect(find.text('Not sent yet'), findsOneWidget);
+      await release(tester);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Not sent yet'), findsOneWidget);
+      expect(sent, isEmpty);
+
+      await tester.tap(find.byTooltip('Send voice message'));
+      await tester.pump();
+      expect(bar, findsNothing);
+      expect(sent, hasLength(1));
+    });
+
+    testWidgets('waits as well when the chat was released before', (
+      tester,
+    ) async {
+      await record(tester, hold: true);
+      await release(tester);
+      await until(
+        tester,
+        () => find.text('Not sent yet').evaluate().isNotEmpty,
+      );
+      expect(sent, isEmpty);
+      await tester.tap(find.byKey(const Key('voice_discard')));
+      await tester.pump();
+      expect(bar, findsNothing);
+      expect(find.byKey(const Key('composer_field')), findsOneWidget);
+      expect(sent, isEmpty);
+    });
   });
 
   testWidgets('a chat picked while recording leaves the caret alone later', (

@@ -64,6 +64,7 @@
     }
   },
   "addSpace": "Add a space",
+  "addToDock": "Add to the dock",
   "addWebsite": "Add a website",
   "addWebsite2": "Add website",
   "addWordDictionary": "Add \"{word}\" to the dictionary",
@@ -1587,6 +1588,15 @@
     }
   },
   "homeserverDidNotAnswer": "The homeserver did not answer.",
+  "inTheDock": "In the dock",
+  "releaseToRemove": "Release to remove",
+  "removedFromDockName": "Removed {name} from the dock",
+  "@removedFromDockName": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "removeFromDock": "Remove from the dock",
   "theirHomeserverDidNotAnswer": "Their homeserver did not answer.",
   "homeserverCouldNotGet": "Your homeserver could not get the directory of that server ({errorMessage}).",
   "@homeserverCouldNotGet": {
@@ -3757,6 +3767,10 @@
   "recentlyActive": "Recently active",
   "recommendedIfSomeoneElse": "Recommended if someone else may know the old password. Encrypted messages on those devices are only readable again with your recovery key or key backup.",
   "recordVoiceMessage": "Record a voice message",
+  "voiceMessageNotSent": "Not sent yet",
+  "@voiceMessageNotSent": {
+    "description": "Beside a finished voice recording that waits for the send button"
+  },
   "recordingVoiceMessage": "Recording a voice message",
   "recoveryKey": "Recovery key",
   "recoveryKeyCopied": "Recovery key copied",

@@ -1,17 +1,20 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 // `Visibility` is both a Flutter widget and a Matrix enum, so the SDK is
 // prefixed here rather than hiding one name and leaving the next edit to
 // rediscover the clash.
 import 'package:matrix/matrix.dart' as mx;
-import 'package:matrix/matrix.dart' show EventTypes, StateEvent;
 
 import '../../../theme/app_layout.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
+import '../../people/new_room_encryption.dart';
+import '../../people/starting_groups.dart';
 import '../../settings/widgets/settings_layout.dart';
 import '../../shell/selection_providers.dart';
 import '../../shell/split_view.dart';
@@ -64,6 +67,11 @@ const kNewRoomEventLevels = <String, int>{
   'org.matrix.msc3401.call.member': 0,
 };
 
+typedef _Form = ({String name, String topic, bool public, bool encrypted});
+
+/// How long trying again waits for the room of a request whose answer got lost.
+const _kLostPatience = Duration(seconds: 10);
+
 class CreateRoomDialog extends ConsumerStatefulWidget {
   const CreateRoomDialog({super.key, required this.kind, this.parentSpaceId});
 
@@ -102,13 +110,37 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
   bool _busy = false;
   String? _error;
 
-  /// The room already made by an earlier press, when adding it to the space
-  /// failed afterwards.
+  /// The rooms whose answer got lost, once sync has brought them, by what was
+  /// asked for.
+  final _made = <_Form, String>{};
+
+  /// The same for those that are not here yet.
+  final _lost = <_Form, Completer<String?>>{};
+
+  /// The room to go on with. Any other is left again.
   ///
-  /// Create stays on offer after that failure, and pressing it again must
-  /// retry only the step that failed: making the room a second time would
-  /// leave two rooms of the same name, one of them outside the space.
-  String? _createdRoomId;
+  /// Create stays on offer when a step after making it failed, and pressing it
+  /// again must retry only that step: making the room a second time would leave
+  /// two rooms of the same name, one of them outside the space.
+  String? _kept;
+
+  /// What was asked for last.
+  _Form? _last;
+
+  /// The rooms known to be encrypted or not, and those that are
+  /// in the space if there is one.
+  final _settled = <String>{};
+  final _inSpace = <String>{};
+
+  /// Those gone on with in the background.
+  final _finishing = <String>{};
+
+  _Form get _form => (
+    name: _name.text.trim(),
+    topic: _topic.text.trim(),
+    public: _public,
+    encrypted: _encrypted,
+  );
 
   @override
   void dispose() {
@@ -121,82 +153,188 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
 
   /// Whether what the form describes can still change: not while a request
   /// runs, and not once the room exists, where an edit would be ignored.
-  bool get _locked => _busy || _createdRoomId != null;
+  bool get _locked => _busy || _kept != null;
 
   Future<void> _create() async {
     final name = _name.text.trim();
     if (name.isEmpty || _busy) return;
+    // This client could not read or write in it.
+    if (!_isSpace &&
+        _encrypted &&
+        !ref.read(clientProvider).encryptionEnabled) {
+      setState(() => _error = l10n.encryptionUnavailableBuild);
+      return;
+    }
 
     setState(() {
       _busy = true;
       _error = null;
     });
 
+    // Outlives this dialog.
+    final providers = ProviderScope.containerOf(context, listen: false);
     try {
-      final client = ref.read(clientProvider);
+      final client = providers.read(clientProvider);
+      final account = client.userID;
       final topic = _topic.text.trim();
+      final public = _public;
 
-      final roomId = _createdRoomId ??= _isSpace
-          ? await client.createSpace(
-              name: name,
-              topic: topic.isEmpty ? null : topic,
-              visibility: _public
-                  ? mx.Visibility.public
-                  : mx.Visibility.private,
-              waitForSync: true,
-            )
-          : await client.createRoom(
-              name: name,
-              topic: topic.isEmpty ? null : topic,
-              visibility: _public
-                  ? mx.Visibility.public
-                  : mx.Visibility.private,
-              preset: _public
-                  ? mx.CreateRoomPreset.publicChat
-                  : mx.CreateRoomPreset.privateChat,
-              initialState: [
-                if (_encrypted)
-                  StateEvent(
-                    type: EventTypes.Encryption,
-                    content: {'algorithm': 'm.megolm.v1.aes-sha2'},
-                  ),
-              ],
-              // Calls need `org.matrix.msc3401.call.member` to be sendable
-              // by ordinary members. Synapse's default `state_default: 50`
-              // means only moderators could join a call in a room made here
-              // — the exact situation issue #7.1 was about, arriving fresh
-              // in every new room. Set at creation, where it costs nothing
-              // and needs nobody's consent, rather than left for the first
-              // person who tries to call.
-              //
-              // As an override, not as `initial_state`: a power-levels event
-              // there replaces the preset's whole event rather than merging
-              // into it, so the creator lost their 100 and nobody could
-              // administer the room. The override is merged, but only one
-              // level deep: an `events` map given here replaces the server's
-              // default one, so it repeats Synapse's defaults to keep
-              // power levels, encryption, ACLs and tombstones admin-only.
-              powerLevelContentOverride: {'events': kNewRoomEventLevels},
-            );
+      Future<bool> settle(String roomId, mx.Client client) async {
+        final encrypted = await settleEncryption(
+          providers,
+          client,
+          account: account,
+          roomId: roomId,
+        );
+        _settled.add(roomId);
+        return encrypted;
+      }
+
+      Future<String> makeRoom({
+        required bool encrypted,
+        Map<String, Object?>? creationContent,
+      }) => client.createRoom(
+        name: name,
+        topic: topic.isEmpty ? null : topic,
+        visibility: public ? mx.Visibility.public : mx.Visibility.private,
+        preset: public
+            ? mx.CreateRoomPreset.publicChat
+            : mx.CreateRoomPreset.privateChat,
+        creationContent: creationContent,
+        initialState: [if (encrypted) kEncryptionEvent],
+        // Calls need `org.matrix.msc3401.call.member` to be sendable
+        // by ordinary members. Synapse's default `state_default: 50`
+        // means only moderators could join a call in a room made here
+        // — the exact situation issue #7.1 was about, arriving fresh
+        // in every new room. Set at creation, where it costs nothing
+        // and needs nobody's consent, rather than left for the first
+        // person who tries to call.
+        //
+        // As an override, not as `initial_state`: a power-levels event
+        // there replaces the preset's whole event rather than merging
+        // into it, so the creator lost their 100 and nobody could
+        // administer the room. The override is merged, but only one
+        // level deep: an `events` map given here replaces the server's
+        // default one, so it repeats Synapse's defaults to keep
+        // power levels, encryption, ACLs and tombstones admin-only.
+        powerLevelContentOverride: {'events': kNewRoomEventLevels},
+      );
+
+      final parentId = widget.parentSpaceId;
+      Future<void> addToSpace(String roomId, mx.Client client) async {
+        if (parentId != null && !_isSpace) {
+          final space = client.getRoomById(parentId);
+          if (space != null && space.isSpace) await space.setSpaceChild(roomId);
+        }
+        _inSpace.add(roomId);
+      }
+
+      final form = _last = _form;
+      // For when nobody presses Create again.
+      Future<void> finishLater(String roomId) =>
+          settleLater(providers, account, roomId, (client) async {
+            bool surplus() => _kept != null && _kept != roomId;
+            if (surplus()) return true;
+            if (!_settled.contains(roomId)) await settle(roomId, client);
+            if (surplus() || _inSpace.contains(roomId)) return true;
+            // It may still be left for another one.
+            if (mounted || _busy) return false;
+            if (_kept == null && form != _last) {
+              await giveUpRoom(providers, client, account, roomId, settle);
+              return true;
+            }
+            try {
+              await addToSpace(roomId, client);
+            } on mx.MatrixException catch (error) {
+              if (!isRefusal(error)) rethrow;
+            }
+            if (parentId != null) {
+              providers.invalidate(spaceHierarchyProvider(parentId));
+            }
+            return true;
+          });
+
+      Future<void> arrivedLate(String roomId, mx.Client client) async {
+        if (_kept != null || _made.containsKey(form)) {
+          return giveUpRoom(providers, client, account, roomId, settle);
+        }
+        _made[form] = roomId;
+        _lost.remove(form)?.complete(roomId);
+        _finishing.add(roomId);
+        await finishLater(roomId);
+      }
+
+      Future<String> make() async {
+        if (_isSpace) {
+          return client.createSpace(
+            name: name,
+            topic: topic.isEmpty ? null : topic,
+            visibility: public ? mx.Visibility.public : mx.Visibility.private,
+            waitForSync: true,
+          );
+        }
+        if (!form.encrypted) return makeRoom(encrypted: false);
+        try {
+          return await createToEncrypt(
+            providers,
+            client,
+            isGroup: false,
+            create: ({required encrypted, required request}) => makeRoom(
+              encrypted: encrypted,
+              creationContent: {kRoomRequestKey: request},
+            ),
+            late: arrivedLate,
+          );
+        } catch (error) {
+          if (!madeNoRoom(error)) _lost[form] ??= Completer();
+          rethrow;
+        }
+      }
+
+      if (_lost[form] case final arrival?) {
+        final arrived = await arrival.future.timeout(
+          _kLostPatience,
+          onTimeout: () => null,
+        );
+        if (arrived == null && !mounted) {
+          // Closed meanwhile.
+          _busy = false;
+          return;
+        }
+      }
+      final roomId = _kept ?? _made[form] ?? await make();
+      _kept = roomId;
+      for (final other in _made.values) {
+        if (other != roomId) {
+          unawaited(giveUpRoom(providers, client, account, other, settle));
+        }
+      }
+      _made.clear();
+
+      // The homeserver may have left the encryption out without a word. Before
+      // anybody can find the room.
+      if (!_isSpace && form.encrypted && !_settled.contains(roomId)) {
+        try {
+          await settle(roomId, client);
+        } catch (_) {
+          // The room stays, and this may be closed now.
+          if (_finishing.add(roomId)) unawaited(finishLater(roomId));
+          rethrow;
+        }
+      }
 
       // Adding it to the space is a second request, and one that can fail on
       // its own: the room exists either way, so a failure here is reported
       // without pretending the whole thing did not happen.
-      final parentId = widget.parentSpaceId;
-      if (parentId != null && !_isSpace) {
-        final space = client.getRoomById(parentId);
-        if (space != null && space.isSpace) {
-          await space.setSpaceChild(roomId);
-        }
-      }
+      if (!_inSpace.contains(roomId)) await addToSpace(roomId, client);
 
       if (!mounted) return;
       Navigator.of(context).pop();
       _select(roomId, parentId);
     } catch (error) {
+      _busy = false;
       if (mounted) {
         setState(() {
-          _busy = false;
           _error = _describe(error);
         });
       }
@@ -228,6 +366,7 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
   }
 
   String _describe(Object error) {
+    if (error is TimeoutException) return l10n.homeserverDidNotAnswer;
     final text = error.toString();
     if (text.contains('M_FORBIDDEN')) {
       return l10n.cannotCreateKind(widget.kind.noun);

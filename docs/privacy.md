@@ -188,8 +188,9 @@ is a JSON file inside the same application data directory:
 | `first_start_tour_v1` | Whether the first-start tour is still to be shown or has run |
 | `home_cards_v1` | Which cards Home shows, and in what order |
 | `space_cards_v1` | Which cards a space's overview shows, and in what order (one layout for every space) |
-| `pinned_dms_v1:<user id>` | Which direct and group chats and spaces you pinned to the spaces dock |
-| `space_order_v1:<user id>` | The order you dragged your spaces into |
+| `pinned_dms_v1:<user id>` | Which chats and spaces you pinned to the spaces dock |
+| `dock_chats_v1:<user id>` | Which chats you put among the spaces of the dock |
+| `space_order_v1:<user id>` | The order you dragged your spaces, and the chats among them, into |
 | `own_status_v1:<user id>` | The status and status message you last set |
 | `quiet_hours_claim_v1:<user id>` | While quiet hours run: when they started, and the status to go back to afterwards |
 | `quiet_hours_v1` | Whether quiet hours are on, their times and days |
@@ -258,7 +259,7 @@ one unencrypted JSON file, only where you save it; nothing is uploaded. It holds
 every key above except `accounts_v1`, `last_homeserver`, `kept_account_v1`,
 `network_prefs_v1` (so no proxy password), `home_for_you_v1` (so no message
 text) and the window position. The keys marked `<user id>` (per-person volumes,
-followed people, pinned chats and spaces, their order, your status) go in only if you turn on
+followed people, chats and spaces in the dock, their order, your status) go in only if you turn on
 `Include this account's settings`, and `Import…` takes them only into the same
 account. Like the preference store, the file holds no keys or tokens, but it
 does hold the overlay's program names, the sites you trust and the paths of
@@ -345,7 +346,11 @@ visible to the room's members and the homeserver.
 
 A group chat made in Hardline carries a state event, `io.hardline.group`, that
 marks it as one so that Hardline lists it with the direct chats. It holds
-nothing but a version number and is visible in the same way.
+nothing but a version number and a random id, and is visible in the same way.
+
+An encrypted room made with "Create a room" carries a random id in its creation
+event, `io.hardline.request`. Like the one of a group chat, it only tells Hardline which request made
+the room if the homeserver's answer gets lost.
 
 Your homeserver operator can see everything a Matrix homeserver can see. For an
 encrypted room that does not include message content, but it does include
@@ -360,7 +365,7 @@ your other computers use the same ones. There is one entry for each group under
 
 - **Included:** themes and layout, chat, privacy and call settings, sites you trust, link
   preview lists, room directory servers, chat backgrounds other than your own pictures, pinned chats
-  and spaces, the order of spaces, people you follow, per-person volumes and local mutes. Hotkeys, with
+  and spaces, chats in the dock, the order of spaces, people you follow, per-person volumes and local mutes. Hotkeys, with
   push-to-talk, only if you switch them on, and never in a browser.
 - **Never included:** microphone and speakers, text size, overlay settings, proxy,
   update settings, and pictures, files or folder paths.
@@ -369,7 +374,7 @@ your other computers use the same ones. There is one entry for each group under
   which groups you sync, when they change and how large they are, but not what
   is in them.
 - **Several accounts on one computer:** the settings they share are synced
-  through one of them. The others sync only pins, the order of spaces, and people.
+  through one of them. The others sync only pins, chats in the dock, the order of spaces, and people.
 - **Deleting:** `Synced copy → Delete…` empties the entries and switches sync off
   on all your computers. An entry with a random id
   (`org.hardline.settings_sync.deleted`) stays behind and tells them so; later

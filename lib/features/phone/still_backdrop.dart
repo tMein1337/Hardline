@@ -29,10 +29,12 @@ class StillBackdrop extends StatefulWidget {
     super.key,
     required this.background,
     required this.base,
+    required this.light,
   });
 
   final ChatBackground background;
   final Color base;
+  final bool light;
 
   @override
   State<StillBackdrop> createState() => _StillBackdropState();
@@ -53,7 +55,8 @@ class _StillBackdropState extends State<StillBackdrop>
   void didUpdateWidget(StillBackdrop oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.background != widget.background ||
-        oldWidget.base != widget.base) {
+        oldWidget.base != widget.base ||
+        oldWidget.light != widget.light) {
       _snapshot.clear();
     }
   }
@@ -84,6 +87,7 @@ class _StillBackdropState extends State<StillBackdrop>
     final backdrop = ChatBackdropView(
       background: widget.background,
       base: widget.base,
+      light: widget.light,
     );
     // One colour is as cheap as a picture of it.
     if (widget.background.kind == ChatBackdrop.none) return backdrop;

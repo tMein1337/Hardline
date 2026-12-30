@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -42,7 +43,7 @@ class ChatBackground {
   const ChatBackground({
     this.kind = ChatBackdrop.aurora,
     this.imagePath,
-    this.dim = 0.3,
+    this.dim,
   });
 
   final ChatBackdrop kind;
@@ -51,10 +52,26 @@ class ChatBackground {
   /// never put in a theme file.
   final String? imagePath;
 
-  /// How much darker the background is drawn, 0–0.8.
-  final double dim;
+  /// How far the background is faded, 0–0.8: to black, or to the timeline
+  /// colour in a light theme. Null until the slider is moved, see [shownDim].
+  final double? dim;
 
   static const maxDim = 0.8;
+
+  /// Where the slider starts, and where it starts for a picture that does not
+  /// go with the theme: text on it could not be read otherwise.
+  static const standardDim = 0.3;
+  static const mismatchedDim = 0.7;
+
+  /// The dim it is drawn with, [light] as in [ChatBackdropView.light].
+  /// [imageBrightness] is the picture's, from [imageBrightnessProvider].
+  double shownDim({required bool light, double? imageBrightness}) {
+    if (dim case final dim?) return dim;
+    if (kind != ChatBackdrop.image || imageBrightness == null) {
+      return standardDim;
+    }
+    return light == imageBrightness >= 0.5 ? standardDim : mismatchedDim;
+  }
 
   ChatBackground copyWith({
     ChatBackdrop? kind,
@@ -75,10 +92,16 @@ class ChatBackground {
   bool showsImage(String path) =>
       kind == ChatBackdrop.image && imagePath == path;
 
+  bool _showsSameAs(ChatBackground other) =>
+      kind == other.kind && imagePath == other.imagePath;
+
   Map<String, Object?> toJson() => {
     'kind': kind.name,
     if (imagePath != null) 'image': imagePath,
-    'dim': dim,
+    // Versions before 1.0.0-beta.9 always saved a dim, so theirs only counts
+    // as chosen when it is another than the standard one.
+    'dim': dim ?? standardDim,
+    if (dim == standardDim) 'dimChosen': true,
   };
 
   static ChatBackground fromJson(Object? json) {
@@ -95,7 +118,9 @@ class ChatBackground {
           ? ChatBackdrop.none
           : kind ?? ChatBackdrop.aurora,
       imagePath: path,
-      dim: dim is num ? dim.toDouble().clamp(0.0, maxDim) : 0.3,
+      dim: dim is num && (dim != standardDim || json['dimChosen'] == true)
+          ? dim.toDouble().clamp(0.0, maxDim)
+          : null,
     );
   }
 
@@ -275,9 +300,9 @@ class ChatBackgroundsController extends Notifier<ChatBackgrounds> {
   /// than the removal, and Undo leaves it alone, also one already under way.
   void _forgetChosenElsewhere(ChatBackgrounds before, ChatBackgrounds read) {
     // Moving the dim alone is no new choice.
-    final global = read.global.copyWith(dim: before.global.dim);
+    final chosen = !read.global._showsSameAs(before.global);
     for (final removed in _removals) {
-      if (global != before.global) removed._global = null;
+      if (chosen) removed._global = null;
       removed._overrides.removeWhere(
         (id, _) => read.overrides[id] != before.overrides[id],
       );
@@ -304,18 +329,24 @@ class ChatBackgroundsController extends Notifier<ChatBackgrounds> {
   );
 
   /// Shows [kind] in the room or space [id], or everywhere without one. Like
-  /// [setDim] it changes only what it says, on whatever a refresh reads.
-  void choose(String? id, ChatBackdrop kind, {String? imagePath}) =>
-      _change((current) {
-        _forgetRemoved(id);
-        final next = (current.overrides[id] ?? current.global).copyWith(
-          kind: kind,
-          imagePath: imagePath,
-        );
-        return id == null
-            ? current.copyWith(global: next)
-            : current.copyWith(overrides: {...current.overrides, id: next});
-      });
+  /// [setDim] it changes only what it says, on whatever a refresh reads. A
+  /// [fresh] picture, just added, starts with its own dim instead: what suited
+  /// the background before can leave the text on this one unreadable.
+  void choose(
+    String? id,
+    ChatBackdrop kind, {
+    String? imagePath,
+    bool fresh = false,
+  }) => _change((current) {
+    _forgetRemoved(id);
+    final before = current.overrides[id] ?? current.global;
+    final next = fresh
+        ? ChatBackground(kind: kind, imagePath: imagePath)
+        : before.copyWith(kind: kind, imagePath: imagePath);
+    return id == null
+        ? current.copyWith(global: next)
+        : current.copyWith(overrides: {...current.overrides, id: next});
+  });
 
   /// Dims the background of [id], or the one everywhere. A room or space
   /// without its own has none to dim.
@@ -424,18 +455,65 @@ final roomChatBackgroundProvider = Provider.family<ChatBackground, String>((
   );
 });
 
+/// How bright the picture at a path is on average, 0–1. Null when it cannot
+/// be read, which is tried again the next time the picture is shown.
+final imageBrightnessProvider = FutureProvider.autoDispose
+    .family<double?, String>((ref, path) async {
+      // Nothing to read in a browser, as in ChatBackdropView.
+      if (kIsWeb) return null;
+      try {
+        final buffer = await ui.ImmutableBuffer.fromFilePath(path);
+        // Averaged over a few pixels is close enough.
+        final codec = await ui.instantiateImageCodecWithSize(
+          buffer,
+          getTargetSize: (_, _) =>
+              const ui.TargetImageSize(width: 32, height: 32),
+        );
+        final image = (await codec.getNextFrame()).image;
+        codec.dispose();
+        final data = await image.toByteData();
+        image.dispose();
+        if (data == null) return null;
+        if (ref.mounted) ref.keepAlive();
+        return averageBrightness(data);
+      } catch (error) {
+        debugPrint('Could not read how bright a background is: $error');
+        return null;
+      }
+    });
+
+/// The average brightness of premultiplied RGBA pixels, leaving out what is
+/// see-through. Null when all of it is.
+@visibleForTesting
+double? averageBrightness(ByteData pixels) {
+  var light = 0.0;
+  var covered = 0;
+  for (var i = 0; i + 3 < pixels.lengthInBytes; i += 4) {
+    light +=
+        0.299 * pixels.getUint8(i) +
+        0.587 * pixels.getUint8(i + 1) +
+        0.114 * pixels.getUint8(i + 2);
+    covered += pixels.getUint8(i + 3);
+  }
+  return covered == 0 ? null : light / covered;
+}
+
 /// Paints [background] edge to edge, dimmed.
 class ChatBackdropView extends StatelessWidget {
   const ChatBackdropView({
     super.key,
     required this.background,
     required this.base,
+    required this.light,
   });
 
   final ChatBackground background;
 
-  /// The theme's timeline colour, used for "None".
+  /// The theme's timeline colour: used for "None", and under the light ones.
   final Color base;
+
+  /// Whether it goes under dark text, see [AppPalette.hasDarkText].
+  final bool light;
 
   static Gradient _radial(Alignment center, Color color, double radius) =>
       RadialGradient(
@@ -446,43 +524,63 @@ class ChatBackdropView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // A theme's colour may be see-through; the window behind must not show.
+    final base = this.base.withValues(alpha: 1);
     final layers = <Widget>[];
     switch (background.kind) {
       case ChatBackdrop.none:
-        return ColoredBox(color: base);
+        return ColoredBox(color: this.base);
       case ChatBackdrop.aurora:
         layers.addAll([
-          const ColoredBox(color: ChatBackdropColors.auroraBase),
+          ColoredBox(color: light ? base : ChatBackdropColors.auroraBase),
           _glow(
             const Alignment(-0.56, -0.44),
-            ChatBackdropColors.auroraViolet,
+            light
+                ? ChatBackdropColors.auroraVioletLight
+                : ChatBackdropColors.auroraViolet,
             0.85,
           ),
           _glow(
             const Alignment(0.56, 0.44),
-            ChatBackdropColors.auroraTeal,
+            light
+                ? ChatBackdropColors.auroraTealLight
+                : ChatBackdropColors.auroraTeal,
             0.95,
           ),
           _glow(
             const Alignment(0.2, -0.7),
-            ChatBackdropColors.auroraOrange,
+            light
+                ? ChatBackdropColors.auroraOrangeLight
+                : ChatBackdropColors.auroraOrange,
             0.7,
           ),
         ]);
       case ChatBackdrop.ember:
         layers.addAll([
-          const ColoredBox(color: ChatBackdropColors.emberBase),
+          ColoredBox(color: light ? base : ChatBackdropColors.emberBase),
           _glow(
             const Alignment(0.44, -0.56),
-            ChatBackdropColors.emberOrange,
+            light
+                ? ChatBackdropColors.emberOrangeLight
+                : ChatBackdropColors.emberOrange,
             0.88,
           ),
-          _glow(const Alignment(-0.64, 0.76), ChatBackdropColors.emberPlum, 1),
+          _glow(
+            const Alignment(-0.64, 0.76),
+            light
+                ? ChatBackdropColors.emberPlumLight
+                : ChatBackdropColors.emberPlum,
+            1,
+          ),
         ]);
       case ChatBackdrop.dots:
         layers.addAll([
-          const ColoredBox(color: ChatBackdropColors.dotsBase),
-          const CustomPaint(painter: _DotsPainter()),
+          ColoredBox(color: light ? base : ChatBackdropColors.dotsBase),
+          CustomPaint(
+            painter: _DotsPainter(
+              light ? ChatBackdropColors.dotLight : ChatBackdropColors.dot,
+            ),
+          ),
         ]);
       case ChatBackdrop.image:
         final path = background.imagePath;
@@ -498,15 +596,42 @@ class ChatBackdropView extends StatelessWidget {
             ),
         ]);
     }
-    if (background.dim > 0) {
+    final path = background.imagePath;
+    // In a browser no picture shows, and StillBackdrop would keep the cover.
+    if (!kIsWeb &&
+        background.kind == ChatBackdrop.image &&
+        background.dim == null &&
+        path != null) {
       layers.add(
-        ColoredBox(
-          color: ChatBackdropColors.dim.withValues(alpha: background.dim),
+        Consumer(
+          builder: (context, ref, _) {
+            final brightness = ref.watch(imageBrightnessProvider(path));
+            // Covered until it is known, or the picture would flash up
+            // brighter or darker than it stays.
+            if (brightness.isLoading) return ColoredBox(color: base);
+            return _dim(
+              light ? base : ChatBackdropColors.dim,
+              background.shownDim(
+                light: light,
+                imageBrightness: brightness.value,
+              ),
+            );
+          },
+        ),
+      );
+    } else {
+      layers.add(
+        _dim(
+          light ? base : ChatBackdropColors.dim,
+          background.shownDim(light: light),
         ),
       );
     }
     return Stack(fit: StackFit.expand, children: layers);
   }
+
+  Widget _dim(Color color, double dim) =>
+      ColoredBox(color: color.withValues(alpha: dim));
 
   Widget _glow(Alignment at, Color color, double radius) => DecoratedBox(
     decoration: BoxDecoration(gradient: _radial(at, color, radius)),
@@ -514,11 +639,13 @@ class ChatBackdropView extends StatelessWidget {
 }
 
 class _DotsPainter extends CustomPainter {
-  const _DotsPainter();
+  const _DotsPainter(this.color);
+
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = ChatBackdropColors.dot;
+    final paint = Paint()..color = color;
     const step = 18.0;
     for (var y = step / 2; y < size.height; y += step) {
       for (var x = step / 2; x < size.width; x += step) {
@@ -528,5 +655,5 @@ class _DotsPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_DotsPainter oldDelegate) => false;
+  bool shouldRepaint(_DotsPainter oldDelegate) => oldDelegate.color != color;
 }

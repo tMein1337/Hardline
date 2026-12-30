@@ -14,17 +14,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../l10n/l10n.dart';
 import '../../../theme/theme_context.dart';
 import '../../../core/matrix/group_chats.dart';
-import '../../rooms/widgets/room_avatar.dart';
 import '../../rooms/room_list_item.dart';
 import '../../spaces/space_summary.dart';
 import '../../spaces/widgets/space_picture.dart';
+import 'dock_chat_picture.dart';
 import 'dock_entries_provider.dart';
 import 'pinned_dms.dart';
+import 'space_order.dart';
 import '../../common/notice.dart';
 import '../../common/emoji_text.dart';
 
-/// A direct chat on its way to a pin zone, or a space on its way to another
-/// place in the dock.
+/// A chat on its way into the dock or a pin zone, or a space on its way to
+/// another place in the dock.
 @immutable
 class DmDragData {
   const DmDragData({
@@ -32,22 +33,27 @@ class DmDragData {
     required this.name,
     this.avatarMxc,
     this.faces = const [],
+    this.isPeople = true,
     this.from,
+    this.inList = false,
     this.space,
   });
 
-  DmDragData.of(RoomListItem room, {this.from})
+  DmDragData.of(RoomListItem room, {this.from, this.inList = false})
     : roomId = room.id,
       name = room.name,
       avatarMxc = room.avatarMxc,
       faces = room.faces,
+      isPeople = room.isDirect,
       space = null;
 
   DmDragData.ofSpace(SpaceSummary this.space, {this.from})
     : roomId = space.id,
       name = space.name,
       avatarMxc = space.avatarMxc,
-      faces = const [];
+      faces = const [],
+      isPeople = false,
+      inList = from == null;
 
   final String roomId;
   final String name;
@@ -56,9 +62,15 @@ class DmDragData {
   /// See [RoomListItem.faces].
   final List<GroupFace> faces;
 
+  /// Whether it is a direct or group chat, rather than a room or a space.
+  final bool isPeople;
+
   /// The zone it was lifted out of; null when it came from a room list, or
-  /// from the spaces below the dock's zone.
+  /// from below the dock's zone ([inList]).
   final PinZone? from;
+
+  /// Whether it was lifted out from among the dock's spaces.
+  final bool inList;
 
   /// The space being dragged; null for a chat.
   final SpaceSummary? space;
@@ -74,7 +86,8 @@ class DmDragState {
   /// The zone the pointer is over, if any.
   final PinZone? over;
 
-  /// Whether the pointer is over the dock's spaces, where one can be dropped.
+  /// Whether the pointer is over the dock's spaces, among which it can be
+  /// dropped.
   final bool overSpaces;
 }
 
@@ -235,7 +248,7 @@ class DmDragController extends Notifier<DmDragState?> {
     pointer.watch(() {
       if (ref.mounted) end();
     });
-    if (data.space == null) return;
+    if (data.space == null && !data.inList) return;
     // Places have opened for it by then, and it may already be over one.
     WidgetsBinding.instance.addPostFrameCallback((_) => pointer.moveInPlace());
   }
@@ -268,18 +281,19 @@ class DmDragController extends Notifier<DmDragState?> {
   }
 }
 
-/// Set while a direct chat or a space is being dragged: the pin zones it can
-/// go to show, and a hidden dock comes out for it.
+/// Set while a chat or a space is being dragged: the pin zones it can go to
+/// show, and a hidden dock comes out for it.
 final dmDragProvider = NotifierProvider<DmDragController, DmDragState?>(
   DmDragController.new,
 );
 
-/// Makes [child] a direct chat that can be dragged into a pin zone, or a space
-/// that can be dragged about the dock.
+/// Makes [child] a chat that can be dragged into the dock or a pin zone, or a
+/// space that can be dragged about the dock.
 ///
 /// From a room list the row stays where it is, dimmed. From the dock or a pin
 /// zone it is lifted out; let go anywhere but there, what was pinned is
-/// unpinned from that zone, and anything else goes back to its place.
+/// unpinned from that zone, a chat among the spaces leaves the dock, and a
+/// space goes back to its place.
 class DmDraggable extends ConsumerWidget {
   const DmDraggable({
     super.key,
@@ -290,7 +304,7 @@ class DmDraggable extends ConsumerWidget {
     this.onHeld,
     this.onClick,
     this.unpinsOutside = true,
-    this.mouseSlop,
+    this.mouseSlop = kTouchSlop,
   });
 
   final DmDragData data;
@@ -310,18 +324,19 @@ class DmDraggable extends ConsumerWidget {
   /// where [mouseSlop] is less than a click may slip.
   final VoidCallback? onClick;
 
-  /// Whether what is pinned is unpinned by letting go away from every zone.
+  /// Whether letting go away from every zone unpins what is pinned, and takes
+  /// a chat out of the dock.
   final bool unpinsOutside;
 
-  /// See [DeviceDraggable.mouseSlop]. Without one, a space takes as much as a
-  /// click may slip, because clicking is what it is mostly for.
-  final double? mouseSlop;
+  /// See [DeviceDraggable.mouseSlop]. As much as a click may slip, unless told
+  /// otherwise: clicking is what chats and spaces are mostly for.
+  final double mouseSlop;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // Read now: the row may be rebuilt away before its pointer goes up.
     final drag = ref.read(dmDragProvider.notifier);
-    // A mouse picks the chat up after a few pixels. A finger has to hold it
+    // A mouse picks the chat up once it moves. A finger has to hold it
     // first, or every swipe through a scrolling list would start a drag.
     return Listener(
       onPointerDown: (event) =>
@@ -354,15 +369,14 @@ class DmDraggable extends ConsumerWidget {
     return DeviceDraggable<DmDragData>(
       touch: touch,
       onPick: ref.read(dmDragProvider.notifier).pointer.claimAt,
-      mouseSlop:
-          mouseSlop ?? (data.space != null ? kTouchSlop : _kMouseDragSlop),
+      mouseSlop: mouseSlop,
       data: data,
       maxSimultaneousDrags: 1,
       dragAnchorStrategy: pointerDragAnchorStrategy,
       feedback: ghost ?? _DragGhost(data: data),
       childWhenDragging:
           whenDragging ??
-          (data.from == null && data.space == null
+          (data.from == null && !data.inList
               ? Opacity(opacity: 0.35, child: child)
               : const SizedBox.shrink()),
       onDragStarted: () => ref.read(dmDragProvider.notifier).start(data),
@@ -377,8 +391,10 @@ class DmDraggable extends ConsumerWidget {
         if (drag.pointerCancelled) return;
         if (!unpinsOutside) return;
         // Its subspaces fold away: the dock may have moved, not the pointer.
-        if (data.space != null && !drag.pointer.away) return;
+        // Nor did it if the zone opened above a chat that stands below it.
+        if ((data.space != null || data.inList) && !drag.pointer.away) return;
         if (data.from case final zone?) _unpin(context, ref, zone);
+        if (data.inList && data.space == null) _remove(context, ref);
       },
       child: child,
     );
@@ -389,6 +405,12 @@ class DmDraggable extends ConsumerWidget {
     ref.read(pinsOf(zone).notifier).unpin(data.roomId);
     Notices.maybeOf(context)?.done(l10n.unpinnedName(data.name));
   }
+
+  void _remove(BuildContext context, WidgetRef ref) {
+    if (!ref.read(dockedChatsProvider).contains(data.roomId)) return;
+    ref.read(dockedChatsProvider.notifier).remove(data.roomId);
+    Notices.maybeOf(context)?.done(l10n.removedFromDockName(data.name));
+  }
 }
 
 /// A [Draggable] that only listens to the mouse, or only to touch and pens;
@@ -398,7 +420,7 @@ class DeviceDraggable<T extends Object> extends Draggable<T> {
     super.key,
     required this.touch,
     required this.onPick,
-    this.mouseSlop = _kMouseDragSlop,
+    required this.mouseSlop,
     required super.child,
     required super.feedback,
     super.data,
@@ -413,7 +435,8 @@ class DeviceDraggable<T extends Object> extends Draggable<T> {
 
   final bool touch;
 
-  /// How far a mouse has to move before a click becomes a drag.
+  /// How far a mouse has to move before a click becomes a drag. Flutter's own
+  /// is 1 px, which turns a slightly shaky click into one.
   final double mouseSlop;
 
   /// Told where the drag starts, before it does; it does not if this is false.
@@ -466,16 +489,25 @@ class _DragGhost extends ConsumerWidget {
     );
     final alreadyThere =
         over != null && ref.watch(pinsOf(over)).contains(data.roomId);
+    final inDock =
+        data.space != null ||
+        ref.watch(dockChatsProvider).items.any((c) => c.id == data.roomId);
     final (hint, active) = switch (over) {
       _ when alreadyThere => (l10n.moveHere, true),
-      _ when overSpaces && data.from == null => (l10n.moveHere, true),
-      _ when overSpaces => (l10n.unpinAndMoveHere, true),
+      _ when overSpaces && data.from == PinZone.dock => (
+        l10n.unpinAndMoveHere,
+        true,
+      ),
+      _ when overSpaces && inDock => (l10n.moveHere, true),
+      _ when overSpaces => (l10n.addToDock, true),
       PinZone.dock when data.from == PinZone.top => (l10n.alsoPinToDock, true),
       PinZone.top when data.from == PinZone.dock => (l10n.alsoPinToTop, true),
       PinZone.dock => (l10n.pinToDock, true),
       PinZone.top => (l10n.pinToTop, true),
       null when data.from != null => (l10n.releaseToUnpin, false),
       null when data.space != null => (l10n.dropInDock, false),
+      null when data.inList => (l10n.releaseToRemove, false),
+      null when !data.isPeople => (l10n.dropInDock, false),
       null => (l10n.dropOnPinZone, false),
     };
     return Transform.translate(
@@ -505,12 +537,14 @@ class _DragGhost extends ConsumerWidget {
                 if (data.space case final space?)
                   SpacePicture(space: space, size: 30, radius: 9)
                 else
-                  RoomAvatar(
+                  DockChatPicture(
+                    id: data.roomId,
                     name: data.name,
-                    seed: data.roomId,
-                    mxcUri: data.avatarMxc,
+                    avatarMxc: data.avatarMxc,
+                    isPeople: data.isPeople,
                     faces: data.faces,
                     size: 30,
+                    radius: 9,
                   ),
                 const SizedBox(width: 10),
                 ConstrainedBox(
@@ -668,7 +702,7 @@ class _DragAutoScrollState extends ConsumerState<DragAutoScroll>
   @override
   Widget build(BuildContext context) {
     ref.listen(dockPinsProvider, (_, _) => _lookAgain());
-    ref.listen(dockSpacesProvider, (_, _) => _lookAgain());
+    ref.listen(dockListProvider, (_, _) => _lookAgain());
     return widget.child;
   }
 }
@@ -721,11 +755,6 @@ class _DashPainter extends CustomPainter {
   bool shouldRepaint(_DashPainter old) =>
       old.color != color || old.shape != shape;
 }
-
-/// How far a mouse has to move with the button down before a click becomes
-/// a drag. Flutter's own mouse slop is 1 px, which turns a slightly shaky
-/// click into a drag.
-const _kMouseDragSlop = 6.0;
 
 class _SlopMultiDragGestureRecognizer extends MultiDragGestureRecognizer {
   _SlopMultiDragGestureRecognizer({required this.slop, super.supportedDevices})

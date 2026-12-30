@@ -92,7 +92,9 @@ class RoomCard extends ConsumerWidget {
     final selectedRoomId = ref.watch(selectedRoomIdProvider);
     // With two chats side by side, both rows are marked.
     final visible = ref.watch(visibleRoomIdsProvider);
-    final pinnedToDock = ref.watch(pinnedDmsProvider);
+    final inDock = {
+      for (final chat in ref.watch(dockChatsProvider).items) chat.id,
+    };
 
     return FloatingCard(
       child: SizedBox(
@@ -162,7 +164,7 @@ class RoomCard extends ConsumerWidget {
                     final tile = RoomListTile(
                       room: room,
                       selected: visible.contains(room.id),
-                      pinnedToDock: pinnedToDock.contains(room.id),
+                      inDock: inDock.contains(room.id),
                       onTap: () => pickRoomFromList(
                         ref,
                         spaceId: spaceId,
@@ -174,15 +176,13 @@ class RoomCard extends ConsumerWidget {
                       key: Key('room_entry_${room.id}'),
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        // A direct chat can be dragged into a pin zone.
-                        if (room.isDirect)
-                          DmDraggable(
-                            key: Key('room_drag_${room.id}'),
-                            data: DmDragData.of(room),
-                            child: tile,
-                          )
-                        else
-                          tile,
+                        // Any chat can be dragged into the dock, a direct
+                        // one also to the top of Home.
+                        DmDraggable(
+                          key: Key('room_drag_${room.id}'),
+                          data: DmDragData.of(room),
+                          child: tile,
+                        ),
                         VoiceChannelParticipants(roomId: room.id),
                       ],
                     );

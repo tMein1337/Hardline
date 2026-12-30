@@ -54,7 +54,7 @@ class ChatBackgroundPicker extends ConsumerWidget {
     await controller.refresh();
     controller
       ..addImage(path)
-      ..choose(id, ChatBackdrop.image, imagePath: path);
+      ..choose(id, ChatBackdrop.image, imagePath: path, fresh: true);
   }
 
   @override
@@ -81,6 +81,7 @@ class ChatBackgroundPicker extends ConsumerWidget {
                 child: ChatBackdropView(
                   background: fallback,
                   base: colors.timelineBackground,
+                  light: colors.hasDarkText,
                 ),
               ),
             for (final kind in ChatBackdrop.values)
@@ -93,6 +94,7 @@ class ChatBackgroundPicker extends ConsumerWidget {
                   child: ChatBackdropView(
                     background: shown.copyWith(kind: kind, dim: 0),
                     base: colors.timelineBackground,
+                    light: colors.hasDarkText,
                   ),
                 ),
             // A picked image is kept by its path, and a browser hands out
@@ -146,7 +148,14 @@ class ChatBackgroundDim extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final percent = '${(value.dim * 100).round()}%';
+    final path = value.imagePath;
+    final shown = value.shownDim(
+      light: context.colors.hasDarkText,
+      imageBrightness: path == null || value.dim != null
+          ? null
+          : ref.watch(imageBrightnessProvider(path)).value,
+    );
+    final percent = '${(shown * 100).round()}%';
     final stacked = this.stacked || isPhoneLayout(context);
     final label = Text(l10n.dimBackground, style: context.text.messageBody);
     final row = Row(
@@ -155,7 +164,7 @@ class ChatBackgroundDim extends ConsumerWidget {
         Expanded(
           child: Slider(
             key: const Key('chat_background_dim'),
-            value: value.dim,
+            value: shown,
             max: ChatBackground.maxDim,
             divisions: 16,
             label: percent,

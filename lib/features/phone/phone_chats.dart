@@ -12,8 +12,6 @@ import '../people/new_chat.dart';
 import '../../core/matrix/room_capabilities.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../theme/theme_context.dart';
-import '../activity/widgets/user_context_menu.dart';
-import '../common/mx_avatar.dart';
 import '../common/unread_badge.dart';
 import '../home/home_prefs.dart';
 import '../home/home_view.dart';
@@ -28,6 +26,7 @@ import '../rooms/widgets/invite_card.dart';
 import '../rooms/widgets/room_list_tile.dart';
 import '../rooms/widgets/room_menu.dart';
 import '../search/search_card.dart';
+import '../shell/floating/dock_chat_picture.dart';
 import '../shell/floating/dock_entries_provider.dart';
 import '../shell/floating/floating_card.dart';
 import '../shell/floating/dm_drag.dart';
@@ -35,7 +34,6 @@ import '../shell/floating/dock_spaces_zone.dart';
 import '../shell/floating/pin_zones.dart';
 import '../shell/floating/pinned_dms.dart';
 import '../spaces/widgets/space_picture.dart';
-import '../rooms/widgets/room_avatar.dart';
 import '../shell/selection_providers.dart';
 import '../spaces/space_rail.dart';
 import '../spaces/space_summary.dart';
@@ -63,7 +61,9 @@ class PhoneChatsTab extends ConsumerWidget {
       roomsTitle: roomsTitle,
       first: isHome ? ref.watch(startingChatsProvider) : const [],
     );
-    final pinned = ref.watch(pinnedDmsProvider);
+    final inDock = {
+      for (final chat in ref.watch(dockChatsProvider).items) chat.id,
+    };
     final invites =
         isHome &&
             ref.watch(
@@ -181,7 +181,7 @@ class PhoneChatsTab extends ConsumerWidget {
                       RoomListTile(
                         room: room,
                         selected: false,
-                        pinnedToDock: pinned.contains(room.id),
+                        inDock: inDock.contains(room.id),
                         onTap: () => ref
                             .read(selectedRoomIdsProvider.notifier)
                             .select(spaceId: spaceId, roomId: room.id),
@@ -429,17 +429,13 @@ class _SpacesGrid extends ConsumerStatefulWidget {
   ConsumerState<_SpacesGrid> createState() => _SpacesGridState();
 }
 
-/// Something in the grid that can be dragged: a pinned chat, or a space with
-/// its subspaces.
-typedef _GridItem = ({String id, RoomListItem? chat, DockBlock? block});
-
 class _SpacesGridState extends ConsumerState<_SpacesGrid> {
   static const _perRow = 4;
 
   final _gridKey = GlobalKey();
 
   /// What stays while one is dragged, and how many of that are pinned.
-  List<_GridItem> _staying = const [];
+  List<DockItem> _staying = const [];
   int _pinned = 0;
 
   /// The place among them of the one being dragged, where it was picked up.
@@ -463,10 +459,9 @@ class _SpacesGridState extends ConsumerState<_SpacesGrid> {
     _liftedCells = own < 0 ? 1 : items[own].block?.length ?? 1;
   }
 
-  List<_GridItem> _items() => [
+  List<DockItem> _items() => [
     ...ref.read(dockPinsProvider).items,
-    for (final block in ref.read(dockSpacesProvider).items)
-      (id: block[0].id, chat: null, block: block),
+    ...ref.read(dockListProvider).items,
   ];
 
   Size _cell = const Size(80, 98);
@@ -498,29 +493,23 @@ class _SpacesGridState extends ConsumerState<_SpacesGrid> {
       start += cells;
       next++;
     }
-    // People stay among what is pinned.
-    if (data.space == null) next = math.min(next, _pinned);
     if (next != _slot) setState(() => _slot = next);
   }
 
   void _accept(DmDragData data) {
-    // The pins may have become fewer since the last move.
-    final slot = switch (_slot) {
-      final at? when data.space == null => math.min(at, _pinned),
-      final at => at,
-    };
+    final slot = _slot;
     setState(() => _slot = null);
     // See `DockSpacesZone` for its own place.
     if (slot == null || slot == _own) return;
     // The pinned ones come first, and nothing on screen says where they end:
-    // right behind the last of them a space stays what it was.
+    // right behind the last of them it stays what it was.
     final pin = slot < _pinned || slot == _pinned && data.from != null;
     if (pin) {
       ref
           .read(pinnedDmsProvider.notifier)
           .placeBefore(data.roomId, slot < _pinned ? _staying[slot].id : null);
     } else {
-      placeSpace(
+      placeInDock(
         ref,
         data.roomId,
         before: slot < _staying.length ? _staying[slot].id : null,
@@ -532,7 +521,7 @@ class _SpacesGridState extends ConsumerState<_SpacesGrid> {
   Widget build(BuildContext context) {
     final home = ref.watch(dockEntriesProvider)[0];
     final pins = ref.watch(dockPinsProvider).items;
-    ref.watch(dockSpacesProvider);
+    ref.watch(dockListProvider);
     final items = _items();
     final invites = ref.watch(spaceInvitesProvider).items;
     final selectedId = ref.watch(selectedSpaceIdProvider);
@@ -550,10 +539,11 @@ class _SpacesGridState extends ConsumerState<_SpacesGrid> {
 
     void openChat(RoomListItem room) {
       Navigator.of(context).pop();
-      ref.read(selectedSpaceIdProvider.notifier).select(kHomeSpaceId);
+      final place = placeToOpen(ref.read, room.id);
+      ref.read(selectedSpaceIdProvider.notifier).select(place);
       ref
           .read(selectedRoomIdsProvider.notifier)
-          .select(spaceId: kHomeSpaceId, roomId: room.id);
+          .select(spaceId: place, roomId: room.id);
     }
 
     Widget spaceCell(SpaceSummary space, {bool held = false}) => _SpaceCell(
@@ -613,12 +603,10 @@ class _SpacesGridState extends ConsumerState<_SpacesGrid> {
                                 null => openSpace(item.block![0]),
                               },
                               child: switch (item.chat) {
-                                final room? => _PinnedDmCell(
+                                final room? => _DockChatCell(
                                   room: room,
                                   onTap: () => openChat(room),
-                                  selected:
-                                      selectedId == kHomeSpaceId &&
-                                      selectedRoomId == room.id,
+                                  selected: selectedRoomId == room.id,
                                 ),
                                 null => spaceCell(item.block![0], held: true),
                               },
@@ -694,7 +682,7 @@ class _GridDraggable extends StatelessWidget {
     required this.child,
   });
 
-  final _GridItem item;
+  final DockItem item;
   final bool pinned;
   final VoidCallback onTap;
   final Widget child;
@@ -707,12 +695,12 @@ class _GridDraggable extends StatelessWidget {
     final room = item.chat;
     final space = item.block?[0];
     void openMenu() => room != null
-        ? _openPinnedMenu(context, room)
+        ? openDockChatMenu(context, room)
         : openSpaceMenu(context, space!);
     return DmDraggable(
       key: Key('phone_drag_${item.id}'),
       data: room != null
-          ? DmDragData.of(room, from: from)
+          ? DmDragData.of(room, from: from, inList: from == null)
           : DmDragData.ofSpace(space!, from: from),
       // A finger slips off the sheet too easily; the menu unpins.
       unpinsOutside: false,
@@ -726,12 +714,14 @@ class _GridDraggable extends StatelessWidget {
           type: MaterialType.transparency,
           child: space != null
               ? SpacePicture(space: space, size: _size, radius: _size * 0.3)
-              : RoomAvatar(
-                  name: room!.name,
-                  seed: room.id,
-                  mxcUri: room.avatarMxc,
+              : DockChatPicture(
+                  id: room!.id,
+                  name: room.name,
+                  avatarMxc: room.avatarMxc,
+                  isPeople: room.isDirect,
                   faces: room.faces,
                   size: _size,
+                  radius: _size * 0.3,
                 ),
         ),
       ),
@@ -739,7 +729,7 @@ class _GridDraggable extends StatelessWidget {
         child: Padding(
           // Where the picture was, above the name.
           padding: const EdgeInsets.only(bottom: 22),
-          child: DockSlot(hot: true, space: space != null),
+          child: DockSlot(hot: true, space: !(room?.isDirect ?? false)),
         ),
       ),
       child: MergeSemantics(
@@ -750,21 +740,6 @@ class _GridDraggable extends StatelessWidget {
       ),
     );
   }
-}
-
-void _openPinnedMenu(BuildContext context, RoomListItem room) {
-  final userId = room.directUserId;
-  if (userId == null) {
-    openRoomMenu(context, room.id);
-    return;
-  }
-  UserContextMenu.show(
-    context,
-    userId: userId,
-    displayName: room.name,
-    avatarMxc: room.avatarMxc,
-    roomId: room.id,
-  );
 }
 
 class _SpaceCell extends StatelessWidget {
@@ -847,10 +822,10 @@ class _SpaceCell extends StatelessWidget {
   }
 }
 
-/// A direct chat pinned to the dock, in the spaces sheet: a tap opens it,
-/// holding it opens the person, where it is unpinned ([_GridDraggable]).
-class _PinnedDmCell extends ConsumerWidget {
-  const _PinnedDmCell({
+/// A chat in the dock, in the spaces sheet: a tap opens it, holding it opens
+/// its menu, where it is taken out again ([_GridDraggable]).
+class _DockChatCell extends ConsumerWidget {
+  const _DockChatCell({
     required this.room,
     required this.selected,
     required this.onTap,
@@ -864,6 +839,9 @@ class _PinnedDmCell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     const size = 56.0;
+    final OutlinedBorder ring = room.isDirect
+        ? context.shapes.avatar(size + 6)
+        : context.shapes.rounded(size * 0.3 + 3);
     return InkWell(
       key: Key('phone_pinned_dm_${room.id}'),
       borderRadius: BorderRadius.circular(12),
@@ -877,22 +855,21 @@ class _PinnedDmCell extends ConsumerWidget {
               Container(
                 padding: const EdgeInsets.all(3),
                 decoration: ShapeDecoration(
-                  shape: context.shapes
-                      .avatar(size + 6)
-                      .copyWith(
-                        side: BorderSide(
-                          color: selected
-                              ? colors.textHeader
-                              : Colors.transparent,
-                          width: 2,
-                        ),
-                      ),
+                  shape: ring.copyWith(
+                    side: BorderSide(
+                      color: selected ? colors.textHeader : Colors.transparent,
+                      width: 2,
+                    ),
+                  ),
                 ),
-                child: MxAvatar(
+                child: DockChatPicture(
+                  id: room.id,
                   name: room.name,
-                  seed: room.id,
-                  mxcUri: room.avatarMxc,
+                  avatarMxc: room.avatarMxc,
+                  isPeople: room.isDirect,
+                  faces: room.faces,
                   size: size,
+                  radius: size * 0.3,
                 ),
               ),
               AvatarUnreadMark(

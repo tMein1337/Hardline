@@ -7,7 +7,8 @@ import '../../../core/providers/injected_providers.dart';
 import '../../../core/providers/login_state_provider.dart';
 
 /// The two places a direct chat can be pinned to. They are independent: one
-/// person can be pinned in both. A space can only be pinned to the dock.
+/// person can be pinned in both. A room or a space can only be pinned to the
+/// dock.
 enum PinZone {
   /// The spaces dock, below Home, above the spaces: one click away from
   /// anywhere. Holds the ids of chats and of spaces, in one order.
@@ -84,11 +85,10 @@ List<String> movedBefore(List<String> ids, String id, String? before) {
   return rest..insert(at < 0 ? rest.length : at, id);
 }
 
-/// Direct chats and spaces pinned to the spaces dock.
+/// Chats and spaces pinned to the spaces dock.
 ///
-/// Direct chats live under Home; a pinned one also gets an entry of its own
-/// in the dock, so the people you talk to most are one click away from
-/// anywhere.
+/// A pinned chat stays in the list it is in and also gets an entry of its own
+/// in the dock, so the ones you use most are one click away from anywhere.
 class PinnedDmsController extends PinnedDmsBase {
   @override
   PinZone get zone => PinZone.dock;

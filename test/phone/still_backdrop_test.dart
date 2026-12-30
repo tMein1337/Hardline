@@ -50,12 +50,19 @@ void main() {
         const StillBackdrop(
           background: ChatBackground(kind: ChatBackdrop.ember),
           base: base,
+          light: false,
         ),
       );
       final background = ChatBackground(kind: kind, dim: 0.2);
-      await pump(tester, StillBackdrop(background: background, base: base));
+      await pump(
+        tester,
+        StillBackdrop(background: background, base: base, light: false),
+      );
       final still = await pixels(tester);
-      await pump(tester, ChatBackdropView(background: background, base: base));
+      await pump(
+        tester,
+        ChatBackdropView(background: background, base: base, light: false),
+      );
       final live = await pixels(tester);
 
       var most = 0;
@@ -75,6 +82,7 @@ void main() {
       const StillBackdrop(
         background: ChatBackground(kind: ChatBackdrop.aurora),
         base: base,
+        light: false,
       ),
     );
     SnapshotController controller() =>

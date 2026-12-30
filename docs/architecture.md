@@ -232,9 +232,24 @@ is created (`features/people/new_chat.dart`).
   group without a name "Group with …". `HeroLoader` loads the members.
 - **The marker is in `importantStateEvents`,** or it would only be known once
   the room is opened.
+- **Encryption is checked before anybody is invited,** since the homeserver may
+  leave it out without a word, and asked for again. If it is refused, the group
+  is made anyway and says so (`PlainChatNote`, see below). If the homeserver
+  does not say, the empty room is left and nothing is made.
+- **Nobody writes in one not yet known to be encrypted.** Every new way to send
+  or call has to ask `isHeldBack` first. This does not survive a restart.
 - **No version upgrade:** the server would not copy the marker.
 
 Other clients show a normal private room.
+
+"Create a room" checks the encryption the same way
+(`people/new_room_encryption.dart`), but keeps the room if the homeserver does
+not say: trying again goes on with it, and Hardline keeps asking after the
+dialog is closed. A room that is not settled when Hardline quits is an ordinary
+one after the restart.
+
+A voice message recorded while a chat is held back is only sent when somebody
+presses send, even if it reaches its time limit.
 
 ## Starting a direct chat
 
@@ -308,12 +323,19 @@ new place that opens the card passes it as `PersonRef.roomId`, or gets no rows.
 
 "Other rooms" (`kOtherRoomsId`, `@other`) is an entry like any space.
 `dock_entries_provider.dart` puts the dock together: `dockPinsProvider` is the
-pin zone, chats and spaces mixed, and `dockSpacesProvider` everything below. The
-phone's Spaces sheet draws the same lists. A pinned space keeps its place in
-`spaceOrderProvider`, which is empty until somebody moves one.
+pin zone and `dockListProvider` everything below, both with chats and spaces
+mixed. The phone's Spaces sheet draws the same lists. What is pinned keeps its
+place below in `spaceOrderProvider`, which is empty until somebody moves
+something.
 
-A drag (`shell/floating/dm_drag.dart`) opens the pin zone, which pushes the dock
-down under a resting pointer. So a drop counts only once `DragPointer` says the
+Any joined chat can be in either part and stays in its room list as well. Which
+chats are below the pin zone is in `dockedChatsProvider`, not in the order: the
+order is synced as a whole and the newest wins, so a chat added on another
+computer would be lost with it. `dockEntriesProvider` has only the places a room
+can be listed under, so no chats.
+
+A drag (`shell/floating/dm_drag.dart`) slides a hidden dock in and opens the pin
+zone, so the dock moves under a resting pointer. So a drop counts only once `DragPointer` says the
 pointer went somewhere (`away`, `awayInList`). Whatever moves the list during a
 drag has to end in `moveInPlace()`, or the gap stays where the pointer was.
 
@@ -557,6 +579,12 @@ in `theme/palettes.dart`, the only file with hex values. A theme is a file that
 can be edited, exported and imported (`theme/theme_file.dart`); changing it
 recolours the whole app on the next frame. Theme names are unique: naming a
 theme refuses a taken name, importing and duplicating add a number.
+
+Messages and the greeting on Home lie directly on the chat background, so
+`ChatBackdropView` draws a light one under dark text (`AppPalette.hasDarkText`).
+A picture whose brightness does not go with the text starts more faded, until
+the dim slider is moved. A new built-in background needs both versions, and
+`chat_background_test.dart` checks the contrast of the light ones.
 
 ## Updates
 

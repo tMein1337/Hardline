@@ -372,6 +372,7 @@ class _Background extends ConsumerWidget {
       child: StillBackdrop(
         background: background,
         base: context.colors.timelineBackground,
+        light: context.colors.hasDarkText,
       ),
     );
   }

@@ -3,14 +3,19 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/chat/backgrounds/background_picker.dart';
 import 'package:hardline/features/chat/backgrounds/chat_background.dart';
+import 'package:hardline/theme/color_slots.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
@@ -45,6 +50,215 @@ void main() {
     expect(junk.global.dim, ChatBackground.maxDim);
     // An image without a path has nothing to show.
     expect(junk.overrides['!r:x']!.kind, ChatBackdrop.none);
+  });
+
+  test('a dim counts as chosen only once it was', () {
+    ChatBackground read(Map<String, Object?> json) =>
+        ChatBackground.fromJson(jsonDecode(jsonEncode(json)));
+    // What versions without the difference saved for an untouched slider.
+    expect(read({'kind': 'dots', 'dim': 0.3}).dim, isNull);
+    expect(read({'kind': 'dots'}).dim, isNull);
+    expect(read({'kind': 'dots', 'dim': 0.1}).dim, 0.1);
+    for (final dim in [null, 0.0, 0.3, 0.7]) {
+      final background = ChatBackground(kind: ChatBackdrop.dots, dim: dim);
+      expect(read(background.toJson()), background);
+      // For versions that know nothing of it.
+      expect(background.toJson()['dim'], dim ?? 0.3);
+    }
+  });
+
+  test('a picture that does not go with the theme starts faded', () {
+    const image = ChatBackground(kind: ChatBackdrop.image, imagePath: '/a');
+    expect(image.shownDim(light: true, imageBrightness: 0.1), 0.7);
+    expect(image.shownDim(light: true, imageBrightness: 0.9), 0.3);
+    expect(image.shownDim(light: false, imageBrightness: 0.1), 0.3);
+    expect(image.shownDim(light: false, imageBrightness: 0.9), 0.7);
+    // Not readable, and moved by hand.
+    expect(image.shownDim(light: true), 0.3);
+    expect(
+      image.copyWith(dim: 0.1).shownDim(light: true, imageBrightness: 0.1),
+      0.1,
+    );
+    expect(
+      const ChatBackground().shownDim(light: true, imageBrightness: 0.1),
+      0.3,
+    );
+  });
+
+  test('only a picture just added starts with a dim of its own', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final container = ProviderContainer(
+      overrides: [prefsProvider.overrideWithValue(prefs)],
+    );
+    addTearDown(container.dispose);
+    final controller = container.read(chatBackgroundsProvider.notifier);
+    double? dim() => container.read(chatBackgroundsProvider).global.dim;
+    controller
+      ..setDim(null, 0.1)
+      ..choose(null, ChatBackdrop.image, imagePath: '/a.png', fresh: true);
+    expect(dim(), isNull);
+    // Another one to compare, and back.
+    controller
+      ..setDim(null, 0.2)
+      ..choose(null, ChatBackdrop.dots)
+      ..choose(null, ChatBackdrop.image, imagePath: '/a.png');
+    expect(dim(), 0.2);
+  });
+
+  test('the average brightness leaves out what is see-through', () {
+    ByteData pixels(List<int> bytes) =>
+        ByteData.sublistView(Uint8List.fromList(bytes));
+    expect(averageBrightness(pixels([0, 0, 0, 0])), isNull);
+    expect(
+      averageBrightness(pixels([255, 255, 255, 255, 0, 0, 0, 0])),
+      closeTo(1, 0.001),
+    );
+    expect(
+      averageBrightness(pixels([255, 255, 255, 255, 0, 0, 0, 255])),
+      closeTo(0.5, 0.001),
+    );
+  });
+
+  final shot = GlobalKey();
+
+  Future<ByteData> render(
+    WidgetTester tester,
+    ChatBackground background,
+    Color base, {
+    bool light = true,
+  }) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: RepaintBoundary(
+            key: shot,
+            child: ChatBackdropView(
+              background: background,
+              base: base,
+              light: light,
+            ),
+          ),
+        ),
+      ),
+    );
+    // Reading a picture takes real time.
+    for (var i = 0; background.imagePath != null && i < 20; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+    final boundary =
+        shot.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    return (await tester.runAsync(() async {
+      final image = await boundary.toImage(pixelRatio: 0.25);
+      return image.toByteData();
+    }))!;
+  }
+
+  double lowestContrast(ByteData pixels, Color text) {
+    final a = text.computeLuminance();
+    var lowest = double.infinity;
+    for (var i = 0; i < pixels.lengthInBytes; i += 4) {
+      final b = Color.fromARGB(
+        255,
+        pixels.getUint8(i),
+        pixels.getUint8(i + 1),
+        pixels.getUint8(i + 2),
+      ).computeLuminance();
+      final contrast = a > b
+          ? (a + 0.05) / (b + 0.05)
+          : (b + 0.05) / (a + 0.05);
+      if (contrast < lowest) lowest = contrast;
+    }
+    return lowest;
+  }
+
+  for (final (name, palette) in [
+    ('Day Panel', AppPalettes.day),
+    ('Overcast', AppPalettes.overcast),
+    ('Logbook', AppPalettes.logbook),
+  ]) {
+    testWidgets('text can be read on every background in $name', (
+      tester,
+    ) async {
+      for (final kind in [
+        ChatBackdrop.aurora,
+        ChatBackdrop.ember,
+        ChatBackdrop.dots,
+      ]) {
+        final pixels = await render(
+          tester,
+          ChatBackground(kind: kind),
+          palette.timelineBackground,
+        );
+        expect(
+          lowestContrast(pixels, palette.textPrimary),
+          greaterThan(7),
+          reason: kind.name,
+        );
+        expect(
+          lowestContrast(pixels, palette.textMuted),
+          greaterThanOrEqualTo(4.5),
+          reason: kind.name,
+        );
+      }
+    });
+  }
+
+  test('text decides what a theme in the middle tones gets', () {
+    AppPalette palette(Color text) => AppPalettes.day.applyOverrides({
+      ColorSlot.timelineBackground: 0xFF7F9FC8,
+      ColorSlot.textPrimary: text.toARGB32(),
+    });
+    expect(palette(const Color(0xFF101010)).hasDarkText, isTrue);
+    expect(palette(const Color(0xFFFFFFFF)).hasDarkText, isFalse);
+  });
+
+  testWidgets('a see-through theme colour leaves no hole', (tester) async {
+    for (final kind in ChatBackdrop.values) {
+      if (kind == ChatBackdrop.none) continue;
+      final pixels = await render(
+        tester,
+        ChatBackground(kind: kind),
+        const Color(0x40FFFFFF),
+      );
+      expect(pixels.getUint8(3), 255, reason: kind.name);
+    }
+  });
+
+  testWidgets('a black picture is faded to light in a light theme', (
+    tester,
+  ) async {
+    final folder = Directory.systemTemp.createTempSync('hardline_backdrop');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final file = File('${folder.path}/black.png');
+    await tester.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawPaint(Paint());
+      final image = await recorder.endRecording().toImage(8, 8);
+      final png = await image.toByteData(format: ui.ImageByteFormat.png);
+      file.writeAsBytesSync(png!.buffer.asUint8List());
+    });
+    final background = ChatBackground(
+      kind: ChatBackdrop.image,
+      imagePath: file.path,
+    );
+    final light = await render(
+      tester,
+      background,
+      AppPalettes.day.timelineBackground,
+    );
+    // 70 % of the timeline colour's 0xF6 over black.
+    expect(light.getUint8(0), closeTo(0xF6 * 0.7, 3));
+    final dark = await render(
+      tester,
+      background,
+      AppPalettes.dark.timelineBackground,
+      light: false,
+    );
+    expect(dark.getUint8(0), 0);
   });
 
   test('a room wins over its space, a space over the global one', () {

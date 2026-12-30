@@ -136,10 +136,10 @@ class _RoomMenu extends ConsumerWidget {
         ],
       ),
       actions: [
-        // A group chat opens this menu, and so does a direct chat when the
-        // other person is unknown (they left): pinning has to work here too.
-        if (isPeopleChat(room)) ...[
-          ...dmPinActions(ref, roomId),
+        // Also for people: a group chat opens this menu, and so does a direct
+        // chat when the other person is unknown (they left).
+        if (!isSpace) ...[
+          ...chatPinActions(ref, roomId, people: isPeopleChat(room)),
           kContextDivider,
         ],
         // A subspace stays with the space it is in.

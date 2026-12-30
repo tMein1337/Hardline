@@ -23,8 +23,10 @@ import '../settings/widgets/settings_dialog.dart';
 import '../spaces/space_summary.dart';
 import '../spaces/widgets/create_room_dialog.dart';
 import '../spaces/widgets/invite_people_dialog.dart';
+import 'new_room_encryption.dart';
 import 'people_picker.dart';
 import 'person_actions.dart';
+import 'starting_groups.dart';
 
 /// What the plus above the rooms of [spaceId] is called.
 String newChatMenuLabel(String spaceId) =>
@@ -96,42 +98,68 @@ Future<void> showNewMessage(BuildContext context) {
 
 /// Makes a group chat and invites [people] to it.
 ///
-/// Always private and encrypted. Everybody in it may invite others and change
-/// its name and picture; removing somebody takes the person who made it.
+/// Always private, and encrypted unless the homeserver refuses that: whether it
+/// is comes back too. Everybody in it may invite others and change its name and
+/// picture; removing somebody takes the person who made it.
 ///
 /// The invitations are sent one by one, after the room is there: a homeserver
 /// refuses the whole room when one of the ids it is created with is wrong.
 /// Those that failed come back with the reason.
-Future<({String roomId, Map<KnownPerson, Object> failed})> createGroupChat(
-  Client client, {
+///
+/// Until it is known here to be encrypted, nobody can write in it.
+Future<({String roomId, bool encrypted, Map<KnownPerson, Object> failed})>
+createGroupChat(
+  ProviderContainer providers, {
   required String name,
   required List<KnownPerson> people,
 }) async {
-  final roomId = await client.createRoom(
-    name: name.isEmpty ? null : name,
-    visibility: mx.Visibility.private,
-    preset: CreateRoomPreset.privateChat,
-    initialState: [
-      StateEvent(
-        type: EventTypes.Encryption,
-        content: {'algorithm': Client.supportedGroupEncryptionAlgorithms.first},
-      ),
-      StateEvent(type: kGroupChatType, content: {...kGroupChatContent}),
-    ],
-    powerLevelContentOverride: {
-      'invite': 0,
-      // Whoever starts a call rings the others, which mentions the room.
-      'notifications': {'room': 0},
-      'events': {
-        ...kNewRoomEventLevels,
-        EventTypes.RoomName: 0,
-        // Name and topic are edited together, see RoomCapabilities.
-        EventTypes.RoomTopic: 0,
-        EventTypes.RoomAvatar: 0,
-        kGroupChatType: 100,
+  final client = providers.read(clientProvider);
+  // Now: signed out meanwhile, the client has none.
+  final account = client.userID;
+  Future<bool> encrypt(String roomId, Client client) =>
+      settleEncryption(providers, client, account: account, roomId: roomId);
+  final roomId = await createToEncrypt(
+    providers,
+    client,
+    isGroup: true,
+    create: ({required encrypted, required request}) => client.createRoom(
+      name: name.isEmpty ? null : name,
+      visibility: mx.Visibility.private,
+      preset: CreateRoomPreset.privateChat,
+      initialState: [
+        if (encrypted) kEncryptionEvent,
+        StateEvent(
+          type: kGroupChatType,
+          content: {...kGroupChatContent, kGroupRequestKey: request},
+        ),
+      ],
+      powerLevelContentOverride: {
+        'invite': 0,
+        // Whoever starts a call rings the others, which mentions the room.
+        'notifications': {'room': 0},
+        'events': {
+          ...kNewRoomEventLevels,
+          EventTypes.RoomName: 0,
+          // Name and topic are edited together, see RoomCapabilities.
+          EventTypes.RoomTopic: 0,
+          EventTypes.RoomAvatar: 0,
+          kGroupChatType: 100,
+        },
       },
-    },
+    ),
+    // This try has failed by then.
+    late: (roomId, client) =>
+        giveUpRoom(providers, client, account, roomId, encrypt),
   );
+  final bool encrypted;
+  try {
+    encrypted = await encrypt(roomId, client);
+  } catch (_) {
+    // Whether it is encrypted is not known. Nobody is in it yet, and the next
+    // try makes another.
+    unawaited(giveUpRoom(providers, client, account, roomId, encrypt));
+    rethrow;
+  }
   final failed = <KnownPerson, Object>{};
   for (final person in people) {
     try {
@@ -140,7 +168,7 @@ Future<({String roomId, Map<KnownPerson, Object> failed})> createGroupChat(
       failed[person] = error;
     }
   }
-  return (roomId: roomId, failed: failed);
+  return (roomId: roomId, encrypted: encrypted, failed: failed);
 }
 
 class NewMessage extends ConsumerStatefulWidget {
@@ -206,8 +234,8 @@ class _NewMessageState extends ConsumerState<NewMessage> with PeoplePicking {
       }
       return;
     }
-    // A group is never made without encryption, and this client could not read
-    // or write in one with it.
+    // A group is made with encryption, and this client could not read or write
+    // in it.
     if (!ref.read(clientProvider).encryptionEnabled) {
       setState(() => _error = l10n.encryptionUnavailableBuild);
       return;
@@ -223,12 +251,12 @@ class _NewMessageState extends ConsumerState<NewMessage> with PeoplePicking {
     final route = ModalRoute.of(context);
     final client = providers.read(clientProvider);
     try {
-      final (:roomId, :failed) = await createGroupChat(
-        client,
+      final (:roomId, :encrypted, :failed) = await createGroupChat(
+        providers,
         name: _name.text.trim(),
         people: picked.values.toList(),
       );
-      await _arrived(client, roomId);
+      await _arrived(client, roomId, encrypted: encrypted);
       // Another account was switched to meanwhile: the group is in the list of
       // the one that made it.
       bool sameAccount() => identical(providers.read(clientProvider), client);
@@ -341,11 +369,16 @@ class _NewMessageState extends ConsumerState<NewMessage> with PeoplePicking {
 }
 
 /// Waits until sync has brought the room just made, so that it opens as the
-/// group chat it is. Not for ever: it opens either way.
-Future<void> _arrived(Client client, String roomId) async {
+/// group chat it is, and [encrypted] if it is. Not for ever: it opens either
+/// way.
+Future<void> _arrived(
+  Client client,
+  String roomId, {
+  required bool encrypted,
+}) async {
   bool here() {
     final room = client.getRoomById(roomId);
-    return room != null && isGroupChat(room);
+    return room != null && isGroupChat(room) && (room.encrypted || !encrypted);
   }
 
   if (here()) return;

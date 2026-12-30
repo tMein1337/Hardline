@@ -22,14 +22,12 @@ import '../../voice/join_voice_action.dart';
 import '../selection_providers.dart';
 import '../split_view.dart';
 import 'dm_drag.dart';
+import 'dock_chat_picture.dart';
 import 'dock_button.dart';
 import 'dock_entries_provider.dart';
 import 'floating_card.dart';
 import 'pinned_dms.dart';
 import '../../common/emoji_text.dart';
-
-/// Height of one chat in the dock zone, gap included.
-const _kDockStep = kDockGapHeight;
 
 /// Height of one tile in the top zone.
 const _kTileHeight = 72.0;
@@ -43,10 +41,10 @@ const _kTilesPerRow = 4;
 /// Rows the top zone shows before it scrolls; half a row more hints at it.
 const _kTopZoneMaxHeight = _kTileHeight * 2.5;
 
-/// The right-click menu of a pinned direct chat: the person, with pinning,
-/// or the room's menu for a group chat and when the other person is unknown
-/// (they left).
-void _openPersonMenu(BuildContext context, RoomListItem room) {
+/// The right-click menu of a chat in the dock or a pin zone: the person, with
+/// pinning, or the room's menu for a room, a group chat and when the other
+/// person is unknown (they left).
+void openDockChatMenu(BuildContext context, RoomListItem room) {
   final userId = room.directUserId;
   if (userId == null) {
     openRoomMenu(context, room.id);
@@ -117,12 +115,14 @@ abstract class _PinZoneState<T extends ConsumerStatefulWidget>
     return at < 0 ? null : at;
   }
 
-  /// Picking up a space opens the zone right under the pointer, or folds its
-  /// subspaces away and moves the dock. That alone must not pin or move it.
+  /// Picking something up opens the zone or slides the dock in right under the
+  /// pointer, or a space folds its subspaces away and moves the dock. That
+  /// alone must not pin or move it.
   bool _meant(DmDragData data) {
-    if (data.space == null) return true;
+    if (data.space == null && data.from != null) return true;
     final pointer = ref.read(dmDragProvider.notifier).pointer;
-    // The zone shows that it would take one from below, so any way counts.
+    // The zone shows that it would take one from elsewhere, so any way
+    // counts.
     return pointer.awayInList || data.from == null && pointer.away;
   }
 
@@ -201,20 +201,18 @@ class _DockPinZoneState extends _PinZoneState<DockPinZone> {
 
   @override
   int indexAt(Offset local, DmDragData data) {
-    double height(DockPin pin) =>
-        pin.block == null ? _kDockStep : dockBlockHeight(pin.block!);
     final pins = ref.read(dockPinsProvider).items;
     final own = ownPlace(data);
     return dockSlotAt(
       local.dy,
       [
         for (final pin in pins)
-          if (pin.id != data.roomId) height(pin),
+          if (pin.id != data.roomId) dockItemHeight(pin),
       ],
       gap: slot ?? own,
       gapHeight: own == null || _lifted == data.roomId
           ? kDockGapHeight
-          : height(pins[own]),
+          : dockItemHeight(pins[own]),
     );
   }
 
@@ -233,7 +231,6 @@ class _DockPinZoneState extends _PinZoneState<DockPinZone> {
       for (final pin in pins)
         if (pin.id != here.hidden) pin,
     ];
-    final selectedId = ref.watch(selectedSpaceIdProvider);
     final openRoomId = ref.watch(selectedRoomIdProvider);
     final colors = context.colors;
     final shapes = context.shapes;
@@ -247,7 +244,7 @@ class _DockPinZoneState extends _PinZoneState<DockPinZone> {
           final gapAt = over ? slot : null;
           final children = <Widget>[];
           var visible = 0;
-          final ofSpace = drag?.data.space != null;
+          final ofSpace = drag?.data.isPeople == false;
           for (final pin in shown) {
             if (pin.id != here.lifted) {
               if (gapAt == visible) {
@@ -266,16 +263,12 @@ class _DockPinZoneState extends _PinZoneState<DockPinZone> {
               );
               continue;
             }
-            final dm = pin.chat!;
             children.add(
-              DmDraggable(
-                key: Key('dock_dm_drag_${dm.id}'),
-                data: DmDragData.of(dm, from: zone),
-                child: PinnedDmButton(
-                  key: Key('dock_dm_${dm.id}'),
-                  room: dm,
-                  selected: selectedId == kHomeSpaceId && openRoomId == dm.id,
-                ),
+              DockChatEntry(
+                key: ValueKey(pin.id),
+                chat: pin.chat!,
+                from: zone,
+                selected: openRoomId == pin.id,
               ),
             );
           }
@@ -338,7 +331,7 @@ class DockSlot extends StatelessWidget {
 
   final bool hot;
 
-  /// Has the shape of a space rather than a person's.
+  /// Has the shape of a space or a room rather than a person's.
   final bool space;
 
   /// Whether letting go here pins.
@@ -356,7 +349,7 @@ class DockSlot extends StatelessWidget {
         : shapes.avatar(size);
     return SizedBox(
       key: Key(pin ? 'dock_pin_slot' : 'dock_space_slot'),
-      height: _kDockStep,
+      height: kDockGapHeight,
       child: Center(
         child: DashedOutline(
           shape: shape,
@@ -382,9 +375,35 @@ class DockSlot extends StatelessWidget {
   }
 }
 
-/// A direct chat pinned to the dock: opens it under Home.
-class PinnedDmButton extends ConsumerWidget {
-  const PinnedDmButton({super.key, required this.room, required this.selected});
+/// A chat in the dock, to be dragged: out of the pin zone [from], or from
+/// among the spaces without one.
+class DockChatEntry extends StatelessWidget {
+  const DockChatEntry({
+    super.key,
+    required this.chat,
+    required this.selected,
+    this.from,
+  });
+
+  final RoomListItem chat;
+  final bool selected;
+  final PinZone? from;
+
+  @override
+  Widget build(BuildContext context) => DmDraggable(
+    key: Key('dock_dm_drag_${chat.id}'),
+    data: DmDragData.of(chat, from: from, inList: from == null),
+    child: DockChatButton(
+      key: Key('dock_dm_${chat.id}'),
+      room: chat,
+      selected: selected,
+    ),
+  );
+}
+
+/// A chat in the dock: opens it, under the entry that lists it.
+class DockChatButton extends ConsumerWidget {
+  const DockChatButton({super.key, required this.room, required this.selected});
 
   final RoomListItem room;
   final bool selected;
@@ -393,6 +412,13 @@ class PinnedDmButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     const size = 42.0;
+    final shapes = context.shapes;
+    final radius = (shapes.cardRadius * 0.7).clamp(6.0, size / 2).toDouble();
+    final OutlinedBorder ring = room.isDirect
+        ? shapes.avatar(size + 4)
+        : shapes.rounded(radius);
+    // A room is as large as a space beside it, and gives way to its ring.
+    final inset = room.isDirect || selected ? 2.0 : 0.0;
     return AppTooltip(
       side: TooltipSide.right,
       message: room.name,
@@ -403,14 +429,14 @@ class PinnedDmButton extends ConsumerWidget {
           if (openAside(ref, room.id)) return;
           ref
               .read(splitViewProvider.notifier)
-              .open(spaceId: kHomeSpaceId, roomId: room.id);
+              .open(spaceId: placeToOpen(ref.read, room.id), roomId: room.id);
         },
-        onSecondaryTap: () => _openPersonMenu(context, room),
+        onSecondaryTap: () => openDockChatMenu(context, room),
         held: ref.watch(
           backgroundCardRoomProvider.select((id) => id == room.id),
         ),
         builder: (context, hovered) => SizedBox(
-          height: _kDockStep,
+          height: kDockGapHeight,
           child: Center(
             child: AnimatedScale(
               scale: hovered ? 1.1 : 1,
@@ -422,23 +448,23 @@ class PinnedDmButton extends ConsumerWidget {
                   Container(
                     decoration: selected
                         ? ShapeDecoration(
-                            shape: context.shapes
-                                .avatar(size + 4)
-                                .copyWith(
-                                  side: BorderSide(
-                                    color: colors.textHeader,
-                                    width: 2,
-                                  ),
-                                ),
+                            shape: ring.copyWith(
+                              side: BorderSide(
+                                color: colors.textHeader,
+                                width: 2,
+                              ),
+                            ),
                           )
                         : null,
-                    padding: const EdgeInsets.all(2),
-                    child: RoomAvatar(
+                    padding: EdgeInsets.all(inset),
+                    child: DockChatPicture(
+                      id: room.id,
                       name: room.name,
-                      seed: room.id,
-                      mxcUri: room.avatarMxc,
+                      avatarMxc: room.avatarMxc,
+                      isPeople: room.isDirect,
                       faces: room.faces,
-                      size: size - 4,
+                      size: size - 2 * inset,
+                      radius: radius - inset,
                     ),
                   ),
                   AvatarUnreadMark(
@@ -479,7 +505,7 @@ class _TopPinZoneState extends _PinZoneState<TopPinZone> {
   double _tileWidth = 64;
 
   @override
-  bool accepts(DmDragData data) => data.space == null;
+  bool accepts(DmDragData data) => data.isPeople;
 
   @override
   int indexAt(Offset local, DmDragData data) {
@@ -490,7 +516,7 @@ class _TopPinZoneState extends _PinZoneState<TopPinZone> {
 
   @override
   Widget build(BuildContext context) {
-    // Not for a space: it cannot be pinned here.
+    // Not for a room or a space: those cannot be pinned here.
     final drag = switch (ref.watch(dmDragProvider)) {
       final drag? when accepts(drag.data) => drag,
       _ => null,
@@ -698,7 +724,7 @@ class _PinnedTile extends ConsumerWidget {
         onTap: () =>
             pickRoomFromList(ref, spaceId: kHomeSpaceId, roomId: room.id),
         onDoubleTap: joinOnDoubleClick(context, ref, room),
-        onSecondaryTap: () => _openPersonMenu(context, room),
+        onSecondaryTap: () => openDockChatMenu(context, room),
         held: ref.watch(
           backgroundCardRoomProvider.select((id) => id == room.id),
         ),

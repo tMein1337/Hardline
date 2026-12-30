@@ -171,6 +171,7 @@ const _fields = <SyncGroup, Map<String, List<String>>>{
   SyncGroup.people: {
     'pinned_dms_v1': ['entries', 'order'],
     'pinned_dms_top_v1': ['entries', 'order'],
+    'dock_chats_v1': ['entries', 'order'],
     'activity_prefs_v1': [
       'following',
       'recentWindowMs',
@@ -210,6 +211,7 @@ const _creations = {
 const _sets = {
   'pinned_dms_v1/entries',
   'pinned_dms_top_v1/entries',
+  'dock_chats_v1/entries',
   'activity_prefs_v1/following',
   'room_directory_v1/servers',
   _disabledTemplates,
@@ -332,7 +334,7 @@ Map<String, Object?> _joinGroups(Map<String, Object?> split) {
 
 /// Preferences stored as a plain list of ids. Here they are read as an
 /// object, with the ids as `entries` and their `order` apart from them.
-const _idLists = {'pinned_dms_v1', 'pinned_dms_top_v1'};
+const _idLists = {'pinned_dms_v1', 'pinned_dms_top_v1', 'dock_chats_v1'};
 
 /// Preferences and fields that stay on the computer although a settings file
 /// can carry them, and why. A test holds every setting to being either here

@@ -28,8 +28,14 @@ double dockEntryHeight(SpaceSummary space) => space.depth > 0 ? 40 : 50;
 double dockBlockHeight(DockBlock block) =>
     block.items.fold(0, (sum, space) => sum + dockEntryHeight(space));
 
-/// Height of the gap kept open for a drop in the dock.
+/// Height of a chat in the dock, and of the gap kept open for a drop there.
 const kDockGapHeight = 50.0;
+
+/// Height of [item] in the dock, with all that belongs to it.
+double dockItemHeight(DockItem item) => switch (item.block) {
+  final block? => dockBlockHeight(block),
+  null => kDockGapHeight,
+};
 
 /// Where among entries of these [heights], stacked, something let go at [y]
 /// belongs: past every entry whose middle is above. The entries from [gap] on
@@ -84,6 +90,12 @@ class DockBlockEntry extends StatelessWidget {
   }
 }
 
+/// Whether the open chat has an entry of its own in the dock.
+final _openChatInDockProvider = Provider<bool>((ref) {
+  final open = ref.watch(selectedRoomIdProvider);
+  return ref.watch(dockChatsProvider).items.any((chat) => chat.id == open);
+});
+
 /// A [DockButton] that goes to its space.
 class DockEntry extends ConsumerWidget {
   const DockEntry({super.key, required this.space});
@@ -93,17 +105,13 @@ class DockEntry extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final selectedId = ref.watch(selectedSpaceIdProvider);
-    // Home lights up unless one of its pinned chats is the one open.
-    final openInZone =
-        space.isHome &&
-        ref
-            .watch(pinnedDockDmsProvider)
-            .items
-            .any((dm) => dm.id == ref.watch(selectedRoomIdProvider));
+    // It lights up unless the chat open in it has an entry of its own.
+    final chatLit =
+        space.id == selectedId && ref.watch(_openChatInDockProvider);
     return DockButton(
       key: Key('dock_${space.id}'),
       space: space,
-      selected: space.id == selectedId && !openInZone,
+      selected: space.id == selectedId && !chatLit,
       onTap: () => _open(ref),
       onSecondaryTap: space.isHome
           ? null
@@ -112,11 +120,12 @@ class DockEntry extends ConsumerWidget {
   }
 
   /// Tapping Home while on Home goes back to its overview; tapping a space
-  /// goes to it where you left it.
+  /// goes to it where you left it, or to its overview when that is a chat
+  /// with an entry of its own, which is lit in its place.
   void _open(WidgetRef ref) {
     final view = ref.read(splitViewProvider.notifier);
     if (space.id == ref.read(selectedSpaceIdProvider) &&
-        (space.isHome || space.isOther)) {
+        (space.isHome || space.isOther || ref.read(_openChatInDockProvider))) {
       view.showOverview();
     } else {
       view.showPlace(space.id);

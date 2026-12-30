@@ -137,11 +137,14 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   late final VoiceRecording _voice = VoiceRecording(
     createRecorder: ref.read(voiceRecorderFactoryProvider),
     directory: ref.read(voiceTempDirectoryProvider),
-  )..onLimitReached = _sendVoiceDraft;
+    maxLength: ref.read(voiceMaxLengthProvider),
+  )..onLimitReached = _voiceAtLimit;
 
   /// Whether the input row gives way to the recorder.
   bool get _recordingVoice =>
-      _voice.isActive || _voice.phase == VoiceRecordingPhase.failed;
+      _voice.isActive ||
+      _voice.phase == VoiceRecordingPhase.failed ||
+      _waitingVoice != null;
 
   /// The `@…` being completed, and where it starts in the text.
   ///
@@ -520,10 +523,9 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     _focus.requestFocus();
   }
 
-  /// Whether the room is one of a direct chat still being made, which may not
-  /// be known to be encrypted yet.
-  bool get _starting =>
-      ref.read(startingRoomsProvider).containsKey(widget.roomId);
+  /// Whether the room is one of a chat still being made, which may not be known
+  /// to be encrypted yet.
+  bool get _starting => ref.read(heldBackRoomsProvider).contains(widget.roomId);
 
   /// As [_starting], and says so.
   bool _heldBack() => isHeldBack(context, widget.roomId);
@@ -700,33 +702,41 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     if (isEncryptionDown(context, widget.roomId)) return;
     // Two sounds at once helps nobody: whatever plays stops.
     ref.read(voicePlaybackProvider).pauseAll();
+    _voiceHeldBack = _starting;
     await _voice.start();
   }
 
   Future<void> _stopAndSendVoice() async {
     // Goes on recording.
     if (_heldBack()) return;
-    final draft = await _voice.stop();
+    final draft = _waitingVoice ?? await _voice.stop();
     if (draft != null) _sendVoiceDraft(draft);
   }
 
-  /// A recording that reached its limit while the room was held back.
+  /// A finished recording that only goes when send is pressed: the room may
+  /// turn out not to be encrypted, which nobody has seen yet.
   VoiceDraft? _waitingVoice;
 
-  void _sendWaitingVoice() {
-    final draft = _waitingVoice;
-    if (draft == null) return;
-    _waitingVoice = null;
-    _sendVoiceDraft(draft);
+  /// Whether the room was held back at any time during the recording.
+  bool _voiceHeldBack = false;
+
+  void _voiceAtLimit(VoiceDraft draft) {
+    if (_voiceHeldBack || _starting) {
+      _keepVoice(draft);
+    } else {
+      _sendVoiceDraft(draft);
+    }
+  }
+
+  void _keepVoice(VoiceDraft? draft) {
+    if (mounted) setState(() => _waitingVoice = draft);
   }
 
   void _sendVoiceDraft(VoiceDraft draft) {
     _live.touch(windowViewId);
     if (!mounted) return;
-    if (_heldBack()) {
-      _waitingVoice = draft;
-      return;
-    }
+    if (_heldBack()) return _keepVoice(draft);
+    if (_waitingVoice != null) _keepVoice(null);
     final target = ref.read(composerTargetProvider(_scope));
     final inReplyTo = target is ReplyTarget ? target.event : null;
     if (inReplyTo != null) {
@@ -1227,11 +1237,11 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
       _onTargetChanged,
     );
     ref.listen(roomDraftProvider(_scope), _onDraftChanged);
-    ref.listen(startingRoomsProvider, (_, starting) {
-      if (!starting.containsKey(widget.roomId)) _sendWaitingVoice();
+    ref.listen(heldBackRoomsProvider, (_, starting) {
+      if (starting.contains(widget.roomId)) _voiceHeldBack = true;
     });
     ref.listen(encryptionDownProvider(widget.roomId), (_, down) {
-      if (!down) _sendWaitingVoice();
+      if (down) _voiceHeldBack = true;
     });
     ref.listen(composerFocusProvider, (_, _) => unawaited(_focusIfAsked()));
     ref.listen<ComposerInsertion?>(composerInsertProvider, (_, next) {
@@ -1355,7 +1365,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     );
 
     final starting = ref.watch(
-      startingRoomsProvider.select((rooms) => rooms.containsKey(widget.roomId)),
+      heldBackRoomsProvider.select((rooms) => rooms.contains(widget.roomId)),
     );
     final down = ref.watch(encryptionDownProvider(widget.roomId));
     _offerSendAnyway(down && !_recordingVoice && _mayGoInTheClear(target));
@@ -1458,6 +1468,8 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
                                 child: _recordingVoice
                                     ? VoiceRecorderBar(
                                         recording: _voice,
+                                        kept: _waitingVoice,
+                                        onDiscardKept: () => _keepVoice(null),
                                         onSend: () =>
                                             unawaited(_stopAndSendVoice()),
                                         sendButton: (onPressed) =>

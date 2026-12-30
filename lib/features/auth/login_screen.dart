@@ -482,11 +482,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       ],
     );
 
+    final light = colors.hasDarkText;
     return PopScope(
       // Going back would delete the account that is just coming.
       canPop: !_takingOver,
       child: Scaffold(
-        backgroundColor: ChatBackdropColors.auroraBase,
+        backgroundColor: light
+            ? colors.timelineBackground.withValues(alpha: 1)
+            : ChatBackdropColors.auroraBase,
         body: Stack(
           fit: StackFit.expand,
           children: [
@@ -495,6 +498,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             ChatBackdropView(
               background: const ChatBackground(),
               base: colors.timelineBackground,
+              light: colors.hasDarkText,
             ),
             Center(
               child: SingleChildScrollView(
@@ -536,7 +540,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 textAlign: TextAlign.center,
                 style: context.text.subtitle.copyWith(
                   fontSize: context.text.sized(12),
-                  color: Colors.white.withValues(alpha: 0.55),
+                  color: light
+                      ? colors.textMuted
+                      : Colors.white.withValues(alpha: 0.55),
                 ),
               ),
             ),

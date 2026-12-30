@@ -1099,10 +1099,10 @@ class _ForYouRowState extends ConsumerState<_ForYouRow> {
     final client = ref.read(clientProvider);
     final notifier = ref.read(forYouProvider.notifier);
     final notices = Notices.maybeOf(context);
-    // Nobody is to write in a direct chat still being made.
-    final starting = ref.read(startingRoomsProvider);
+    // Nobody is to write in a chat still being made.
+    final starting = ref.read(heldBackRoomsProvider);
     final sent =
-        !starting.containsKey(_entry.roomId) &&
+        !starting.contains(_entry.roomId) &&
         await replyFromHome(client, _entry, _shortcodes.finish(_reply.text));
     if (!mounted) return;
     if (sent) {

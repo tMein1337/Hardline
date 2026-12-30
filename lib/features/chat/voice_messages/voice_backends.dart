@@ -62,6 +62,9 @@ final voicePlayerFactoryProvider = Provider<VoicePlayerFactory>(
   (ref) => OggPlayer.new,
 );
 
+/// Recording stops on its own after this long.
+final voiceMaxLengthProvider = Provider((_) => const Duration(minutes: 15));
+
 final voiceRecorderFactoryProvider = Provider<VoiceRecorderFactory>(
   (ref) => OggRecorder.new,
 );
