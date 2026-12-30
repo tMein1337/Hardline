@@ -52,7 +52,7 @@ final encryptionAvailableProvider = Provider<bool>(
   ),
 );
 
-/// Whether the encryption works after all since the start, by "Try again" in an
+/// Whether the library loaded after the start after all, by "Try again" in an
 /// encrypted room (`encryption_down.dart`).
 class EncryptionLoadedLater extends Notifier<bool> {
   @override

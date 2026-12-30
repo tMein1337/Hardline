@@ -28,6 +28,7 @@ import 'features/accounts/active_client.dart';
 import 'features/accounts/browser_session.dart';
 import 'features/auth/unlock_screen.dart';
 import 'features/overlay/overlay_app.dart';
+import 'features/people/encryption_down.dart';
 import 'features/settings/device_encryption.dart';
 import 'features/settings/store_key_boot.dart';
 import 'features/settings/system/network_prefs.dart';
@@ -344,9 +345,14 @@ Widget hardlineRoot({
   overrides: [
     bootClientProvider.overrideWithValue(boot),
     prefsProvider.overrideWithValue(prefs),
-    encryptionAvailableProvider.overrideWith(
-      (ref) => encryptionAvailable || ref.watch(encryptionLoadedLaterProvider),
-    ),
+    encryptionAvailableProvider.overrideWith((ref) {
+      if (encryptionAvailable) return true;
+      if (!ref.watch(encryptionLoadedLaterProvider)) return false;
+      // An account opened before that may still be without.
+      ref.watch(encryptionRetryProvider);
+      final client = ref.watch(clientProvider);
+      return !client.isLogged() || client.encryptionEnabled;
+    }),
     bootPassphraseProvider.overrideWithValue(passphrase),
     bootSystemKeyProvider.overrideWithValue(systemKey),
     windowAccountProvider.overrideWithValue(windowAccount),

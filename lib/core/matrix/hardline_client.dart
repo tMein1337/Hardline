@@ -211,13 +211,21 @@ class HardlineClient extends Client {
     } catch (error) {
       failure = error;
     }
-    final account = manager.pickledOlmAccount;
-    if (account == null) throw failure ?? StateError('No account');
-    if (half == null && failure == null) return account;
-    await database.storeSSSSCache(_halfPublished, device, '', account);
-    if (!await _publishAgain(started, upload: half != null)) {
-      throw failure ?? StateError('The keys were not accepted');
+    Future<String> keep() async {
+      final account = manager.pickledOlmAccount;
+      if (account == null) throw failure ?? StateError('No account');
+      await database.storeSSSSCache(_halfPublished, device, '', account);
+      return account;
     }
+
+    if (half == null) {
+      if (failure == null) return manager.pickledOlmAccount!;
+      await keep();
+    }
+    final done = await _publishAgain(started, upload: half != null);
+    // An upload makes further keys.
+    final account = await keep();
+    if (!done) throw failure ?? StateError('The keys were not accepted');
     return account;
   }
 
@@ -237,9 +245,14 @@ class HardlineClient extends Client {
     }
     // The SDK goes by a count, which is off when the server has keys left from
     // an earlier account.
-    final published = (await queryKeys({user: []})).deviceKeys?[user];
-    return published?[device]?.keys['ed25519:$device'] ==
-        started.fingerprintKey;
+    try {
+      final published = (await queryKeys({user: []})).deviceKeys?[user];
+      return published?[device]?.keys['ed25519:$device'] ==
+          started.fingerprintKey;
+    } catch (error) {
+      debugPrint('Could not ask for the published keys: $error');
+      return false;
+    }
   }
 
   /// Goes on with an account that [startEncryption] could not publish. The SDK
@@ -260,11 +273,11 @@ class HardlineClient extends Client {
     void Function()? onMigration,
     void Function(InitState)? onInitStateChanged,
   }) async {
-    String? half;
     if (newToken == null && !isLogged()) {
       final stored = await database.getClient(clientName);
-      half = await _halfPublishedAccount(stored?['device_id'] as String?);
+      final half = await _halfPublishedAccount(stored?['device_id'] as String?);
       if (stored?['olm_account'] == null) newOlmAccount ??= half;
+      _publishLater = half != null;
     }
     await super.init(
       newToken: newToken,
@@ -282,31 +295,37 @@ class HardlineClient extends Client {
       onMigration: onMigration,
       onInitStateChanged: onInitStateChanged,
     );
-    if (half != null) unawaited(_finishPublishing());
   }
 
+  /// Whether [init] has found a [_halfPublishedAccount]. Published after the
+  /// next sync, or the one after that.
+  bool _publishLater = false;
+
   Future<void> _finishPublishing() async {
-    final running = encryption;
+    final running = super.encryption;
     if (running == null || !running.enabled) return;
     try {
-      if (!await _publishAgain(running) || !identical(encryption, running)) {
-        return;
-      }
+      final done = await _publishAgain(running);
+      if (!identical(encryption, running)) return;
       if (running.pickledOlmAccount case final account?) {
         await database.updateClientKeys(account);
       }
+      if (!done) return;
       await database.storeSSSSCache(_halfPublished, '', '', '');
+      _publishLater = false;
     } catch (error) {
-      // The next start tries again.
       debugPrint('Could not finish publishing the keys: $error');
     }
   }
 
   /// Not without the library. No signature can be checked then, and the SDK
   /// would drop every device it asks about, with what was verified.
+  ///
+  /// Runs after every sync.
   @override
   Future<void> updateUserDeviceKeys({Set<String>? additionalUsers}) async {
     if (encryption == null) return;
+    if (_publishLater) await _finishPublishing();
     await super.updateUserDeviceKeys(additionalUsers: additionalUsers);
   }
 
@@ -348,6 +367,7 @@ class HardlineClient extends Client {
       await super.clear();
     } finally {
       _late = null;
+      _publishLater = false;
       _devicesReloaded = false;
     }
   }
