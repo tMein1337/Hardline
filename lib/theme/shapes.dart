@@ -71,7 +71,7 @@ class AppShapes extends ThemeExtension<AppShapes> {
     return switch (avatarShape) {
       AvatarShape.round => const CircleBorder(),
       // Well under half: at half the size a superellipse is a plain circle.
-      AvatarShape.squircle => RoundedSuperellipseBorder(
+      AvatarShape.squircle => SquircleBorder(
         borderRadius: BorderRadius.circular(size * 0.32),
       ),
       AvatarShape.roundedSquare => RoundedRectangleBorder(
@@ -141,4 +141,59 @@ class AppShapes extends ThemeExtension<AppShapes> {
     callBackground,
     translucency,
   );
+}
+
+/// A squircle that is one on every platform.
+///
+/// Asked to draw a superellipse, Skia, which Flutter uses on Windows, draws a
+/// rounded rectangle instead. This one is drawn as a path, which Skia follows,
+/// so it looks like the pictures that are clipped to the same outline.
+class SquircleBorder extends RoundedSuperellipseBorder {
+  const SquircleBorder({super.side, super.borderRadius});
+
+  @override
+  bool get preferPaintInterior => false;
+
+  @override
+  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {
+    if (side.style == BorderStyle.none) return;
+    final middle = borderRadius
+        .resolve(textDirection)
+        .toRSuperellipse(rect)
+        .inflate((side.strokeOutset - side.strokeInset) / 2);
+    canvas.drawPath(Path()..addRSuperellipse(middle), side.toPaint());
+  }
+
+  @override
+  SquircleBorder copyWith({
+    BorderSide? side,
+    BorderRadiusGeometry? borderRadius,
+  }) => SquircleBorder(
+    side: side ?? this.side,
+    borderRadius: borderRadius ?? this.borderRadius,
+  );
+
+  @override
+  ShapeBorder scale(double t) =>
+      SquircleBorder(side: side.scale(t), borderRadius: borderRadius * t);
+
+  // The steps of an animation are squircles too, or the corners would jump
+  // at its start and end.
+  @override
+  ShapeBorder? lerpFrom(ShapeBorder? a, double t) =>
+      a is SquircleBorder ? _lerp(a, this, t) : super.lerpFrom(a, t);
+
+  @override
+  ShapeBorder? lerpTo(ShapeBorder? b, double t) =>
+      b is SquircleBorder ? _lerp(this, b, t) : super.lerpTo(b, t);
+
+  static SquircleBorder _lerp(SquircleBorder a, SquircleBorder b, double t) =>
+      SquircleBorder(
+        side: BorderSide.lerp(a.side, b.side, t),
+        borderRadius: BorderRadiusGeometry.lerp(
+          a.borderRadius,
+          b.borderRadius,
+          t,
+        ),
+      );
 }
