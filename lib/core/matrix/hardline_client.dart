@@ -93,10 +93,21 @@ class HardlineClient extends Client {
         ], true);
       } catch (error) {
         debugPrint('Could not load the members of ${room.id}: $error');
-        if (error is! MatrixException) return false;
+        // One large room may take too long. All of them would without a
+        // connection.
+        if (error is! MatrixException && !await _isReachable()) return false;
       }
     }
     return true;
+  }
+
+  Future<bool> _isReachable() async {
+    try {
+      await getTokenOwner().timeout(const Duration(seconds: 10));
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   List<Room> get _encryptedRooms => [
