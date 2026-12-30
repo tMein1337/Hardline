@@ -9,7 +9,8 @@ import '../../../core/providers/login_state_provider.dart';
 import '../../spaces/space_summary.dart';
 import 'pinned_dms.dart';
 
-/// The order somebody dragged their spaces into, "Other rooms" among them.
+/// The order somebody dragged their spaces into, "Other rooms" among them,
+/// with the chats they put between them.
 ///
 /// Empty until the first drag: until then the spaces stay in the order they
 /// come in. Spaces pinned to the dock keep their place here, for when they
@@ -47,6 +48,20 @@ class SpaceOrderController extends Notifier<List<String>> {
     final next = movedBefore(now, id, before);
     // Put back where it was picked up: nobody has chosen an order yet.
     if (state.isEmpty && listEquals(next, now)) return;
+    await _save(userId, next);
+  }
+
+  /// Takes a chat out from among the spaces.
+  Future<void> remove(String id) async {
+    final userId = ref.read(clientProvider).userID;
+    if (userId == null || !state.contains(id)) return;
+    await _save(userId, [
+      for (final other in state)
+        if (other != id) other,
+    ]);
+  }
+
+  Future<void> _save(String userId, List<String> next) async {
     state = next;
     await ref.read(prefsProvider).setStringList(keyFor(userId), next);
   }

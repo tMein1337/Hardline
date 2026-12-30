@@ -175,6 +175,32 @@ void main() {
       expect(c.read(selectedRoomIdProvider), dm);
     });
 
+    testWidgets('a room stands among the spaces and is dragged there', (
+      tester,
+    ) async {
+      await pumpApp(tester, const PhoneShell());
+      final c = containerOf(tester);
+      await c.read(pinnedDmsProvider.notifier).toggle(_loose);
+      await tester.tap(find.byKey(const Key('phone_space_name')));
+      await tester.pumpAndSettle();
+      final cell = find.byKey(const Key('phone_pinned_dm_$_loose'));
+      final finger = await tester.startGesture(tester.getCenter(cell));
+      await tester.pump(const Duration(seconds: 1));
+      await finger.moveTo(
+        tester.getCenter(find.byKey(const Key('phone_space_$_space'))),
+      );
+      await tester.pumpAndSettle();
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(c.read(pinnedDmsProvider), isEmpty);
+      expect(c.read(spaceOrderProvider), [kOtherRoomsId, _space, _loose]);
+
+      await tester.tap(cell);
+      await tester.pumpAndSettle();
+      expect(c.read(selectedSpaceIdProvider), kOtherRoomsId);
+      expect(c.read(selectedRoomIdProvider), _loose);
+    });
+
     testWidgets('spaces are held and dragged to another place', (tester) async {
       const second = '!second:example.org';
       client.addRoom(second, name: 'Uni', space: true);
@@ -393,8 +419,9 @@ void main() {
       await tester.pumpAndSettle();
       await finger.up();
       await tester.pumpAndSettle();
-      expect(c.read(pinnedDmsProvider), [ids[1], ids[0]]);
-      expect(c.read(spaceOrderProvider), isEmpty);
+      // The finger is over the spaces by then.
+      expect(c.read(pinnedDmsProvider), [ids[1]]);
+      expect(c.read(spaceOrderProvider), contains(ids[0]));
     });
 
     testWidgets('a click on a pinned chat may slip', (tester) async {

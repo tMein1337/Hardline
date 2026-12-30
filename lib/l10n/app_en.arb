@@ -64,6 +64,7 @@
     }
   },
   "addSpace": "Add a space",
+  "addToDock": "Add to the dock",
   "addWebsite": "Add a website",
   "addWebsite2": "Add website",
   "addWordDictionary": "Add \"{word}\" to the dictionary",
@@ -1576,6 +1577,15 @@
     }
   },
   "homeserverDidNotAnswer": "The homeserver did not answer.",
+  "inTheDock": "In the dock",
+  "releaseToRemove": "Release to remove",
+  "removedFromDockName": "Removed {name} from the dock",
+  "@removedFromDockName": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "removeFromDock": "Remove from the dock",
   "theirHomeserverDidNotAnswer": "Their homeserver did not answer.",
   "homeserverCouldNotGet": "Your homeserver could not get the directory of that server ({errorMessage}).",
   "@homeserverCouldNotGet": {

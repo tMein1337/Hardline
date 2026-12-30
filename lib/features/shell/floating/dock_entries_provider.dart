@@ -4,6 +4,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../../core/matrix/hero_loader.dart';
 import '../../../core/matrix/room_buckets.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../core/providers/matrix_tick_provider.dart';
@@ -20,8 +21,8 @@ import 'space_order.dart';
 /// show beneath it. They move together.
 typedef DockBlock = ListSnapshot<SpaceSummary>;
 
-/// Something pinned to the dock: a direct chat, or a space.
-typedef DockPin = ({String id, RoomListItem? chat, DockBlock? block});
+/// Something in the dock, pinned or not: a chat, or a space.
+typedef DockItem = ({String id, RoomListItem? chat, DockBlock? block});
 
 /// Every space of the dock but Home, pinned or not, in the order somebody
 /// dragged them into. "Other rooms" is one of them when there are any, and
@@ -52,10 +53,30 @@ final dockBlocksProvider = Provider<ListSnapshot<DockBlock>>((ref) {
   ]);
 });
 
+/// The chats somebody put into the dock, pinned or among the spaces: direct
+/// chats, group chats and rooms, wherever they are filed.
+final dockChatsProvider = Provider<ListSnapshot<RoomListItem>>((ref) {
+  ref.watch(matrixTickProvider);
+  final client = ref.watch(clientProvider);
+  final ids = {
+    ...ref.watch(pinnedDmsProvider),
+    ...ref.watch(spaceOrderProvider),
+  };
+  final rooms = [
+    for (final id in ids)
+      if (client.getRoomById(id) case final room?
+          when !room.isSpace && room.membership == Membership.join)
+        room,
+  ];
+  // See `roomListProvider`: a direct chat may have no name until then.
+  ref.read(heroLoaderProvider).ensureLoaded(rooms);
+  return ListSnapshot([for (final room in rooms) RoomListItem.from(room)]);
+});
+
 /// What is pinned to the dock and still exists, in its order there.
-final dockPinsProvider = Provider<ListSnapshot<DockPin>>((ref) {
+final dockPinsProvider = Provider<ListSnapshot<DockItem>>((ref) {
   final chats = {
-    for (final chat in ref.watch(pinnedDockDmsProvider).items) chat.id: chat,
+    for (final chat in ref.watch(dockChatsProvider).items) chat.id: chat,
   };
   final blocks = {
     for (final block in ref.watch(dockBlocksProvider).items) block[0].id: block,
@@ -67,12 +88,20 @@ final dockPinsProvider = Provider<ListSnapshot<DockPin>>((ref) {
   ]);
 });
 
-/// The spaces below the dock's pin zone: those that are not pinned.
-final dockSpacesProvider = Provider<ListSnapshot<DockBlock>>((ref) {
+/// What is below the dock's pin zone: the spaces that are not pinned, and the
+/// chats somebody put among them. A chat is there because the order names it.
+final dockListProvider = Provider<ListSnapshot<DockItem>>((ref) {
   final pinned = ref.watch(pinnedDmsProvider).toSet();
-  return ListSnapshot([
+  final order = ref.watch(spaceOrderProvider);
+  final items = <DockItem>[
     for (final block in ref.watch(dockBlocksProvider).items)
-      if (!pinned.contains(block[0].id)) block,
+      (id: block[0].id, chat: null, block: block),
+    for (final chat in ref.watch(dockChatsProvider).items)
+      if (order.contains(chat.id)) (id: chat.id, chat: chat, block: null),
+  ];
+  return ListSnapshot([
+    for (final item in arranged(items, order, (item) => item.id))
+      if (!pinned.contains(item.id)) item,
   ]);
 });
 
@@ -93,7 +122,7 @@ final dockEntriesProvider = Provider<ListSnapshot<SpaceSummary>>((ref) {
       highlightCount: _sum(direct, (r) => r.highlightCount),
     ),
     for (final pin in ref.watch(dockPinsProvider).items) ...?pin.block?.items,
-    for (final block in ref.watch(dockSpacesProvider).items) ...block.items,
+    for (final item in ref.watch(dockListProvider).items) ...?item.block?.items,
   ]);
 });
 
@@ -124,11 +153,6 @@ final pinnedZoneDmsProvider =
       };
       return ListSnapshot([for (final id in pinned) ?byId[id]]);
     });
-
-/// The direct chats pinned to the dock that still exist.
-final pinnedDockDmsProvider = Provider<ListSnapshot<RoomListItem>>(
-  (ref) => ref.watch(pinnedZoneDmsProvider(PinZone.dock)),
-);
 
 int _sum(Iterable<Room> rooms, int Function(Room) selector) =>
     rooms.fold(0, (total, room) => total + selector(room));
