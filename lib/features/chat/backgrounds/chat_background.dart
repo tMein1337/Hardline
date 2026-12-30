@@ -597,7 +597,9 @@ class ChatBackdropView extends StatelessWidget {
         ]);
     }
     final path = background.imagePath;
-    if (background.kind == ChatBackdrop.image &&
+    // In a browser no picture shows, and StillBackdrop would keep the cover.
+    if (!kIsWeb &&
+        background.kind == ChatBackdrop.image &&
         background.dim == null &&
         path != null) {
       layers.add(
