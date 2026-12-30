@@ -1790,6 +1790,11 @@ class TimelineController extends ChangeNotifier {
     }
   }
 
+  /// Whether the SDK would upload a file as it is, although [room] is
+  /// encrypted. It does so before the message comes to `HardlineClient`.
+  static bool _uploadsPlain(Room room) =>
+      room.encrypted && !room.client.fileEncryptionEnabled;
+
   /// Sends staged attachments, optionally with [caption] as the message text.
   ///
   /// Uses [Room.sendFileEvent] and never [Client.uploadContent]. The latter
@@ -1817,7 +1822,7 @@ class TimelineController extends ChangeNotifier {
     if (files.isEmpty) return;
 
     final room = client.getRoomById(roomId);
-    if (room == null) return;
+    if (room == null || _uploadsPlain(room)) return;
     _showSent(threadRootId);
 
     final text = caption.trim();
@@ -1886,7 +1891,7 @@ class TimelineController extends ChangeNotifier {
     String? threadRootId,
   }) => Transfers.instance.sending(() async {
     final room = client.getRoomById(roomId);
-    if (room == null) return;
+    if (room == null || _uploadsPlain(room)) return;
     _showSent(threadRootId);
     final file = MatrixAudioFile(
       bytes: draft.bytes,

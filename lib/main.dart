@@ -13,6 +13,7 @@ import 'bootstrap/matrix_bootstrap.dart';
 import 'bootstrap/vodozemac_bootstrap.dart';
 import 'core/app_info.dart';
 import 'core/providers/injected_providers.dart';
+import 'core/providers/matrix_tick_provider.dart';
 import 'core/platform/browser.dart'
     if (dart.library.js_interop) 'core/platform/browser_web.dart';
 import 'core/platform/windows_exit.dart';

@@ -92,6 +92,8 @@ class HardlineClient extends Client {
         ], true);
       } catch (error) {
         debugPrint('Could not load the members of ${room.id}: $error');
+        // No connection, and no other room will have one.
+        if (error is! MatrixException) return;
       }
     }
   }
