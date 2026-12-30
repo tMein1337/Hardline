@@ -53,11 +53,14 @@ class HardlineClient extends Client {
 
   Future<bool>? _starting;
 
+  /// The part of [_starting] in which others may already send us room keys.
+  Future<bool>? _finishing;
+
   /// Starts the encryption of a session that was opened without, once the
   /// library is there. False when that did not work: nothing is encrypted or
   /// read then, as before.
   Future<bool> startEncryption() =>
-      _starting ??= _start().whenComplete(() => _starting = null);
+      _starting ??= _start().whenComplete(() => _starting = _finishing = null);
 
   Future<bool> _start() async {
     if (encryption != null) return encryptionEnabled;
@@ -65,6 +68,38 @@ class HardlineClient extends Client {
     final (user, device) = (userID, deviceID);
     bool gone() =>
         _closed || !isLogged() || userID != user || deviceID != device;
+    if (!await _loadMembers(gone)) return false;
+    return await (_finishing = _finish(gone));
+  }
+
+  /// Loads whom to look up. The SDK does that as well, but forgets the devices
+  /// of everybody it could not find, with which ones were blocked. It also
+  /// asks for one room after the other, which can take longer than the lookup
+  /// may.
+  Future<bool> _loadMembers(bool Function() gone) async {
+    for (final room in rooms.toList()) {
+      if (gone()) return false;
+      if (!room.encrypted || room.membership != Membership.join) continue;
+      try {
+        await room.requestParticipants([
+          Membership.join,
+          Membership.invite,
+        ], true);
+      } catch (error) {
+        debugPrint('Could not load the members of ${room.id}: $error');
+        final status = error is MatrixException
+            ? error.response?.statusCode
+            : null;
+        // Another try gets no other answer to a refusal.
+        final refused =
+            status != null && status >= 400 && status < 500 && status != 429;
+        if (!refused) return false;
+      }
+    }
+    return true;
+  }
+
+  Future<bool> _finish(bool Function() gone) async {
     final started = await _loadAccount(gone);
     if (started == null) return false;
     final known = await runZoned(
@@ -102,20 +137,6 @@ class HardlineClient extends Client {
           ..addAll(stored);
         _devicesReloaded = true;
       }
-      // The SDK asks for the members of one room after the other. That can take
-      // longer than what is timed below, which finds them loaded then.
-      for (final room in rooms.toList()) {
-        if (_closed) return false;
-        if (!room.encrypted || room.membership != Membership.join) continue;
-        try {
-          await room.requestParticipants([
-            Membership.join,
-            Membership.invite,
-          ], true);
-        } catch (error) {
-          debugPrint('Could not load the members of ${room.id}: $error');
-        }
-      }
       // Another try goes on with what the last one was still waiting for.
       userDeviceKeys[userID]?.outdated = true;
       await updateUserDeviceKeys().timeout(const Duration(minutes: 1));
@@ -126,7 +147,7 @@ class HardlineClient extends Client {
     return userDeviceKeys[userID]?.outdated == false;
   }
 
-  /// Held until [startEncryption] is done: the server sends the room keys in
+  /// Held while the encryption is [_finishing]: the server sends the room keys in
   /// it only once.
   @override
   Future<SyncUpdate> sync({
@@ -145,7 +166,7 @@ class HardlineClient extends Client {
       timeout: timeout,
       useStateAfter: useStateAfter,
     );
-    await _starting?.catchError((Object _) => false);
+    await _finishing?.catchError((Object _) => false);
     return update;
   }
 

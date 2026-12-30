@@ -99,11 +99,12 @@ Future<List<ExportedEvent>> collectForExport(
       if (timeline.events.length == before) break;
     }
     // The SDK leaves these alone when it reads the store.
-    for (var i = 0; i < timeline.events.length; i++) {
-      final event = timeline.events[i];
-      if (!isUntried(event)) continue;
+    for (final event in timeline.events.where(isUntried).toList()) {
       final readable = await readableEvent(event);
-      timeline.events[i] = readable;
+      // Messages may have come meanwhile.
+      final index = timeline.events.indexOf(event);
+      if (index < 0) continue;
+      timeline.events[index] = readable;
       timeline.addAggregatedEvent(readable);
     }
     final out = <ExportedEvent>[];
