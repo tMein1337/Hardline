@@ -21,6 +21,39 @@ class PlainSendRefused extends MatrixException {
       });
 }
 
+/// The SDK's commands that put no message into the room.
+const _silentCommands = {
+  'dm',
+  'create',
+  'join',
+  'leave',
+  'op',
+  'kick',
+  'ban',
+  'unban',
+  'invite',
+  'myroomnick',
+  'myroomavatar',
+  'discardsession',
+  'clearcache',
+  'markasdm',
+  'markasgroup',
+  'ignore',
+  'unignore',
+  'roomupgrade',
+  'logout',
+  'logoutall',
+};
+
+/// Whether [text] is a command such as `/leave`, which sends no message.
+bool isSilentCommand(String text) {
+  final body = text.trim();
+  return body.startsWith('/') &&
+      _silentCommands.contains(
+        body.substring(1).split(RegExp(r'\s')).first.toLowerCase(),
+      );
+}
+
 /// The one send that was confirmed, for as long as it runs.
 class _Confirmed {
   _Confirmed(this.roomId);

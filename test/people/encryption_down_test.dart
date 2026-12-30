@@ -122,6 +122,14 @@ void main() {
     expect(find.byKey(_question), findsNothing);
   });
 
+  testWidgets('lets a command run that sends no message', (tester) async {
+    await pump(tester);
+    await tester.enterText(_field, '/myroomnick Bob');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(text(tester), isEmpty);
+  });
+
   testWidgets('sends one message once it is confirmed', (tester) async {
     await pump(tester);
     await tester.enterText(_field, 'on my way');

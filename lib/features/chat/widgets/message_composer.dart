@@ -558,6 +558,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
       !_starting &&
       !_awaitsFiles(target) &&
       _controller.text.trim().isNotEmpty &&
+      !isSilentCommand(_controller.text) &&
       target is! EditTarget &&
       ref.read(roomAttachmentsProvider(_scope)).isEmpty &&
       ref.read(roomPollDraftProvider(_scope)) == null;
@@ -589,7 +590,8 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
 
     final poll = ref.read(roomPollDraftProvider(_scope));
     if (text.trim().isEmpty && attachments.isEmpty && poll == null) return;
-    if (!inTheClear && _heldBack()) return;
+    final silent = attachments.isEmpty && poll == null && isSilentCommand(text);
+    if (!inTheClear && !silent && _heldBack()) return;
     // Enter must not silently discard the file the server would refuse.
     if (attachments.any((attachment) => !attachment.isValid)) return;
     // Nor send half a poll.

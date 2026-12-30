@@ -119,7 +119,10 @@ class HardlineClient extends Client {
         // an event that saw no encryption, but is delivered when there is one.
         await database.transaction(() async {
           await Future<void>.delayed(Duration.zero);
-          if (!gone()) _late = started;
+          if (gone()) return;
+          _late = started;
+          // Not before: some of it has to be answered.
+          await _readUnread(started);
         });
       } catch (error) {
         debugPrint('Could not start the encryption: $error');
@@ -134,7 +137,7 @@ class HardlineClient extends Client {
     return true;
   }
 
-  /// Looks up and reads what has come in meanwhile.
+  /// Looks up whose devices changed meanwhile, and reads the newest messages.
   Future<void> _catchUp(Encryption started) async {
     for (final id in _changed) {
       userDeviceKeys[id]?.outdated = true;
@@ -146,8 +149,6 @@ class HardlineClient extends Client {
         ),
       );
     }
-    // Not before: some of it has to be answered.
-    await _readUnread(started);
     for (final room in rooms.toList()) {
       final last = room.lastEvent;
       if (last == null || last.type != EventTypes.Encrypted) continue;
@@ -480,7 +481,8 @@ class HardlineClient extends Client {
 
   bool _wouldBePlain(String roomId, String type, Map<String, Object?> body) {
     if (type == EventTypes.Encrypted || _endsCall.contains(type)) return false;
-    if (!(getRoomById(roomId)?.encrypted ?? false)) return false;
+    // Unknown while a sign-in is under way, when an old send may still try.
+    if (!(getRoomById(roomId)?.encrypted ?? !encryptionEnabled)) return false;
     // The SDK never encrypts what is only a relation, such as a reaction.
     final onlyRelation = body.length == 1 && body.containsKey('m.relates_to');
     return !(encryptionEnabled && onlyRelation);
