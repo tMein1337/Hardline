@@ -17,6 +17,7 @@ import 'package:hardline/features/chat/message_item.dart';
 import 'package:hardline/features/chat/timeline_controller.dart';
 import 'package:hardline/features/voice/matrix_rtc_membership.dart';
 import 'package:matrix/encryption/utils/pickle_key.dart';
+import 'package:matrix/encryption/utils/ssss_cache.dart';
 import 'package:matrix/matrix.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:vodozemac/vodozemac.dart' as vod;
@@ -128,6 +129,24 @@ void main() {
       isEmpty,
     );
     expect(sent(), isEmpty);
+  });
+
+  test('refuses a file that was sent before the room was encrypted', () async {
+    await sendingFiles(room(encrypted: false), () async {
+      expect(uploadsInTheClear(), isFalse);
+    });
+    final open = room(encrypted: false);
+    await sendingFiles(open, () async {
+      open.setState(
+        StrippedStateEvent(
+          type: EventTypes.Encryption,
+          content: {'algorithm': AlgorithmTypes.megolmV1AesSha2},
+          senderId: _alice,
+          stateKey: '',
+        ),
+      );
+      expect(uploadsInTheClear(), isTrue);
+    });
   });
 
   test('lets a call end', () async {
