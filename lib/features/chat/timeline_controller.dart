@@ -1383,12 +1383,9 @@ class TimelineController extends ChangeNotifier {
   /// come since.
   Future<void> _unlock(Timeline live, Iterable<Event> events) async {
     if (client.encryption == null) return;
-    for (final event in events) {
-      if (isUntried(event)) event.content['can_request_session'] = true;
-    }
     final locked = {
       for (final event in events)
-        if (isLocked(event)) event.eventId,
+        if (isLocked(event) || isUntried(event)) event.eventId,
     };
     if (locked.isEmpty) return;
     bool wanted(Event event) => locked.contains(event.eventId);
@@ -1525,7 +1522,9 @@ class TimelineController extends ChangeNotifier {
         updateType: EventUpdateType.history,
       );
       if (_disposed) return changed;
-      if (readable.type == EventTypes.Encrypted) continue;
+      // What was not tried before is replaced even so: it is locked now. Others
+      // hold the same event, so it is not to be changed itself.
+      if (readable.type == EventTypes.Encrypted && !isUntried(event)) continue;
       // Pages may have been added meanwhile.
       final index = window.events.indexWhere((e) => e.eventId == event.eventId);
       if (index >= 0) {
