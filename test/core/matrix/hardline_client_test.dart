@@ -166,6 +166,8 @@ void main() {
       final chat = TimelineController(client: client, roomId: _roomId);
       await chat.start();
       expect(_bodies(chat), isNot(contains('from before')));
+      // As a quote or the pinned banner looks it up.
+      expect((await chat.fetchEvent(r'$locked'))?.type, EventTypes.Encrypted);
       // She shares this room, and a sync comes by while nothing works.
       client
           .getRoomById(_roomId)!
@@ -268,6 +270,7 @@ void main() {
       }
       expect(_bodies(chat), contains('from before'));
       expect(open.lastEvent?.body, 'from before');
+      expect((await chat.fetchEvent(r'$locked'))?.body, 'from before');
       chat.dispose();
       expect(other.lastEvent?.body, 'from before');
       // Nor does it have to be open at that moment.

@@ -591,7 +591,7 @@ class TimelineController extends ChangeNotifier {
     if (timeline == null) return Future.value();
     return _fetched.putIfAbsent(eventId, () async {
       try {
-        final event = await timeline.getEventById(eventId);
+        final event = await _readable(await timeline.getEventById(eventId));
         if (event == null || _disposed) return event;
         final shown = event.getDisplayEvent(timeline);
         _foundOriginals[eventId] = event;
@@ -603,6 +603,13 @@ class TimelineController extends ChangeNotifier {
         return null;
       }
     });
+  }
+
+  /// [event] decrypted, if it was looked up before this app could.
+  Future<Event?> _readable(Event? event) async {
+    final encryption = client.encryption;
+    if (event == null || encryption == null || !isUntried(event)) return event;
+    return encryption.decryptRoomEvent(event);
   }
 
   /// Lets a failed lookup in [cache] be tried again, but not at once.
@@ -655,7 +662,7 @@ class TimelineController extends ChangeNotifier {
     if (threadRoot(rootId) == null) {
       final root = await _rootRequests.putIfAbsent(rootId, () async {
         try {
-          return await timeline.getEventById(rootId);
+          return await _readable(await timeline.getEventById(rootId));
         } catch (error) {
           debugPrint('Could not fetch the thread root $rootId: $error');
           _forgetLater(_rootRequests, rootId, error);
@@ -1436,6 +1443,12 @@ class TimelineController extends ChangeNotifier {
   /// Reads what came while this app could not decrypt.
   Future<void> _onEncryptionStarted() async {
     _listenForSecrets();
+    // Looked up again when they are next shown, see [_readable].
+    _fetched.clear();
+    _rootRequests.clear();
+    for (final cache in [_found, _foundOriginals, _roots]) {
+      cache.removeWhere((_, event) => event.type == EventTypes.Encrypted);
+    }
     for (final timeline in {?_live, ?_window}) {
       if (identical(timeline, _live)) {
         await _unlock(timeline, _lockedIn(timeline));
@@ -1444,6 +1457,9 @@ class TimelineController extends ChangeNotifier {
         _requestKeys(_lockedIn(timeline));
       }
       if (_disposed) return;
+    }
+    for (final rootId in _openedThreads.toList()) {
+      if (threadRoot(rootId) == null) unawaited(loadThread(rootId));
     }
     _rebuildItems();
     notifyListeners();
