@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +15,7 @@ import 'package:hardline/features/chat/composer_target.dart';
 import 'package:hardline/features/chat/chat_prefs.dart';
 import 'package:hardline/features/chat/message_drafts.dart';
 import 'package:hardline/features/people/person_actions.dart';
+import 'package:hardline/features/people/plain_chat.dart';
 import 'package:hardline/features/people/starting_chats.dart';
 import 'package:hardline/features/phone/phone_call.dart';
 import 'package:hardline/features/phone/phone_layout.dart';
@@ -346,6 +348,10 @@ void main() {
       await step(tester);
       expect(container.read(selectedRoomIdProvider), _made);
       expect(client.getRoomById(_made)!.encrypted, !refused);
+      expect(
+        find.text('Your homeserver does not allow it.'),
+        refused ? findsOneWidget : findsNothing,
+      );
       client.synced();
       await step(tester);
       expect(container.read(startingChatsProvider), isEmpty);
@@ -444,6 +450,69 @@ void main() {
     unawaited(message(tester));
     await step(tester);
     expect(container.read(selectedRoomIdProvider), _made);
+  });
+
+  for (final phone in [false, true]) {
+    testWidgets('says when it is not encrypted${phone ? ', on a phone' : ''}', (
+      tester,
+    ) async {
+      await pump(tester, phone: phone);
+      final note = find.byKey(const Key('plain_chat_note'));
+      unawaited(message(tester));
+      await step(tester);
+      expect(
+        find.descendant(
+          of: note,
+          matching: find.text(
+            'Sofia has no device that can read encrypted messages.',
+          ),
+        ),
+        findsOneWidget,
+      );
+      final field = find.byKey(const Key('composer_field'));
+      await tester.showKeyboard(field);
+      await tester.tap(
+        find.byKey(const Key('plain_chat_note_ok')),
+        kind: phone ? PointerDeviceKind.touch : PointerDeviceKind.mouse,
+      );
+      await step(tester);
+      expect(note, findsNothing);
+      expect(tester.widget<TextField>(field).focusNode!.hasFocus, isTrue);
+      // The open padlock stays, for as long as it is true.
+      expect(find.byIcon(Icons.lock_open), findsOneWidget);
+      client.state(_made, EventTypes.Encryption, {
+        'algorithm': 'm.megolm.v1.aes-sha2',
+      });
+      client.synced();
+      await step(tester);
+      expect(find.byIcon(Icons.lock_open), findsNothing);
+    });
+  }
+
+  testWidgets('sends without the note being put away', (tester) async {
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    await tester.enterText(find.byKey(const Key('composer_field')), 'Hey');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await step(tester);
+    expect(container.read(messageDraftsProvider), isEmpty);
+    expect(find.byKey(const Key('plain_chat_note')), findsOneWidget);
+  });
+
+  testWidgets('the note goes when the chat is encrypted after all', (
+    tester,
+  ) async {
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    expect(container.read(plainChatsProvider), {_made: PlainChatReason.person});
+    client.state(_made, EventTypes.Encryption, {
+      'algorithm': 'm.megolm.v1.aes-sha2',
+    });
+    client.synced();
+    await step(tester);
+    expect(find.byKey(const Key('plain_chat_note')), findsNothing);
   });
 
   testWidgets('a refusal is said in the chat, and can be tried again', (

@@ -1,0 +1,159 @@
+// SPDX-FileCopyrightText: 2026 Mein1337
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../l10n/l10n.dart';
+import '../../theme/theme_context.dart';
+import '../common/app_tooltip.dart';
+import '../common/emoji_text.dart';
+import '../phone/phone_layout.dart';
+import '../rooms/room_list_provider.dart';
+import '../shell/floating/floating_card.dart';
+import 'starting_chats.dart';
+
+/// Why a new direct chat is not encrypted.
+enum PlainChatReason {
+  /// The homeserver will not have it.
+  homeserver,
+
+  /// None of the person's devices can read encrypted messages.
+  person,
+
+  /// Nor could this app.
+  build,
+
+  /// Somebody else made the room, or it was made before.
+  unknown,
+}
+
+/// The new direct chats that turned out unencrypted, by room, until the note
+/// that says so is put away.
+class PlainChats extends Notifier<Map<String, PlainChatReason>> {
+  @override
+  Map<String, PlainChatReason> build() => const {};
+
+  void add(String roomId, PlainChatReason reason) =>
+      state = {...state, roomId: reason};
+
+  void dismiss(String roomId) => state = {...state}..remove(roomId);
+}
+
+final plainChatsProvider =
+    NotifierProvider<PlainChats, Map<String, PlainChatReason>>(PlainChats.new);
+
+/// Says above the composer that a new direct chat is not encrypted. Sending
+/// does not wait for it to be put away.
+class PlainChatNote extends ConsumerWidget {
+  const PlainChatNote({super.key, required this.header});
+
+  final RoomHeader header;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final reason = ref.watch(plainChatsProvider.select((s) => s[header.id]));
+    // It can still be encrypted later, from here or another device.
+    if (reason == null || header.isEncrypted) return const SizedBox.shrink();
+    final colors = context.colors;
+    final phone = isPhoneLayout(context);
+    final why = switch (reason) {
+      PlainChatReason.homeserver => l10n.homeserverAllowsNoEncryption,
+      PlainChatReason.person => l10n.personCannotReadEncrypted(header.name),
+      PlainChatReason.build => l10n.encryptionUnavailableBuild,
+      PlainChatReason.unknown => null,
+    };
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: FloatingCard(
+        key: const Key('plain_chat_note'),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+          child: Row(
+            children: [
+              Icon(Icons.lock_open, size: 20, color: colors.warning),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Semantics(
+                  liveRegion: true,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(l10n.chatNotEncrypted, style: context.text.username),
+                      if (why != null)
+                        EmojiText(why, style: context.text.subtitle),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              // Part of the text field, which would lose the focus otherwise.
+              TextFieldTapRegion(
+                child: TextButton(
+                  key: const Key('plain_chat_note_ok'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: colors.textHeader,
+                    backgroundColor: colors.textHeader.withValues(alpha: 0.1),
+                    minimumSize: phone
+                        ? const Size.square(kPhoneTouchTarget)
+                        : null,
+                  ),
+                  onPressed: () =>
+                      ref.read(plainChatsProvider.notifier).dismiss(header.id),
+                  child: Text(l10n.ok),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The padlock beside a chat's name: closed when it is encrypted, open when it
+/// is a chat with people that is not. Other rooms often are not on purpose, and
+/// get none.
+class EncryptionMark extends ConsumerWidget {
+  const EncryptionMark({
+    super.key,
+    required this.header,
+    required this.size,
+    required this.gap,
+  });
+
+  final RoomHeader header;
+  final double size;
+
+  /// The space before it.
+  final double gap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final encrypted = header.isEncrypted;
+    if (!encrypted &&
+        (!header.isDirect ||
+            // Not known yet.
+            ref.watch(startingRoomsProvider).containsKey(header.id))) {
+      return const SizedBox.shrink();
+    }
+    final colors = context.colors;
+    // A padlock is only reassuring if you know what it claims. Saying it out
+    // loud also distinguishes "encrypted" from "verified", which the icon
+    // cannot.
+    return Padding(
+      padding: EdgeInsets.only(left: gap),
+      child: AppTooltip(
+        message: encrypted
+            ? l10n.messagesRoomEndEnd
+            : l10n.messagesChatNotEncrypted,
+        child: Icon(
+          encrypted ? Icons.lock : Icons.lock_open,
+          size: size,
+          color: encrypted ? colors.success : colors.warning,
+        ),
+      ),
+    );
+  }
+}

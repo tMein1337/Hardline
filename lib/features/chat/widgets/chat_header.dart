@@ -15,6 +15,7 @@ import '../../shell/floating/shell_prefs.dart';
 import '../../shell/floating/side_card_button.dart';
 import '../../shell/pane_drag.dart';
 import '../../shell/split_view.dart';
+import '../../people/plain_chat.dart';
 import '../../rooms/room_list_provider.dart';
 import '../../voice/call_controller_provider.dart';
 import '../../voice/join_voice_action.dart';
@@ -139,20 +140,7 @@ class ChatHeader extends ConsumerWidget {
                         ],
                       ),
                     ),
-                    if (header.isEncrypted) ...[
-                      const SizedBox(width: 8),
-                      // A padlock is only reassuring if you know what it claims.
-                      // Saying it out loud also distinguishes "encrypted" from
-                      // "verified", which the icon cannot.
-                      AppTooltip(
-                        message: l10n.messagesRoomEndEnd,
-                        child: Icon(
-                          Icons.lock,
-                          size: 14,
-                          color: colors.success,
-                        ),
-                      ),
-                    ],
+                    EncryptionMark(header: header, size: 14, gap: 8),
                     // Before the topic, and outside the `Expanded` that holds it:
                     // a control that slides sideways as the topic is edited is a
                     // control people stop trusting themselves to hit.

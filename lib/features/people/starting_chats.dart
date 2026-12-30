@@ -19,6 +19,7 @@ import '../common/notice.dart';
 import '../shell/chat_windows.dart';
 import '../shell/selection_providers.dart';
 import '../shell/split_view.dart';
+import 'plain_chat.dart';
 
 /// How long the new room may take to come down sync before it counts as a
 /// failure, to be tried again.
@@ -735,7 +736,12 @@ class StartingChats extends Notifier<List<StartingChat>> {
       _unsure[roomId] = asked;
       ref.notifyListeners();
     } else {
-      _plain.add(roomId);
+      _isPlain(
+        roomId,
+        session.client.encryptionEnabled
+            ? PlainChatReason.person
+            : PlainChatReason.build,
+      );
     }
     // An answer given up on that came after all, beside the next one.
     if (_made[userId] case final other? when other != roomId) {
@@ -805,14 +811,17 @@ class StartingChats extends Notifier<List<StartingChat>> {
     // go out in the clear.
     if (!_isEncryptedHere(client, roomId)) {
       try {
-        if (!await _isEncrypted(client, roomId) &&
-            !(_sealed.containsKey(userId) &&
-                _isOurs(client, roomId) &&
-                await _encrypt(client, roomId))) {
-          _unsure.remove(roomId);
-          _plain.add(roomId);
-          ref.notifyListeners();
-          return;
+        if (!await _isEncrypted(client, roomId)) {
+          final wanted = _sealed.containsKey(userId) && _isOurs(client, roomId);
+          if (!wanted || !await _encrypt(client, roomId)) {
+            _unsure.remove(roomId);
+            _isPlain(
+              roomId,
+              wanted ? PlainChatReason.homeserver : PlainChatReason.unknown,
+            );
+            ref.notifyListeners();
+            return;
+          }
         }
         await _until(
           client,
@@ -827,6 +836,12 @@ class StartingChats extends Notifier<List<StartingChat>> {
       }
     }
     await _learnKeys(client, userId);
+  }
+
+  /// Notes that the room is not encrypted, which its chat then says.
+  void _isPlain(String roomId, PlainChatReason reason) {
+    _plain.add(roomId);
+    ref.read(plainChatsProvider.notifier).add(roomId, reason);
   }
 
   /// Makes up for a homeserver that left the encryption out of the new room.

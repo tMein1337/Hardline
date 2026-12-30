@@ -1592,6 +1592,7 @@
   "homeserverDoesNotSupport": "This homeserver does not support password resets.",
   "homeserverDoesNotTake": "This homeserver does not take passwords in apps. Use \"Continue in browser\" to sign in on its own login page.",
   "homeserverNeedsInvitationToken": "This homeserver needs an invitation token. Whoever runs it issues them.",
+  "homeserverAllowsNoEncryption": "Your homeserver does not allow it.",
   "homeserverNeedsPasswordBefore": "Your homeserver needs your password before it will accept new encryption keys.",
   "homeserverNotAcceptingNew": "This homeserver is not accepting new accounts, or the registration token was wrong.",
   "homeserverRefusedMayNot": "The homeserver refused that — you may not have permission.",
@@ -2373,6 +2374,7 @@
       "peer": {}
     }
   },
+  "messagesChatNotEncrypted": "Messages in this chat are not encrypted",
   "messagesRoomEndEnd": "Messages in this room are end-to-end encrypted",
   "messagesStayEncryptedEither": "Messages stay encrypted; only the link is looked up. Loading yourself works only for sites allowed under More.",
   "messagesWrittenMarkdown": "Messages are written in Markdown",
@@ -3415,6 +3417,14 @@
     }
   },
   "partThemeDuplicateBuilt": "Part of the theme. Duplicate a built-in theme to change it.",
+  "personCannotReadEncrypted": "{name} has no device that can read encrypted messages.",
+  "@personCannotReadEncrypted": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "passphraseOffSystemKey": "Hardline stops asking for a passphrase and encrypts with a key the system keeps for you instead. Programs running as you can use that key.",
   "passphrase": "Passphrase",
   "passphraseAgain": "Passphrase again",
@@ -4352,6 +4362,7 @@
   "startMinimised": "Start it minimised",
   "startSharingScreen": "Start sharing your screen",
   "startedDeviceOnlyAccept": "Started on that device. Only accept if it was you.",
+  "chatNotEncrypted": "This chat is not encrypted",
   "startingChat": "Starting the chat…",
   "startingClosing": "Starting and closing",
   "startingComputerTrayNetwork": "Starting with your computer, the tray, and the network.",

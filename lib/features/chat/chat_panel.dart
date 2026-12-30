@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../people/plain_chat.dart';
 import '../people/starting_chat_view.dart';
 import '../people/starting_chats.dart';
 import '../common/measure_size.dart';
@@ -199,6 +200,7 @@ class _FloatingChatState extends ConsumerState<_FloatingChat> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (!phone) TypingIndicator(roomId: roomId),
+                      PlainChatNote(header: header),
                       Flexible(
                         child: MessageComposer(
                           key: ValueKey(roomId),
