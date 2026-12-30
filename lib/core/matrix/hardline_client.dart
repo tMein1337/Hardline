@@ -153,8 +153,9 @@ class HardlineClient extends Client {
     return userDeviceKeys[userID]?.outdated == false;
   }
 
-  /// Held while the encryption is [_finishing]: the server sends the room keys in
-  /// it only once.
+  /// Held while the encryption is [_finishing], if it has room keys or changed
+  /// devices: the server sends those only once. When that takes longer than the
+  /// SDK waits for a sync, it asks for the same one again, and nothing is lost.
   @override
   Future<SyncUpdate> sync({
     String? filter,
@@ -172,7 +173,10 @@ class HardlineClient extends Client {
       timeout: timeout,
       useStateAfter: useStateAfter,
     );
-    await _finishing?.catchError((Object _) => false);
+    if ((update.toDevice?.isNotEmpty ?? false) ||
+        (update.deviceLists?.changed?.isNotEmpty ?? false)) {
+      await _finishing?.catchError((Object _) => false);
+    }
     return update;
   }
 
@@ -188,6 +192,7 @@ class HardlineClient extends Client {
         if (_closed || !gone()) {
           await database.updateClientKeys(account);
           await database.storeSSSSCache(_halfPublished, '', '', '');
+          _publishLater = false;
         }
       }
       // Throws while the library is not there.
@@ -210,17 +215,22 @@ class HardlineClient extends Client {
     // the keys are out, others send room keys that could not be received.
     await queryKeys({userID!: []});
     Object? failure;
-    try {
-      // Publishes a new one by itself.
-      await manager.init(olmAccount: half, deviceId: device);
-    } catch (error) {
-      failure = error;
-    }
     Future<String> keep() async {
       final account = manager.pickledOlmAccount;
       if (account == null) throw failure ?? StateError('No account');
       await database.storeSSSSCache(_halfPublished, device, '', account);
       return account;
+    }
+
+    // Nobody could use the keys if the app ended before they were stored.
+    _beforeUpload = keep;
+    try {
+      // Publishes a new one by itself.
+      await manager.init(olmAccount: half, deviceId: device);
+    } catch (error) {
+      failure = error;
+    } finally {
+      _beforeUpload = null;
     }
 
     if (half == null) {
@@ -232,6 +242,22 @@ class HardlineClient extends Client {
     final account = await keep();
     if (!done) throw failure ?? StateError('The keys were not accepted');
     return account;
+  }
+
+  Future<void> Function()? _beforeUpload;
+
+  @override
+  Future<Map<String, int>> uploadKeys({
+    MatrixDeviceKeys? deviceKeys,
+    Map<String, Object?>? fallbackKeys,
+    Map<String, Object?>? oneTimeKeys,
+  }) async {
+    await _beforeUpload?.call();
+    return super.uploadKeys(
+      deviceKeys: deviceKeys,
+      fallbackKeys: fallbackKeys,
+      oneTimeKeys: oneTimeKeys,
+    );
   }
 
   /// Whether the keys of [started] are published, after another [upload].
@@ -307,7 +333,7 @@ class HardlineClient extends Client {
   bool _publishLater = false;
 
   Future<void> _finishPublishing() async {
-    final running = super.encryption;
+    final running = _late ?? super.encryption;
     if (running == null || !running.enabled) return;
     try {
       final done = await _publishAgain(running);
@@ -332,6 +358,21 @@ class HardlineClient extends Client {
     if (encryption == null) return;
     if (_publishLater) await _finishPublishing();
     await super.updateUserDeviceKeys(additionalUsers: additionalUsers);
+  }
+
+  /// Files go up before the message that names them.
+  @override
+  Future<Uri> uploadContent(
+    Uint8List file, {
+    String? filename,
+    String? contentType,
+  }) async {
+    if (uploadsInTheClear()) throw PlainSendRefused();
+    return super.uploadContent(
+      file,
+      filename: filename,
+      contentType: contentType,
+    );
   }
 
   /// Every message goes through here, whoever sends it.

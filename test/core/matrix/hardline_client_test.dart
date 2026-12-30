@@ -116,6 +116,20 @@ void main() {
     expect(sent(), isEmpty);
   });
 
+  test('uploads no file in the clear for an encrypted room', () async {
+    final secret = room(encrypted: true);
+    final file = MatrixFile(bytes: utf8.encode('secret'), name: 'secret.txt');
+    await expectLater(
+      sendingFiles(secret, () => secret.sendFileEvent(file)),
+      throwsA(isA<PlainSendRefused>()),
+    );
+    expect(
+      FakeMatrixApi.calledEndpoints.keys.where((e) => e.contains('/upload')),
+      isEmpty,
+    );
+    expect(sent(), isEmpty);
+  });
+
   test('lets a call end', () async {
     room(encrypted: true);
     for (final type in [
@@ -195,12 +209,18 @@ void main() {
 
       // The answer gets lost, but the server may have the keys.
       Object? first;
+      Future<SSSSCache?>? stored;
       api['/client/v3/keys/upload'] = (request) {
+        // The app may end before there is an answer.
+        stored ??= client.database.getSSSSCache(
+          'hardline.half_published_account',
+        );
         first ??= identity(request);
         throw const SocketException('gone');
       };
       expect(await client.startEncryption(), isFalse);
       expect(first, isNotNull);
+      expect((await stored)?.content, isNotEmpty);
       expect(client.encryption, isNull);
       expect(await account(), isNull);
       // Kept for the next start as well, which would make another one.

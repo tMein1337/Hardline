@@ -49,6 +49,21 @@ bool mayGoInTheClear(String roomId) => switch (Zone.current[_Confirmed]) {
   _ => false,
 };
 
+/// Runs [send], which uploads files for [room]. An upload in the clear is
+/// refused if the room is encrypted by then, and the SDK shows the file as not
+/// sent.
+Future<T> sendingFiles<T>(Room room, Future<T> Function() send) =>
+    runZoned(send, zoneValues: {_uploadRoom: room});
+
+const _uploadRoom = #uploadRoom;
+
+/// Whether the running [sendingFiles] would upload in the clear for a room
+/// that is encrypted.
+bool uploadsInTheClear() => switch (Zone.current[_uploadRoom]) {
+  final Room room => room.encrypted && !room.client.fileEncryptionEnabled,
+  _ => false,
+};
+
 /// [content] without the copy of the message it answers. The SDK puts one in
 /// front of every reply, and that message was encrypted.
 Map<String, Object?> withoutQuote(Map<String, Object?> content) {

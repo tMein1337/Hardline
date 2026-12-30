@@ -361,7 +361,8 @@ can start the encryption later.
 
 - **Every event passes `HardlineClient.sendMessage`,** which refuses what would
   go out in the clear in an encrypted room. The end of a call is the exception.
-  Files are uploaded before that, so `TimelineController` refuses them itself.
+  Files are uploaded before that, so they go through `sendingFiles`
+  (`core/matrix/plain_sends.dart`), whose uploads are refused the same way.
 - **The interface asks first.** Every way to send or call has to ask
   `isHeldBack` (`people/starting_chats.dart`), which also says why nothing went
   out. Otherwise the message fails without a reason.

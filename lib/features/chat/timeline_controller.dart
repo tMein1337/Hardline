@@ -11,6 +11,7 @@ import 'package:matrix/src/models/timeline_chunk.dart';
 
 import '../../core/matrix/hardline_client.dart';
 import '../../core/matrix/key_backup.dart';
+import '../../core/matrix/plain_sends.dart';
 import '../../core/matrix/transfers.dart';
 
 import 'chat_prefs.dart';
@@ -1790,11 +1791,6 @@ class TimelineController extends ChangeNotifier {
     }
   }
 
-  /// Whether the SDK would upload a file as it is, although [room] is
-  /// encrypted. It does so before the message comes to `HardlineClient`.
-  static bool _uploadsPlain(Room room) =>
-      room.encrypted && !room.client.fileEncryptionEnabled;
-
   /// Sends staged attachments, optionally with [caption] as the message text.
   ///
   /// Uses [Room.sendFileEvent] and never [Client.uploadContent]. The latter
@@ -1822,7 +1818,7 @@ class TimelineController extends ChangeNotifier {
     if (files.isEmpty) return;
 
     final room = client.getRoomById(roomId);
-    if (room == null || _uploadsPlain(room)) return;
+    if (room == null) return;
     _showSent(threadRootId);
 
     final text = caption.trim();
@@ -1860,18 +1856,21 @@ class TimelineController extends ChangeNotifier {
       final answering = replyTo;
       if (!replyEach) replyTo = null;
       try {
-        await room.sendFileEvent(
-          file,
-          inReplyTo: answering,
-          threadRootEventId: threadRootId,
-          threadLastEventId: _threadLastEventId(threadRootId),
-          // sendFileEvent spreads extraContent last into the event content, so
-          // this overrides 'body' while 'filename' keeps the real file name —
-          // exactly the MSC2530 caption shape. Building the content by hand
-          // would mean reimplementing the encrypted-file block as well.
-          extraContent: text.isNotEmpty && files.length == 1
-              ? {'body': text}
-              : null,
+        await sendingFiles(
+          room,
+          () => room.sendFileEvent(
+            file,
+            inReplyTo: answering,
+            threadRootEventId: threadRootId,
+            threadLastEventId: _threadLastEventId(threadRootId),
+            // sendFileEvent spreads extraContent last into the event content, so
+            // this overrides 'body' while 'filename' keeps the real file name —
+            // exactly the MSC2530 caption shape. Building the content by hand
+            // would mean reimplementing the encrypted-file block as well.
+            extraContent: text.isNotEmpty && files.length == 1
+                ? {'body': text}
+                : null,
+          ),
         );
       } catch (error) {
         // The SDK has already flipped the local echo to EventStatus.error,
@@ -1891,7 +1890,7 @@ class TimelineController extends ChangeNotifier {
     String? threadRootId,
   }) => Transfers.instance.sending(() async {
     final room = client.getRoomById(roomId);
-    if (room == null || _uploadsPlain(room)) return;
+    if (room == null) return;
     _showSent(threadRootId);
     final file = MatrixAudioFile(
       bytes: draft.bytes,
@@ -1905,19 +1904,22 @@ class TimelineController extends ChangeNotifier {
       size: file.bytes.length,
     );
     try {
-      await room.sendFileEvent(
-        file,
-        inReplyTo: inReplyTo,
-        threadRootEventId: threadRootId,
-        threadLastEventId: _threadLastEventId(threadRootId),
-        extraContent: {
-          // Element's body; the file name stays "Voice message.ogg".
-          'body': 'Voice message',
-          ...voiceMessageContent(
-            duration: draft.duration,
-            waveform: draft.waveform,
-          ),
-        },
+      await sendingFiles(
+        room,
+        () => room.sendFileEvent(
+          file,
+          inReplyTo: inReplyTo,
+          threadRootEventId: threadRootId,
+          threadLastEventId: _threadLastEventId(threadRootId),
+          extraContent: {
+            // Element's body; the file name stays "Voice message.ogg".
+            'body': 'Voice message',
+            ...voiceMessageContent(
+              duration: draft.duration,
+              waveform: draft.waveform,
+            ),
+          },
+        ),
       );
     } catch (error) {
       // As for files: the local echo carries the error and the retry.
