@@ -30,7 +30,8 @@ class HardlineClient extends Client {
   Encryption? _late;
 
   /// An account whose keys may be published, although that failed. Another one
-  /// for the same device would not be accepted by others.
+  /// for the same device would not be accepted by others. Only for this run, as
+  /// the SDK has it after a sign-in.
   String? _halfPublished;
 
   bool _closed = false;
@@ -91,12 +92,15 @@ class HardlineClient extends Client {
       userDeviceKeys
         ..clear()
         ..addAll(stored);
-      // The SDK does not say whether a lookup worked. Ours tells.
-      userDeviceKeys[userID]?.outdated = true;
+      // All of them: a change noted just now may not be stored yet.
+      for (final list in stored.values) {
+        list.outdated = true;
+      }
       await updateUserDeviceKeys().timeout(const Duration(seconds: 30));
     } catch (error) {
       debugPrint('Could not look up devices: $error');
     }
+    // The SDK does not say whether a lookup worked. Our own list tells.
     return userDeviceKeys[userID]?.outdated == false;
   }
 

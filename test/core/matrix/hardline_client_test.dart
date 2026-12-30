@@ -191,7 +191,7 @@ void main() {
         true,
         0,
       );
-      await client.database.storeUserDeviceKeysInfo(_alice, true);
+      await client.database.storeUserDeviceKeysInfo(_alice, false);
       var started = 0;
       final sub = client.onEncryptionStarted.listen((_) => started++);
       Future<Object?> account() async =>
