@@ -454,34 +454,36 @@ final roomChatBackgroundProvider = Provider.family<ChatBackground, String>((
 });
 
 /// Whether a background over [base], the theme's timeline colour, is a light
-/// one: text on it is then dark.
-bool isLightBackdrop(Color base) => base.computeLuminance() >= 0.5;
+/// one: text on it is then dark. The line is where black text starts to stand
+/// out more than white, so a theme in the middle tones counts by its text too.
+bool isLightBackdrop(Color base) => base.computeLuminance() > 0.18;
 
 /// How bright the picture at a path is on average, 0–1. Null when it cannot
-/// be read.
-final imageBrightnessProvider = FutureProvider.family<double?, String>((
-  ref,
-  path,
-) async {
-  // Nothing to read in a browser, as in ChatBackdropView.
-  if (kIsWeb) return null;
-  try {
-    final buffer = await ui.ImmutableBuffer.fromFilePath(path);
-    // Averaged over a few pixels is close enough.
-    final codec = await ui.instantiateImageCodecWithSize(
-      buffer,
-      getTargetSize: (_, _) => const ui.TargetImageSize(width: 32, height: 32),
-    );
-    final image = (await codec.getNextFrame()).image;
-    codec.dispose();
-    final data = await image.toByteData();
-    image.dispose();
-    return data == null ? null : averageBrightness(data);
-  } catch (error) {
-    debugPrint('Could not read how bright a background is: $error');
-    return null;
-  }
-});
+/// be read, which is tried again the next time the picture is shown.
+final imageBrightnessProvider = FutureProvider.autoDispose
+    .family<double?, String>((ref, path) async {
+      // Nothing to read in a browser, as in ChatBackdropView.
+      if (kIsWeb) return null;
+      try {
+        final buffer = await ui.ImmutableBuffer.fromFilePath(path);
+        // Averaged over a few pixels is close enough.
+        final codec = await ui.instantiateImageCodecWithSize(
+          buffer,
+          getTargetSize: (_, _) =>
+              const ui.TargetImageSize(width: 32, height: 32),
+        );
+        final image = (await codec.getNextFrame()).image;
+        codec.dispose();
+        final data = await image.toByteData();
+        image.dispose();
+        if (data == null) return null;
+        if (ref.mounted) ref.keepAlive();
+        return averageBrightness(data);
+      } catch (error) {
+        debugPrint('Could not read how bright a background is: $error');
+        return null;
+      }
+    });
 
 /// The average brightness of premultiplied RGBA pixels, leaving out what is
 /// see-through. Null when all of it is.
@@ -523,10 +525,12 @@ class ChatBackdropView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final light = isLightBackdrop(base);
+    // A theme's colour may be see-through; the window behind must not show.
+    final base = this.base.withValues(alpha: 1);
     final layers = <Widget>[];
     switch (background.kind) {
       case ChatBackdrop.none:
-        return ColoredBox(color: base);
+        return ColoredBox(color: this.base);
       case ChatBackdrop.aurora:
         layers.addAll([
           ColoredBox(color: light ? base : ChatBackdropColors.auroraBase),
@@ -605,21 +609,22 @@ class ChatBackdropView extends StatelessWidget {
             // brighter or darker than it stays.
             if (brightness.isLoading) return ColoredBox(color: base);
             return _dim(
-              light,
+              light ? base : ChatBackdropColors.dim,
               background.shownDim(base, imageBrightness: brightness.value),
             );
           },
         ),
       );
     } else {
-      layers.add(_dim(light, background.shownDim(base)));
+      layers.add(
+        _dim(light ? base : ChatBackdropColors.dim, background.shownDim(base)),
+      );
     }
     return Stack(fit: StackFit.expand, children: layers);
   }
 
-  Widget _dim(bool light, double dim) => ColoredBox(
-    color: (light ? base : ChatBackdropColors.dim).withValues(alpha: dim),
-  );
+  Widget _dim(Color color, double dim) =>
+      ColoredBox(color: color.withValues(alpha: dim));
 
   Widget _glow(Alignment at, Color color, double radius) => DecoratedBox(
     decoration: BoxDecoration(gradient: _radial(at, color, radius)),

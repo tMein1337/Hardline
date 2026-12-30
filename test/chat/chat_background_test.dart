@@ -199,6 +199,23 @@ void main() {
     });
   }
 
+  test('a theme in the middle tones counts as light', () {
+    expect(isLightBackdrop(const Color(0xFFB4B4B4)), isTrue);
+    expect(isLightBackdrop(const Color(0xFF3A3A40)), isFalse);
+  });
+
+  testWidgets('a see-through theme colour leaves no hole', (tester) async {
+    for (final kind in ChatBackdrop.values) {
+      if (kind == ChatBackdrop.none) continue;
+      final pixels = await render(
+        tester,
+        ChatBackground(kind: kind),
+        const Color(0x40FFFFFF),
+      );
+      expect(pixels.getUint8(3), 255, reason: kind.name);
+    }
+  });
+
   testWidgets('a black picture is faded to light in a light theme', (
     tester,
   ) async {
