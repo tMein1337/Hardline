@@ -518,10 +518,9 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     _focus.requestFocus();
   }
 
-  /// Whether the room is one of a direct chat still being made, which may not
-  /// be known to be encrypted yet.
-  bool get _starting =>
-      ref.read(startingRoomsProvider).containsKey(widget.roomId);
+  /// Whether the room is one of a chat still being made, which may not be known
+  /// to be encrypted yet.
+  bool get _starting => ref.read(heldBackRoomsProvider).contains(widget.roomId);
 
   /// As [_starting], and says so.
   bool _heldBack() => isHeldBack(context, widget.roomId);
@@ -1167,9 +1166,9 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
       _onTargetChanged,
     );
     ref.listen(roomDraftProvider(_scope), _onDraftChanged);
-    ref.listen(startingRoomsProvider, (_, starting) {
+    ref.listen(heldBackRoomsProvider, (_, starting) {
       final draft = _waitingVoice;
-      if (draft == null || starting.containsKey(widget.roomId)) return;
+      if (draft == null || starting.contains(widget.roomId)) return;
       _waitingVoice = null;
       _sendVoiceDraft(draft);
     });
@@ -1295,7 +1294,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     );
 
     final starting = ref.watch(
-      startingRoomsProvider.select((rooms) => rooms.containsKey(widget.roomId)),
+      heldBackRoomsProvider.select((rooms) => rooms.contains(widget.roomId)),
     );
     final canSend =
         !_sending &&

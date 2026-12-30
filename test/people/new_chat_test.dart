@@ -12,6 +12,7 @@ import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/people/new_chat.dart';
 import 'package:hardline/features/people/people_picker.dart';
 import 'package:hardline/features/people/plain_chat.dart';
+import 'package:hardline/features/people/starting_chats.dart';
 import 'package:hardline/features/phone/phone_layout.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
 import 'package:hardline/features/spaces/space_summary.dart';
@@ -268,6 +269,7 @@ void main() {
             ?.reason,
         PlainChatReason.homeserver,
       );
+      expect(container.read(heldBackRoomsProvider), isEmpty);
     });
 
     testWidgets('and says nothing sensible to reading it is not a refusal', (
@@ -295,12 +297,34 @@ void main() {
       await tester.pumpAndSettle();
       expect(client.calls.where((call) => call == read), hasLength(3));
       expect(client.calls, contains('leave $_made'));
+      expect(container.read(heldBackRoomsProvider), {_made});
       expect(client.calls.where((call) => call.startsWith('invite')), isEmpty);
       expect(find.textContaining('Could not start a chat'), findsOneWidget);
     });
   });
 
-  testWidgets('a group only opens once it is encrypted here', (tester) async {
+  testWidgets('a homeserver that wants a pause gets it', (tester) async {
+    const read = 'read $_made m.room.encryption';
+    client.refuseLines[read] = MatrixException.fromJson({
+      'errcode': 'M_LIMIT_EXCEEDED',
+      'error': 'Too Many Requests',
+      'retry_after_ms': 25000,
+    });
+    await open(tester);
+    await pick(tester, _alice);
+    await pick(tester, _bob);
+    await tester.tap(find.byKey(const Key('new_message_go')));
+    await tester.pump(const Duration(seconds: 1));
+    client.refuseLines.clear();
+    await tester.pump(const Duration(seconds: 25));
+    await tester.pumpAndSettle();
+    expect(client.calls.where((call) => call == read), hasLength(2));
+    expect(container.read(selectedRoomIdProvider), _made);
+  });
+
+  testWidgets('a group waits for sync to say that it is encrypted', (
+    tester,
+  ) async {
     client.encryptionGate = Completer<void>();
     await open(tester);
     await pick(tester, _alice);
@@ -310,11 +334,14 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
     expect(client.calls, contains('invite $_made $_bob'));
     expect(container.read(selectedRoomIdProvider), isNot(_made));
-    // However long that takes: the homeserver said that it is.
+    // However long that takes, nobody writes in it before.
     await tester.pump(const Duration(seconds: 6));
     await tester.pumpAndSettle();
     expect(container.read(selectedRoomIdProvider), _made);
-    expect(client.getRoomById(_made)!.encrypted, isTrue);
+    expect(container.read(heldBackRoomsProvider), {_made});
+    client.encryptionGate!.complete();
+    await tester.pump(const Duration(seconds: 1));
+    expect(container.read(heldBackRoomsProvider), isEmpty);
   });
 
   testWidgets('too many invitations at once are waited out', (tester) async {

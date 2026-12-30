@@ -243,7 +243,11 @@ class _MessagePreviewState extends ConsumerState<_MessagePreview> {
               },
             ),
             composer:
-                ref.watch(startingRoomsProvider).containsKey(_message.roomId)
+                ref.watch(
+                  heldBackRoomsProvider.select(
+                    (rooms) => rooms.contains(_message.roomId),
+                  ),
+                )
                 ? const SizedBox.shrink()
                 : Column(
                     mainAxisSize: MainAxisSize.min,

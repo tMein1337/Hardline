@@ -235,6 +235,8 @@ is created (`features/people/new_chat.dart`).
   leave it out without a word, and asked for again. If it is refused, the group
   is made anyway and says so (`PlainChatNote`, see below). If the homeserver
   does not say, the empty room is left and nothing is made.
+- **Nobody writes in one not yet known to be encrypted.** Every new way to send
+  or call has to ask `isHeldBack` first.
 - **No version upgrade:** the server would not copy the marker.
 
 Other clients show a normal private room.

@@ -239,7 +239,11 @@ class EncryptionMark extends ConsumerWidget {
     if (!header.isEncrypted &&
         (!header.isDirect ||
             // Not known yet.
-            ref.watch(startingRoomsProvider).containsKey(header.id))) {
+            ref.watch(
+              heldBackRoomsProvider.select(
+                (rooms) => rooms.contains(header.id),
+              ),
+            ))) {
       return const SizedBox.shrink();
     }
     final colors = context.colors;

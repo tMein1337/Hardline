@@ -26,6 +26,7 @@ import '../spaces/widgets/invite_people_dialog.dart';
 import 'people_picker.dart';
 import 'person_actions.dart';
 import 'plain_chat.dart';
+import 'starting_groups.dart';
 
 /// What the plus above the rooms of [spaceId] is called.
 String newChatMenuLabel(String spaceId) =>
@@ -104,12 +105,17 @@ Future<void> showNewMessage(BuildContext context) {
 /// The invitations are sent one by one, after the room is there: a homeserver
 /// refuses the whole room when one of the ids it is created with is wrong.
 /// Those that failed come back with the reason.
+///
+/// Until it is known here to be encrypted, nobody can write in it.
 Future<({String roomId, bool encrypted, Map<KnownPerson, Object> failed})>
 createGroupChat(
-  Client client, {
+  ProviderContainer providers, {
   required String name,
   required List<KnownPerson> people,
 }) async {
+  final client = providers.read(clientProvider);
+  // Now: signed out meanwhile, the client has none.
+  final account = client.userID;
   final roomId = await client.createRoom(
     name: name.isEmpty ? null : name,
     visibility: mx.Visibility.private,
@@ -132,6 +138,8 @@ createGroupChat(
       },
     },
   );
+  final starting = providers.read(startingGroupsProvider.notifier);
+  starting.add(roomId);
   final bool encrypted;
   try {
     encrypted = await _encrypt(client, roomId);
@@ -139,12 +147,19 @@ createGroupChat(
     // Whether it is encrypted is not known. Nobody is in it yet, and the next
     // try makes another.
     try {
-      await client.leaveRoom(roomId).timeout(_kAnswerPatience);
-      await client.forgetRoom(roomId).timeout(_kAnswerPatience);
+      await _answer(() => client.leaveRoom(roomId));
+      await _answer(() => client.forgetRoom(roomId));
     } catch (error) {
       debugPrint('Leaving the group chat $roomId failed: $error');
     }
     rethrow;
+  }
+  if (!encrypted) {
+    providers.read(plainChatsProvider.notifier).add((
+      account: account,
+      roomId: roomId,
+    ), PlainChatReason.homeserver);
+    starting.remove(roomId);
   }
   final failed = <KnownPerson, Object>{};
   for (final person in people) {
@@ -157,8 +172,9 @@ createGroupChat(
   return (roomId: roomId, encrypted: encrypted, failed: failed);
 }
 
-/// How long one answer about the encryption may take.
-const _kAnswerPatience = Duration(seconds: 20);
+/// What the homeserver says to [request], which may take it a while each time.
+Future<T> _answer<T>(Future<T> Function() request) =>
+    waitingOutLimits(() => request().timeout(const Duration(seconds: 20)));
 
 Map<String, Object?> get _encryption => {
   'algorithm': Client.supportedGroupEncryptionAlgorithms.first,
@@ -182,14 +198,14 @@ Future<bool> _encrypt(Client client, String roomId) async {
 
 Future<bool> _setEncrypted(Client client, String roomId) async {
   try {
-    await waitingOutLimits(
+    await _answer(
       () => client.setRoomStateWithKey(
         roomId,
         EventTypes.Encryption,
         '',
         _encryption,
       ),
-    ).timeout(_kAnswerPatience);
+    );
     return true;
   } on MatrixException catch (error) {
     if (error.error == MatrixError.M_FORBIDDEN) return false;
@@ -199,9 +215,9 @@ Future<bool> _setEncrypted(Client client, String roomId) async {
 
 Future<bool> _isEncrypted(Client client, String roomId) async {
   try {
-    final content = await waitingOutLimits(
+    final content = await _answer(
       () => client.getRoomStateWithKey(roomId, EventTypes.Encryption, ''),
-    ).timeout(_kAnswerPatience);
+    );
     return content['algorithm'] is String;
   } on MatrixException catch (error) {
     if (error.error == MatrixError.M_NOT_FOUND) return false;
@@ -288,20 +304,12 @@ class _NewMessageState extends ConsumerState<NewMessage> with PeoplePicking {
     final navigator = Navigator.of(context);
     final route = ModalRoute.of(context);
     final client = providers.read(clientProvider);
-    // Now: signed out meanwhile, the client has none.
-    final account = client.userID;
     try {
       final (:roomId, :encrypted, :failed) = await createGroupChat(
-        client,
+        providers,
         name: _name.text.trim(),
         people: picked.values.toList(),
       );
-      if (!encrypted) {
-        providers.read(plainChatsProvider.notifier).add((
-          account: account,
-          roomId: roomId,
-        ), PlainChatReason.homeserver);
-      }
       await _arrived(client, roomId, encrypted: encrypted);
       // Another account was switched to meanwhile: the group is in the list of
       // the one that made it.
@@ -436,18 +444,5 @@ Future<void> _arrived(
     // The group is made: whatever went wrong here must not read as if it
     // were not, or it would be made a second time.
     debugPrint('Waiting for the group chat $roomId failed: $error');
-  }
-  // The homeserver has it encrypted. Not known here yet, what is written would
-  // go out in the clear.
-  final room = client.getRoomById(roomId);
-  if (encrypted && room != null && !room.encrypted) {
-    room.setState(
-      StrippedStateEvent(
-        type: EventTypes.Encryption,
-        content: _encryption,
-        senderId: client.userID ?? '',
-        stateKey: '',
-      ),
-    );
   }
 }
