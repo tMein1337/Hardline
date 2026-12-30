@@ -130,6 +130,21 @@ void main() {
     expect(text(tester), isEmpty);
   });
 
+  testWidgets('follows the text from a command to a message', (tester) async {
+    await pump(tester);
+    await tester.enterText(_field, '/leave');
+    await tester.pumpAndSettle();
+    expect(find.byKey(_anyway), findsNothing);
+    // The SDK takes this for a message.
+    await tester.enterText(_field, '/leave\nthanks all');
+    await tester.pumpAndSettle();
+    expect(find.byKey(_anyway), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(sent, isEmpty);
+    expect(text(tester), '/leave\nthanks all');
+  });
+
   testWidgets('sends one message once it is confirmed', (tester) async {
     await pump(tester);
     await tester.enterText(_field, 'on my way');

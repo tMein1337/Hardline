@@ -130,6 +130,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   final _focus = FocusNode();
   bool _sending = false;
   bool _hadText = false;
+  bool _hadSilentCommand = false;
 
   TypingNotifier? _typing;
 
@@ -218,12 +219,20 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     });
 
     // The floating card's send button and note depend on whether there is
-    // text; rebuild when that flips, not on every keystroke.
+    // text, and on whether it is a command; rebuild when that flips, not on
+    // every keystroke.
     _controller.addListener(() {
       // The caret can leave what is being completed without a change to the text.
       if (_mention != null || _emoji != null) _refreshSuggestions();
       final hasText = _controller.text.trim().isNotEmpty;
-      if (hasText != _hadText && mounted) setState(() => _hadText = hasText);
+      final silent = isSilentCommand(_controller.text);
+      if (!mounted || hasText == _hadText && silent == _hadSilentCommand) {
+        return;
+      }
+      setState(() {
+        _hadText = hasText;
+        _hadSilentCommand = silent;
+      });
     });
 
     // Withdrawn on blur as well as on send: leaving the box to read something
@@ -552,6 +561,13 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     }
   }
 
+  /// Whether what is written is only a command that sends no message.
+  bool _silent(ComposerTarget? target) =>
+      target is! EditTarget &&
+      isSilentCommand(_controller.text) &&
+      ref.read(roomAttachmentsProvider(_scope)).isEmpty &&
+      ref.read(roomPollDraftProvider(_scope)) == null;
+
   /// Whether there is something the question of [_sendAnyway] can show in
   /// full: text, and nothing else. Not an edit: other clients drop one in the
   /// clear, and go on showing the old text.
@@ -592,8 +608,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
 
     final poll = ref.read(roomPollDraftProvider(_scope));
     if (text.trim().isEmpty && attachments.isEmpty && poll == null) return;
-    final silent = attachments.isEmpty && poll == null && isSilentCommand(text);
-    if (!inTheClear && !silent && _heldBack()) return;
+    if (!inTheClear && !_silent(target) && _heldBack()) return;
     // Enter must not silently discard the file the server would refuse.
     if (attachments.any((attachment) => !attachment.isValid)) return;
     // Nor send half a poll.
@@ -1370,7 +1385,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     final down = ref.watch(encryptionDownProvider(widget.roomId));
     _offerSendAnyway(down && !_recordingVoice && _mayGoInTheClear(target));
     final canSend =
-        !down &&
+        (!down || _silent(target)) &&
         !_sending &&
         !_awaitsFiles(target) &&
         !starting &&
@@ -1559,7 +1574,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
                                                 ? l10n.removeFilesServerWill
                                                 : pollUnfinished
                                                 ? l10n.pollNeedsQuestionTwo
-                                                : down
+                                                : down && !_silent(target)
                                                 ? l10n.encryptionDown
                                                 : starting
                                                 ? l10n.startingChat

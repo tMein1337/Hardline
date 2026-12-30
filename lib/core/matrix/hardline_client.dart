@@ -145,7 +145,12 @@ class HardlineClient extends Client {
       await started.dispose();
       return false;
     }
-    await (_storing = _catchUp(started));
+    try {
+      await (_storing = _catchUp(started));
+    } catch (error) {
+      // The encryption runs all the same.
+      debugPrint('Could not catch up: $error');
+    }
     _started.add(null);
     return true;
   }
@@ -200,6 +205,7 @@ class HardlineClient extends Client {
       // Another try goes on with what the last one was still waiting for.
       userDeviceKeys[userID]?.outdated = true;
       await _markChanged();
+      // It asks for the members that did not load once more, room by room.
       // Named, or the SDK would forget those in a room whose members did not
       // load, with which devices were blocked.
       await updateUserDeviceKeys(
@@ -215,7 +221,7 @@ class HardlineClient extends Client {
               // Naming one asks for it again.
               if (userDeviceKeys[member.id]?.outdated != false) member.id,
         },
-      ).timeout(const Duration(minutes: 1));
+      ).timeout(const Duration(minutes: 5));
     } catch (error) {
       // Others may be missing, even if we are not.
       debugPrint('Could not look up devices: $error');
