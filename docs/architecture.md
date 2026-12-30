@@ -236,7 +236,7 @@ is created (`features/people/new_chat.dart`).
   is made anyway and says so (`PlainChatNote`, see below). If the homeserver
   does not say, the empty room is left and nothing is made.
 - **Nobody writes in one not yet known to be encrypted.** Every new way to send
-  or call has to ask `isHeldBack` first.
+  or call has to ask `isHeldBack` first. This does not survive a restart.
 - **No version upgrade:** the server would not copy the marker.
 
 Other clients show a normal private room.

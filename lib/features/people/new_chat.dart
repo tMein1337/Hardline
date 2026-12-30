@@ -118,35 +118,43 @@ createGroupChat(
   final account = client.userID;
   final starting = providers.read(startingGroupsProvider.notifier);
   final asked = starting.ask(client);
+  Future<String> create({required bool encrypted}) => client.createRoom(
+    name: name.isEmpty ? null : name,
+    visibility: mx.Visibility.private,
+    preset: CreateRoomPreset.privateChat,
+    initialState: [
+      if (encrypted)
+        StateEvent(type: EventTypes.Encryption, content: _encryption),
+      StateEvent(
+        type: kGroupChatType,
+        content: {...kGroupChatContent, kGroupRequestKey: asked.request},
+      ),
+    ],
+    powerLevelContentOverride: {
+      'invite': 0,
+      // Whoever starts a call rings the others, which mentions the room.
+      'notifications': {'room': 0},
+      'events': {
+        ...kNewRoomEventLevels,
+        EventTypes.RoomName: 0,
+        // Name and topic are edited together, see RoomCapabilities.
+        EventTypes.RoomTopic: 0,
+        EventTypes.RoomAvatar: 0,
+        kGroupChatType: 100,
+      },
+    },
+  );
   final String roomId;
   try {
-    roomId = await client.createRoom(
-      name: name.isEmpty ? null : name,
-      visibility: mx.Visibility.private,
-      preset: CreateRoomPreset.privateChat,
-      initialState: [
-        StateEvent(type: EventTypes.Encryption, content: _encryption),
-        StateEvent(
-          type: kGroupChatType,
-          content: {...kGroupChatContent, kGroupRequestKey: asked.request},
-        ),
-      ],
-      powerLevelContentOverride: {
-        'invite': 0,
-        // Whoever starts a call rings the others, which mentions the room.
-        'notifications': {'room': 0},
-        'events': {
-          ...kNewRoomEventLevels,
-          EventTypes.RoomName: 0,
-          // Name and topic are edited together, see RoomCapabilities.
-          EventTypes.RoomTopic: 0,
-          EventTypes.RoomAvatar: 0,
-          kGroupChatType: 100,
-        },
-      },
+    // Refused with the encryption, it may be made without: whether it can have
+    // that is asked below.
+    roomId = await create(encrypted: true).onError<MatrixException>(
+      (_, _) => create(encrypted: false),
+      test: _isRefusal,
     );
   } catch (error) {
-    if (error is MatrixException && error.error != MatrixError.M_UNKNOWN) {
+    if (error is MatrixException &&
+        (_isRefusal(error) || error.error != MatrixError.M_UNKNOWN)) {
       starting.refused(asked);
     } else {
       // The room may be there all the same. This try has failed by then.
@@ -187,11 +195,24 @@ createGroupChat(
 }
 
 /// Leaves the empty [roomId]. If that fails too, again later, for as long as
-/// that takes a homeserver to recover.
+/// that takes a homeserver to recover, unless it is in use by then.
 Future<void> _giveUp(Client client, String roomId) async {
+  bool inUse() {
+    final room = client.getRoomById(roomId);
+    if (room == null) return false;
+    final people =
+        (room.summary.mJoinedMemberCount ?? 0) +
+        (room.summary.mInvitedMemberCount ?? 0);
+    // Encrypted, it can be written in.
+    return room.encrypted || people > 1;
+  }
+
+  var left = false;
   for (var tries = 1; tries <= 10; tries++) {
+    if (!left && tries > 1 && inUse()) return;
     try {
-      await _answer(() => client.leaveRoom(roomId));
+      if (!left) await _answer(() => client.leaveRoom(roomId));
+      left = true;
       await _answer(() => client.forgetRoom(roomId));
       return;
     } catch (error) {
@@ -200,6 +221,14 @@ Future<void> _giveUp(Client client, String roomId) async {
     await Future<void>.delayed(Duration(seconds: 15 * tries));
   }
 }
+
+/// Whether the homeserver said no, rather than that something went wrong. Some
+/// have a code of their own for it.
+bool _isRefusal(MatrixException error) =>
+    error.error == MatrixError.M_FORBIDDEN ||
+    error.error == MatrixError.M_UNKNOWN &&
+        error.raw['errcode'] is String &&
+        error.raw['errcode'] != MatrixError.M_UNKNOWN.name;
 
 /// What the homeserver says to [request], which may take it a while each time.
 Future<T> _answer<T>(Future<T> Function() request) =>
@@ -212,12 +241,15 @@ Map<String, Object?> get _encryption => {
 /// Makes sure that the homeserver has the room just made encrypted: it may
 /// have left that out without a word, and is then asked for it once more.
 ///
-/// False when it refuses. Throws when it does not say.
+/// False when it refuses, or says yes and still has it unencrypted. Throws when
+/// it does not say.
 Future<bool> _encrypt(Client client, String roomId) async {
   for (var tries = 1; ; tries++) {
     try {
-      return await _isEncrypted(client, roomId) ||
-          await _setEncrypted(client, roomId);
+      if (await _isEncrypted(client, roomId)) return true;
+      if (!await _setEncrypted(client, roomId)) return false;
+      if (await _isEncrypted(client, roomId)) return true;
+      if (tries == 3) return false;
     } catch (_) {
       if (tries == 3) rethrow;
     }
@@ -237,11 +269,7 @@ Future<bool> _setEncrypted(Client client, String roomId) async {
     );
     return true;
   } on MatrixException catch (error) {
-    // Some have a code of their own for it.
-    if (error.error == MatrixError.M_FORBIDDEN ||
-        const {400, 403}.contains(error.response?.statusCode)) {
-      return false;
-    }
+    if (_isRefusal(error)) return false;
     rethrow;
   }
 }
