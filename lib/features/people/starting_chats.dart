@@ -20,6 +20,7 @@ import '../shell/chat_windows.dart';
 import '../shell/selection_providers.dart';
 import '../shell/split_view.dart';
 import 'plain_chat.dart';
+import 'starting_groups.dart';
 
 /// How long the new room may take to come down sync before it counts as a
 /// failure, to be tried again.
@@ -1195,11 +1196,19 @@ final startingRoomsProvider = Provider<Map<String, StartingChat>>((ref) {
   return ref.read(startingChatsProvider.notifier).heldBack;
 });
 
-/// Whether nobody is to send or call in [roomId] yet, see
-/// [startingRoomsProvider]. Says so as well.
+/// The rooms nobody is to send or call in yet: those of [startingRoomsProvider]
+/// and of new group chats not known to be encrypted.
+final heldBackRoomsProvider = Provider<Set<String>>(
+  (ref) => {
+    ...ref.watch(startingRoomsProvider).keys,
+    ...ref.watch(startingGroupRoomsProvider),
+  },
+);
+
+/// Whether [roomId] is one of [heldBackRoomsProvider]. Says so as well.
 bool isHeldBack(BuildContext context, String roomId) {
   final providers = ProviderScope.containerOf(context, listen: false);
-  if (!providers.read(startingRoomsProvider).containsKey(roomId)) return false;
+  if (!providers.read(heldBackRoomsProvider).contains(roomId)) return false;
   Notices.maybeOf(context)?.info(l10n.startingChat);
   return true;
 }

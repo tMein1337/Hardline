@@ -15,7 +15,7 @@ import '../rooms/room_list_provider.dart';
 import '../shell/floating/floating_card.dart';
 import 'starting_chats.dart';
 
-/// Why a new direct chat is not encrypted.
+/// Why a new chat with people is not encrypted.
 enum PlainChatReason {
   /// The homeserver will not have it.
   homeserver,
@@ -40,8 +40,8 @@ typedef PlainChatNews = ({PlainChatReason reason, PlainChatPerson? person});
 
 typedef PlainChatPerson = ({String userId, String name});
 
-/// The new direct chats that turned out unencrypted, until the note that says
-/// so is put away.
+/// The new direct and group chats that turned out unencrypted, until the note
+/// that says so is put away.
 class PlainChats extends Notifier<Map<PlainChat, PlainChatNews>> {
   @override
   Map<PlainChat, PlainChatNews> build() => const {};
@@ -239,7 +239,11 @@ class EncryptionMark extends ConsumerWidget {
     if (!header.isEncrypted &&
         (!header.isDirect ||
             // Not known yet.
-            ref.watch(startingRoomsProvider).containsKey(header.id))) {
+            ref.watch(
+              heldBackRoomsProvider.select(
+                (rooms) => rooms.contains(header.id),
+              ),
+            ))) {
       return const SizedBox.shrink();
     }
     final colors = context.colors;

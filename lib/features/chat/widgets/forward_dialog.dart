@@ -72,12 +72,12 @@ class _ForwardDialogState extends ConsumerState<ForwardDialog> {
     final colors = context.colors;
     ref.watch(matrixTickProvider);
     final client = ref.watch(clientProvider);
-    final starting = ref.watch(startingRoomsProvider);
+    final starting = ref.watch(heldBackRoomsProvider);
     final query = _query.trim().toLowerCase();
 
     final rooms = [
       for (final room in forwardTargets(client, widget.shown))
-        if (!starting.containsKey(room.id))
+        if (!starting.contains(room.id))
           (room: room, name: displaySafeName(room.shownName())),
     ];
     final matches = [

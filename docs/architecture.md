@@ -231,6 +231,12 @@ is created (`features/people/new_chat.dart`).
   group without a name "Group with …". `HeroLoader` loads the members.
 - **The marker is in `importantStateEvents`,** or it would only be known once
   the room is opened.
+- **Encryption is checked before anybody is invited,** since the homeserver may
+  leave it out without a word, and asked for again. If it is refused, the group
+  is made anyway and says so (`PlainChatNote`, see below). If the homeserver
+  does not say, the empty room is left and nothing is made.
+- **Nobody writes in one not yet known to be encrypted.** Every new way to send
+  or call has to ask `isHeldBack` first. This does not survive a restart.
 - **No version upgrade:** the server would not copy the marker.
 
 Other clients show a normal private room.

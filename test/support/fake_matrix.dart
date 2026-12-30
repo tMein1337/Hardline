@@ -574,6 +574,12 @@ class FakeMatrixClient extends Client {
     synced();
   }
 
+  /// Whether rooms are made without the encryption asked for, unsaid.
+  bool dropsEncryption = false;
+
+  /// Whether a room asked for with encryption is not made at all.
+  bool refusesEncryptedRooms = false;
+
   /// Holds back `/createRoom` until it completes.
   Completer<void>? createGate;
 
@@ -607,6 +613,10 @@ class FakeMatrixClient extends Client {
   }) async {
     await createGate?.future;
     _request('create ${name ?? ''}'.trim());
+    if (refusesEncryptedRooms &&
+        (initialState?.any((e) => e.type == EventTypes.Encryption) ?? false)) {
+      throw forbidden();
+    }
     created.add((
       name: name,
       visibility: visibility,
@@ -624,6 +634,7 @@ class FakeMatrixClient extends Client {
         powerLevels: powerLevelContentOverride ?? const {},
       );
       for (final event in initialState ?? const <StateEvent>[]) {
+        if (dropsEncryption && event.type == EventTypes.Encryption) continue;
         void bring() => state(
           id,
           event.type,

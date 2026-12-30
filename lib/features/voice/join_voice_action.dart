@@ -66,9 +66,9 @@ Future<void> joinVoiceCall(
     }
   }
 
-  // A direct chat still being made may not be known to be encrypted yet, and
+  // A chat still being made may not be known to be encrypted yet, and
   // the call would stay unencrypted.
-  if (providers.read(startingRoomsProvider).containsKey(roomId)) {
+  if (providers.read(heldBackRoomsProvider).contains(roomId)) {
     if (host.mounted) Notices.maybeOf(host)?.info(l10n.startingChat);
     return;
   }
