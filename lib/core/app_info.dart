@@ -76,11 +76,10 @@ const kPreviewTemplatesDocUrl =
 String get kSourceUrlForThisBuild =>
     kHasExactSource ? '$kRepositoryUrl/tree/$kBuildCommit' : kRepositoryUrl;
 
-/// The release page for this version, where the binary and its source archive
-/// sit beside each other.
-String get kReleaseUrlForThisBuild => kBuildTag != 'unknown'
-    ? '$kRepositoryUrl/releases/tag/$kBuildTag'
-    : '$kRepositoryUrl/releases';
+/// The release page for [tag], or null for a build that was not made from a
+/// release: there is no page to name then, and another version's would mislead.
+String? releaseUrlForTag(String tag) =>
+    tag == 'unknown' ? null : '$kRepositoryUrl/releases/tag/$tag';
 
 /// Version as shown to a user, with enough of the commit to identify the build
 /// in a bug report.

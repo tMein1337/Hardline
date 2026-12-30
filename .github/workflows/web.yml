@@ -46,6 +46,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # write_build_info.dart needs the tag: About links its release.
+          fetch-depth: 0
+          fetch-tags: true
           persist-credentials: false
 
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
@@ -55,7 +58,12 @@ jobs:
           channel: stable
           cache: true
 
-      - run: flutter pub get
+      # Before anything else touches the tree, as in windows.yml.
+      - name: Stamp build info
+        run: |
+          flutter pub get
+          git status --porcelain
+          dart run tool/write_build_info.dart --allow-dirty
 
       # What only a browser can run (test/web is skipped by a plain
       # `flutter test`).
