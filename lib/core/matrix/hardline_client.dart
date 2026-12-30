@@ -59,14 +59,11 @@ class HardlineClient extends Client {
 
   Future<bool>? _starting;
 
-  /// The part of [_starting] in which others may already send us room keys.
-  Future<bool>? _finishing;
-
   /// Starts the encryption of a session that was opened without, once the
   /// library is there. False when that did not work: nothing is encrypted or
   /// read then, as before.
   Future<bool> startEncryption() =>
-      _starting ??= _start().whenComplete(() => _starting = _finishing = null);
+      _starting ??= _start().whenComplete(() => _starting = null);
 
   Future<bool> _start() async {
     if (encryption != null) return encryptionEnabled;
@@ -76,7 +73,7 @@ class HardlineClient extends Client {
         _closed || !isLogged() || userID != user || deviceID != device;
     await _loadMembers(gone);
     if (gone()) return false;
-    return await (_finishing = _finish(gone));
+    return await _finish(gone);
   }
 
   /// Loads whom to look up. The SDK does that as well, but asks for one room
@@ -153,7 +150,7 @@ class HardlineClient extends Client {
     return userDeviceKeys[userID]?.outdated == false;
   }
 
-  /// Held while the encryption is [_finishing], if it has room keys or changed
+  /// Held while the encryption is [_starting], if it has room keys or changed
   /// devices: the server sends those only once. When that takes longer than the
   /// SDK waits for a sync, it asks for the same one again, and nothing is lost.
   @override
@@ -175,7 +172,7 @@ class HardlineClient extends Client {
     );
     if ((update.toDevice?.isNotEmpty ?? false) ||
         (update.deviceLists?.changed?.isNotEmpty ?? false)) {
-      await _finishing?.catchError((Object _) => false);
+      await _starting?.catchError((Object _) => false);
     }
     return update;
   }
@@ -237,7 +234,7 @@ class HardlineClient extends Client {
       if (failure == null) return manager.pickledOlmAccount!;
       await keep();
     }
-    final done = await _publishAgain(started, upload: half != null);
+    final done = await _publishAgain(started, keep, upload: half != null);
     // An upload makes further keys.
     final account = await keep();
     if (!done) throw failure ?? StateError('The keys were not accepted');
@@ -260,10 +257,16 @@ class HardlineClient extends Client {
     );
   }
 
-  /// Whether the keys of [started] are published, after another [upload].
-  Future<bool> _publishAgain(Encryption started, {bool upload = true}) async {
+  /// Whether the keys of [started] are published, after another [upload]. That
+  /// makes further keys, which [keep] has to store before.
+  Future<bool> _publishAgain(
+    Encryption started,
+    Future<void> Function() keep, {
+    bool upload = true,
+  }) async {
     final (user, device) = (userID!, deviceID!);
     if (upload) {
+      _beforeUpload = keep;
       try {
         final done = await started.olmManager.uploadKeys(
           uploadDeviceKeys: true,
@@ -272,6 +275,8 @@ class HardlineClient extends Client {
         if (done) return true;
       } catch (error) {
         debugPrint('Could not publish the keys: $error');
+      } finally {
+        _beforeUpload = null;
       }
     }
     // The SDK goes by a count, which is off when the server has keys left from
@@ -335,12 +340,17 @@ class HardlineClient extends Client {
   Future<void> _finishPublishing() async {
     final running = _late ?? super.encryption;
     if (running == null || !running.enabled) return;
-    try {
-      final done = await _publishAgain(running);
+    Future<void> keep() async {
       if (!identical(encryption, running)) return;
       if (running.pickledOlmAccount case final account?) {
         await database.updateClientKeys(account);
       }
+    }
+
+    try {
+      final done = await _publishAgain(running, keep);
+      if (!identical(encryption, running)) return;
+      await keep();
       if (!done) return;
       await database.storeSSSSCache(_halfPublished, '', '', '');
       _publishLater = false;

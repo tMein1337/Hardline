@@ -53,16 +53,19 @@ bool mayGoInTheClear(String roomId) => switch (Zone.current[_Confirmed]) {
 /// refused if the room is encrypted by then, and the SDK shows the file as not
 /// sent.
 Future<T> sendingFiles<T>(Room room, Future<T> Function() send) =>
-    runZoned(send, zoneValues: {_uploadRoom: (room, room.encrypted)});
+    runZoned(send, zoneValues: {_uploadRoom: (room, _encryptsFiles(room))});
+
+bool _encryptsFiles(Room room) =>
+    room.encrypted && room.client.fileEncryptionEnabled;
 
 const _uploadRoom = #uploadRoom;
 
 /// Whether the running [sendingFiles] would upload in the clear for a room
 /// that is encrypted. The SDK decides only once whether to encrypt a file, so
-/// one that was sent before the room was encrypted stays as it is.
+/// one that was sent before that was possible stays as it is.
 bool uploadsInTheClear() => switch (Zone.current[_uploadRoom]) {
-  (final Room room, final bool encrypted) =>
-    room.encrypted && !(encrypted && room.client.fileEncryptionEnabled),
+  (final Room room, final bool encrypts) =>
+    room.encrypted && !(encrypts && _encryptsFiles(room)),
   _ => false,
 };
 
