@@ -61,6 +61,9 @@ class HardlineClient extends Client {
 
   Future<bool>? _starting;
 
+  /// A server that never answers would keep [_starting] going for good.
+  static const _requestLimit = Duration(seconds: 40);
+
   /// The part of [_starting] that [dispose] has to wait for.
   Future<void>? _storing;
 
@@ -87,10 +90,9 @@ class HardlineClient extends Client {
     for (final room in _encryptedRooms) {
       if (gone()) return false;
       try {
-        await room.requestParticipants([
-          Membership.join,
-          Membership.invite,
-        ], true);
+        await room
+            .requestParticipants([Membership.join, Membership.invite], true)
+            .timeout(_requestLimit);
       } catch (error) {
         debugPrint('Could not load the members of ${room.id}: $error');
         // One large room may take too long. All of them would without a
@@ -150,10 +152,7 @@ class HardlineClient extends Client {
 
   /// Looks up whose devices changed meanwhile, and reads the newest messages.
   Future<void> _catchUp(Encryption started) async {
-    for (final id in _changed) {
-      userDeviceKeys[id]?.outdated = true;
-    }
-    if (_changed.isNotEmpty) {
+    if (await _markChanged()) {
       unawaited(
         updateUserDeviceKeys().catchError(
           (Object error) => debugPrint('Could not look up devices: $error'),
@@ -166,6 +165,20 @@ class HardlineClient extends Client {
       final readable = await started.decryptRoomEvent(last);
       if (identical(room.lastEvent, last)) room.lastEvent = readable;
     }
+  }
+
+  /// Has those of [_changed] looked up again, if there are any: the lookup
+  /// they changed during took them for current, and stored that.
+  Future<bool> _markChanged() async {
+    final changed = _changed.toList();
+    _changed.clear();
+    for (final id in changed) {
+      final list = userDeviceKeys[id];
+      if (list == null) continue;
+      list.outdated = true;
+      await database.storeUserDeviceKeysInfo(id, true);
+    }
+    return changed.isNotEmpty;
   }
 
   /// Whose devices changed meanwhile was noted, but not looked up.
@@ -185,10 +198,8 @@ class HardlineClient extends Client {
         _devicesReloaded = true;
       }
       // Another try goes on with what the last one was still waiting for.
-      for (final id in {userID, ..._changed}) {
-        userDeviceKeys[id]?.outdated = true;
-      }
-      _changed.clear();
+      userDeviceKeys[userID]?.outdated = true;
+      await _markChanged();
       // Named, or the SDK would forget those in a room whose members did not
       // load, with which devices were blocked.
       await updateUserDeviceKeys(
@@ -278,7 +289,7 @@ class HardlineClient extends Client {
     final half = await _halfPublishedAccount(device);
     // Throws when the homeserver does not answer what is asked for next. Once
     // the keys are out, others send room keys that could not be received.
-    await queryKeys({userID!: []});
+    await queryKeys({userID!: []}).timeout(_requestLimit);
     Object? failure;
     Future<String> keep() async {
       final account = manager.pickledOlmAccount;
@@ -318,12 +329,13 @@ class HardlineClient extends Client {
     Map<String, Object?>? oneTimeKeys,
   }) async {
     await _beforeUpload?.call();
-    Future<Map<String, int>> upload(Map<String, Object?>? oneTimeKeys) =>
-        super.uploadKeys(
+    Future<Map<String, int>> upload(Map<String, Object?>? oneTimeKeys) => super
+        .uploadKeys(
           deviceKeys: deviceKeys,
           fallbackKeys: fallbackKeys,
           oneTimeKeys: oneTimeKeys,
-        );
+        )
+        .timeout(_requestLimit);
     try {
       return await upload(oneTimeKeys);
     } on MatrixException catch (error) {
@@ -367,7 +379,9 @@ class HardlineClient extends Client {
     // The SDK goes by a count, which is off when the server has keys left from
     // an earlier account.
     try {
-      final published = (await queryKeys({user: []})).deviceKeys?[user];
+      final published = (await queryKeys({
+        user: [],
+      }).timeout(_requestLimit)).deviceKeys?[user];
       return published?[device]?.keys['ed25519:$device'] ==
           started.fingerprintKey;
     } catch (error) {
