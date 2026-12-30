@@ -250,14 +250,27 @@ void main() {
 
       // The next one publishes the same, but cannot look up any devices.
       Object? second;
-      String? oneTime;
+      List<String>? oneTime;
+      Set<Object?>? taken;
+      var renamed = false;
       api['/client/v3/keys/upload'] = (request) {
         second ??= identity(request);
         final body = jsonDecode(request! as String) as Map;
-        oneTime ??=
-            ((body['one_time_keys'] as Map).values.first as Map)['key']
-                as String;
-        // Keys left from an earlier account count as well.
+        oneTime ??= [
+          for (final key in (body['one_time_keys'] as Map).values)
+            (key as Map)['key'] as String,
+        ];
+        // Keys left from an earlier account are in the way.
+        final names = (body['one_time_keys'] as Map).keys.toSet();
+        taken ??= names;
+        if (names.any(taken!.contains)) {
+          throw MatrixException.fromJson({
+            'errcode': 'M_UNKNOWN',
+            'error': 'One time key ${names.first} already exists.',
+          });
+        }
+        renamed = true;
+        // They count as well.
         return {
           'one_time_key_counts': {'signed_curve25519': 1000},
         };
@@ -280,6 +293,7 @@ void main() {
           : throw const SocketException('gone');
       expect(await client.startEncryption(), isFalse);
       expect(second, first);
+      expect(renamed, isTrue);
       expect(await account(), isNotNull);
       // Not for only some of the people.
       expect(client.encryptionEnabled, isFalse);
@@ -288,12 +302,12 @@ void main() {
       // server sends them only once.
       final sessions = [vod.GroupSession(), vod.GroupSession()];
       await client.handleSync(
-        _roomKey(client.userID!, second, oneTime!, sessions[0]),
+        _roomKey(client.userID!, second, oneTime![0], sessions[0]),
       );
       api['/client/v3/keys/query'] = (request) {
         unawaited(
           client.handleSync(
-            _roomKey(client.userID!, second, oneTime!, sessions[1]),
+            _roomKey(client.userID!, second, oneTime![1], sessions[1]),
           ),
         );
         return query(request);

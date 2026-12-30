@@ -105,14 +105,10 @@ class HardlineClient extends Client {
       zoneValues: {_startingKey: started},
     );
     if (known && !gone()) {
-      try {
-        await runZoned(
-          () => _readUnread(started),
-          zoneValues: {_startingKey: started},
-        );
-      } catch (error) {
-        debugPrint('Could not read what came before: $error');
-      }
+      await runZoned(
+        () => _readUnread(started),
+        zoneValues: {_startingKey: started},
+      );
     }
     if (!known || gone()) {
       await started.dispose();
@@ -195,10 +191,13 @@ class HardlineClient extends Client {
   Future<void> _readUnread(Encryption started) async {
     do {
       while (_unread.isNotEmpty) {
-        // Says itself what it cannot read.
-        final event = await started.decryptToDeviceEvent(_unread.first);
-        await started.handleToDeviceEvent(event);
-        if (_unread.isNotEmpty) _unread.removeAt(0);
+        try {
+          await started.handleToDeviceEvent(
+            await started.decryptToDeviceEvent(_unread.removeAt(0)),
+          );
+        } catch (error) {
+          debugPrint('Could not read what came before: $error');
+        }
       }
       // One may be on its way to [_listening].
       await Future<void>.delayed(Duration.zero);
@@ -278,11 +277,27 @@ class HardlineClient extends Client {
     Map<String, Object?>? oneTimeKeys,
   }) async {
     await _beforeUpload?.call();
-    return super.uploadKeys(
-      deviceKeys: deviceKeys,
-      fallbackKeys: fallbackKeys,
-      oneTimeKeys: oneTimeKeys,
-    );
+    Future<Map<String, int>> upload(Map<String, Object?>? oneTimeKeys) =>
+        super.uploadKeys(
+          deviceKeys: deviceKeys,
+          fallbackKeys: fallbackKeys,
+          oneTimeKeys: oneTimeKeys,
+        );
+    try {
+      return await upload(oneTimeKeys);
+    } on MatrixException catch (error) {
+      // A new account counts its keys from the start again, and the server may
+      // still have some of an earlier one. The names are free to choose.
+      if (oneTimeKeys == null ||
+          !error.errorMessage.contains('already exists')) {
+        rethrow;
+      }
+      final suffix = DateTime.now().millisecondsSinceEpoch.toRadixString(36);
+      return upload({
+        for (final MapEntry(:key, :value) in oneTimeKeys.entries)
+          '$key$suffix': value,
+      });
+    }
   }
 
   /// Whether the keys of [started] are published, after another [upload]. That

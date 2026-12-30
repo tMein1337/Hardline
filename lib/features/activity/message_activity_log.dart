@@ -151,6 +151,8 @@ class MessageActivityLog extends Notifier<ActivityLogState> {
       final started = client.onEncryptionStarted.listen((_) {
         _seedFromLastEvents(client);
         _schedule();
+        // The one at the start could not read anything encrypted.
+        if (prefs.backfillOnLaunch) unawaited(backfillNow());
       });
       ref.onDispose(started.cancel);
     }
