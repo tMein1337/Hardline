@@ -830,6 +830,8 @@ class StartingChats extends Notifier<List<StartingChat>> {
             ))) {
       return;
     }
+    // Known by now, so trying again does not take silence for a no.
+    if (plain) _plain.remove(roomId);
     // The room is there before its state is. Written in now, a message would
     // go out in the clear.
     if (!_isEncryptedHere(client, roomId)) {

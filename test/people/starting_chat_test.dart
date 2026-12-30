@@ -464,6 +464,33 @@ void main() {
     expect(find.text('This chat is not encrypted'), findsNothing);
   });
 
+  testWidgets('does not forget that when tried again', (tester) async {
+    client.encryptionGate = Completer<void>();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    await tester.pump(const Duration(seconds: 31));
+    await step(tester);
+    client.refuse['read'] = FakeMatrixClient.forbidden();
+    await tester.tap(find.byKey(const Key('starting_chat_retry')));
+    await step(tester);
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(seconds: 2));
+    }
+    // Still not a room to write in.
+    expect(container.read(selectedRoomIdProvider), _id);
+    client.state(_made, EventTypes.Encryption, {
+      'algorithm': 'm.megolm.v1.aes-sha2',
+    });
+    client.synced();
+    await step(tester);
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(seconds: 2));
+    }
+    expect(container.read(selectedRoomIdProvider), _made);
+    expect(container.read(startingRoomsProvider), isEmpty);
+  });
+
   testWidgets('opens an unencrypted room when nobody says whether it is', (
     tester,
   ) async {
