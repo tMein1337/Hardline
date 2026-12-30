@@ -76,17 +76,16 @@ class HardlineClient extends Client {
     final (user, device) = (userID, deviceID);
     bool gone() =>
         _closed || !isLogged() || userID != user || deviceID != device;
-    await _loadMembers(gone);
-    if (gone()) return false;
+    if (!await _loadMembers(gone) || gone()) return false;
     return await _finish(gone);
   }
 
   /// Loads whom to look up. The SDK does that as well, but asks for one room
-  /// after the other, which can take longer than the lookup may.
-  Future<void> _loadMembers(bool Function() gone) async {
-    for (final room in rooms.toList()) {
-      if (gone()) return;
-      if (!room.encrypted || room.membership != Membership.join) continue;
+  /// after the other, which can take longer than the lookup may. False without
+  /// a connection.
+  Future<bool> _loadMembers(bool Function() gone) async {
+    for (final room in _encryptedRooms) {
+      if (gone()) return false;
       try {
         await room.requestParticipants([
           Membership.join,
@@ -94,11 +93,16 @@ class HardlineClient extends Client {
         ], true);
       } catch (error) {
         debugPrint('Could not load the members of ${room.id}: $error');
-        // No connection, and no other room will have one.
-        if (error is! MatrixException) return;
+        if (error is! MatrixException) return false;
       }
     }
+    return true;
   }
+
+  List<Room> get _encryptedRooms => [
+    for (final room in rooms)
+      if (room.encrypted && room.membership == Membership.join) room,
+  ];
 
   Future<bool> _finish(bool Function() gone) async {
     final loading = _loadAccount(gone);
@@ -177,6 +181,13 @@ class HardlineClient extends Client {
         additionalUsers: {
           for (final MapEntry(key: id, value: list) in userDeviceKeys.entries)
             if (list.outdated) id,
+          // The SDK keeps whom it found first, also when a room was missing.
+          for (final room in _encryptedRooms)
+            for (final member in room.getParticipants([
+              Membership.join,
+              Membership.invite,
+            ]))
+              member.id,
         },
       ).timeout(const Duration(minutes: 1));
     } catch (error) {
