@@ -35,7 +35,9 @@ typedef PlainChat = ({String? account, String roomId});
 
 /// Why, and who it is with for [PlainChatReason.person]: the room may go by
 /// another name.
-typedef PlainChatNews = ({PlainChatReason reason, String? person});
+typedef PlainChatNews = ({PlainChatReason reason, PlainChatPerson? person});
+
+typedef PlainChatPerson = ({String userId, String name});
 
 /// The new direct chats that turned out unencrypted, until the note that says
 /// so is put away.
@@ -44,7 +46,7 @@ class PlainChats extends Notifier<Map<PlainChat, PlainChatNews>> {
   Map<PlainChat, PlainChatNews> build() => const {};
 
   /// A reason that is known stays.
-  void add(PlainChat chat, PlainChatReason reason, {String? person}) {
+  void add(PlainChat chat, PlainChatReason reason, {PlainChatPerson? person}) {
     if (reason == PlainChatReason.unknown && state.containsKey(chat)) return;
     state = {...state, chat: (reason: reason, person: person)};
   }
@@ -114,22 +116,33 @@ class _Note extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final chat = (account: ref.watch(clientProvider).userID, roomId: roomId);
+    final client = ref.watch(clientProvider);
+    final chat = (account: client.userID, roomId: roomId);
     final news = ref.watch(plainChatsProvider.select((s) => s[chat]));
     final header = ref.watch(roomHeaderProvider(roomId));
-    // It can still be encrypted later, from here or another device. What an app
-    // that cannot encrypt sends goes out in the clear even then.
-    if (news == null ||
-        header == null ||
-        header.isEncrypted && news.reason != PlainChatReason.build) {
-      return const SizedBox.shrink();
-    }
+    if (news == null || header == null) return const SizedBox.shrink();
+    // It can still be encrypted later, from here or another device, or by the
+    // homeserver.
+    final settled =
+        header.isEncrypted &&
+        switch (news.reason) {
+          // Goes out in the clear all the same.
+          PlainChatReason.build => false,
+          // Encrypted for nobody, until they have a device.
+          PlainChatReason.person =>
+            client.userDeviceKeys[news.person?.userId]?.deviceKeys.isNotEmpty ??
+                false,
+          _ => true,
+        };
+    if (settled) return const SizedBox.shrink();
     final colors = context.colors;
     final phone = isPhoneLayout(context);
+    // The chat is encrypted, but they cannot read it.
+    final unread = header.isEncrypted && news.reason == PlainChatReason.person;
     final why = switch (news.reason) {
       PlainChatReason.homeserver => l10n.homeserverAllowsNoEncryption,
       PlainChatReason.person => l10n.personCannotReadEncrypted(
-        news.person ?? header.name,
+        news.person?.name ?? header.name,
       ),
       PlainChatReason.build => l10n.encryptionUnavailableBuild,
       PlainChatReason.unknown => null,
@@ -151,8 +164,14 @@ class _Note extends ConsumerWidget {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(l10n.chatNotEncrypted, style: context.text.username),
-                      if (why != null)
+                      if (unread)
+                        EmojiText(why!, style: context.text.username)
+                      else
+                        Text(
+                          l10n.chatNotEncrypted,
+                          style: context.text.username,
+                        ),
+                      if (why != null && !unread)
                         EmojiText(why, style: context.text.subtitle),
                     ],
                   ),

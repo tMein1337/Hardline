@@ -726,7 +726,12 @@ class StartingChats extends Notifier<List<StartingChat>> {
     if (!ref.mounted) return;
     final encrypted = plain == null;
     if (plain != null) {
-      _notePlain(session._me, roomId, plain, person: asked.name);
+      _notePlain(
+        session._me,
+        roomId,
+        plain,
+        person: (userId: userId, name: asked.name),
+      );
     }
     if (_gone(session)) {
       // For when the account it was made in is there again, or if it is.
@@ -864,7 +869,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
     String? account,
     String roomId,
     PlainChatReason reason, {
-    String? person,
+    PlainChatPerson? person,
   }) {
     ref
         .read(plainChatsProvider.notifier)

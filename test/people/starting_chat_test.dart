@@ -456,7 +456,12 @@ void main() {
     client.synced();
     await step(tester);
     expect(container.read(selectedRoomIdProvider), _made);
-    expect(find.byKey(const Key('plain_chat_note')), findsNothing);
+    // Nobody could read it, which is not the same as not encrypted.
+    expect(
+      find.text('Sofia has no device that can read encrypted messages.'),
+      findsOneWidget,
+    );
+    expect(find.text('This chat is not encrypted'), findsNothing);
   });
 
   testWidgets('opens an unencrypted room when nobody says whether it is', (
@@ -612,6 +617,9 @@ void main() {
     unawaited(message(tester));
     await step(tester);
     expect(container.read(plainChatsProvider), hasLength(1));
+    // She has a device by now.
+    client.withKeys.add(_sofia);
+    await client.updateUserDeviceKeys(additionalUsers: {_sofia});
     client.state(_made, EventTypes.Encryption, {
       'algorithm': 'm.megolm.v1.aes-sha2',
     });
@@ -1780,7 +1788,7 @@ void main() {
     await pumpEventQueue();
     expect(container.read(startingChatsProvider), isEmpty);
     expect(container.read(plainChatsProvider).values, [
-      (reason: PlainChatReason.person, person: 'Sofia'),
+      (reason: PlainChatReason.person, person: (userId: _sofia, name: 'Sofia')),
     ]);
   });
 
