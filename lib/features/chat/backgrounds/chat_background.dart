@@ -329,20 +329,24 @@ class ChatBackgroundsController extends Notifier<ChatBackgrounds> {
   );
 
   /// Shows [kind] in the room or space [id], or everywhere without one. Like
-  /// [setDim] it changes only what it says, on whatever a refresh reads. Only
-  /// another picture starts with a dim of its own: what suited the one before
-  /// can leave the text on this one unreadable.
-  void choose(String? id, ChatBackdrop kind, {String? imagePath}) =>
-      _change((current) {
-        _forgetRemoved(id);
-        final before = current.overrides[id] ?? current.global;
-        final next = imagePath != null && !before.showsImage(imagePath)
-            ? ChatBackground(kind: kind, imagePath: imagePath)
-            : before.copyWith(kind: kind, imagePath: imagePath);
-        return id == null
-            ? current.copyWith(global: next)
-            : current.copyWith(overrides: {...current.overrides, id: next});
-      });
+  /// [setDim] it changes only what it says, on whatever a refresh reads. A
+  /// [fresh] picture, just added, starts with its own dim instead: what suited
+  /// the background before can leave the text on this one unreadable.
+  void choose(
+    String? id,
+    ChatBackdrop kind, {
+    String? imagePath,
+    bool fresh = false,
+  }) => _change((current) {
+    _forgetRemoved(id);
+    final before = current.overrides[id] ?? current.global;
+    final next = fresh
+        ? ChatBackground(kind: kind, imagePath: imagePath)
+        : before.copyWith(kind: kind, imagePath: imagePath);
+    return id == null
+        ? current.copyWith(global: next)
+        : current.copyWith(overrides: {...current.overrides, id: next});
+  });
 
   /// Dims the background of [id], or the one everywhere. A room or space
   /// without its own has none to dim.

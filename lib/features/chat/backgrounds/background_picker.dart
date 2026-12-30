@@ -54,7 +54,7 @@ class ChatBackgroundPicker extends ConsumerWidget {
     await controller.refresh();
     controller
       ..addImage(path)
-      ..choose(id, ChatBackdrop.image, imagePath: path);
+      ..choose(id, ChatBackdrop.image, imagePath: path, fresh: true);
   }
 
   @override

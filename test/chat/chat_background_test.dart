@@ -85,7 +85,7 @@ void main() {
     );
   });
 
-  test('only another picture starts with a dim of its own', () async {
+  test('only a picture just added starts with a dim of its own', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     final container = ProviderContainer(
@@ -96,16 +96,14 @@ void main() {
     double? dim() => container.read(chatBackgroundsProvider).global.dim;
     controller
       ..setDim(null, 0.1)
-      ..choose(null, ChatBackdrop.dots);
-    expect(dim(), 0.1);
-    controller.choose(null, ChatBackdrop.image, imagePath: '/a.png');
+      ..choose(null, ChatBackdrop.image, imagePath: '/a.png', fresh: true);
     expect(dim(), isNull);
+    // Another one to compare, and back.
     controller
       ..setDim(null, 0.2)
+      ..choose(null, ChatBackdrop.dots)
       ..choose(null, ChatBackdrop.image, imagePath: '/a.png');
     expect(dim(), 0.2);
-    controller.choose(null, ChatBackdrop.image, imagePath: '/b.png');
-    expect(dim(), isNull);
   });
 
   test('the average brightness leaves out what is see-through', () {
