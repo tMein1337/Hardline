@@ -1577,6 +1577,7 @@ class TimelineController extends ChangeNotifier {
 
     final room = client.getRoomById(roomId);
     if (room == null) return;
+    inReplyTo = await _readable(inReplyTo);
     _showSent(threadRootId);
 
     try {
@@ -1819,6 +1820,7 @@ class TimelineController extends ChangeNotifier {
 
     final room = client.getRoomById(roomId);
     if (room == null) return;
+    inReplyTo = await _readable(inReplyTo);
     _showSent(threadRootId);
 
     final text = caption.trim();
@@ -1891,6 +1893,7 @@ class TimelineController extends ChangeNotifier {
   }) => Transfers.instance.sending(() async {
     final room = client.getRoomById(roomId);
     if (room == null) return;
+    inReplyTo = await _readable(inReplyTo);
     _showSent(threadRootId);
     final file = MatrixAudioFile(
       bytes: draft.bytes,
@@ -1937,6 +1940,7 @@ class TimelineController extends ChangeNotifier {
   }) async {
     final room = client.getRoomById(roomId);
     if (room == null) return;
+    inReplyTo = await _readable(inReplyTo);
     _showSent(threadRootId);
     try {
       await room.sendEvent(
@@ -1961,6 +1965,7 @@ class TimelineController extends ChangeNotifier {
   }) async {
     final room = client.getRoomById(roomId);
     if (room == null) return;
+    inReplyTo = await _readable(inReplyTo);
     _showSent(threadRootId);
     await room.sendEvent(
       content,
@@ -1983,6 +1988,7 @@ class TimelineController extends ChangeNotifier {
   }) async {
     final room = client.getRoomById(roomId);
     if (room == null || question.isEmpty || answers.length < 2) return;
+    inReplyTo = await _readable(inReplyTo);
     _showSent(threadRootId);
 
     final body = StringBuffer(question);

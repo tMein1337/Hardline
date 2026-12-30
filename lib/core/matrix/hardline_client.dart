@@ -163,7 +163,9 @@ class HardlineClient extends Client {
         },
       ).timeout(const Duration(minutes: 1));
     } catch (error) {
+      // Others may be missing, even if we are not.
       debugPrint('Could not look up devices: $error');
+      return false;
     }
     // The SDK does not say whether a lookup worked. Our own list tells.
     return userDeviceKeys[userID]?.outdated == false;

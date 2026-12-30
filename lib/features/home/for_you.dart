@@ -425,7 +425,10 @@ class ForYouLog extends Notifier<ForYouState> {
       return;
     }
     try {
-      final found = await classifyForYou(event, me, room.getEventById);
+      final found = await classifyForYou(event, me, (id) async {
+        final original = await room.getEventById(id);
+        return original == null ? null : await readableEvent(original);
+      });
       // The lookup can outlast a switch to another account, whose list this
       // must not end up in.
       if (found == null || !_isCurrent(client)) return;
@@ -513,8 +516,10 @@ Future<bool> replyFromHome(
   final room = client.getRoomById(entry.roomId);
   if (room == null) return false;
   try {
-    final event = await room.getEventById(entry.eventId);
-    if (event == null) return false;
+    final found = await room.getEventById(entry.eventId);
+    if (found == null) return false;
+    // It is quoted, and the store may have it from before a late start.
+    final event = await readableEvent(found);
     final thread = event.relationshipType == RelationshipTypes.thread
         ? event.relationshipEventId
         : null;
