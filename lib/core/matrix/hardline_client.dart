@@ -29,10 +29,6 @@ class HardlineClient extends Client {
   /// Started by [startEncryption]. The SDK keeps its own to itself.
   Encryption? _late;
 
-  /// Whether it is known whom to encrypt for. Not at first after a late start,
-  /// when only receiving works.
-  bool _knowsDevices = true;
-
   /// An account whose keys may be published, although that failed. Another one
   /// for the same device would not be accepted by others.
   String? _halfPublished;
@@ -40,7 +36,12 @@ class HardlineClient extends Client {
   bool _closed = false;
 
   @override
-  Encryption? get encryption => _late ?? super.encryption;
+  Encryption? get encryption =>
+      _late ?? (Zone.current[_startingKey] as Encryption?) ?? super.encryption;
+
+  /// What only [_lookUpDevices] sees yet: it needs the encryption, and nothing
+  /// is to be sent before it is done.
+  final _startingKey = Object();
 
   /// Fires when [startEncryption] has: what is loaded can be decrypted now.
   Stream<void> get onEncryptionStarted => _started.stream;
@@ -49,44 +50,81 @@ class HardlineClient extends Client {
   Future<bool>? _starting;
 
   /// Starts the encryption of a session that was opened without, once the
-  /// library is there. False when messages still cannot be sent encrypted.
+  /// library is there. False when that did not work, and nothing has changed
+  /// then.
   Future<bool> startEncryption() =>
       _starting ??= _start().whenComplete(() => _starting = null);
 
   Future<bool> _start() async {
-    if (encryption == null) {
-      final started = await _startReceiving();
-      if (started == null) return false;
-      _knowsDevices = false;
-      _late = started;
-      for (final room in rooms.toList()) {
-        final last = room.lastEvent;
-        if (last == null || last.type != EventTypes.Encrypted) continue;
-        final readable = await started.decryptRoomEvent(last);
-        if (identical(room.lastEvent, last)) room.lastEvent = readable;
-      }
-      _started.add(null);
+    if (encryption != null) return encryptionEnabled;
+    if (!isLogged()) return false;
+    final (user, device) = (userID, deviceID);
+    bool gone() =>
+        _closed || !isLogged() || userID != user || deviceID != device;
+    final started = await _loadAccount(gone);
+    if (started == null) return false;
+    final known = await runZoned(
+      _lookUpDevices,
+      zoneValues: {_startingKey: started},
+    );
+    if (!known || gone()) {
+      await started.dispose();
+      return false;
     }
-    if (_knowsDevices) return true;
+    _late = started;
+    for (final room in rooms.toList()) {
+      final last = room.lastEvent;
+      if (last == null || last.type != EventTypes.Encrypted) continue;
+      final readable = await started.decryptRoomEvent(last);
+      if (identical(room.lastEvent, last)) room.lastEvent = readable;
+    }
+    _started.add(null);
+    return true;
+  }
 
-    // Whose devices changed meanwhile was noted, but not looked up. The SDK
-    // does not say whether that worked, so it is asked for our own as well.
-    final late = _late;
-    userDeviceKeys[userID]?.outdated = true;
+  /// Whose devices changed meanwhile was noted, but not looked up.
+  Future<bool> _lookUpDevices() async {
     try {
-      await updateUserDeviceKeys().timeout(const Duration(seconds: 10));
+      // The SDK left them out at the start, unable to check them. Without
+      // them, it would forget which ones were verified or blocked.
+      final stored = await database.getUserDeviceKeys(this);
+      userDeviceKeys
+        ..clear()
+        ..addAll(stored);
+      // The SDK does not say whether a lookup worked. Ours tells.
+      userDeviceKeys[userID]?.outdated = true;
+      await updateUserDeviceKeys().timeout(const Duration(seconds: 30));
     } catch (error) {
       debugPrint('Could not look up devices: $error');
     }
-    // Signed out meanwhile, which has ended it.
-    if (_closed || late == null || !identical(_late, late)) return false;
-    return _knowsDevices = userDeviceKeys[userID]?.outdated == false;
+    return userDeviceKeys[userID]?.outdated == false;
   }
 
-  Future<Encryption?> _startReceiving() async {
-    if (!isLogged()) return null;
-    final (user, device) = (userID, deviceID);
-    bool signedOut() => !isLogged() || userID != user || deviceID != device;
+  /// Held until [startEncryption] is done: the server sends the room keys in
+  /// it only once.
+  @override
+  Future<SyncUpdate> sync({
+    String? filter,
+    String? since,
+    bool? fullState,
+    PresenceType? setPresence,
+    int? timeout,
+    bool? useStateAfter,
+  }) async {
+    final update = await super.sync(
+      filter: filter,
+      since: since,
+      fullState: fullState,
+      setPresence: setPresence,
+      timeout: timeout,
+      useStateAfter: useStateAfter,
+    );
+    await _starting?.catchError((Object _) => false);
+    return update;
+  }
+
+  /// The encryption with the account of this device. Null when that failed.
+  Future<Encryption?> _loadAccount(bool Function() gone) async {
     final started = Encryption(client: this);
     String? account;
     try {
@@ -105,15 +143,15 @@ class HardlineClient extends Client {
         }
         final pickled = started.pickledOlmAccount;
         // Published, so it must not get lost.
-        if (!signedOut() && pickled != null) {
+        if (pickled != null && (_closed || !gone())) {
           await database.updateClientKeys(pickled);
           _halfPublished = null;
         }
       }
-      if (!_closed && !signedOut() && started.enabled) return started;
+      if (!gone() && started.enabled) return started;
     } catch (error) {
       debugPrint('Could not start the encryption: $error');
-      if (account == null && !signedOut()) {
+      if (account == null && !gone()) {
         _halfPublished = started.pickledOlmAccount ?? _halfPublished;
       }
     }
@@ -137,11 +175,6 @@ class HardlineClient extends Client {
     String txnId,
     Map<String, Object?> body,
   ) async {
-    if (!_knowsDevices &&
-        eventType == EventTypes.Encrypted &&
-        !mayGoInTheClear(roomId)) {
-      throw PlainSendRefused();
-    }
     if (!_wouldBePlain(roomId, eventType, body)) {
       return super.sendMessage(roomId, eventType, txnId, body);
     }
@@ -172,7 +205,6 @@ class HardlineClient extends Client {
       await super.clear();
     } finally {
       _late = null;
-      _knowsDevices = true;
       _halfPublished = null;
     }
   }
@@ -192,14 +224,4 @@ class HardlineClient extends Client {
       _late = null;
     }
   }
-}
-
-extension EncryptsSends on Client {
-  /// Whether what is sent into an encrypted room can be encrypted, for
-  /// everyone there.
-  bool get encryptsSends => switch (this) {
-    final HardlineClient client =>
-      client.encryptionEnabled && client._knowsDevices,
-    _ => encryptionEnabled,
-  };
 }

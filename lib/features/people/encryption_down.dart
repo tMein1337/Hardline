@@ -25,7 +25,7 @@ import '../shell/floating/floating_card.dart';
 final encryptionDownProvider = Provider.family<bool, String>((ref, roomId) {
   ref.watch(matrixTickProvider);
   final client = ref.watch(clientProvider);
-  return !client.encryptsSends &&
+  return !client.encryptionEnabled &&
       (client.getRoomById(roomId)?.encrypted ?? false);
 });
 
@@ -39,7 +39,7 @@ bool isEncryptionDown(
   final providers = ProviderScope.containerOf(context, listen: false);
   // Not [encryptionDownProvider], which can be a moment behind.
   final client = providers.read(clientProvider);
-  if (client.encryptsSends ||
+  if (client.encryptionEnabled ||
       !(client.getRoomById(roomId)?.encrypted ?? false)) {
     return false;
   }
@@ -69,8 +69,7 @@ class EncryptionRetry extends Notifier<({bool busy, bool failed})> {
       debugPrint('Could not load the encryption again: $error');
     }
     state = (busy: false, failed: !works);
-    // Messages may be readable even if none can be sent yet.
-    ref.read(matrixTickProvider.notifier).bump();
+    if (works) ref.read(matrixTickProvider.notifier).bump();
   }
 }
 

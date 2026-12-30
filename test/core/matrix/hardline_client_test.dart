@@ -6,6 +6,7 @@
 // HARDLINE_VODOZEMAC_LIB. It is loaded in the middle of a test on purpose:
 // that is what "Try again" is about.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -180,6 +181,18 @@ void main() {
       final api = FakeMatrixApi.currentApi!.api['POST']!;
       final query = api['/client/v3/keys/query']!;
       final upload = api['/client/v3/keys/upload']!;
+      // One of hers was blocked before.
+      final known = (await client.queryKeys({_alice: []})).deviceKeys![_alice]!;
+      final MapEntry(key: blocked, value: device) = known.entries.first;
+      await client.database.storeUserDeviceKey(
+        _alice,
+        blocked,
+        jsonEncode(device.toJson()),
+        false,
+        true,
+        0,
+      );
+      await client.database.storeUserDeviceKeysInfo(_alice, true);
       var started = 0;
       final sub = client.onEncryptionStarted.listen((_) => started++);
       Future<Object?> account() async =>
@@ -210,22 +223,27 @@ void main() {
       expect(await client.startEncryption(), isFalse);
       expect(second, first);
       expect(await account(), isNotNull);
-      // It receives, but does not send for only some of the people.
-      expect(client.encryptionEnabled, isTrue);
-      expect(client.encryptsSends, isFalse);
-      await expectLater(
-        client.sendMessage(_roomId, EventTypes.Encrypted, 'txn', {}),
-        throwsA(isA<PlainSendRefused>()),
-      );
+      // Not for only some of the people.
+      expect(client.encryptionEnabled, isFalse);
 
-      api['/client/v3/keys/query'] = query;
+      // A sync that comes back meanwhile waits: it may bring room keys.
+      bool? heldBack;
+      api['/client/v3/keys/query'] = (request) {
+        unawaited(
+          client.sync().then((_) => heldBack = client.encryptionEnabled),
+        );
+        return query(request);
+      };
       expect(
         await Future.wait([client.startEncryption(), client.startEncryption()]),
         [true, true],
       );
       await pumpEventQueue();
       expect(started, 1);
-      expect(client.userDeviceKeys[_alice]!.deviceKeys, isNotEmpty);
+      expect(heldBack, isTrue);
+      final devices = client.userDeviceKeys[_alice]!.deviceKeys;
+      expect(devices.keys, known.keys);
+      expect(devices[blocked]!.blocked, isTrue);
       // What came before is read as well.
       final limit = DateTime.now().add(const Duration(seconds: 5));
       while (!_bodies(chat).contains('from before') &&
@@ -241,7 +259,7 @@ void main() {
       await later.start();
       expect(_bodies(later), contains('from before'));
       later.dispose();
-      expect(client.encryptsSends, isTrue);
+      expect(client.encryptionEnabled, isTrue);
       expect(client.identityKey, isNotEmpty);
 
       await room(encrypted: true).sendTextEvent('secret', txid: 'later');
