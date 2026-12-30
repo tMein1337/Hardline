@@ -116,7 +116,7 @@ createGroupChat(
   final client = providers.read(clientProvider);
   // Now: signed out meanwhile, the client has none.
   final account = client.userID;
-  Future<bool> encrypt(String roomId) =>
+  Future<bool> encrypt(String roomId, Client client) =>
       settleEncryption(providers, client, account: account, roomId: roomId);
   final roomId = await createToEncrypt(
     providers,
@@ -148,15 +148,16 @@ createGroupChat(
       },
     ),
     // This try has failed by then.
-    late: (roomId) => giveUpRoom(client, roomId, encrypt),
+    late: (roomId, client) =>
+        giveUpRoom(providers, client, account, roomId, encrypt),
   );
   final bool encrypted;
   try {
-    encrypted = await encrypt(roomId);
+    encrypted = await encrypt(roomId, client);
   } catch (_) {
     // Whether it is encrypted is not known. Nobody is in it yet, and the next
     // try makes another.
-    unawaited(giveUpRoom(client, roomId, encrypt));
+    unawaited(giveUpRoom(providers, client, account, roomId, encrypt));
     rethrow;
   }
   final failed = <KnownPerson, Object>{};

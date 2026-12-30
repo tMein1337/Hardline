@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -71,6 +72,35 @@ class StartingGroups {
   final Set<String> plain;
 }
 
+/// The client of [account] when it next syncs, which it only does while that
+/// account is active. Null when Hardline is closing.
+Future<Client?> syncedClient(
+  ProviderContainer providers,
+  String? account,
+) async {
+  while (true) {
+    final switched = Completer<void>();
+    final ProviderSubscription<Client> switches;
+    final Client client;
+    try {
+      switches = providers.listen(clientProvider, (_, _) {
+        if (!switched.isCompleted) switched.complete();
+      });
+      client = switches.read();
+    } catch (_) {
+      return null;
+    }
+    try {
+      await Future.any([client.onSync.stream.first, switched.future]);
+    } catch (_) {
+      await switched.future;
+    } finally {
+      switches.close();
+    }
+    if (!switched.isCompleted && client.userID == account) return client;
+  }
+}
+
 class StartingGroupsNotifier extends Notifier<StartingGroups> {
   static final _random = Random.secure();
 
@@ -100,9 +130,12 @@ class StartingGroupsNotifier extends Notifier<StartingGroups> {
   void refused(AskedGroup group) => _set(asked: _without(group));
 
   /// The answer for [group] got lost: waits for the room it may have made, and
-  /// comes back with that, however long this client is offline. Null when it is
-  /// signed out before.
-  Future<String?> lost(Client client, AskedGroup group) async {
+  /// comes back with that, however long this client is offline or another
+  /// account is active. Null when Hardline closes before.
+  Future<({String roomId, Client client})?> lost(
+    Client client,
+    AskedGroup group,
+  ) async {
     _set(
       asked: [
         ..._without(group),
@@ -115,19 +148,19 @@ class StartingGroupsNotifier extends Notifier<StartingGroups> {
         ),
       ],
     );
-    String? find() =>
+    String? find(Client client) =>
         client.rooms.where((room) => _isFor(room, group)).firstOrNull?.id;
-    var roomId = find();
-    try {
-      if (roomId == null) {
-        await client.onSync.stream.firstWhere((_) => (roomId = find()) != null);
-      }
-    } catch (_) {
-      // None came.
+    var current = client;
+    var roomId = find(client);
+    while (roomId == null) {
+      final synced = await syncedClient(ref.container, group.account);
+      if (synced == null) return null;
+      current = synced;
+      roomId = find(synced);
     }
     if (!ref.mounted) return null;
-    roomId == null ? refused(group) : made(group, roomId!);
-    return roomId;
+    made(group, roomId);
+    return (roomId: roomId, client: current);
   }
 
   void plain(String roomId) => _set(plain: {...state.plain, roomId});

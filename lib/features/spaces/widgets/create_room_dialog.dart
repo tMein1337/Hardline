@@ -179,10 +179,10 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
       final topic = _topic.text.trim();
       final public = _public;
 
-      Future<bool> settle(String roomId, [mx.Client? current]) async {
+      Future<bool> settle(String roomId, mx.Client client) async {
         final encrypted = await settleEncryption(
           providers,
-          current ?? client,
+          client,
           account: account,
           roomId: roomId,
         );
@@ -221,9 +221,9 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
       );
 
       final parentId = widget.parentSpaceId;
-      Future<void> addToSpace(String roomId, [mx.Client? current]) async {
+      Future<void> addToSpace(String roomId, mx.Client client) async {
         if (parentId != null && !_isSpace) {
-          final space = (current ?? client).getRoomById(parentId);
+          final space = client.getRoomById(parentId);
           if (space != null && space.isSpace) await space.setSpaceChild(roomId);
         }
         _inSpace.add(roomId);
@@ -240,7 +240,7 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
             // It may still be left for another one.
             if (mounted || _busy) return false;
             if (_kept == null && form != _last) {
-              await giveUpRoom(client, roomId, settle);
+              await giveUpRoom(providers, client, account, roomId, settle);
               return true;
             }
             try {
@@ -254,9 +254,9 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
             return true;
           });
 
-      Future<void> arrivedLate(String roomId) async {
+      Future<void> arrivedLate(String roomId, mx.Client client) async {
         if (_kept != null || _made.containsKey(form)) {
-          return giveUpRoom(client, roomId, settle);
+          return giveUpRoom(providers, client, account, roomId, settle);
         }
         _made[form] = roomId;
         _lost.remove(form)?.complete(roomId);
@@ -296,13 +296,18 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
           _kLostPatience,
           onTimeout: () => null,
         );
-        // Closed meanwhile.
-        if (arrived == null && !mounted) return;
+        if (arrived == null && !mounted) {
+          // Closed meanwhile.
+          _busy = false;
+          return;
+        }
       }
       final roomId = _kept ?? _made[form] ?? await make();
       _kept = roomId;
       for (final other in _made.values) {
-        if (other != roomId) unawaited(giveUpRoom(client, other, settle));
+        if (other != roomId) {
+          unawaited(giveUpRoom(providers, client, account, other, settle));
+        }
       }
       _made.clear();
 
@@ -310,7 +315,7 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
       // anybody can find the room.
       if (!_isSpace && form.encrypted && !_settled.contains(roomId)) {
         try {
-          await settle(roomId);
+          await settle(roomId, client);
         } catch (_) {
           // The room stays, and this may be closed now.
           if (_finishing.add(roomId)) unawaited(finishLater(roomId));
@@ -321,7 +326,7 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
       // Adding it to the space is a second request, and one that can fail on
       // its own: the room exists either way, so a failure here is reported
       // without pretending the whole thing did not happen.
-      if (!_inSpace.contains(roomId)) await addToSpace(roomId);
+      if (!_inSpace.contains(roomId)) await addToSpace(roomId, client);
 
       if (!mounted) return;
       Navigator.of(context).pop();

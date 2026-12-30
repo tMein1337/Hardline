@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/people/plain_chat.dart';
 import 'package:hardline/features/people/starting_chats.dart';
+import 'package:hardline/features/people/starting_groups.dart';
 import 'package:hardline/features/settings/widgets/settings_layout.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
 import 'package:hardline/features/spaces/widgets/create_room_dialog.dart';
@@ -16,6 +17,7 @@ import 'package:hardline/l10n/l10n.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
+import 'package:matrix/matrix.dart' show EventTypes;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/fake_matrix.dart';
@@ -477,5 +479,55 @@ void main() {
     await create(tester);
     await tester.pumpAndSettle();
     expect(client.created, hasLength(1));
+  });
+
+  testWidgets('closed while waiting, a lost room still joins its space', (
+    tester,
+  ) async {
+    final gate = await lose(tester, space: _space);
+    await create(tester);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 11));
+    gate.complete();
+    await tester.pump(const Duration(seconds: 16));
+    client.synced();
+    await tester.pump(const Duration(seconds: 1));
+    expect(client.calls, contains('state $_space m.space.child $_made'));
+  });
+
+  testWidgets('a lost room is found by the client that comes after', (
+    tester,
+  ) async {
+    client.refuse['create'] = Exception('504');
+    await open(tester);
+    await create(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    // The one of before does not sync any more.
+    final next = FakeMatrixClient();
+    container.updateOverrides([
+      prefsProvider.overrideWithValue(container.read(prefsProvider)),
+      clientProvider.overrideWithValue(next),
+    ]);
+    await tester.pump(const Duration(seconds: 1));
+    next.addRoom(_made, creator: next.me);
+    next.state(_made, EventTypes.RoomCreate, {
+      'room_version': '10',
+      kRoomRequestKey: container
+          .read(startingGroupsProvider)
+          .asked
+          .single
+          .request,
+    });
+    next.synced();
+    await tester.pump(const Duration(seconds: 1));
+    expect(heldBack(), {_made});
+    await tester.pump(const Duration(seconds: 16));
+    next.synced();
+    await tester.pump(const Duration(seconds: 1));
+    expect(next.getRoomById(_made)!.encrypted, isTrue);
+    expect(heldBack(), isEmpty);
   });
 }

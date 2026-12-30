@@ -8,7 +8,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
-import '../../core/providers/injected_providers.dart';
 import '../rooms/room_members.dart';
 import '../voice/matrix_rtc_membership.dart';
 import 'plain_chat.dart';
@@ -25,7 +24,7 @@ final kEncryptionEvent = StateEvent(
 /// [kGroupRequestKey] or [kRoomRequestKey] says.
 ///
 /// This fails when the answer gets lost, though the room may be there: [late]
-/// is told of it once it is.
+/// is told of it once it is, with the client the account has by then.
 Future<String> createToEncrypt(
   ProviderContainer providers,
   Client client, {
@@ -35,7 +34,7 @@ Future<String> createToEncrypt(
     required String request,
   })
   create,
-  required Future<void> Function(String roomId) late,
+  required Future<void> Function(String roomId, Client client) late,
 }) async {
   final starting = providers.read(startingGroupsProvider.notifier);
   final asked = starting.ask(client, isGroup: isGroup);
@@ -55,8 +54,8 @@ Future<String> createToEncrypt(
       starting.refused(asked);
     } else {
       unawaited(
-        starting.lost(client, asked).then((roomId) async {
-          if (roomId != null) await late(roomId);
+        starting.lost(client, asked).then((found) async {
+          if (found != null) await late(found.roomId, found.client);
         }),
       );
     }
@@ -97,27 +96,8 @@ Future<void> settleLater(
   var here = false;
   for (var tries = 1; ; tries++) {
     await Future<void>.delayed(Duration(seconds: 15 * min(tries, 10)));
-    final Client client;
-    final switched = Completer<void>();
-    final ProviderSubscription<Client> switches;
-    try {
-      switches = providers.listen(clientProvider, (_, _) {
-        if (!switched.isCompleted) switched.complete();
-      });
-      client = switches.read();
-    } catch (_) {
-      // Hardline is closing.
-      return;
-    }
-    try {
-      // Once switched away from, a client does not sync any more.
-      await Future.any([client.onSync.stream.first, switched.future]);
-    } catch (_) {
-      continue;
-    } finally {
-      switches.close();
-    }
-    if (switched.isCompleted || client.userID != account) continue;
+    final client = await syncedClient(providers, account);
+    if (client == null) return;
     final room = client.getRoomById(roomId);
     if (room?.membership != Membership.join) {
       if (here) return;
@@ -137,11 +117,13 @@ Future<void> settleLater(
 ///
 /// One that is used by then is kept, and [encrypt] is what is tried again.
 Future<void> giveUpRoom(
+  ProviderContainer providers,
   Client client,
+  String? account,
   String roomId,
-  Future<bool> Function(String roomId) encrypt,
+  Future<bool> Function(String roomId, Client client) encrypt,
 ) async {
-  Future<bool> used() async {
+  Future<bool> used(Client client) async {
     final room = client.getRoomById(roomId);
     if (room == null) return false;
     // Only stands in for the newest message until that is known.
@@ -161,28 +143,27 @@ Future<void> giveUpRoom(
             false);
   }
 
+  var current = client;
   var left = false;
   var refusals = 0;
   for (var tries = 1; refusals < 10; tries++) {
     try {
-      if (!left && await used()) {
-        await encrypt(roomId);
+      if (!left && await used(current)) {
+        await encrypt(roomId, current);
         return;
       }
-      if (!left) await answerTo(() => client.leaveRoom(roomId));
+      if (!left) await answerTo(() => current.leaveRoom(roomId));
       left = true;
-      await answerTo(() => client.forgetRoom(roomId));
+      await answerTo(() => current.forgetRoom(roomId));
       return;
     } catch (error) {
       debugPrint('Giving up $roomId failed: $error');
       if (error is MatrixException && isRefusal(error)) refusals++;
     }
     await Future<void>.delayed(Duration(seconds: 15 * min(tries, 10)));
-    try {
-      await client.onSync.stream.first;
-    } catch (_) {
-      return;
-    }
+    final synced = await syncedClient(providers, account);
+    if (synced == null) return;
+    current = synced;
   }
 }
 
