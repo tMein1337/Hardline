@@ -554,6 +554,12 @@ can be edited, exported and imported (`theme/theme_file.dart`); changing it
 recolours the whole app on the next frame. Theme names are unique: naming a
 theme refuses a taken name, importing and duplicating add a number.
 
+Messages and the greeting on Home lie directly on the chat background, so
+`ChatBackdropView` draws a light one under dark text (`AppPalette.hasDarkText`).
+A picture whose brightness does not go with the text starts more faded, until
+the dim slider is moved. A new built-in background needs both versions, and
+`chat_background_test.dart` checks the contrast of the light ones.
+
 ## Updates
 
 On Windows and macOS the app checks this repository's GitHub Releases
