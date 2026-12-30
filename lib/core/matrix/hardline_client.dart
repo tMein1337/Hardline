@@ -24,7 +24,9 @@ class HardlineClient extends Client {
     super.importantStateEvents,
     super.verificationMethods,
     super.nativeImplementations,
-  });
+  }) {
+    _listening;
+  }
 
   /// Started by [startEncryption]. The SDK keeps its own to itself.
   Encryption? _late;
@@ -102,11 +104,31 @@ class HardlineClient extends Client {
       _lookUpDevices,
       zoneValues: {_startingKey: started},
     );
+    if (known && !gone()) {
+      try {
+        await runZoned(
+          () => _readUnread(started),
+          zoneValues: {_startingKey: started},
+        );
+      } catch (error) {
+        debugPrint('Could not read what came before: $error');
+      }
+    }
     if (!known || gone()) {
       await started.dispose();
       return false;
     }
     _late = started;
+    for (final id in _changed) {
+      userDeviceKeys[id]?.outdated = true;
+    }
+    if (_changed.isNotEmpty) {
+      unawaited(
+        updateUserDeviceKeys().catchError(
+          (Object error) => debugPrint('Could not look up devices: $error'),
+        ),
+      );
+    }
     for (final room in rooms.toList()) {
       final last = room.lastEvent;
       if (last == null || last.type != EventTypes.Encrypted) continue;
@@ -119,6 +141,7 @@ class HardlineClient extends Client {
 
   /// Whose devices changed meanwhile was noted, but not looked up.
   Future<bool> _lookUpDevices() async {
+    _changed.clear();
     try {
       if (!_devicesReloaded) {
         // The SDK left them out at the start, unable to check them. Without
@@ -150,31 +173,36 @@ class HardlineClient extends Client {
     return userDeviceKeys[userID]?.outdated == false;
   }
 
-  /// Held while the encryption is [_starting], if it has room keys or changed
-  /// devices: the server sends those only once. When that takes longer than the
-  /// SDK waits for a sync, it asks for the same one again, and nothing is lost.
-  @override
-  Future<SyncUpdate> sync({
-    String? filter,
-    String? since,
-    bool? fullState,
-    PresenceType? setPresence,
-    int? timeout,
-    bool? useStateAfter,
-  }) async {
-    final update = await super.sync(
-      filter: filter,
-      since: since,
-      fullState: fullState,
-      setPresence: setPresence,
-      timeout: timeout,
-      useStateAfter: useStateAfter,
-    );
-    if ((update.toDevice?.isNotEmpty ?? false) ||
-        (update.deviceLists?.changed?.isNotEmpty ?? false)) {
-      await _starting?.catchError((Object _) => false);
-    }
-    return update;
+  /// What came in before there was an encryption to read it. The server sends
+  /// it only once, and there may be room keys in it.
+  final _unread = <ToDeviceEvent>[];
+
+  /// Whose devices changed since [_lookUpDevices] began.
+  final _changed = <String>{};
+
+  late final _listening = [
+    // Read or not, it comes by here.
+    onToDeviceEvent.stream.listen((event) {
+      if (event.type == EventTypes.Encrypted && encryption == null) {
+        _unread.add(event);
+      }
+    }),
+    onSync.stream.listen((update) {
+      if (_starting != null) _changed.addAll(update.deviceLists?.changed ?? []);
+    }),
+  ];
+
+  Future<void> _readUnread(Encryption started) async {
+    do {
+      while (_unread.isNotEmpty) {
+        // Says itself what it cannot read.
+        final event = await started.decryptToDeviceEvent(_unread.first);
+        await started.handleToDeviceEvent(event);
+        if (_unread.isNotEmpty) _unread.removeAt(0);
+      }
+      // One may be on its way to [_listening].
+      await Future<void>.delayed(Duration.zero);
+    } while (_unread.isNotEmpty);
   }
 
   /// The encryption with the account of this device. Null when that failed.
@@ -425,12 +453,16 @@ class HardlineClient extends Client {
       _late = null;
       _publishLater = false;
       _devicesReloaded = false;
+      _unread.clear();
     }
   }
 
   @override
   Future<void> dispose({bool closeDatabase = true}) async {
     _closed = true;
+    for (final listening in _listening) {
+      unawaited(listening.cancel());
+    }
     // An account that is being published still has to be stored.
     try {
       await _starting?.timeout(const Duration(seconds: 10));

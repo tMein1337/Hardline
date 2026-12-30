@@ -250,8 +250,13 @@ void main() {
 
       // The next one publishes the same, but cannot look up any devices.
       Object? second;
+      String? oneTime;
       api['/client/v3/keys/upload'] = (request) {
         second ??= identity(request);
+        final body = jsonDecode(request! as String) as Map;
+        oneTime ??=
+            ((body['one_time_keys'] as Map).values.first as Map)['key']
+                as String;
         // Keys left from an earlier account count as well.
         return {
           'one_time_key_counts': {'signed_curve25519': 1000},
@@ -279,11 +284,17 @@ void main() {
       // Not for only some of the people.
       expect(client.encryptionEnabled, isFalse);
 
-      // A sync that comes back meanwhile waits: it may bring room keys.
-      bool? heldBack;
+      // Alice sent a room key before, and another one comes in meanwhile. The
+      // server sends them only once.
+      final sessions = [vod.GroupSession(), vod.GroupSession()];
+      await client.handleSync(
+        _roomKey(client.userID!, second, oneTime!, sessions[0]),
+      );
       api['/client/v3/keys/query'] = (request) {
         unawaited(
-          client.sync().then((_) => heldBack = client.encryptionEnabled),
+          client.handleSync(
+            _roomKey(client.userID!, second, oneTime!, sessions[1]),
+          ),
         );
         return query(request);
       };
@@ -293,7 +304,15 @@ void main() {
       );
       await pumpEventQueue();
       expect(started, 1);
-      expect(heldBack, isTrue);
+      for (final session in sessions) {
+        expect(
+          await client.encryption!.keyManager.loadInboundGroupSession(
+            _roomId,
+            session.sessionId,
+          ),
+          isNotNull,
+        );
+      }
       final devices = client.userDeviceKeys[_alice]!.deviceKeys;
       expect(devices.keys, known.keys);
       expect(devices[blocked]!.blocked, isTrue);
@@ -436,4 +455,54 @@ Future<Room> _receive(HardlineClient client, String roomId) async {
     ),
   );
   return client.getRoomById(roomId)!;
+}
+
+/// A sync in which Alice shares [session] with the device of [keys].
+SyncUpdate _roomKey(
+  String user,
+  Object? keys,
+  String oneTimeKey,
+  vod.GroupSession session,
+) {
+  String key(String type) => (keys! as Map)['$type:GHTYAJCE'] as String;
+  final account = vod.Account();
+  final sealed = account
+      .createOutboundSession(
+        identityKey: vod.Curve25519PublicKey.fromBase64(key('curve25519')),
+        oneTimeKey: vod.Curve25519PublicKey.fromBase64(oneTimeKey),
+      )
+      .encrypt(
+        jsonEncode({
+          'type': EventTypes.RoomKey,
+          'content': {
+            'algorithm': AlgorithmTypes.megolmV1AesSha2,
+            'room_id': _roomId,
+            'session_id': session.sessionId,
+            'session_key': session.sessionKey,
+          },
+          'sender': _alice,
+          'keys': {'ed25519': account.identityKeys.ed25519.toBase64()},
+          'recipient': user,
+          'recipient_keys': {'ed25519': key('ed25519')},
+        }),
+      );
+  return SyncUpdate(
+    nextBatch: '',
+    toDevice: [
+      BasicEventWithSender(
+        type: EventTypes.Encrypted,
+        senderId: _alice,
+        content: {
+          'algorithm': AlgorithmTypes.olmV1Curve25519AesSha2,
+          'sender_key': account.identityKeys.curve25519.toBase64(),
+          'ciphertext': {
+            key('curve25519'): {
+              'type': sealed.messageType,
+              'body': sealed.ciphertext,
+            },
+          },
+        },
+      ),
+    ],
+  );
 }

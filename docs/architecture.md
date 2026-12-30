@@ -371,12 +371,12 @@ can start the encryption later.
   send. The quote in front of a reply is taken out: the answered message was
   encrypted.
 - **"Try again" starts the encryption as a whole or not at all.** All device
-  lists are looked up first, and a sync that comes in meanwhile waits. What
-  keeps encrypted events around listens to `onEncryptionStarted`.
+  lists are looked up first. What keeps encrypted events around listens to
+  `onEncryptionStarted`.
 - **The device keeps its account.** The SDK writes the session back without one
   at such a start, which `KeepsOlmAccount` (`core/storage/`) prevents.
-- **Room keys that arrive in this state are lost.** The SDK drops them, and only
-  the key backup brings them back.
+- **Room keys that arrive in this state wait in memory** for "Try again". The
+  server sends them only once, so after a restart only the key backup has them.
 
 ## Calls
 
