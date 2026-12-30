@@ -262,8 +262,12 @@ void main() {
       List<String> list() =>
           c.read(dockListProvider).items.map((item) => item.id).toList();
       const shown = [kOtherRoomsId, _space];
+      final docked = c.read(dockedChatsProvider.notifier);
       await order.placeBefore(_inSpace, _space, shown: shown);
-      await order.placeBefore(_dm, null, shown: shown);
+      expect(list(), shown, reason: 'only a place, not in the dock');
+      await docked.add(_inSpace);
+      // From another computer, whose order did not come along.
+      await docked.add(_dm);
       expect(list(), [kOtherRoomsId, _inSpace, _space, _dm]);
       // They are no places to go to.
       expect(c.read(dockEntriesProvider).items.map((e) => e.id), [
@@ -278,8 +282,9 @@ void main() {
       await c.read(pinnedDmsProvider.notifier).toggle(_inSpace);
       expect(list(), [kOtherRoomsId, _inSpace, _space, _dm]);
 
-      await order.remove(_inSpace);
+      await docked.remove(_inSpace);
       expect(list(), [kOtherRoomsId, _space, _dm]);
+      expect(c.read(spaceOrderProvider), isNot(contains(_inSpace)));
       // One that was left is not shown.
       client.getRoomById(_dm)!.membership = Membership.leave;
       client.synced();
@@ -2369,6 +2374,7 @@ void main() {
     group('chats among the spaces of the dock', () {
       const pinsKey = 'pinned_dms_v1:@me:example.org';
       const orderKey = 'space_order_v1:@me:example.org';
+      const chatsKey = 'dock_chats_v1:@me:example.org';
       const open = {'shell_prefs_v1': '{"dockAutoHide":false}'};
 
       ProviderContainer read(WidgetTester tester) =>
@@ -2457,6 +2463,7 @@ void main() {
           values: {
             ...open,
             orderKey: [kOtherRoomsId, _dm, _space],
+            chatsKey: [_dm],
           },
         );
         final gesture = await lift(tester, chat(_dm));
@@ -2466,6 +2473,7 @@ void main() {
         await gesture.up();
         await tester.pumpAndSettle();
         expect(read(tester).read(spaceOrderProvider), [kOtherRoomsId, _space]);
+        expect(read(tester).read(dockedChatsProvider), isEmpty);
         expect(chat(_dm), findsNothing);
         expect(find.textContaining('Removed '), findsOneWidget);
         await tester.pump(const Duration(seconds: 3));
@@ -2480,6 +2488,7 @@ void main() {
           values: {
             ...open,
             orderKey: [_dm, kOtherRoomsId, _space],
+            chatsKey: [_dm],
           },
         );
         for (final by in const [Offset(8, 0), Offset(0, -8), Offset(0, 8)]) {
@@ -2550,12 +2559,58 @@ void main() {
         expect(lit(tester, _space), isTrue);
       });
 
+      testWidgets('a slip on a row the hidden dock slides over adds nothing', (
+        tester,
+      ) async {
+        await pump(tester);
+        final row = find.byKey(const Key('room_tile_$_loose'));
+        // Where the dock comes in.
+        final gesture = await tester.startGesture(
+          Offset(tester.getRect(row).left + 6, tester.getCenter(row).dy),
+          kind: PointerDeviceKind.mouse,
+        );
+        await gesture.moveBy(const Offset(0, 8));
+        await tester.pumpAndSettle();
+        expect(dockOpacity(tester), 1);
+        await gesture.moveBy(const Offset(0, 2));
+        await tester.pumpAndSettle();
+        expect(find.text('Add to the dock'), findsNothing);
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(read(tester).read(dockChatsProvider).items, isEmpty);
+      });
+
+      testWidgets('a click stays in the selected space when that lists it', (
+        tester,
+      ) async {
+        const other = '!another:example.org';
+        client.addRoom(other, name: 'Another', space: true);
+        client.child(other, _inSpace);
+        await pump(
+          tester,
+          values: {
+            ...open,
+            pinsKey: [_inSpace],
+          },
+        );
+        final c = read(tester);
+        for (final id in [_space, other]) {
+          c.read(selectedSpaceIdProvider.notifier).select(id);
+          await tester.pumpAndSettle();
+          await tester.tap(chat(_inSpace));
+          await tester.pumpAndSettle();
+          expect(c.read(selectedSpaceIdProvider), id);
+          expect(c.read(selectedRoomIdProvider), _inSpace);
+        }
+      });
+
       testWidgets('the room menu pins it and takes it out', (tester) async {
         await pump(
           tester,
           values: {
             ...open,
             orderKey: [kOtherRoomsId, _space, _loose],
+            chatsKey: [_loose],
           },
         );
         await tester.tap(chat(_loose), buttons: kSecondaryMouseButton);

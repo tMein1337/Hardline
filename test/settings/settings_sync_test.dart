@@ -1130,6 +1130,43 @@ void main() {
     expect(b.prefs.getStringList(key), ['!anna:o', '!x:o']);
   });
 
+  test('chats put into the dock on two computers at once both stay', () async {
+    const order = 'space_order_v1:$_me';
+    const chats = 'dock_chats_v1:$_me';
+    final a = await computer(
+      settings: {
+        order: ['!s:o'],
+      },
+    );
+    await a.turnOn(useCopy: true);
+    final b = await computer();
+    await b.turnOn(useCopy: true);
+    for (final (c, chat) in [(a, '!anna:o'), (b, '!bob:o')]) {
+      await c.run(() async {
+        await c.prefs.setStringList(order, ['!s:o', chat]);
+        await c.prefs.setStringList(chats, [chat]);
+      });
+    }
+    await a.run(a.sync.refresh);
+    await b.run(b.sync.refresh);
+    for (var i = 0; i < 2; i++) {
+      await a.update();
+      await b.update();
+    }
+    for (final c in [a, b]) {
+      expect(
+        c.prefs.getStringList(chats),
+        unorderedEquals(['!anna:o', '!bob:o']),
+      );
+    }
+
+    // Taking one out travels as well.
+    await a.run(() => a.prefs.setStringList(chats, ['!bob:o']));
+    await a.update();
+    await b.update();
+    expect(b.prefs.getStringList(chats), ['!bob:o']);
+  });
+
   test('a default does not reset an order of spaces found elsewhere', () {
     const key = 'space_order_v1';
     // Both have just updated from a version without the setting.

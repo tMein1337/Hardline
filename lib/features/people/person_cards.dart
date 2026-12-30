@@ -238,12 +238,12 @@ List<CardAction> chatPinActions(
 
 CardAction _removeFromDock(WidgetRef ref, String roomId) {
   // Read now, as in [_pinAction].
-  final order = ref.read(spaceOrderProvider.notifier);
+  final docked = ref.read(dockedChatsProvider.notifier);
   return CardAction(
     key: const Key('person_menu_remove_dock'),
     label: l10n.removeFromDock,
     icon: Icons.remove_circle_outline,
-    onTap: () => order.remove(roomId),
+    onTap: () => docked.remove(roomId),
   );
 }
 

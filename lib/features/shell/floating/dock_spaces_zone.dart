@@ -38,11 +38,15 @@ class _DockSpacesZoneState extends ConsumerState<DockSpacesZone> {
   /// The gap's place among them, while a drag is over.
   int? _slot;
 
-  /// See [DragPointer.awayInList]. What comes from beside the dock has gone
-  /// somewhere by being here.
-  bool _meant(DmDragData data) =>
-      !data.inList && data.from != PinZone.dock ||
-      ref.read(dmDragProvider.notifier).pointer.awayInList;
+  /// Whether the drag went here, rather than the dock coming to a pointer that
+  /// rests: it slides in over the room card when a drag starts. See also
+  /// [DragPointer.awayInList].
+  bool _meant(DmDragData data) {
+    final pointer = ref.read(dmDragProvider.notifier).pointer;
+    return data.inList || data.from == PinZone.dock
+        ? pointer.awayInList
+        : pointer.away;
+  }
 
   /// What stays while [data] is dragged. Not kept from the last build: a
   /// quick drag can be over before the next.
@@ -173,15 +177,17 @@ class _DockSpacesZoneState extends ConsumerState<DockSpacesZone> {
 /// Puts the space or chat [id] in front of [before] below the dock's pin zone,
 /// or last without one, and takes it out of that zone.
 void placeInDock(WidgetRef ref, String id, {String? before}) {
+  final blocks = [
+    for (final block in ref.read(dockBlocksProvider).items) block[0].id,
+  ];
   ref
       .read(spaceOrderProvider.notifier)
       .placeBefore(
         id,
         before,
-        shown: [
-          for (final block in ref.read(dockBlocksProvider).items) block[0].id,
-        ],
+        shown: [...blocks, ...ref.read(dockedChatsProvider)],
       );
+  if (!blocks.contains(id)) ref.read(dockedChatsProvider.notifier).add(id);
   final pins = ref.read(pinnedDmsProvider.notifier);
   if (pins.isPinned(id)) pins.unpin(id);
 }

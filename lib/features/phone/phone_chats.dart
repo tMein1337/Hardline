@@ -539,7 +539,7 @@ class _SpacesGridState extends ConsumerState<_SpacesGrid> {
 
     void openChat(RoomListItem room) {
       Navigator.of(context).pop();
-      final place = placeOfRoom(ref.read(clientProvider), room.id);
+      final place = placeToOpen(ref.read, room.id);
       ref.read(selectedSpaceIdProvider.notifier).select(place);
       ref
           .read(selectedRoomIdsProvider.notifier)

@@ -408,8 +408,8 @@ class DmDraggable extends ConsumerWidget {
   }
 
   void _remove(BuildContext context, WidgetRef ref) {
-    if (!ref.read(spaceOrderProvider).contains(data.roomId)) return;
-    ref.read(spaceOrderProvider.notifier).remove(data.roomId);
+    if (!ref.read(dockedChatsProvider).contains(data.roomId)) return;
+    ref.read(dockedChatsProvider.notifier).remove(data.roomId);
     Notices.maybeOf(context)?.done(l10n.removedFromDockName(data.name));
   }
 }

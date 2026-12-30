@@ -6,7 +6,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/providers/injected_providers.dart';
 import '../../../l10n/l10n.dart';
 import '../../../theme/theme_context.dart';
 import '../../activity/widgets/user_context_menu.dart';
@@ -116,13 +115,14 @@ abstract class _PinZoneState<T extends ConsumerStatefulWidget>
     return at < 0 ? null : at;
   }
 
-  /// Picking up something below the zone opens it right under the pointer, or
-  /// a space folds its subspaces away and moves the dock. That alone must not
-  /// pin or move it.
+  /// Picking something up opens the zone or slides the dock in right under the
+  /// pointer, or a space folds its subspaces away and moves the dock. That
+  /// alone must not pin or move it.
   bool _meant(DmDragData data) {
-    if (data.space == null && !data.inList) return true;
+    if (data.space == null && data.from != null) return true;
     final pointer = ref.read(dmDragProvider.notifier).pointer;
-    // The zone shows that it would take one from below, so any way counts.
+    // The zone shows that it would take one from elsewhere, so any way
+    // counts.
     return pointer.awayInList || data.from == null && pointer.away;
   }
 
@@ -429,10 +429,7 @@ class DockChatButton extends ConsumerWidget {
           if (openAside(ref, room.id)) return;
           ref
               .read(splitViewProvider.notifier)
-              .open(
-                spaceId: placeOfRoom(ref.read(clientProvider), room.id),
-                roomId: room.id,
-              );
+              .open(spaceId: placeToOpen(ref.read, room.id), roomId: room.id);
         },
         onSecondaryTap: () => openDockChatMenu(context, room),
         held: ref.watch(

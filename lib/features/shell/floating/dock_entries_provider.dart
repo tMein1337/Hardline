@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:matrix/matrix.dart';
 
 import '../../../core/matrix/hero_loader.dart';
@@ -14,6 +15,7 @@ import '../../rooms/room_list_item.dart';
 import '../../rooms/room_list_provider.dart';
 import '../../spaces/space_list_provider.dart';
 import '../../spaces/space_summary.dart';
+import '../selection_providers.dart';
 import 'pinned_dms.dart';
 import 'space_order.dart';
 
@@ -60,7 +62,7 @@ final dockChatsProvider = Provider<ListSnapshot<RoomListItem>>((ref) {
   final client = ref.watch(clientProvider);
   final ids = {
     ...ref.watch(pinnedDmsProvider),
-    ...ref.watch(spaceOrderProvider),
+    ...ref.watch(dockedChatsProvider),
   };
   final rooms = [
     for (final id in ids)
@@ -89,15 +91,16 @@ final dockPinsProvider = Provider<ListSnapshot<DockItem>>((ref) {
 });
 
 /// What is below the dock's pin zone: the spaces that are not pinned, and the
-/// chats somebody put among them. A chat is there because the order names it.
+/// chats somebody put among them.
 final dockListProvider = Provider<ListSnapshot<DockItem>>((ref) {
   final pinned = ref.watch(pinnedDmsProvider).toSet();
+  final docked = ref.watch(dockedChatsProvider);
   final order = ref.watch(spaceOrderProvider);
   final items = <DockItem>[
     for (final block in ref.watch(dockBlocksProvider).items)
       (id: block[0].id, chat: null, block: block),
     for (final chat in ref.watch(dockChatsProvider).items)
-      if (order.contains(chat.id)) (id: chat.id, chat: chat, block: null),
+      if (docked.contains(chat.id)) (id: chat.id, chat: chat, block: null),
   ];
   return ListSnapshot([
     for (final item in arranged(items, order, (item) => item.id))
@@ -141,6 +144,16 @@ final floatingRoomListProvider = Provider.family((ref, String spaceId) {
       if (!starting.containsKey(room.id)) room,
   ]);
 });
+
+/// The entry of the dock to open [roomId] under: the selected one when it lists
+/// the room, which may be in several spaces, and otherwise the room's own.
+String placeToOpen(T Function<T>(ProviderListenable<T>) read, String roomId) {
+  final selected = read(selectedSpaceIdProvider);
+  final listed = read(floatingRoomListProvider(selected)).items;
+  return listed.any((room) => room.id == roomId)
+      ? selected
+      : placeOfRoom(read(clientProvider), roomId);
+}
 
 /// The direct chats pinned to [zone] that still exist, in their order there.
 final pinnedZoneDmsProvider =

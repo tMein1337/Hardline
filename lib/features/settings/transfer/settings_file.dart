@@ -73,6 +73,7 @@ const kTransferableSettings = <String, PrefType>{
 /// same account.
 const kAccountSettings = <String, PrefType>{
   'activity_prefs_v1': PrefType.string,
+  'dock_chats_v1': PrefType.stringList,
   'own_status_v1': PrefType.string,
   'pinned_dms_v1': PrefType.stringList,
   'pinned_dms_top_v1': PrefType.stringList,

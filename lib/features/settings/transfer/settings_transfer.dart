@@ -84,6 +84,7 @@ final Map<String, List<ProviderOrFamily>> _readersOf = {
   'pinned_dms_v1': [pinnedDmsProvider],
   'pinned_dms_top_v1': [pinnedTopDmsProvider],
   'quiet_hours_claim_v1': [quietHoursSwitchProvider],
+  'dock_chats_v1': [dockedChatsProvider],
   'space_order_v1': [spaceOrderProvider],
   'voice_prefs_v1': [voicePrefsProvider],
 };

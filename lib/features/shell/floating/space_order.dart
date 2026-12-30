@@ -10,7 +10,7 @@ import '../../spaces/space_summary.dart';
 import 'pinned_dms.dart';
 
 /// The order somebody dragged their spaces into, "Other rooms" among them,
-/// with the chats they put between them.
+/// with the chats of [dockedChatsProvider] between them.
 ///
 /// Empty until the first drag: until then the spaces stay in the order they
 /// come in. Spaces pinned to the dock keep their place here, for when they
@@ -28,7 +28,8 @@ class SpaceOrderController extends Notifier<List<String>> {
   }
 
   /// Moves [id] in front of [before], or to the end without one. [shown] is
-  /// every space there is, in the order they are in now.
+  /// every space there is and every chat among them, in the order they are in
+  /// now.
   Future<void> placeBefore(
     String id,
     String? before, {
@@ -51,7 +52,7 @@ class SpaceOrderController extends Notifier<List<String>> {
     await _save(userId, next);
   }
 
-  /// Takes a chat out from among the spaces.
+  /// Forgets the place of [id].
   Future<void> remove(String id) async {
     final userId = ref.read(clientProvider).userID;
     if (userId == null || !state.contains(id)) return;
@@ -70,6 +71,51 @@ class SpaceOrderController extends Notifier<List<String>> {
 final spaceOrderProvider = NotifierProvider<SpaceOrderController, List<String>>(
   SpaceOrderController.new,
 );
+
+/// The chats somebody put among the spaces of the dock, below its pin zone.
+/// Where among them each stands is in [spaceOrderProvider].
+///
+/// Kept apart from that order because it is synced as a whole: chats put into
+/// the dock on two computers at once must both stay.
+class DockedChatsController extends Notifier<List<String>> {
+  static String keyFor(String userId) => 'dock_chats_v1:$userId';
+
+  @override
+  List<String> build() {
+    // See `VoicePrefsController`: the client never changes, the login does.
+    ref.watch(loginStateProvider);
+    final userId = ref.watch(clientProvider).userID;
+    if (userId == null) return const [];
+    return ref.watch(prefsProvider).getStringList(keyFor(userId)) ?? const [];
+  }
+
+  Future<void> add(String id) async {
+    if (!state.contains(id)) await _save([...state, id]);
+  }
+
+  Future<void> remove(String id) async {
+    if (!state.contains(id)) return;
+    await Future.wait([
+      _save([
+        for (final other in state)
+          if (other != id) other,
+      ]),
+      ref.read(spaceOrderProvider.notifier).remove(id),
+    ]);
+  }
+
+  Future<void> _save(List<String> next) async {
+    final userId = ref.read(clientProvider).userID;
+    if (userId == null) return;
+    state = next;
+    await ref.read(prefsProvider).setStringList(keyFor(userId), next);
+  }
+}
+
+final dockedChatsProvider =
+    NotifierProvider<DockedChatsController, List<String>>(
+      DockedChatsController.new,
+    );
 
 /// [items] in the order of [saved]; what that does not name goes to the end,
 /// in the order it came.
