@@ -3756,6 +3756,10 @@
   "recentlyActive": "Recently active",
   "recommendedIfSomeoneElse": "Recommended if someone else may know the old password. Encrypted messages on those devices are only readable again with your recovery key or key backup.",
   "recordVoiceMessage": "Record a voice message",
+  "voiceMessageNotSent": "Not sent yet",
+  "@voiceMessageNotSent": {
+    "description": "Beside a finished voice recording that waits for the send button"
+  },
   "recordingVoiceMessage": "Recording a voice message",
   "recoveryKey": "Recovery key",
   "recoveryKeyCopied": "Recovery key copied",

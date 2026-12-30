@@ -1861,6 +1861,7 @@
   "recentlyActive": "Kürzlich aktiv",
   "recommendedIfSomeoneElse": "Empfohlen, wenn jemand anderes das alte Passwort kennen könnte. Verschlüsselte Nachrichten auf diesen Geräten sind nur mit deinem Wiederherstellungsschlüssel oder Schlüssel-Backup wieder lesbar.",
   "recordVoiceMessage": "Sprachnachricht aufnehmen",
+  "voiceMessageNotSent": "Noch nicht gesendet",
   "recordingVoiceMessage": "Sprachnachricht wird aufgenommen",
   "recoveryKey": "Wiederherstellungsschlüssel",
   "recoveryKeyCopied": "Wiederherstellungsschlüssel kopiert",
