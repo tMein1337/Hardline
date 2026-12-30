@@ -13,6 +13,7 @@ import 'package:hardline/features/people/new_chat.dart';
 import 'package:hardline/features/people/people_picker.dart';
 import 'package:hardline/features/people/plain_chat.dart';
 import 'package:hardline/features/people/starting_chats.dart';
+import 'package:hardline/features/people/starting_groups.dart';
 import 'package:hardline/features/phone/phone_layout.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
 import 'package:hardline/features/spaces/space_summary.dart';
@@ -315,9 +316,48 @@ void main() {
     await go(tester);
     expect(find.byKey(const Key('new_message_error')), findsOneWidget);
     expect(container.read(heldBackRoomsProvider), {_made});
+    // Making it has failed as far as anybody knows.
+    expect(client.calls, containsAll(['leave $_made', 'forget $_made']));
     client.encryptionGate!.complete();
     await tester.pump(const Duration(seconds: 1));
     expect(container.read(heldBackRoomsProvider), isEmpty);
+  });
+
+  testWidgets('a room without its marker yet is held back while one is made', (
+    tester,
+  ) async {
+    const early = '!early:example.org';
+    final gate = client.createGate = Completer<void>();
+    await open(tester);
+    await pick(tester, _alice);
+    await pick(tester, _bob);
+    await tester.tap(find.byKey(const Key('new_message_go')));
+    await tester.pump();
+    client.addRoom(early, creator: client.me);
+    client.synced();
+    await tester.pump(const Duration(seconds: 1));
+    expect(container.read(heldBackRoomsProvider), {early});
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(container.read(heldBackRoomsProvider), isEmpty);
+  });
+
+  testWidgets('a lost group that never comes holds nothing back', (
+    tester,
+  ) async {
+    const other = '!other:example.org';
+    client.refuse['create'] = Exception('504');
+    await open(tester);
+    await pick(tester, _alice);
+    await pick(tester, _bob);
+    await go(tester);
+    client.addRoom(other, creator: client.me);
+    client.state(other, kGroupChatType, {...kGroupChatContent});
+    client.synced();
+    await tester.pump(const Duration(seconds: 1));
+    expect(container.read(heldBackRoomsProvider), isEmpty);
+    await tester.pump(const Duration(minutes: 5));
+    expect(container.read(startingGroupsProvider).asked, isEmpty);
   });
 
   testWidgets('an empty group that cannot be left is left later', (
@@ -337,8 +377,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(client.calls.where((call) => call == leave), hasLength(1));
     client.refuse.clear();
-    client.synced();
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 15));
     expect(client.calls.where((call) => call == leave), hasLength(2));
     expect(client.calls.last, 'forget $_made');
   });

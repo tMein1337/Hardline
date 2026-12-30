@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
@@ -9,8 +11,33 @@ import '../../core/matrix/group_chats.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/providers/matrix_tick_provider.dart';
 
-/// A group chat asked for: by which account, and the rooms it was in before.
-typedef AskedGroup = ({String? account, Set<String> before});
+/// A group chat asked for: by which account, the rooms it was in before, and
+/// the id its marker carries under [kGroupRequestKey].
+///
+/// Once the answer is [lost], only the marker tells its room.
+typedef AskedGroup = ({
+  String? account,
+  Set<String> before,
+  String request,
+  bool lost,
+});
+
+/// Tells the room of a group chat whose answer was lost, or is not there yet.
+const kGroupRequestKey = 'request';
+
+/// Whether [room] was made for [group].
+bool _isFor(Room room, AskedGroup group) =>
+    room.getState(kGroupChatType)?.content[kGroupRequestKey] == group.request;
+
+/// Whether [room] may be made for [group]: sync may bring it before the marker.
+bool _mayBeFor(Room room, AskedGroup group) =>
+    _isFor(room, group) ||
+    !group.lost &&
+        !room.isSpace &&
+        !group.before.contains(room.id) &&
+        group.account == room.client.userID &&
+        room.getState(kGroupChatType) == null &&
+        room.getState(EventTypes.RoomCreate)?.senderId == room.client.userID;
 
 /// The group chats being made here.
 @immutable
@@ -21,8 +48,7 @@ class StartingGroups {
     this.plain = const {},
   });
 
-  /// Those the homeserver has not answered for. The room may come down sync
-  /// before the answer does, or although that got lost.
+  /// Those the homeserver has not answered for.
   final List<AskedGroup> asked;
 
   /// The rooms made. They stay in it, see [startingGroupRoomsProvider].
@@ -33,6 +59,8 @@ class StartingGroups {
 }
 
 class StartingGroupsNotifier extends Notifier<StartingGroups> {
+  static final _random = Random.secure();
+
   @override
   StartingGroups build() => const StartingGroups();
 
@@ -40,6 +68,11 @@ class StartingGroupsNotifier extends Notifier<StartingGroups> {
     final group = (
       account: client.userID,
       before: {for (final room in client.rooms) room.id},
+      request: [
+        for (var i = 0; i < 8; i++)
+          _random.nextInt(0x10000).toRadixString(16).padLeft(4, '0'),
+      ].join(),
+      lost: false,
     );
     _set(asked: [...state.asked, group]);
     return group;
@@ -52,11 +85,42 @@ class StartingGroupsNotifier extends Notifier<StartingGroups> {
   /// The homeserver made nothing for [group].
   void refused(AskedGroup group) => _set(asked: _without(group));
 
+  /// The answer for [group] got lost: waits for the room it may have made, and
+  /// comes back with that. Null when there is none after a while.
+  Future<String?> lost(Client client, AskedGroup group) async {
+    _set(
+      asked: [
+        ..._without(group),
+        (
+          account: group.account,
+          before: group.before,
+          request: group.request,
+          lost: true,
+        ),
+      ],
+    );
+    String? find() =>
+        client.rooms.where((room) => _isFor(room, group)).firstOrNull?.id;
+    var roomId = find();
+    try {
+      if (roomId == null) {
+        await client.onSync.stream
+            .firstWhere((_) => (roomId = find()) != null)
+            .timeout(const Duration(minutes: 5));
+      }
+    } catch (_) {
+      // None came.
+    }
+    if (!ref.mounted) return null;
+    roomId == null ? refused(group) : made(group, roomId!);
+    return roomId;
+  }
+
   void plain(String roomId) => _set(plain: {...state.plain, roomId});
 
   List<AskedGroup> _without(AskedGroup group) => [
     for (final other in state.asked)
-      if (!identical(other.before, group.before)) other,
+      if (other.request != group.request) other,
   ];
 
   void _set({List<AskedGroup>? asked, Set<String>? made, Set<String>? plain}) =>
@@ -79,22 +143,15 @@ final startingGroupRoomsProvider = Provider<Set<String>>((ref) {
   if (groups.asked.isEmpty && groups.made.isEmpty) return const {};
   ref.watch(matrixTickProvider);
   final client = ref.watch(clientProvider);
-  final asked = [
-    for (final group in groups.asked)
-      if (group.account == client.userID) group,
-  ];
   return {
     for (final roomId in groups.made)
       if (!groups.plain.contains(roomId) &&
           !(client.getRoomById(roomId)?.encrypted ?? false))
         roomId,
-    if (asked.isNotEmpty)
+    if (groups.asked.isNotEmpty)
       for (final room in client.rooms)
         if (!room.encrypted &&
-            !groups.plain.contains(room.id) &&
-            asked.any((group) => !group.before.contains(room.id)) &&
-            isGroupChat(room) &&
-            room.getState(EventTypes.RoomCreate)?.senderId == client.userID)
+            groups.asked.any((group) => _mayBeFor(room, group)))
           room.id,
   };
 });

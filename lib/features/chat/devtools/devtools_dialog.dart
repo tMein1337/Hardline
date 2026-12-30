@@ -8,6 +8,7 @@ import 'package:matrix/matrix.dart';
 
 import '../../../theme/theme_context.dart';
 import '../../../theme/typography.dart';
+import '../../people/starting_chats.dart';
 import 'source_view.dart';
 import '../../../l10n/l10n.dart';
 
@@ -369,6 +370,7 @@ class _SendEventState extends State<_SendEvent> {
       setState(() => _error = l10n.eventNeedsType);
       return;
     }
+    if (!_isState && isHeldBack(context, widget.room.id)) return;
     setState(() {
       _sending = true;
       _error = null;

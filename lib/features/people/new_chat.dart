@@ -126,7 +126,10 @@ createGroupChat(
       preset: CreateRoomPreset.privateChat,
       initialState: [
         StateEvent(type: EventTypes.Encryption, content: _encryption),
-        StateEvent(type: kGroupChatType, content: {...kGroupChatContent}),
+        StateEvent(
+          type: kGroupChatType,
+          content: {...kGroupChatContent, kGroupRequestKey: asked.request},
+        ),
       ],
       powerLevelContentOverride: {
         'invite': 0,
@@ -142,9 +145,17 @@ createGroupChat(
         },
       },
     );
-  } on MatrixException catch (error) {
-    // With something wrong at the homeserver, it may be there.
-    if (error.error != MatrixError.M_UNKNOWN) starting.refused(asked);
+  } catch (error) {
+    if (error is MatrixException && error.error != MatrixError.M_UNKNOWN) {
+      starting.refused(asked);
+    } else {
+      // The room may be there all the same. This try has failed by then.
+      unawaited(
+        starting.lost(client, asked).then((roomId) async {
+          if (roomId != null) await _giveUp(client, roomId);
+        }),
+      );
+    }
     rethrow;
   }
   starting.made(asked, roomId);
@@ -175,10 +186,10 @@ createGroupChat(
   return (roomId: roomId, encrypted: encrypted, failed: failed);
 }
 
-/// Leaves the empty [roomId]. If that fails too, again once the homeserver
-/// answers the next sync.
+/// Leaves the empty [roomId]. If that fails too, again later, for as long as
+/// that takes a homeserver to recover.
 Future<void> _giveUp(Client client, String roomId) async {
-  for (var tries = 1; tries <= 5; tries++) {
+  for (var tries = 1; tries <= 10; tries++) {
     try {
       await _answer(() => client.leaveRoom(roomId));
       await _answer(() => client.forgetRoom(roomId));
@@ -186,11 +197,7 @@ Future<void> _giveUp(Client client, String roomId) async {
     } catch (error) {
       debugPrint('Leaving the group chat $roomId failed: $error');
     }
-    try {
-      await client.onSync.stream.first;
-    } catch (_) {
-      return;
-    }
+    await Future<void>.delayed(Duration(seconds: 15 * tries));
   }
 }
 
@@ -230,7 +237,11 @@ Future<bool> _setEncrypted(Client client, String roomId) async {
     );
     return true;
   } on MatrixException catch (error) {
-    if (error.error == MatrixError.M_FORBIDDEN) return false;
+    // Some have a code of their own for it.
+    if (error.error == MatrixError.M_FORBIDDEN ||
+        const {400, 403}.contains(error.response?.statusCode)) {
+      return false;
+    }
     rethrow;
   }
 }
