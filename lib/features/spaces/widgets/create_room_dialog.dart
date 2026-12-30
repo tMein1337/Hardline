@@ -124,7 +124,11 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
   /// two rooms of the same name, one of them outside the space.
   String? _kept;
 
-  /// The rooms known to be encrypted or not, and those in the space.
+  /// What was asked for last.
+  _Form? _last;
+
+  /// The rooms known to be encrypted or not, and those that are
+  /// in the space if there is one.
   final _settled = <String>{};
   final _inSpace = <String>{};
 
@@ -154,6 +158,13 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
   Future<void> _create() async {
     final name = _name.text.trim();
     if (name.isEmpty || _busy) return;
+    // This client could not read or write in it.
+    if (!_isSpace &&
+        _encrypted &&
+        !ref.read(clientProvider).encryptionEnabled) {
+      setState(() => _error = l10n.encryptionUnavailableBuild);
+      return;
+    }
 
     setState(() {
       _busy = true;
@@ -168,10 +179,10 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
       final topic = _topic.text.trim();
       final public = _public;
 
-      Future<bool> settle(String roomId) async {
+      Future<bool> settle(String roomId, [mx.Client? current]) async {
         final encrypted = await settleEncryption(
           providers,
-          client,
+          current ?? client,
           account: account,
           roomId: roomId,
         );
@@ -210,24 +221,30 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
       );
 
       final parentId = widget.parentSpaceId;
-      Future<void> addToSpace(String roomId) async {
-        if (parentId == null || _isSpace) return;
-        final space = client.getRoomById(parentId);
-        if (space != null && space.isSpace) await space.setSpaceChild(roomId);
+      Future<void> addToSpace(String roomId, [mx.Client? current]) async {
+        if (parentId != null && !_isSpace) {
+          final space = (current ?? client).getRoomById(parentId);
+          if (space != null && space.isSpace) await space.setSpaceChild(roomId);
+        }
         _inSpace.add(roomId);
       }
 
+      final form = _last = _form;
       // For when nobody presses Create again.
       Future<void> finishLater(String roomId) =>
-          settleLater(client, roomId, () async {
+          settleLater(providers, account, roomId, (client) async {
             bool surplus() => _kept != null && _kept != roomId;
             if (surplus()) return true;
-            if (!_settled.contains(roomId)) await settle(roomId);
+            if (!_settled.contains(roomId)) await settle(roomId, client);
             if (surplus() || _inSpace.contains(roomId)) return true;
             // It may still be left for another one.
-            if (mounted) return false;
+            if (mounted || _busy) return false;
+            if (_kept == null && form != _last) {
+              await giveUpRoom(client, roomId, settle);
+              return true;
+            }
             try {
-              await addToSpace(roomId);
+              await addToSpace(roomId, client);
             } on mx.MatrixException catch (error) {
               if (!isRefusal(error)) rethrow;
             }
@@ -237,7 +254,6 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
             return true;
           });
 
-      final form = _form;
       Future<void> arrivedLate(String roomId) async {
         if (_kept != null || _made.containsKey(form)) {
           return giveUpRoom(client, roomId, settle);
@@ -311,9 +327,9 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
       Navigator.of(context).pop();
       _select(roomId, parentId);
     } catch (error) {
+      _busy = false;
       if (mounted) {
         setState(() {
-          _busy = false;
           _error = _describe(error);
         });
       }

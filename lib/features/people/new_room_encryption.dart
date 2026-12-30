@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../core/providers/injected_providers.dart';
 import '../rooms/room_members.dart';
 import '../voice/matrix_rtc_membership.dart';
 import 'plain_chat.dart';
@@ -85,22 +86,38 @@ Future<bool> settleEncryption(
 /// Runs [step] every now and then until it says that it is done, or [roomId] is
 /// left. Until its encryption is known a room is held back, and nobody else
 /// would ask.
+///
+/// While another account is active this waits for [account] to be again.
 Future<void> settleLater(
-  Client client,
+  ProviderContainer providers,
+  String? account,
   String roomId,
-  Future<bool> Function() step,
+  Future<bool> Function(Client client) step,
 ) async {
-  final account = client.userID;
   var here = false;
   for (var tries = 1; ; tries++) {
     await Future<void>.delayed(Duration(seconds: 15 * min(tries, 10)));
+    final Client client;
+    final switched = Completer<void>();
+    final ProviderSubscription<Client> switches;
     try {
-      await client.onSync.stream.first;
+      switches = providers.listen(clientProvider, (_, _) {
+        if (!switched.isCompleted) switched.complete();
+      });
+      client = switches.read();
     } catch (_) {
+      // Hardline is closing.
       return;
     }
-    // Signed out, the client goes on with another account.
-    if (client.userID != account) return;
+    try {
+      // Once switched away from, a client does not sync any more.
+      await Future.any([client.onSync.stream.first, switched.future]);
+    } catch (_) {
+      continue;
+    } finally {
+      switches.close();
+    }
+    if (switched.isCompleted || client.userID != account) continue;
     final room = client.getRoomById(roomId);
     if (room?.membership != Membership.join) {
       if (here) return;
@@ -108,7 +125,7 @@ Future<void> settleLater(
     }
     here = true;
     try {
-      if (await step()) return;
+      if (await step(client)) return;
     } catch (error) {
       debugPrint('Going on with $roomId failed: $error');
     }

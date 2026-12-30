@@ -12,6 +12,7 @@ import 'package:hardline/features/people/starting_chats.dart';
 import 'package:hardline/features/settings/widgets/settings_layout.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
 import 'package:hardline/features/spaces/widgets/create_room_dialog.dart';
+import 'package:hardline/l10n/l10n.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
@@ -408,5 +409,73 @@ void main() {
     expect(client.calls, contains('leave $_made'));
     final added = client.calls.where((call) => call.contains('m.space.child'));
     expect(added, ['state $_space m.space.child $second']);
+  });
+
+  testWidgets('of two lost rooms, the one asked for last is kept', (
+    tester,
+  ) async {
+    const second = '!created2:example.org';
+    final first = await lose(tester, space: _space);
+    final gate = client.arrivalGate = Completer<void>();
+    client.loseCreated = true;
+    await tester.enterText(find.byType(TextField).first, 'Raid 2');
+    await create(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    first.complete();
+    gate.complete();
+    for (var i = 0; i < 2; i++) {
+      await tester.pump(const Duration(seconds: 30));
+      client.synced();
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(client.calls, contains('leave $_made'));
+    expect(client.calls.where((call) => call.contains('m.space.child')), [
+      'state $_space m.space.child $second',
+    ]);
+  });
+
+  testWidgets('a room is settled after switching accounts and back', (
+    tester,
+  ) async {
+    client
+      ..dropsEncryption = true
+      ..refuseLines[_read] = Exception('502');
+    await open(tester);
+    await create(tester);
+    await waitOut(tester);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    client.refuseLines.clear();
+    void use(FakeMatrixClient other) => container.updateOverrides([
+      prefsProvider.overrideWithValue(container.read(prefsProvider)),
+      clientProvider.overrideWithValue(other),
+    ]);
+    // Waits for a sync by then, which that client never has.
+    await tester.pump(const Duration(seconds: 16));
+    use(FakeMatrixClient(me: '@other:example.org'));
+    await tester.pump(const Duration(seconds: 1));
+    use(client);
+    await tester.pump(const Duration(seconds: 30));
+    client.synced();
+    await tester.pump(const Duration(seconds: 1));
+    expect(client.getRoomById(_made)!.encrypted, isTrue);
+    expect(heldBack(), isEmpty);
+  });
+
+  testWidgets('a client that cannot encrypt makes no encrypted room', (
+    tester,
+  ) async {
+    client.canEncrypt = false;
+    await open(tester);
+    await create(tester);
+    expect(client.created, isEmpty);
+    expect(find.text(l10n.encryptionUnavailableBuild), findsOneWidget);
+    await tester.tap(find.byType(SettingsSwitchTile).last);
+    await tester.pumpAndSettle();
+    await create(tester);
+    await tester.pumpAndSettle();
+    expect(client.created, hasLength(1));
   });
 }
