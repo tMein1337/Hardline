@@ -442,7 +442,27 @@ void main() {
     expect(container.read(startingRoomsProvider), isEmpty);
   });
 
-  testWidgets('opens an unencrypted room without asking about it', (
+  testWidgets('waits when the homeserver encrypts by itself', (tester) async {
+    // Has the homeserver say so before the sync does.
+    client.encryptionGate = Completer<void>();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    expect(client.created.single.initialState, isEmpty);
+    expect(container.read(selectedRoomIdProvider), _id);
+    client.state(_made, EventTypes.Encryption, {
+      'algorithm': 'm.megolm.v1.aes-sha2',
+    });
+    client.synced();
+    // Asks for devices Sofia does not have.
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(seconds: 2));
+    }
+    expect(container.read(selectedRoomIdProvider), _made);
+    expect(find.byKey(const Key('plain_chat_note')), findsNothing);
+  });
+
+  testWidgets('opens an unencrypted room when nobody says whether it is', (
     tester,
   ) async {
     client.refuse['read'] = FakeMatrixClient.forbidden();
@@ -511,7 +531,12 @@ void main() {
       account: client.userID,
       roomId: _lenaRoom,
     ), PlainChatReason.homeserver);
-    for (final height in [90.0, 60.0, 400.0]) {
+    for (final (height, composer) in [
+      (90.0, 54.0),
+      (160.0, 150.0),
+      (54.0, 54.0),
+      (400.0, 54.0),
+    ]) {
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
@@ -522,9 +547,12 @@ void main() {
                 alignment: Alignment.bottomCenter,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(maxHeight: height),
-                  child: const PlainChatNote(
+                  child: PlainChatNote(
                     roomId: _lenaRoom,
-                    composer: SizedBox(key: Key('composer'), height: 54),
+                    composer: SizedBox(
+                      key: const Key('composer'),
+                      height: composer,
+                    ),
                   ),
                 ),
               ),
@@ -534,7 +562,10 @@ void main() {
       );
       await step(tester);
       expect(tester.takeException(), isNull);
-      expect(tester.getSize(find.byKey(const Key('composer'))).height, 54);
+      expect(
+        tester.getSize(find.byKey(const Key('composer'))).height,
+        composer,
+      );
       expect(find.byKey(const Key('plain_chat_note')), findsOneWidget);
     }
   });
@@ -1696,6 +1727,37 @@ void main() {
     expect(client.created, hasLength(1));
     expect(client.directChats[_sofia], [_made]);
     expect(container.read(startingChatsProvider), isEmpty);
+  });
+
+  test('still knows why it is not encrypted after another account', () async {
+    final account = NotifierProvider<_Account, Client>(() => _Account(client));
+    final container = ProviderContainer(
+      overrides: [
+        clientProvider.overrideWith((ref) => ref.watch(account)),
+        prefsProvider.overrideWithValue(await _emptyPrefs()),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.listen(startingChatsProvider, (_, _) {});
+    client.arrivalGate = Completer<void>();
+    unawaited(
+      container
+          .read(startingChatsProvider.notifier)
+          .start(_sofia, name: 'Sofia'),
+    );
+    await pumpEventQueue();
+    container.read(account.notifier).become(FakeMatrixClient(me: '@b:b.org'));
+    container.read(startingChatsProvider);
+    await pumpEventQueue();
+    container.read(account.notifier).become(client);
+    container.read(startingChatsProvider);
+    await pumpEventQueue();
+    client.arrivalGate!.complete();
+    await pumpEventQueue();
+    expect(container.read(startingChatsProvider), isEmpty);
+    expect(container.read(plainChatsProvider).values, [
+      (reason: PlainChatReason.person, person: 'Sofia'),
+    ]);
   });
 
   test('files a chat later that was not when the account changed', () async {

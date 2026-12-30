@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -45,8 +43,11 @@ class PlainChats extends Notifier<Map<PlainChat, PlainChatNews>> {
   @override
   Map<PlainChat, PlainChatNews> build() => const {};
 
-  void add(PlainChat chat, PlainChatReason reason, {String? person}) =>
-      state = {...state, chat: (reason: reason, person: person)};
+  /// A reason that is known stays.
+  void add(PlainChat chat, PlainChatReason reason, {String? person}) {
+    if (reason == PlainChatReason.unknown && state.containsKey(chat)) return;
+    state = {...state, chat: (reason: reason, person: person)};
+  }
 
   void dismiss(PlainChat chat) => state = {...state}..remove(chat);
 }
@@ -68,33 +69,42 @@ class PlainChatNote extends StatelessWidget {
   /// Scrolls by itself where it is taller than the space.
   final Widget composer;
 
-  /// Always left for [composer]: one line with its buttons.
-  static const _forComposer = 64.0;
-
   @override
   Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final room = math.max(0.0, constraints.maxHeight - _forComposer);
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: room),
+    builder: (context, constraints) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Only what the composer leaves, down to nothing.
+        Flexible(
+          child: ClipRect(
+            clipper: const _BesideShadow(),
             child: SingleChildScrollView(
               primary: false,
-              // The card's shadow is outside of it.
-              clipBehavior: room < context.text.sized(140)
-                  ? Clip.hardEdge
-                  : Clip.none,
+              clipBehavior: Clip.none,
               child: _Note(roomId: roomId),
             ),
           ),
-          Flexible(child: composer),
-        ],
-      );
-    },
+        ),
+        ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: constraints.maxHeight),
+          child: composer,
+        ),
+      ],
+    ),
   );
+}
+
+/// Leaves the shadow of the note, which is outside of it.
+class _BesideShadow extends CustomClipper<Rect> {
+  const _BesideShadow();
+
+  @override
+  Rect getClip(Size size) =>
+      Rect.fromLTRB(-40, -12, size.width + 40, size.height);
+
+  @override
+  bool shouldReclip(_BesideShadow old) => false;
 }
 
 class _Note extends ConsumerWidget {
