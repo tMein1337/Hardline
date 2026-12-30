@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/injected_providers.dart';
+import '../../core/providers/matrix_tick_provider.dart';
 import '../../l10n/l10n.dart';
 import '../../theme/theme_context.dart';
 import '../common/app_tooltip.dart';
@@ -56,6 +57,17 @@ class PlainChats extends Notifier<Map<PlainChat, PlainChatNews>> {
 
 final plainChatsProvider =
     NotifierProvider<PlainChats, Map<PlainChat, PlainChatNews>>(PlainChats.new);
+
+/// Whether a person has a device that can read encrypted messages. The SDK only
+/// learns that some time after the sync that encrypts the room.
+final _hasDeviceProvider = Provider.autoDispose.family<bool, String?>((
+  ref,
+  userId,
+) {
+  ref.watch(matrixTickProvider);
+  final keys = ref.watch(clientProvider).userDeviceKeys[userId];
+  return keys?.deviceKeys.isNotEmpty ?? false;
+});
 
 /// A chat's [composer], and above it that the chat is not encrypted while that
 /// is news. Sending does not wait for the note to be put away.
@@ -129,9 +141,9 @@ class _Note extends ConsumerWidget {
           // Goes out in the clear all the same.
           PlainChatReason.build => false,
           // Encrypted for nobody, until they have a device.
-          PlainChatReason.person =>
-            client.userDeviceKeys[news.person?.userId]?.deviceKeys.isNotEmpty ??
-                false,
+          PlainChatReason.person => ref.watch(
+            _hasDeviceProvider(news.person?.userId),
+          ),
           _ => true,
         };
     if (settled) return const SizedBox.shrink();

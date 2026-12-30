@@ -617,12 +617,14 @@ void main() {
     unawaited(message(tester));
     await step(tester);
     expect(container.read(plainChatsProvider), hasLength(1));
-    // She has a device by now.
-    client.withKeys.add(_sofia);
-    await client.updateUserDeviceKeys(additionalUsers: {_sofia});
     client.state(_made, EventTypes.Encryption, {
       'algorithm': 'm.megolm.v1.aes-sha2',
     });
+    client.synced();
+    await step(tester);
+    // She has a device by now, which is only known a little later.
+    client.withKeys.add(_sofia);
+    await client.updateUserDeviceKeys(additionalUsers: {_sofia});
     client.synced();
     await step(tester);
     expect(find.byKey(const Key('plain_chat_note')), findsNothing);
