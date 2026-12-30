@@ -86,7 +86,8 @@ class StartingGroupsNotifier extends Notifier<StartingGroups> {
   void refused(AskedGroup group) => _set(asked: _without(group));
 
   /// The answer for [group] got lost: waits for the room it may have made, and
-  /// comes back with that. Null when there is none after a while.
+  /// comes back with that, however long this client is offline. Null when it is
+  /// signed out before.
   Future<String?> lost(Client client, AskedGroup group) async {
     _set(
       asked: [
@@ -104,9 +105,7 @@ class StartingGroupsNotifier extends Notifier<StartingGroups> {
     var roomId = find();
     try {
       if (roomId == null) {
-        await client.onSync.stream
-            .firstWhere((_) => (roomId = find()) != null)
-            .timeout(const Duration(minutes: 5));
+        await client.onSync.stream.firstWhere((_) => (roomId = find()) != null);
       }
     } catch (_) {
       // None came.

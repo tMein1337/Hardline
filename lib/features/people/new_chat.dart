@@ -144,6 +144,19 @@ createGroupChat(
       },
     },
   );
+  // Unencrypted, the group can be written in once it says so.
+  Future<bool> encrypt(String roomId) async {
+    final encrypted = await _encrypt(client, roomId);
+    if (!encrypted) {
+      providers.read(plainChatsProvider.notifier).add((
+        account: account,
+        roomId: roomId,
+      ), PlainChatReason.homeserver);
+      starting.plain(roomId);
+    }
+    return encrypted;
+  }
+
   final String roomId;
   try {
     // Refused with the encryption, it may be made without: whether it can have
@@ -160,7 +173,7 @@ createGroupChat(
       // The room may be there all the same. This try has failed by then.
       unawaited(
         starting.lost(client, asked).then((roomId) async {
-          if (roomId != null) await _giveUp(client, roomId);
+          if (roomId != null) await _giveUp(client, roomId, encrypt);
         }),
       );
     }
@@ -169,19 +182,12 @@ createGroupChat(
   starting.made(asked, roomId);
   final bool encrypted;
   try {
-    encrypted = await _encrypt(client, roomId);
+    encrypted = await encrypt(roomId);
   } catch (_) {
     // Whether it is encrypted is not known. Nobody is in it yet, and the next
     // try makes another.
-    unawaited(_giveUp(client, roomId));
+    unawaited(_giveUp(client, roomId, encrypt));
     rethrow;
-  }
-  if (!encrypted) {
-    providers.read(plainChatsProvider.notifier).add((
-      account: account,
-      roomId: roomId,
-    ), PlainChatReason.homeserver);
-    starting.plain(roomId);
   }
   final failed = <KnownPerson, Object>{};
   for (final person in people) {
@@ -195,28 +201,40 @@ createGroupChat(
 }
 
 /// Leaves the empty [roomId]. If that fails too, again later, for as long as
-/// that takes a homeserver to recover, unless it is in use by then.
-Future<void> _giveUp(Client client, String roomId) async {
-  bool inUse() {
+/// that takes a homeserver to recover.
+///
+/// One that is used by then is kept, and [encrypt] is what is tried again.
+Future<void> _giveUp(
+  Client client,
+  String roomId,
+  Future<bool> Function(String roomId) encrypt,
+) async {
+  bool used() {
     final room = client.getRoomById(roomId);
     if (room == null) return false;
     final people =
         (room.summary.mJoinedMemberCount ?? 0) +
         (room.summary.mInvitedMemberCount ?? 0);
-    // Encrypted, it can be written in.
-    return room.encrypted || people > 1;
+    return people > 1 ||
+        const {
+          EventTypes.Message,
+          EventTypes.Encrypted,
+        }.contains(room.lastEvent?.type);
   }
 
   var left = false;
   for (var tries = 1; tries <= 10; tries++) {
-    if (!left && tries > 1 && inUse()) return;
     try {
+      if (!left && used()) {
+        await encrypt(roomId);
+        return;
+      }
       if (!left) await _answer(() => client.leaveRoom(roomId));
       left = true;
       await _answer(() => client.forgetRoom(roomId));
       return;
     } catch (error) {
-      debugPrint('Leaving the group chat $roomId failed: $error');
+      debugPrint('Giving up the group chat $roomId failed: $error');
     }
     await Future<void>.delayed(Duration(seconds: 15 * tries));
   }
@@ -247,7 +265,7 @@ Future<bool> _encrypt(Client client, String roomId) async {
   for (var tries = 1; ; tries++) {
     try {
       if (await _isEncrypted(client, roomId)) return true;
-      if (!await _setEncrypted(client, roomId)) return false;
+      if (!await _setEncrypted(client, roomId, last: tries == 3)) return false;
       if (await _isEncrypted(client, roomId)) return true;
       if (tries == 3) return false;
     } catch (_) {
@@ -257,7 +275,13 @@ Future<bool> _encrypt(Client client, String roomId) async {
   }
 }
 
-Future<bool> _setEncrypted(Client client, String roomId) async {
+/// False when the homeserver refuses. A code of its own may also stand for
+/// something passing, and only counts the [last] time.
+Future<bool> _setEncrypted(
+  Client client,
+  String roomId, {
+  required bool last,
+}) async {
   try {
     await _answer(
       () => client.setRoomStateWithKey(
@@ -269,12 +293,15 @@ Future<bool> _setEncrypted(Client client, String roomId) async {
     );
     return true;
   } on MatrixException catch (error) {
-    if (_isRefusal(error)) return false;
+    if (error.error == MatrixError.M_FORBIDDEN || last && _isRefusal(error)) {
+      return false;
+    }
     rethrow;
   }
 }
 
 Future<bool> _isEncrypted(Client client, String roomId) async {
+  if (client.getRoomById(roomId)?.encrypted ?? false) return true;
   try {
     final content = await _answer(
       () => client.getRoomStateWithKey(roomId, EventTypes.Encryption, ''),
