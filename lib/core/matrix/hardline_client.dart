@@ -104,12 +104,8 @@ class HardlineClient extends Client {
       _lookUpDevices,
       zoneValues: {_startingKey: started},
     );
-    if (known && !gone()) {
-      await runZoned(
-        () => _readUnread(started),
-        zoneValues: {_startingKey: started},
-      );
-    }
+    // An event may be on its way to [_listening], which keeps none from here on.
+    await Future<void>.delayed(Duration.zero);
     if (!known || gone()) {
       await started.dispose();
       return false;
@@ -125,6 +121,8 @@ class HardlineClient extends Client {
         ),
       );
     }
+    // Not before: some of it has to be answered.
+    await _readUnread(started);
     for (final room in rooms.toList()) {
       final last = room.lastEvent;
       if (last == null || last.type != EventTypes.Encrypted) continue;
@@ -191,19 +189,15 @@ class HardlineClient extends Client {
   ];
 
   Future<void> _readUnread(Encryption started) async {
-    do {
-      while (_unread.isNotEmpty) {
-        try {
-          await started.handleToDeviceEvent(
-            await started.decryptToDeviceEvent(_unread.removeAt(0)),
-          );
-        } catch (error) {
-          debugPrint('Could not read what came before: $error');
-        }
+    while (_unread.isNotEmpty) {
+      try {
+        await started.handleToDeviceEvent(
+          await started.decryptToDeviceEvent(_unread.removeAt(0)),
+        );
+      } catch (error) {
+        debugPrint('Could not read what came before: $error');
       }
-      // One may be on its way to [_listening].
-      await Future<void>.delayed(Duration.zero);
-    } while (_unread.isNotEmpty);
+    }
   }
 
   /// The encryption with the account of this device. Null when that failed.
@@ -294,10 +288,11 @@ class HardlineClient extends Client {
           !error.errorMessage.contains('already exists')) {
         rethrow;
       }
-      final suffix = DateTime.now().millisecondsSinceEpoch.toRadixString(36);
+      // Always the same one for the same key, or two people could get it.
       return upload({
-        for (final MapEntry(:key, :value) in oneTimeKeys.entries)
-          '$key$suffix': value,
+        for (final MapEntry(key: name, :value) in oneTimeKeys.entries)
+          if (value case {'key': final String key})
+            '$name${key.replaceAll(RegExp('[^A-Za-z0-9]'), '')}': value,
       });
     }
   }
