@@ -170,7 +170,6 @@ class HardlineClient extends Client {
 
   /// Whose devices changed meanwhile was noted, but not looked up.
   Future<bool> _lookUpDevices() async {
-    _changed.clear();
     try {
       if (!_devicesReloaded) {
         // The SDK left them out at the start, unable to check them. Without
@@ -186,7 +185,10 @@ class HardlineClient extends Client {
         _devicesReloaded = true;
       }
       // Another try goes on with what the last one was still waiting for.
-      userDeviceKeys[userID]?.outdated = true;
+      for (final id in {userID, ..._changed}) {
+        userDeviceKeys[id]?.outdated = true;
+      }
+      _changed.clear();
       // Named, or the SDK would forget those in a room whose members did not
       // load, with which devices were blocked.
       await updateUserDeviceKeys(
@@ -199,7 +201,8 @@ class HardlineClient extends Client {
               Membership.join,
               Membership.invite,
             ]))
-              member.id,
+              // Naming one asks for it again.
+              if (userDeviceKeys[member.id]?.outdated != false) member.id,
         },
       ).timeout(const Duration(minutes: 1));
     } catch (error) {
@@ -509,6 +512,7 @@ class HardlineClient extends Client {
       _publishLater = false;
       _devicesReloaded = false;
       _unread.clear();
+      _changed.clear();
     }
   }
 
