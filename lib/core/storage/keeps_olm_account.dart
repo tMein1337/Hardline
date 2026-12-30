@@ -10,6 +10,41 @@ import 'package:matrix/matrix.dart';
 /// device's keys. The next start would publish new ones for the same device,
 /// and nobody could write to it any more.
 mixin KeepsOlmAccount on MatrixSdkDatabase {
+  Future<String?> _keptAccount(String userId, String? deviceId) async {
+    final stored = await super.getClient(name);
+    return stored?['user_id'] == userId && stored?['device_id'] == deviceId
+        ? stored!['olm_account'] as String?
+        : null;
+  }
+
+  /// What the SDK calls on every start, not only after a sign-in.
+  @override
+  Future<int> insertClient(
+    String name,
+    String homeserverUrl,
+    String token,
+    DateTime? tokenExpiresAt,
+    String? refreshToken,
+    String userId,
+    String? deviceId,
+    String? deviceName,
+    String? prevBatch,
+    String? olmAccount,
+    String? oidcClientId,
+  ) async => super.insertClient(
+    name,
+    homeserverUrl,
+    token,
+    tokenExpiresAt,
+    refreshToken,
+    userId,
+    deviceId,
+    deviceName,
+    prevBatch,
+    olmAccount ?? await _keptAccount(userId, deviceId),
+    oidcClientId,
+  );
+
   @override
   Future<void> updateClient(
     String homeserverUrl,
@@ -22,25 +57,16 @@ mixin KeepsOlmAccount on MatrixSdkDatabase {
     String? prevBatch,
     String? olmAccount,
     String? oidcClientId,
-  ) async {
-    var account = olmAccount;
-    if (account == null) {
-      final stored = await super.getClient(name);
-      if (stored?['user_id'] == userId && stored?['device_id'] == deviceId) {
-        account = stored?['olm_account'] as String?;
-      }
-    }
-    await super.updateClient(
-      homeserverUrl,
-      token,
-      tokenExpiresAt,
-      refreshToken,
-      userId,
-      deviceId,
-      deviceName,
-      prevBatch,
-      account,
-      oidcClientId,
-    );
-  }
+  ) async => super.updateClient(
+    homeserverUrl,
+    token,
+    tokenExpiresAt,
+    refreshToken,
+    userId,
+    deviceId,
+    deviceName,
+    prevBatch,
+    olmAccount ?? await _keptAccount(userId, deviceId),
+    oidcClientId,
+  );
 }

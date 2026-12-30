@@ -14,12 +14,14 @@ import 'package:hardline/core/matrix/hardline_client.dart';
 import 'package:hardline/core/matrix/plain_sends.dart';
 import 'package:hardline/features/chat/message_item.dart';
 import 'package:hardline/features/chat/timeline_controller.dart';
+import 'package:hardline/features/voice/matrix_rtc_membership.dart';
 import 'package:matrix/encryption/utils/pickle_key.dart';
 import 'package:matrix/matrix.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:vodozemac/vodozemac.dart' as vod;
 
 const _roomId = '!1234:fakeServer.notExisting';
+const _alice = '@alice:example.com';
 
 void main() {
   final libraryPath = Platform.environment['HARDLINE_VODOZEMAC_LIB'];
@@ -112,6 +114,26 @@ void main() {
     expect(sent(), isEmpty);
   });
 
+  test('lets a call end', () async {
+    room(encrypted: true);
+    for (final type in [
+      EventTypes.CallReject,
+      EventTypes.CallHangup,
+      kDeclineEventType,
+    ]) {
+      await client.sendMessage(_roomId, type, 'txn', {'call_id': '1'});
+    }
+    expect(sent(), hasLength(3));
+  });
+
+  test('looks up no devices without the library', () async {
+    await client.updateUserDeviceKeys(additionalUsers: {_alice});
+    expect(
+      FakeMatrixApi.calledEndpoints.keys,
+      isNot(contains('/client/v3/keys/query')),
+    );
+  });
+
   test('sends what was confirmed', () async {
     final secret = room(encrypted: true);
     await sendInTheClear(
@@ -141,6 +163,25 @@ void main() {
       final chat = TimelineController(client: client, roomId: _roomId);
       await chat.start();
       expect(_bodies(chat), isNot(contains('from before')));
+      // She shares this room, and a sync comes by while nothing works.
+      client
+          .getRoomById(_roomId)!
+          .setState(
+            StrippedStateEvent(
+              type: EventTypes.RoomMember,
+              content: {'membership': 'join'},
+              senderId: _alice,
+              stateKey: _alice,
+            ),
+          );
+      await client.updateUserDeviceKeys(additionalUsers: {_alice});
+      final api = FakeMatrixApi.currentApi!.api['POST']!;
+      final query = api['/client/v3/keys/query']!;
+      bool? early;
+      api['/client/v3/keys/query'] = (request) {
+        early = client.encryptionEnabled;
+        return query(request);
+      };
       var started = 0;
       final sub = client.onEncryptionStarted.listen((_) => started++);
 
@@ -150,6 +191,9 @@ void main() {
       );
       await pumpEventQueue();
       expect(started, 1);
+      // Not before it was known whom to encrypt for.
+      expect(early, isFalse);
+      expect(client.userDeviceKeys[_alice]!.deviceKeys, isNotEmpty);
       // What came before is read as well.
       final limit = DateTime.now().add(const Duration(seconds: 5));
       while (!_bodies(chat).contains('from before') &&
@@ -168,6 +212,7 @@ void main() {
       expect(sent().single, contains('/send/m.room.encrypted/later'));
 
       await client.clear();
+      expect(client.encryption, isNull);
       expect(client.encryptionEnabled, isFalse);
       await sub.cancel();
     },
