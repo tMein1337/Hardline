@@ -130,6 +130,42 @@ void main() {
       expect(shapes.cardRadius, kDefaultCardRadius);
     });
 
+    // Skia, which draws on Windows, makes a plain rounded rectangle of a
+    // superellipse, but follows a path.
+    testWidgets('a squircle avatar is drawn as a path', (tester) async {
+      final squircle = AppShapes.from(
+        const ThemeShape(avatarShape: AvatarShape.squircle),
+      ).avatar(40);
+      for (final shape in [
+        squircle,
+        squircle.copyWith(side: const BorderSide(width: 2)),
+      ]) {
+        await tester.pumpWidget(
+          Center(
+            child: Container(
+              width: 40,
+              height: 40,
+              decoration: ShapeDecoration(
+                color: const Color(0xFF336699),
+                shape: shape,
+              ),
+            ),
+          ),
+        );
+        final box = find.byType(Container);
+        expect(box, paints..path(color: const Color(0xFF336699)));
+        expect(box, isNot(paints..rsuperellipse()));
+        if (shape.side.style != BorderStyle.none) {
+          expect(
+            box,
+            paints
+              ..path()
+              ..path(style: PaintingStyle.stroke, strokeWidth: 2),
+          );
+        }
+      }
+    });
+
     // A superellipse with a radius of half its size is a circle, so the
     // squircle once looked exactly like "Round".
     test('each avatar shape has its own outline', () {
