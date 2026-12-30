@@ -117,8 +117,11 @@ class _Note extends ConsumerWidget {
     final chat = (account: ref.watch(clientProvider).userID, roomId: roomId);
     final news = ref.watch(plainChatsProvider.select((s) => s[chat]));
     final header = ref.watch(roomHeaderProvider(roomId));
-    // It can still be encrypted later, from here or another device.
-    if (news == null || header == null || header.isEncrypted) {
+    // It can still be encrypted later, from here or another device. What an app
+    // that cannot encrypt sends goes out in the clear even then.
+    if (news == null ||
+        header == null ||
+        header.isEncrypted && news.reason != PlainChatReason.build) {
       return const SizedBox.shrink();
     }
     final colors = context.colors;

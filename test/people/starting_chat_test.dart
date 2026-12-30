@@ -569,6 +569,24 @@ void main() {
     }
   });
 
+  testWidgets('says so in an encrypted room this app cannot encrypt for', (
+    tester,
+  ) async {
+    client.canEncrypt = false;
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    client.state(_made, EventTypes.Encryption, {
+      'algorithm': 'm.megolm.v1.aes-sha2',
+    });
+    client.synced();
+    await step(tester);
+    expect(
+      find.text('Encryption is unavailable in this build.'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('sends without the note being put away', (tester) async {
     await pump(tester);
     unawaited(message(tester));
