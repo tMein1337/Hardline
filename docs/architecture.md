@@ -255,6 +255,9 @@ when the room is ready (`people/starting_chats.dart`).
   chat goes on without it: a dead invite cannot be told from a slow server.
 - **`m.direct` is written from the server's copy,** since it is replaced as a
   whole. The chat opens even if that fails, and it is tried again later.
+- **A room without encryption says so.** The homeserver may refuse it, or the
+  person may have no device for it. `PlainChatNote` (`people/plain_chat.dart`)
+  belongs above every `MessageComposer`.
 - **Everything belongs to one account.** Unfinished chats are set aside when the
   account changes and come back with it. They do not survive a restart.
 

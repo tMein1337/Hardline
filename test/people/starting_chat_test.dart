@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +15,7 @@ import 'package:hardline/features/chat/composer_target.dart';
 import 'package:hardline/features/chat/chat_prefs.dart';
 import 'package:hardline/features/chat/message_drafts.dart';
 import 'package:hardline/features/people/person_actions.dart';
+import 'package:hardline/features/people/plain_chat.dart';
 import 'package:hardline/features/people/starting_chats.dart';
 import 'package:hardline/features/phone/phone_call.dart';
 import 'package:hardline/features/phone/phone_layout.dart';
@@ -346,6 +348,10 @@ void main() {
       await step(tester);
       expect(container.read(selectedRoomIdProvider), _made);
       expect(client.getRoomById(_made)!.encrypted, !refused);
+      expect(
+        find.text('Your homeserver does not allow it.'),
+        refused ? findsOneWidget : findsNothing,
+      );
       client.synced();
       await step(tester);
       expect(container.read(startingChatsProvider), isEmpty);
@@ -436,14 +442,238 @@ void main() {
     expect(container.read(startingRoomsProvider), isEmpty);
   });
 
-  testWidgets('opens an unencrypted room without asking about it', (
+  testWidgets('waits when the homeserver encrypts by itself', (tester) async {
+    // Has the homeserver say so before the sync does.
+    client.encryptionGate = Completer<void>();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    expect(client.created.single.initialState, isEmpty);
+    expect(container.read(selectedRoomIdProvider), _id);
+    client.state(_made, EventTypes.Encryption, {
+      'algorithm': 'm.megolm.v1.aes-sha2',
+    });
+    client.synced();
+    await step(tester);
+    expect(container.read(selectedRoomIdProvider), _made);
+    // Nobody could read it, which is not the same as not encrypted.
+    expect(
+      find.text('Sofia has no device that can read encrypted messages.'),
+      findsOneWidget,
+    );
+    expect(find.text('This chat is not encrypted'), findsNothing);
+  });
+
+  testWidgets('does not forget that when tried again', (tester) async {
+    client.encryptionGate = Completer<void>();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    await tester.pump(const Duration(seconds: 31));
+    await step(tester);
+    client.refuse['read'] = FakeMatrixClient.forbidden();
+    await tester.tap(find.byKey(const Key('starting_chat_retry')));
+    await step(tester);
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(seconds: 2));
+    }
+    // Still not a room to write in.
+    expect(container.read(selectedRoomIdProvider), _id);
+    client.state(_made, EventTypes.Encryption, {
+      'algorithm': 'm.megolm.v1.aes-sha2',
+    });
+    client.synced();
+    await step(tester);
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(seconds: 2));
+    }
+    expect(container.read(selectedRoomIdProvider), _made);
+    expect(container.read(startingRoomsProvider), isEmpty);
+  });
+
+  testWidgets('opens an unencrypted room when nobody says whether it is', (
     tester,
   ) async {
     client.refuse['read'] = FakeMatrixClient.forbidden();
     await pump(tester);
     unawaited(message(tester));
     await step(tester);
+    await tester.pump(const Duration(seconds: 2));
+    await step(tester);
     expect(container.read(selectedRoomIdProvider), _made);
+  });
+
+  for (final phone in [false, true]) {
+    testWidgets('says when it is not encrypted${phone ? ', on a phone' : ''}', (
+      tester,
+    ) async {
+      await pump(tester, phone: phone);
+      final note = find.byKey(const Key('plain_chat_note'));
+      unawaited(message(tester));
+      await step(tester);
+      expect(
+        find.descendant(
+          of: note,
+          matching: find.text(
+            'Sofia has no device that can read encrypted messages.',
+          ),
+        ),
+        findsOneWidget,
+      );
+      final field = find.byKey(const Key('composer_field'));
+      await tester.showKeyboard(field);
+      await tester.tap(
+        find.byKey(const Key('plain_chat_note_ok')),
+        kind: phone ? PointerDeviceKind.touch : PointerDeviceKind.mouse,
+      );
+      await step(tester);
+      expect(note, findsNothing);
+      expect(tester.widget<TextField>(field).focusNode!.hasFocus, isTrue);
+      // The open padlock stays, for as long as it is true.
+      expect(find.byIcon(Icons.lock_open), findsOneWidget);
+      client.state(_made, EventTypes.Encryption, {
+        'algorithm': 'm.megolm.v1.aes-sha2',
+      });
+      client.synced();
+      await step(tester);
+      expect(find.byIcon(Icons.lock_open), findsNothing);
+    });
+  }
+
+  testWidgets('names the person, whatever the room is called', (tester) async {
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    client.state(_made, EventTypes.RoomName, {'name': 'Weekend'});
+    client.synced();
+    await step(tester);
+    expect(
+      find.text('Sofia has no device that can read encrypted messages.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('leaves the composer room where there is little', (tester) async {
+    final container = ProviderContainer(
+      overrides: [clientProvider.overrideWithValue(client)],
+    );
+    addTearDown(container.dispose);
+    container.read(plainChatsProvider.notifier).add((
+      account: client.userID,
+      roomId: _lenaRoom,
+    ), PlainChatReason.homeserver);
+    for (final (height, composer) in [
+      (90.0, 54.0),
+      (160.0, 150.0),
+      (54.0, 54.0),
+      (400.0, 54.0),
+    ]) {
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.bottomCenter,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: height),
+                  child: PlainChatNote(
+                    roomId: _lenaRoom,
+                    composer: SizedBox(
+                      key: const Key('composer'),
+                      height: composer,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await step(tester);
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.getSize(find.byKey(const Key('composer'))).height,
+        composer,
+      );
+      expect(find.byKey(const Key('plain_chat_note')), findsOneWidget);
+    }
+  });
+
+  testWidgets('says so in an encrypted room this app cannot encrypt for', (
+    tester,
+  ) async {
+    client.canEncrypt = false;
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    client.state(_made, EventTypes.Encryption, {
+      'algorithm': 'm.megolm.v1.aes-sha2',
+    });
+    client.synced();
+    await step(tester);
+    expect(
+      find.text('Encryption is unavailable in this build.'),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(EncryptionMark),
+        matching: find.byIcon(Icons.lock_open),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('sends without the note being put away', (tester) async {
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    await tester.enterText(find.byKey(const Key('composer_field')), 'Hey');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await step(tester);
+    expect(container.read(messageDraftsProvider), isEmpty);
+    expect(find.byKey(const Key('plain_chat_note')), findsOneWidget);
+  });
+
+  testWidgets('the note goes when the chat is encrypted after all', (
+    tester,
+  ) async {
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    expect(container.read(plainChatsProvider), hasLength(1));
+    client.state(_made, EventTypes.Encryption, {
+      'algorithm': 'm.megolm.v1.aes-sha2',
+    });
+    client.synced();
+    await step(tester);
+    // She has a device by now, which is only known a little later.
+    client.withKeys.add(_sofia);
+    await client.updateUserDeviceKeys(additionalUsers: {_sofia});
+    client.synced();
+    await step(tester);
+    expect(find.byKey(const Key('plain_chat_note')), findsNothing);
+  });
+
+  testWidgets('the note is only for the account that made the chat', (
+    tester,
+  ) async {
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    final note = find.byKey(const Key('plain_chat_note'));
+    final notes = container.read(plainChatsProvider.notifier);
+    final mine = (account: client.userID, roomId: _made);
+    expect(note, findsOneWidget);
+    notes.dismiss(mine);
+    notes.add((account: _lena, roomId: _made), PlainChatReason.person);
+    await step(tester);
+    expect(note, findsNothing);
+    notes.add(mine, PlainChatReason.person);
+    await step(tester);
+    expect(note, findsOneWidget);
   });
 
   testWidgets('a refusal is said in the chat, and can be tried again', (
@@ -1558,6 +1788,37 @@ void main() {
     expect(client.created, hasLength(1));
     expect(client.directChats[_sofia], [_made]);
     expect(container.read(startingChatsProvider), isEmpty);
+  });
+
+  test('still knows why it is not encrypted after another account', () async {
+    final account = NotifierProvider<_Account, Client>(() => _Account(client));
+    final container = ProviderContainer(
+      overrides: [
+        clientProvider.overrideWith((ref) => ref.watch(account)),
+        prefsProvider.overrideWithValue(await _emptyPrefs()),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.listen(startingChatsProvider, (_, _) {});
+    client.arrivalGate = Completer<void>();
+    unawaited(
+      container
+          .read(startingChatsProvider.notifier)
+          .start(_sofia, name: 'Sofia'),
+    );
+    await pumpEventQueue();
+    container.read(account.notifier).become(FakeMatrixClient(me: '@b:b.org'));
+    container.read(startingChatsProvider);
+    await pumpEventQueue();
+    container.read(account.notifier).become(client);
+    container.read(startingChatsProvider);
+    await pumpEventQueue();
+    client.arrivalGate!.complete();
+    await pumpEventQueue();
+    expect(container.read(startingChatsProvider), isEmpty);
+    expect(container.read(plainChatsProvider).values, [
+      (reason: PlainChatReason.person, person: (userId: _sofia, name: 'Sofia')),
+    ]);
   });
 
   test('files a chat later that was not when the account changed', () async {

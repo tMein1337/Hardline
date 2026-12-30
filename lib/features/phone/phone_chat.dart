@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../people/starting_chats.dart';
+import '../people/plain_chat.dart';
 import '../rooms/widgets/room_avatar.dart';
 import '../../core/matrix/space_children.dart';
 import '../../core/providers/injected_providers.dart';
@@ -181,10 +182,7 @@ class PhoneChatHeader extends ConsumerWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    if (header.isEncrypted) ...[
-                      const SizedBox(width: 6),
-                      Icon(Icons.lock, size: 12, color: colors.success),
-                    ],
+                    EncryptionMark(header: header, size: 12, gap: 6),
                   ],
                 ),
                 if (about != null)

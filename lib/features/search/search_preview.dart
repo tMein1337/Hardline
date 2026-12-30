@@ -22,6 +22,7 @@ import '../chat/widgets/message_composer.dart';
 import '../common/hoverable.dart';
 import '../common/mx_avatar.dart';
 import '../common/short_space.dart';
+import '../people/plain_chat.dart';
 import '../people/presence_provider.dart';
 import '../voice/voice_participants_provider.dart';
 import '../voice/widgets/stream_badges.dart';
@@ -256,12 +257,15 @@ class _MessagePreviewState extends ConsumerState<_MessagePreview> {
                           canRequestFocus: false,
                           child: Padding(
                             padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
-                            child: MessageComposer(
-                              key: ValueKey(
-                                'search_composer_${_message.roomId}',
-                              ),
+                            child: PlainChatNote(
                               roomId: _message.roomId,
-                              roomName: r.roomName,
+                              composer: MessageComposer(
+                                key: ValueKey(
+                                  'search_composer_${_message.roomId}',
+                                ),
+                                roomId: _message.roomId,
+                                roomName: r.roomName,
+                              ),
                             ),
                           ),
                         ),

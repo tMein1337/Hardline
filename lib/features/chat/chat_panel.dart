@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../people/plain_chat.dart';
 import '../people/starting_chat_view.dart';
 import '../people/starting_chats.dart';
 import '../common/measure_size.dart';
@@ -200,19 +201,22 @@ class _FloatingChatState extends ConsumerState<_FloatingChat> {
                     children: [
                       if (!phone) TypingIndicator(roomId: roomId),
                       Flexible(
-                        child: MessageComposer(
-                          key: ValueKey(roomId),
+                        child: PlainChatNote(
                           roomId: roomId,
-                          roomName: header.name,
-                          jumpAnswers: _jumpAnswers,
-                          // Somebody was typing here while it was being made.
-                          autofocus: starting.takesFocus(roomId),
-                          cursor: starting.cursorIn(roomId),
-                          onAutofocus: () => starting.focusTaken(roomId),
-                          focusOnOpen: true,
-                          // Not in a chat window: the tour's card is in the main
-                          // window, and the ring would show there without it.
-                          tourTarget: !ChatWindowScope.of(context),
+                          composer: MessageComposer(
+                            key: ValueKey(roomId),
+                            roomId: roomId,
+                            roomName: header.name,
+                            jumpAnswers: _jumpAnswers,
+                            // Somebody was typing here while it was being made.
+                            autofocus: starting.takesFocus(roomId),
+                            cursor: starting.cursorIn(roomId),
+                            onAutofocus: () => starting.focusTaken(roomId),
+                            focusOnOpen: true,
+                            // Not in a chat window: the tour's card is in the main
+                            // window, and the ring would show there without it.
+                            tourTarget: !ChatWindowScope.of(context),
+                          ),
                         ),
                       ),
                     ],

@@ -11,6 +11,7 @@ import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/app_splash.dart';
 import '../../common/short_space.dart';
+import '../../people/plain_chat.dart';
 import '../../shell/floating/user_card.dart';
 import '../composer_target.dart';
 import '../message_item.dart';
@@ -201,18 +202,21 @@ class _ThreadViewState extends ConsumerState<ThreadView> {
               ),
               composer: Padding(
                 padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                child: MessageComposer(
-                  key: ValueKey(
-                    composerScopeKey(
-                      widget.roomId,
-                      threadRootId: widget.rootId,
-                    ),
-                  ),
+                child: PlainChatNote(
                   roomId: widget.roomId,
-                  roomName: roomName,
-                  threadRootId: widget.rootId,
-                  autofocus: widget.autofocus,
-                  onAutofocus: widget.onAutofocus,
+                  composer: MessageComposer(
+                    key: ValueKey(
+                      composerScopeKey(
+                        widget.roomId,
+                        threadRootId: widget.rootId,
+                      ),
+                    ),
+                    roomId: widget.roomId,
+                    roomName: roomName,
+                    threadRootId: widget.rootId,
+                    autofocus: widget.autofocus,
+                    onAutofocus: widget.onAutofocus,
+                  ),
                 ),
               ),
             ),
