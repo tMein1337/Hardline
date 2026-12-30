@@ -81,6 +81,7 @@ class ChatBackgroundPicker extends ConsumerWidget {
                 child: ChatBackdropView(
                   background: fallback,
                   base: colors.timelineBackground,
+                  light: colors.hasDarkText,
                 ),
               ),
             for (final kind in ChatBackdrop.values)
@@ -93,6 +94,7 @@ class ChatBackgroundPicker extends ConsumerWidget {
                   child: ChatBackdropView(
                     background: shown.copyWith(kind: kind, dim: 0),
                     base: colors.timelineBackground,
+                    light: colors.hasDarkText,
                   ),
                 ),
             // A picked image is kept by its path, and a browser hands out
@@ -148,7 +150,7 @@ class ChatBackgroundDim extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final path = value.imagePath;
     final shown = value.shownDim(
-      context.colors.timelineBackground,
+      light: context.colors.hasDarkText,
       imageBrightness: path == null || value.dim != null
           ? null
           : ref.watch(imageBrightnessProvider(path)).value,

@@ -854,6 +854,7 @@ class _BasePlateBackground extends ConsumerWidget {
       child: ChatBackdropView(
         background: background,
         base: context.colors.timelineBackground,
+        light: context.colors.hasDarkText,
       ),
     );
   }

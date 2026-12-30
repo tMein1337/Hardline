@@ -63,16 +63,14 @@ class ChatBackground {
   static const standardDim = 0.3;
   static const mismatchedDim = 0.7;
 
-  /// The dim it is drawn with over [base], the theme's timeline colour.
+  /// The dim it is drawn with, [light] as in [ChatBackdropView.light].
   /// [imageBrightness] is the picture's, from [imageBrightnessProvider].
-  double shownDim(Color base, {double? imageBrightness}) {
+  double shownDim({required bool light, double? imageBrightness}) {
     if (dim case final dim?) return dim;
     if (kind != ChatBackdrop.image || imageBrightness == null) {
       return standardDim;
     }
-    return isLightBackdrop(base) == imageBrightness >= 0.5
-        ? standardDim
-        : mismatchedDim;
+    return light == imageBrightness >= 0.5 ? standardDim : mismatchedDim;
   }
 
   ChatBackground copyWith({
@@ -453,11 +451,6 @@ final roomChatBackgroundProvider = Provider.family<ChatBackground, String>((
   );
 });
 
-/// Whether a background over [base], the theme's timeline colour, is a light
-/// one: text on it is then dark. The line is where black text starts to stand
-/// out more than white, so a theme in the middle tones counts by its text too.
-bool isLightBackdrop(Color base) => base.computeLuminance() > 0.18;
-
 /// How bright the picture at a path is on average, 0–1. Null when it cannot
 /// be read, which is tried again the next time the picture is shown.
 final imageBrightnessProvider = FutureProvider.autoDispose
@@ -507,13 +500,16 @@ class ChatBackdropView extends StatelessWidget {
     super.key,
     required this.background,
     required this.base,
+    required this.light,
   });
 
   final ChatBackground background;
 
-  /// The theme's timeline colour: used for "None", and what decides whether
-  /// the others are drawn dark or light.
+  /// The theme's timeline colour: used for "None", and under the light ones.
   final Color base;
+
+  /// Whether it goes under dark text, see [AppPalette.hasDarkText].
+  final bool light;
 
   static Gradient _radial(Alignment center, Color color, double radius) =>
       RadialGradient(
@@ -524,7 +520,6 @@ class ChatBackdropView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final light = isLightBackdrop(base);
     // A theme's colour may be see-through; the window behind must not show.
     final base = this.base.withValues(alpha: 1);
     final layers = <Widget>[];
@@ -610,14 +605,20 @@ class ChatBackdropView extends StatelessWidget {
             if (brightness.isLoading) return ColoredBox(color: base);
             return _dim(
               light ? base : ChatBackdropColors.dim,
-              background.shownDim(base, imageBrightness: brightness.value),
+              background.shownDim(
+                light: light,
+                imageBrightness: brightness.value,
+              ),
             );
           },
         ),
       );
     } else {
       layers.add(
-        _dim(light ? base : ChatBackdropColors.dim, background.shownDim(base)),
+        _dim(
+          light ? base : ChatBackdropColors.dim,
+          background.shownDim(light: light),
+        ),
       );
     }
     return Stack(fit: StackFit.expand, children: layers);

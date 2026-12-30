@@ -168,6 +168,7 @@ class _PhoneCallStageState extends ConsumerState<PhoneCallStage> {
                 child: ChatBackdropView(
                   background: background,
                   base: colors.timelineBackground,
+                  light: colors.hasDarkText,
                 ),
               ),
             Column(

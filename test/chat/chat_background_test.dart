@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/features/chat/backgrounds/background_picker.dart';
 import 'package:hardline/features/chat/backgrounds/chat_background.dart';
+import 'package:hardline/theme/color_slots.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
@@ -68,16 +69,20 @@ void main() {
 
   test('a picture that does not go with the theme starts faded', () {
     const image = ChatBackground(kind: ChatBackdrop.image, imagePath: '/a');
-    final light = AppPalettes.day.timelineBackground;
-    final dark = AppPalettes.dark.timelineBackground;
-    expect(image.shownDim(light, imageBrightness: 0.1), 0.7);
-    expect(image.shownDim(light, imageBrightness: 0.9), 0.3);
-    expect(image.shownDim(dark, imageBrightness: 0.1), 0.3);
-    expect(image.shownDim(dark, imageBrightness: 0.9), 0.7);
+    expect(image.shownDim(light: true, imageBrightness: 0.1), 0.7);
+    expect(image.shownDim(light: true, imageBrightness: 0.9), 0.3);
+    expect(image.shownDim(light: false, imageBrightness: 0.1), 0.3);
+    expect(image.shownDim(light: false, imageBrightness: 0.9), 0.7);
     // Not readable, and moved by hand.
-    expect(image.shownDim(light), 0.3);
-    expect(image.copyWith(dim: 0.1).shownDim(light, imageBrightness: 0.1), 0.1);
-    expect(const ChatBackground().shownDim(light, imageBrightness: 0.1), 0.3);
+    expect(image.shownDim(light: true), 0.3);
+    expect(
+      image.copyWith(dim: 0.1).shownDim(light: true, imageBrightness: 0.1),
+      0.1,
+    );
+    expect(
+      const ChatBackground().shownDim(light: true, imageBrightness: 0.1),
+      0.3,
+    );
   });
 
   test('only another picture starts with a dim of its own', () async {
@@ -122,14 +127,19 @@ void main() {
   Future<ByteData> render(
     WidgetTester tester,
     ChatBackground background,
-    Color base,
-  ) async {
+    Color base, {
+    bool light = true,
+  }) async {
     await tester.pumpWidget(
       ProviderScope(
         child: MaterialApp(
           home: RepaintBoundary(
             key: shot,
-            child: ChatBackdropView(background: background, base: base),
+            child: ChatBackdropView(
+              background: background,
+              base: base,
+              light: light,
+            ),
           ),
         ),
       ),
@@ -199,9 +209,13 @@ void main() {
     });
   }
 
-  test('a theme in the middle tones counts as light', () {
-    expect(isLightBackdrop(const Color(0xFFB4B4B4)), isTrue);
-    expect(isLightBackdrop(const Color(0xFF3A3A40)), isFalse);
+  test('text decides what a theme in the middle tones gets', () {
+    AppPalette palette(Color text) => AppPalettes.day.applyOverrides({
+      ColorSlot.timelineBackground: 0xFF7F9FC8,
+      ColorSlot.textPrimary: text.toARGB32(),
+    });
+    expect(palette(const Color(0xFF101010)).hasDarkText, isTrue);
+    expect(palette(const Color(0xFFFFFFFF)).hasDarkText, isFalse);
   });
 
   testWidgets('a see-through theme colour leaves no hole', (tester) async {
@@ -244,6 +258,7 @@ void main() {
       tester,
       background,
       AppPalettes.dark.timelineBackground,
+      light: false,
     );
     expect(dark.getUint8(0), 0);
   });

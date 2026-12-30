@@ -1340,6 +1340,7 @@ class _LivePreview extends ConsumerWidget {
                     child: ChatBackdropView(
                       background: backdrop,
                       base: colors.timelineBackground,
+                      light: colors.hasDarkText,
                     ),
                   ),
                   ...scene,
