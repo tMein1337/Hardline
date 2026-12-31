@@ -311,6 +311,27 @@ void main() {
     expect(sent(), isEmpty);
   });
 
+  test('shows a message written while the room is missing', () async {
+    room(encrypted: false);
+    final chat = TimelineController(client: client, roomId: _roomId);
+    addTearDown(chat.dispose);
+    await ignore();
+    final sending = chat.send('hi');
+    final command = chat.send('/op $_alice 50');
+    await pumpEventQueue();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(client.getRoomById(_roomId)?.lastEvent?.body, 'hi');
+    expect(sent(), isEmpty);
+    expect(
+      FakeMatrixApi.calledEndpoints.keys.where((e) => e.contains('/state/')),
+      isEmpty,
+    );
+    await sync(encrypted: false);
+    await sending;
+    await command;
+    expect(sent(), hasLength(1));
+  });
+
   test('takes out a room that was left while it was missing', () async {
     room(encrypted: true);
     await ignore();

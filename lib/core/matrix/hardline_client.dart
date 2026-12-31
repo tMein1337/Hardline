@@ -530,7 +530,7 @@ class HardlineClient extends Client {
       return super.sendMessage(roomId, eventType, txnId, body);
     }
     // The SDK leaves it in the clear if it no longer finds the room.
-    if (await _bringBack(roomId) || _mayTryAgain) throw const RoomNotKnownYet();
+    if (await bringBack(roomId) || _mayTryAgain) throw const RoomNotKnownYet();
     if (!mayGoInTheClear(roomId)) throw PlainSendRefused();
     return super.sendMessage(roomId, eventType, txnId, withoutQuote(body));
   }
@@ -558,6 +558,9 @@ class HardlineClient extends Client {
 
   bool _signedOut = false;
 
+  /// Whether [clear] is running.
+  bool _clearing = false;
+
   /// How often [clearCache] ran, and how often it had when everybody's devices
   /// were last looked up with the rooms there.
   int _drops = 0;
@@ -575,6 +578,7 @@ class HardlineClient extends Client {
   /// Drops all rooms and loads everything anew, as ignoring somebody does.
   @override
   Future<void> clearCache() async {
+    if (_clearing || !isLogged()) return;
     final ended = _ended;
     // A sync that is still being read may tell of an encryption.
     await abortSync();
@@ -598,17 +602,20 @@ class HardlineClient extends Client {
     }
     _drops++;
     // What is on its way now is of this session.
-    if (isLogged()) _signedOut = false;
+    _signedOut = false;
     await super.clearCache();
-    // Waited for before a message is encrypted: it may go out before that sync.
-    if (ended == _ended) userDeviceKeysLoading = updateUserDeviceKeys();
+    // Waited for before a new session to encrypt with is made: a message may go
+    // out before that sync.
+    if (ended == _ended) firstSyncReceived = updateUserDeviceKeys();
   }
 
   bool _isMissing(String roomId) => !rooms.any((room) => room.id == roomId);
 
-  /// Adds the room if [clearCache] dropped it and it was encrypted.
-  Future<bool> _bringBack(String roomId) async {
-    if (knowsRooms(this) || !_isMissing(roomId) || _dropped[roomId] == null) {
+  /// Adds the room if [clearCache] dropped it, encrypted if it was.
+  Future<bool> bringBack(String roomId) async {
+    if (knowsRooms(this) ||
+        !_isMissing(roomId) ||
+        !_dropped.containsKey(roomId)) {
       return false;
     }
     await database.transaction(
@@ -702,7 +709,7 @@ class HardlineClient extends Client {
 
   @override
   Future<void> clear() async {
-    _signedOut = true;
+    _signedOut = _clearing = true;
     _ended++;
     _dropped.clear();
     _broughtBack.clear();
@@ -710,6 +717,7 @@ class HardlineClient extends Client {
       // Ends the encryption as well.
       await super.clear();
     } finally {
+      _clearing = false;
       _late = null;
       _publishLater = false;
       _devicesReloaded = false;
