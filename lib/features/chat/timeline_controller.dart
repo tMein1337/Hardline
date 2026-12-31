@@ -108,10 +108,9 @@ class TimelineController extends ChangeNotifier {
       while (!isOver()) {
         final membership = client.getRoomById(roomId)?.membership;
         if (left || membership != null && membership != Membership.join) break;
-        // Until that sync is through, a message on its way can bring the room
-        // back bare, without it being known to be encrypted.
-        final known = client.prevBatch != null;
-        if (membership != null && known && !isHeldBack()) return true;
+        if (membership != null && knowsRooms(client) && !isHeldBack()) {
+          return true;
+        }
         await Future<void>.delayed(const Duration(seconds: 1));
       }
     } finally {
@@ -1932,10 +1931,10 @@ class TimelineController extends ChangeNotifier {
     Event? inReplyTo,
     String? threadRootId,
   }) => Transfers.instance.sending(() async {
-    final room = client.getRoomById(roomId);
-    if (room == null) return;
     inReplyTo = await _readable(inReplyTo);
     _showSent(threadRootId);
+    if (!await untilWritable()) return;
+    final room = client.getRoomById(roomId)!;
     final file = MatrixAudioFile(
       bytes: draft.bytes,
       name: 'Voice message.ogg',

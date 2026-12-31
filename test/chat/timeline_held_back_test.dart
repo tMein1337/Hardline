@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/features/chat/timeline_controller.dart';
+import 'package:hardline/features/chat/voice_messages/voice_recording.dart';
 import 'package:matrix/matrix.dart';
 
 import '../support/fake_matrix.dart';
@@ -123,6 +124,27 @@ void main() {
     room.membership = Membership.leave;
     await other.sendFiles([MatrixFile(bytes: Uint8List(1), name: 'f.txt')]);
     expect(room.sent, ['a.txt', 'b.txt']);
+  });
+
+  test('sends no voice message to a room not known yet', () async {
+    // As right after ignoring somebody.
+    final client = FakeMatrixClient()..prevBatch = null;
+    final bare = _Room(id: roomId, client: client, onSend: () {});
+    client.rooms.add(bare);
+    final controller = TimelineController(client: client, roomId: roomId);
+    addTearDown(controller.dispose);
+    final done = controller.sendVoiceMessage(
+      VoiceDraft(
+        bytes: Uint8List(1),
+        duration: const Duration(seconds: 1),
+        waveform: const [],
+      ),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(bare.sent, isEmpty);
+    client.prevBatch = 's9';
+    await done;
+    expect(bare.sent, ['Voice message.ogg']);
   });
 }
 

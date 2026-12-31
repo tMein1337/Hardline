@@ -501,6 +501,9 @@ class HardlineClient extends Client {
     if (!_wouldBePlain(roomId, eventType, body)) {
       return super.sendMessage(roomId, eventType, txnId, body);
     }
+    if (_emptied && isLogged() && !knowsRooms(this)) {
+      throw const RoomNotKnownYet();
+    }
     if (!mayGoInTheClear(roomId)) throw PlainSendRefused();
     return super.sendMessage(roomId, eventType, txnId, withoutQuote(body));
   }
@@ -515,15 +518,27 @@ class HardlineClient extends Client {
 
   bool _wouldBePlain(String roomId, String type, Map<String, Object?> body) {
     if (type == EventTypes.Encrypted || _endsCall.contains(type)) return false;
-    // Unknown while a sign-in is under way, when an old send may still try.
-    if (!(getRoomById(roomId)?.encrypted ?? !encryptionEnabled)) return false;
+    // Missing while a sign-in is under way, when an old send may still try.
+    if (!(getRoomById(roomId)?.mayBeEncrypted ?? true)) return false;
     // The SDK never encrypts what is only a relation, such as a reaction.
     final onlyRelation = body.length == 1 && body.containsKey('m.relates_to');
     return !(encryptionEnabled && onlyRelation);
   }
 
+  /// Whether [clearCache] ran in this session. A send from before may wait for
+  /// the rooms then. It may not wait for those of another account.
+  bool _emptied = false;
+
+  /// Ignoring somebody does this as well.
+  @override
+  Future<void> clearCache() {
+    _emptied = true;
+    return super.clearCache();
+  }
+
   @override
   Future<void> clear() async {
+    _emptied = false;
     try {
       // Ends the encryption as well.
       await super.clear();

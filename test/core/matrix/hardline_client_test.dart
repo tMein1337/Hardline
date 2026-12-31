@@ -84,6 +84,62 @@ void main() {
     return room;
   }
 
+  /// Ignores somebody, which empties the list of rooms. The next sync is held
+  /// back: it runs once the returned function is called, and tells of the room.
+  Future<Future<void> Function()> ignore({required bool encrypted}) async {
+    room(encrypted: encrypted);
+    await client.ignoreUser(_alice, leaveRooms: false);
+    await client.abortSync();
+    expect(client.rooms, isEmpty);
+    expect(client.prevBatch, isNull);
+    return () async {
+      final api = FakeMatrixApi.currentApi!.api['GET']!;
+      const path = '/client/v3/sync?filter=1234&timeout=0';
+      final before = api[path]!;
+      api[path] = (_) => {
+        'next_batch': 'again',
+        'rooms': {
+          'join': {
+            _roomId: {
+              'state': {
+                'events': [
+                  if (encrypted)
+                    {
+                      'type': EventTypes.Encryption,
+                      'content': {'algorithm': AlgorithmTypes.megolmV1AesSha2},
+                      'sender': _alice,
+                      'state_key': '',
+                      'event_id': r'$encryption',
+                      'origin_server_ts': 1,
+                    },
+                ],
+              },
+            },
+          },
+        },
+      };
+      try {
+        await client.oneShotSync(timeout: Duration.zero);
+        await client.abortSync();
+      } finally {
+        api[path] = before;
+      }
+      expect(client.prevBatch, isNotNull);
+      expect(client.getRoomById(_roomId)?.encrypted, encrypted);
+    };
+  }
+
+  /// The room as a message on its way brings it back.
+  Future<Room> bareRoom() async {
+    await client.handleSync(
+      SyncUpdate(
+        nextBatch: '',
+        rooms: RoomsUpdate(join: {_roomId: JoinedRoomUpdate()}),
+      ),
+    );
+    return client.getRoomById(_roomId)!;
+  }
+
   List<String> sent() => [
     for (final endpoint in FakeMatrixApi.calledEndpoints.keys)
       if (endpoint.contains('/send/')) endpoint,
@@ -186,6 +242,51 @@ void main() {
   test('does not start the encryption without the library', () async {
     expect(await client.startEncryption(), isFalse);
     expect(client.encryptionEnabled, isFalse);
+  });
+
+  test('waits with a message until the rooms are there again', () async {
+    final sync = await ignore(encrypted: false);
+    final sending = (await bareRoom()).sendTextEvent('hi', txid: 'open');
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    expect(sent(), isEmpty);
+    await sync();
+    expect(await sending, isNotNull);
+    expect(sent().single, contains('/send/m.room.message/open'));
+  });
+
+  test('refuses it if the room turns out to be encrypted', () async {
+    final sync = await ignore(encrypted: true);
+    final sending = expectLater(
+      (await bareRoom()).sendTextEvent('secret'),
+      throwsA(isA<PlainSendRefused>()),
+    );
+    await sync();
+    await sending;
+    expect(sent(), isEmpty);
+  });
+
+  test('uploads no file while the rooms are missing', () async {
+    await ignore(encrypted: true);
+    final bare = await bareRoom();
+    final file = MatrixFile(bytes: utf8.encode('secret'), name: 'secret.txt');
+    await expectLater(
+      sendingFiles(bare, () => bare.sendFileEvent(file)),
+      throwsA(isA<PlainSendRefused>()),
+    );
+    expect(
+      FakeMatrixApi.calledEndpoints.keys.where((e) => e.contains('/upload')),
+      isEmpty,
+    );
+  });
+
+  test('does not wait for the rooms of another account', () async {
+    await ignore(encrypted: true);
+    Future<void> send() =>
+        client.sendMessage(_roomId, EventTypes.Message, 'txn', {});
+    await expectLater(send(), throwsA(isA<RoomNotKnownYet>()));
+    await client.clear();
+    await expectLater(send(), throwsA(isA<PlainSendRefused>()));
+    expect(sent(), isEmpty);
   });
 
   test(
@@ -406,6 +507,37 @@ void main() {
       expect(await left(), isEmpty);
       final uploads = FakeMatrixApi.calledEndpoints['/client/v3/keys/upload']!;
       expect(uploads.any((body) => '$body'.contains('device_keys')), isTrue);
+    },
+  );
+
+  test(
+    'encrypts what was sent while the rooms were missing',
+    skip: libraryPath == null,
+    () async {
+      // Loaded by an earlier test.
+      expect(client.encryptionEnabled, isTrue);
+      final before = room(encrypted: true);
+      final sync = await ignore(encrypted: true);
+      // The SDK leaves this one in the clear: it no longer finds the room.
+      final old = before.sendEvent(
+        {'msgtype': 'm.text', 'body': 'secret'},
+        txid: 'old',
+        displayPendingEvent: false,
+      );
+      await pumpEventQueue();
+      expect(client.rooms, isEmpty);
+      final bare = await bareRoom();
+      expect(bare.encrypted, isFalse);
+      final sending = bare.sendTextEvent('secret', txid: 'bare');
+      await Future<void>.delayed(const Duration(milliseconds: 1200));
+      expect(sent(), isEmpty);
+      await sync();
+      expect(await old, isNotNull);
+      expect(await sending, isNotNull);
+      expect(sent(), hasLength(2));
+      for (final endpoint in sent()) {
+        expect(endpoint, contains('/send/m.room.encrypted/'));
+      }
     },
   );
 }
