@@ -1264,6 +1264,57 @@ void main() {
         expect(text(tester), 'hey :smile');
       });
 
+      for (final editing in [false, true]) {
+        testWidgets('a name brought back stays one when it was not sent'
+            '${editing ? ' and an edit has begun' : ''}', (tester) async {
+          _Sink.holdBackAfterPoll = true;
+          final gate = _Sink.pollGate = Completer<void>();
+          addTearDown(() {
+            _Sink.holdBackAfterPoll = false;
+            _Sink.pollGate = null;
+          });
+          await pump(tester);
+          await type(tester, 'hey :smile');
+          await type(tester, 'hey :smile:');
+          await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+          await tester.pump();
+          container
+              .read(pollDraftsProvider.notifier)
+              .set(
+                _room,
+                const PollDraft(question: 'Day?', options: ['Fri', 'Sat']),
+              );
+          await tester.pump();
+          await tester.tap(find.byKey(const Key('composer_send')));
+          await tester.pump();
+          final targets = container.read(composerTargetsProvider.notifier);
+          if (editing) {
+            targets.edit(
+              Event(
+                type: EventTypes.Message,
+                content: {'msgtype': 'm.text', 'body': 'Old'},
+                eventId: r'$1',
+                senderId: client.me,
+                originServerTs: DateTime(2026),
+                room: client.getRoomById(_room)!,
+              ),
+              text: 'Old',
+            );
+            await tester.pump();
+          }
+          gate.complete();
+          await tester.pump();
+          await tester.pump();
+          if (editing) {
+            expect(text(tester), 'Old');
+            targets.clear(_room);
+            await tester.pump();
+          }
+          expect(text(tester), 'hey :smile:');
+          expect(container.read(keptEmojiNamesProvider)[_room], {':smile:'});
+        });
+      }
+
       testWidgets('Ctrl+Backspace deletes the emoji', (tester) async {
         await pump(tester);
         await type(tester, 'hey :smile');

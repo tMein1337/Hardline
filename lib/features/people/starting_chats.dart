@@ -1452,7 +1452,9 @@ class StartingChats extends Notifier<List<StartingChat>> {
   /// Never fails: the chat can be used without, and it is tried again.
   Future<void> _mark(_Session session, String userId, String roomId) async {
     final client = session.client;
-    // Not while it may turn out to be a group: done once that is known.
+    // Not while it may turn out to be a group: done once that is known. Which
+    // it may be since the last sync was looked at.
+    _judge(client);
     if (_isJoinedGroup(client, roomId) ||
         _invites.containsKey(roomId) && !_isCounted(client, roomId)) {
       return;

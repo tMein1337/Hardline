@@ -2204,6 +2204,26 @@ void main() {
     }
   });
 
+  testWidgets('files no group as their chat before a sync tells of it', (
+    tester,
+  ) async {
+    const group = '!group:example.org';
+    client.refuse['join'] = MatrixException.fromJson({'errcode': 'M_UNKNOWN'});
+    await pump(tester);
+    invited(group);
+    await message(tester);
+    await step(tester);
+    // The sync has brought it, but is not through with the other rooms.
+    joined(group, people: 5);
+    await tester.tap(find.byKey(const Key('starting_chat_retry')));
+    await step(tester);
+    client.synced();
+    await step(tester);
+    await tester.pump(const Duration(seconds: 6));
+    expect(client.directChats[_sofia], [_made]);
+    expect(container.read(selectedRoomIdProvider), _made);
+  });
+
   testWidgets('holds a group back that is counted as it is joined', (
     tester,
   ) async {

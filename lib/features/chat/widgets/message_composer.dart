@@ -481,8 +481,13 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   }
 
   /// Puts [text] below what is being written, or was before an edit. With a
-  /// [cursor] in it, typing goes on there.
-  void _addUnsent(String text, TextSelection? cursor) {
+  /// [cursor] in it, typing goes on there. The emoji names in [keptNames] stay
+  /// text.
+  void _addUnsent(
+    String text,
+    TextSelection? cursor, {
+    Set<String> keptNames = const {},
+  }) {
     if (cursor != null && !_editing) _focus.requestFocus();
     if (cursor != null && _editing) {
       // Typing on in an edit would change the old message, and the focus falls
@@ -495,8 +500,10 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     String below(String before) => before.isEmpty ? text : '$before\n$text';
     if (_editing) {
       final draft = _stashedDraft = below(_stashedDraft ?? '');
+      _stashedNames = {..._stashedNames, ...keptNames};
       // This composer may go before the edit ends.
       ref.read(messageDraftsProvider.notifier).set(_scope, draft);
+      ref.read(keptEmojiNamesProvider)[_scope] = {..._stashedNames};
       return;
     }
     final before = _controller.value;
@@ -511,6 +518,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
             )
           : before.selection,
     );
+    _shortcodes.kept = {..._shortcodes.kept, ...keptNames};
     _onChanged(after, handedOver: true);
   }
 
@@ -619,6 +627,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     if (poll != null && !poll.isComplete) return;
 
     final finished = _shortcodes.finish(text);
+    final keptNames = {..._shortcodes.kept};
     // Cleared first so the field feels instant; the local echo appears in the
     // timeline before the request completes anyway.
     _controller.clear();
@@ -637,6 +646,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
       final candidates = ref.read(mentionCandidatesProvider(widget.roomId));
       final drafts = ref.read(attachmentDraftsProvider.notifier);
       final texts = ref.read(messageDraftsProvider.notifier);
+      final names = ref.read(keptEmojiNamesProvider);
       final targets = ref.read(composerTargetsProvider.notifier);
       final composers = ref.read(liveComposersProvider);
       final insert = ref.read(composerInsertProvider.notifier);
@@ -664,15 +674,20 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
           if (text.trim().isEmpty && attachments.isEmpty) return;
           drafts.putBack(scope, attachments);
           if (mounted) {
-            _addUnsent(text, null);
+            _addUnsent(text, null, keptNames: keptNames);
             _heldBack();
           } else if (text.isNotEmpty) {
             if (composers.all.any((c) => c.scope == scope && !c.closing)) {
               // Which does not follow the draft if those are not kept.
-              insert.insert(scope, text, unsent: true);
+              insert.insert(scope, text, unsent: true, keptNames: keptNames);
             } else {
               final since = texts.forRoom(scope);
               texts.set(scope, since.isEmpty ? text : '$since\n$text');
+              names.update(
+                scope,
+                (kept) => {...kept, ...keptNames},
+                ifAbsent: () => keptNames,
+              );
             }
           }
           if (!controller.isOver()) {
@@ -1296,7 +1311,9 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     ref.listen(composerFocusProvider, (_, _) => unawaited(_focusIfAsked()));
     ref.listen<ComposerInsertion?>(composerInsertProvider, (_, next) {
       if (next == null || next.roomId != _scope) return;
-      next.unsent ? _addUnsent(next.text, next.cursor) : _insert(next.text);
+      next.unsent
+          ? _addUnsent(next.text, next.cursor, keptNames: next.keptNames)
+          : _insert(next.text);
     });
 
     return UnsavedInput(

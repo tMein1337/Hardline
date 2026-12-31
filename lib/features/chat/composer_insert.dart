@@ -15,6 +15,7 @@ class ComposerInsertion {
     required this.serial,
     this.unsent = false,
     this.cursor,
+    this.keptNames = const {},
   });
 
   final String roomId;
@@ -27,6 +28,9 @@ class ComposerInsertion {
   /// Where the cursor was in an [unsent] text that was being typed, which then
   /// goes on here; null leaves cursor and focus alone.
   final TextSelection? cursor;
+
+  /// The emoji names in an [unsent] text that are to stay text.
+  final Set<String> keptNames;
 
   /// Distinguishes two identical requests in a row.
   final int serial;
@@ -43,12 +47,14 @@ class ComposerInsert extends Notifier<ComposerInsertion?> {
     String text, {
     bool unsent = false,
     TextSelection? cursor,
+    Set<String> keptNames = const {},
   }) => state = ComposerInsertion(
     roomId: roomId,
     text: text,
     serial: (state?.serial ?? 0) + 1,
     unsent: unsent,
     cursor: cursor,
+    keptNames: keptNames,
   );
 }
 
