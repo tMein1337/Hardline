@@ -10,6 +10,7 @@ import 'package:matrix/matrix.dart';
 
 import '../../l10n/matrix_localizations.dart';
 
+import '../../core/matrix/hardline_client.dart';
 import '../../core/matrix/own_receipts.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/util/snapshot_list.dart';
@@ -132,6 +133,7 @@ class MessageActivityLog extends Notifier<ActivityLogState> {
   Timer? _debounce;
   DateTime _lastEmit = DateTime.fromMillisecondsSinceEpoch(0);
   bool _backfilling = false;
+  bool _backfillAgain = false;
   bool _disposed = false;
 
   @override
@@ -146,6 +148,17 @@ class MessageActivityLog extends Notifier<ActivityLogState> {
 
     _seedFromLastEvents(client);
     _subscription = client.onTimelineEvent.stream.listen(_onEvent);
+    if (client case final HardlineClient client) {
+      final started = client.onEncryptionStarted.listen((_) {
+        _seedFromLastEvents(client);
+        _schedule();
+        // The one at the start could not read anything encrypted.
+        if (!prefs.backfillOnLaunch) return;
+        _backfillAgain = _backfilling;
+        unawaited(backfillNow());
+      });
+      ref.onDispose(started.cancel);
+    }
 
     ref.onDispose(() {
       _disposed = true;
@@ -243,6 +256,9 @@ class MessageActivityLog extends Notifier<ActivityLogState> {
     } finally {
       _backfilling = false;
     }
+    if (!_backfillAgain || _disposed) return;
+    _backfillAgain = false;
+    await backfillNow();
   }
 
   /// Fetches one room's slice, returning how many records it contributed.

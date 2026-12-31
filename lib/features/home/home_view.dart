@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../people/encryption_down.dart';
 import '../people/starting_chats.dart';
 import '../../core/matrix/group_chats.dart';
 import '../phone/phone_layout.dart';
@@ -1093,6 +1094,7 @@ class _ForYouRowState extends ConsumerState<_ForYouRow> {
 
   Future<void> _send() async {
     if (_sending || _reply.text.trim().isEmpty) return;
+    if (isEncryptionDown(context, _entry.roomId)) return;
     setState(() => _sending = true);
     final client = ref.read(clientProvider);
     final notifier = ref.read(forYouProvider.notifier);

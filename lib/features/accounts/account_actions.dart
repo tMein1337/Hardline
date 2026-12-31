@@ -162,7 +162,6 @@ class AccountActions extends Notifier<AccountActionState> {
   Future<PendingLogin> beginAddAccount() async {
     final storageKey = generateStorageKey();
     final client = await buildMatrixClient(
-      encryptionAvailable: ref.read(encryptionAvailableProvider),
       storageKey: storageKey,
       // A store created while this device is encrypted is created encrypted.
       // There is no moment where the new account's database exists in the clear
@@ -409,7 +408,6 @@ class AccountActions extends Notifier<AccountActionState> {
     final Client client;
     try {
       client = await buildMatrixClient(
-        encryptionAvailable: ref.read(encryptionAvailableProvider),
         storageKey: storageKey,
         storePassphrase: ref.read(devicePassphraseProvider),
       );
@@ -681,7 +679,6 @@ class AccountActions extends Notifier<AccountActionState> {
     );
     try {
       final client = await buildMatrixClient(
-        encryptionAvailable: ref.read(encryptionAvailableProvider),
         storageKey: storageKey,
         storePassphrase: ref.read(devicePassphraseProvider),
       );

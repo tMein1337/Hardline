@@ -13,6 +13,7 @@ import 'bootstrap/matrix_bootstrap.dart';
 import 'bootstrap/vodozemac_bootstrap.dart';
 import 'core/app_info.dart';
 import 'core/providers/injected_providers.dart';
+import 'core/providers/matrix_tick_provider.dart';
 import 'core/platform/browser.dart'
     if (dart.library.js_interop) 'core/platform/browser_web.dart';
 import 'core/platform/windows_exit.dart';
@@ -28,6 +29,7 @@ import 'features/accounts/active_client.dart';
 import 'features/accounts/browser_session.dart';
 import 'features/auth/unlock_screen.dart';
 import 'features/overlay/overlay_app.dart';
+import 'features/people/encryption_down.dart';
 import 'features/settings/device_encryption.dart';
 import 'features/settings/store_key_boot.dart';
 import 'features/settings/system/network_prefs.dart';
@@ -160,7 +162,6 @@ Future<void> main(List<String> args) async {
   final Client client;
   try {
     client = await buildMatrixClient(
-      encryptionAvailable: encryptionAvailable,
       storageKey: storageKey,
       storePassphrase: passphrase,
     );
@@ -207,7 +208,7 @@ Future<void> _runWeb(SharedPreferences prefs, bool encryptionAvailable) async {
   // Should that fail (storage full, say), the app starts all the same; the
   // next start tries again.
   try {
-    await clearLeftAccounts(prefs, encryptionAvailable: encryptionAvailable);
+    await clearLeftAccounts(prefs);
   } catch (error) {
     debugPrint('Clearing away closed tabs\' accounts failed: $error');
     await forgetTabAccount();
@@ -222,10 +223,7 @@ Future<void> _runWeb(SharedPreferences prefs, bool encryptionAvailable) async {
   final storageKey = (opened as _Claimed).storageKey;
   final Client client;
   try {
-    client = await buildMatrixClient(
-      encryptionAvailable: encryptionAvailable,
-      storageKey: storageKey,
-    );
+    client = await buildMatrixClient(storageKey: storageKey);
   } catch (e, s) {
     // A browser that keeps no site data (blocked, some private modes, full)
     // refuses IndexedDB; say so rather than leave a blank page.
@@ -348,7 +346,15 @@ Widget hardlineRoot({
   overrides: [
     bootClientProvider.overrideWithValue(boot),
     prefsProvider.overrideWithValue(prefs),
-    encryptionAvailableProvider.overrideWithValue(encryptionAvailable),
+    encryptionAvailableProvider.overrideWith((ref) {
+      if (encryptionAvailable) return true;
+      if (!ref.watch(encryptionLoadedLaterProvider)) return false;
+      // An account opened before that may still be without.
+      ref.watch(encryptionRetryProvider);
+      ref.watch(matrixTickProvider);
+      final client = ref.watch(clientProvider);
+      return !client.isLogged() || client.encryptionEnabled;
+    }),
     bootPassphraseProvider.overrideWithValue(passphrase),
     bootSystemKeyProvider.overrideWithValue(systemKey),
     windowAccountProvider.overrideWithValue(windowAccount),

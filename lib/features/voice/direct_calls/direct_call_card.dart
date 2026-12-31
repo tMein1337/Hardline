@@ -120,7 +120,7 @@ class _DirectCallCardState extends State<DirectCallCard> {
   /// [answer], unless the room is not known to be encrypted yet.
   Future<void> Function() _answering(Future<void> Function() answer) =>
       () async {
-        if (isHeldBack(context, call.room.id)) return;
+        if (isHeldBack(context, call.room.id, calling: true)) return;
         await answer();
       };
 

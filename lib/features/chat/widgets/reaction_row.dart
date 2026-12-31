@@ -9,6 +9,7 @@ import 'package:matrix/matrix.dart';
 
 import '../../../core/util/display_name.dart';
 import '../../../theme/theme_context.dart';
+import '../../people/starting_chats.dart';
 import '../../common/app_tooltip.dart';
 import '../../common/hoverable.dart';
 import '../reactions.dart';
@@ -30,6 +31,8 @@ Future<void> pickAndReact(
   // as the pointer leaves it, and its `ref` with it.
   final controller = ref.read(timelineControllerProvider(original.roomId!));
 
+  final host = Navigator.of(context, rootNavigator: true).context;
+  if (isHeldBack(host, original.roomId!)) return;
   final key = await showReactionPicker(context, anchor: anchor);
   if (key == null) return;
   await controller.react(original, key);
@@ -65,8 +68,14 @@ class ReactionRow extends ConsumerWidget {
               key: ValueKey('reaction_${reaction.key}'),
               reaction: reaction,
               names: _names(reaction.senderIds),
-              onTap: () =>
-                  unawaited(controller.toggleReaction(original, reaction)),
+              onTap: () {
+                // Ours can be taken back all the same.
+                if (reaction.myEventId == null &&
+                    isHeldBack(context, original.roomId!)) {
+                  return;
+                }
+                unawaited(controller.toggleReaction(original, reaction));
+              },
             ),
           Builder(
             builder: (context) => _AddChip(

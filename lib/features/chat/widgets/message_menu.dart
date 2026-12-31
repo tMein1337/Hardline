@@ -12,6 +12,7 @@ import 'package:matrix/matrix.dart';
 import '../../../core/platform/browser_menu.dart'
     if (dart.library.js_interop) '../../../core/platform/browser_menu_web.dart';
 import '../../../l10n/l10n.dart';
+import '../../people/starting_chats.dart';
 import '../../common/context_card.dart';
 import '../../shell/chat_window_scope.dart';
 import '../composer_target.dart';
@@ -171,6 +172,7 @@ Future<void> showMessageMenu(
   final container = ProviderScope.containerOf(context, listen: false);
 
   Future<void> react() async {
+    if (isHeldBack(host, original.roomId!)) return;
     final controller = container.read(
       timelineControllerProvider(original.roomId!),
     );

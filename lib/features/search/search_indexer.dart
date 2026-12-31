@@ -9,6 +9,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../core/matrix/hardline_client.dart';
+import '../../core/matrix/key_backup.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/storage/hardline_store.dart';
 import 'search_index.dart';
@@ -149,6 +151,21 @@ class SearchIndexer extends Notifier<IndexerState> {
     _subscriptions
       ..add(client.onTimelineEvent.stream.listen(queue))
       ..add(client.onHistoryEvent.stream.listen(queue));
+    if (client case final HardlineClient client) {
+      _subscriptions.add(
+        client.onEncryptionStarted.listen((_) {
+          unawaited(_backfill(client, index, generation));
+          // Their keys may have been there all along.
+          for (final MapEntry(key: id, value: history) in _histories.entries) {
+            final room = client.getRoomById(id);
+            if (room == null) continue;
+            for (final session in history.waiting.keys.toList()) {
+              unawaited(_keyArrived(room, history, session, index, generation));
+            }
+          }
+        }),
+      );
+    }
     await _backfill(client, index, generation);
   }
 
@@ -167,7 +184,11 @@ class SearchIndexer extends Notifier<IndexerState> {
           room,
           limit: backfillPerRoom,
         );
-        await _apply(events, index, generation);
+        await _apply(
+          [for (final event in events) await _decryptStored(event)],
+          index,
+          generation,
+        );
       } catch (error) {
         // One room's history not loading is not a reason to skip the rest.
         debugPrint('search index: ${room.id}: $error');
@@ -477,6 +498,16 @@ class SearchIndexer extends Notifier<IndexerState> {
     if (encryption == null || event.type != EventTypes.Encrypted) return event;
     // Asks other devices for the key where it may, like the chat does.
     return encryption.decryptRoomEvent(event);
+  }
+
+  /// [event] decrypted, if it came while this app could not. Asks nobody for a
+  /// missing key: this runs over every room at each start.
+  Future<Event> _decryptStored(Event event) async {
+    final session = event.content.tryGet<String>('session_id');
+    if (session == null || !isUntried(event)) return event;
+    final key = await event.room.client.encryption?.keyManager
+        .loadInboundGroupSession(event.room.id, session);
+    return key == null ? event : _decrypt(event);
   }
 
   void _listenForKeys(

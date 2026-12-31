@@ -19,6 +19,21 @@ bool isLocked(Event event) =>
     event.type == EventTypes.Encrypted &&
     event.content['can_request_session'] == true;
 
+/// Whether nobody has tried to decrypt [event] yet: it came while this app
+/// could not. The SDK leaves such a message alone when it reads the store.
+bool isUntried(Event event) =>
+    event.type == EventTypes.Encrypted &&
+    !event.redacted &&
+    event.content['can_request_session'] == null &&
+    event.content['msgtype'] != MessageTypes.BadEncrypted;
+
+/// [event] decrypted, if it [isUntried].
+Future<Event> readableEvent(Event event) async {
+  final encryption = event.room.client.encryption;
+  if (encryption == null || !isUntried(event)) return event;
+  return encryption.decryptRoomEvent(event);
+}
+
 /// The requests of one login: signing in again makes a new [KeyManager].
 final _requests = Expando<_Requests>();
 

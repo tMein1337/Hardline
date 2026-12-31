@@ -703,14 +703,12 @@ void main() {
     });
     client.synced();
     await step(tester);
-    expect(
-      find.text('Encryption is unavailable in this build.'),
-      findsOneWidget,
-    );
+    expect(find.byKey(const Key('encryption_down_card')), findsOneWidget);
+    expect(find.byKey(const Key('plain_chat_note')), findsNothing);
     expect(
       find.descendant(
         of: find.byType(EncryptionMark),
-        matching: find.byIcon(Icons.lock_open),
+        matching: find.byIcon(Icons.no_encryption),
       ),
       findsOneWidget,
     );

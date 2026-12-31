@@ -7,6 +7,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/matrix/group_chats.dart';
+import 'package:hardline/core/matrix/hardline_client.dart';
 import 'package:hardline/core/storage/hardline_store.dart';
 import 'package:hardline/core/storage/refiled_state.dart';
 import 'package:hardline/core/storage/store_cipher.dart';
@@ -274,6 +275,59 @@ void main() {
 
     store = await openAt(passphrase: 'locked from now');
     expect(await store.getFile(photo), bytes(2048));
+    await store.close();
+  });
+
+  test('a start without encryption keeps the account of the device', () async {
+    final store = await openAt();
+    Future<void> update(String device, String? account) => store.updateClient(
+      'https://fakeserver.notexisting',
+      'token',
+      null,
+      null,
+      '@me:example.org',
+      device,
+      null,
+      null,
+      account,
+      null,
+    );
+    Future<Object?> account() async =>
+        (await store.getClient('test_client'))?['olm_account'];
+
+    await store.insertClient(
+      'test_client',
+      'https://fakeserver.notexisting',
+      'token',
+      null,
+      null,
+      '@me:example.org',
+      'DEVICE',
+      null,
+      null,
+      'pickled',
+      null,
+    );
+    await update('DEVICE', null);
+    expect(await account(), 'pickled');
+    await update('DEVICE', 'newer');
+    expect(await account(), 'newer');
+
+    // What a start really does: the library is not there in this test.
+    final client = HardlineClient(
+      'test_client',
+      database: store,
+      httpClient: FakeMatrixApi(),
+    );
+    await client.init(waitForFirstSync: false);
+    await client.abortSync();
+    expect(client.isLogged(), isTrue);
+    expect(await account(), 'newer');
+
+    // Another device must not get the keys of this one.
+    await update('OTHER', null);
+    expect(await account(), isNull);
+    await client.dispose(closeDatabase: false);
     await store.close();
   });
 

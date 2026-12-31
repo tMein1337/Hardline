@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:matrix/matrix.dart';
 
 import '../matrix/media_cache.dart';
+import 'keeps_olm_account.dart';
 import 'nested_transactions.dart';
 import 'refiled_state.dart';
 
@@ -13,7 +14,7 @@ import 'refiled_state.dart';
 /// transactions made safe (see [JoinsNestedTransactions]), and the account's
 /// [media] beside it, emptied whenever the store is.
 class BrowserStore extends MatrixSdkDatabase
-    with JoinsNestedTransactions, RefilesState {
+    with JoinsNestedTransactions, RefilesState, KeepsOlmAccount {
   BrowserStore._(super.name, {required this.media, super.maxFileSize})
     : super.buildWithoutOpen();
 

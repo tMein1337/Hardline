@@ -9,6 +9,7 @@ import 'package:matrix/matrix.dart' show Event;
 
 import '../people/starting_chats.dart';
 import '../rooms/widgets/room_avatar.dart';
+import '../../core/matrix/key_backup.dart';
 import '../../core/matrix/room_buckets.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/util/display_name.dart';
@@ -163,6 +164,7 @@ class _MessagePreviewState extends ConsumerState<_MessagePreview> {
     try {
       final room = ref.read(clientProvider).getRoomById(roomId);
       event = await room?.getEventById(_message.eventId);
+      if (event != null) event = await readableEvent(event);
     } catch (error) {
       debugPrint('search: could not fetch ${_message.eventId}: $error');
     }

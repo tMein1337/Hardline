@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../../core/matrix/key_backup.dart';
 import '../../../core/util/display_name.dart';
 import '../message_grouping.dart';
 import '../../../l10n/l10n.dart';
@@ -96,6 +97,15 @@ Future<List<ExportedEvent>> collectForExport(
       await timeline.requestHistory(historyCount: 250);
       onProgress?.call(timeline.events.length);
       if (timeline.events.length == before) break;
+    }
+    // The SDK leaves these alone when it reads the store.
+    for (final event in timeline.events.where(isUntried).toList()) {
+      final readable = await readableEvent(event);
+      // Messages may have come meanwhile.
+      final index = timeline.events.indexOf(event);
+      if (index < 0) continue;
+      timeline.events[index] = readable;
+      timeline.addAggregatedEvent(readable);
     }
     final out = <ExportedEvent>[];
     for (final event in timeline.events.reversed) {

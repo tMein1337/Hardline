@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../../core/matrix/hardline_client.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../core/util/display_name.dart';
 import '../../../core/util/time_format.dart';
@@ -31,6 +32,12 @@ const _threadPage = 50;
 final threadRootsProvider = FutureProvider.autoDispose
     .family<List<Event>, String>((ref, roomId) async {
       final client = ref.watch(clientProvider);
+      if (client case final HardlineClient client) {
+        final started = client.onEncryptionStarted.listen(
+          (_) => ref.invalidateSelf(),
+        );
+        ref.onDispose(started.cancel);
+      }
       final room = client.getRoomById(roomId);
       if (room == null) return const [];
       final response = await client.getThreadRoots(

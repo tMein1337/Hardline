@@ -50,7 +50,8 @@ needs the one before it:
 2. Load preferences through a store that two Hardline windows can share
    (`core/storage/cross_process_prefs.dart`).
 3. Apply the proxy setting, before any HTTP client exists.
-4. Initialise vodozemac. Without it the client still works, but cannot decrypt.
+4. Initialise vodozemac. Without it the client still works, but cannot decrypt
+   (see [Without the encryption library](#without-the-encryption-library)).
 5. Pick the account and take its lock (`features/accounts/account_lock.dart`),
    since another window may have it open.
 6. Open the store: with the system key, or with a passphrase from the lock
@@ -373,6 +374,31 @@ the key backup on the homeserver.
   browser), or log out anyway. A session that signing in again replaces is
   backed up without asking. Closing a browser tab without "Stay logged in"
   backs up nothing more; its service worker cannot.
+
+## Without the encryption library
+
+When vodozemac does not load, the SDK would send into encrypted rooms in the
+clear. `HardlineClient` (`core/matrix/hardline_client.dart`) prevents that, and
+can start the encryption later.
+
+- **Every event passes `HardlineClient.sendMessage`,** which refuses what would
+  go out in the clear in an encrypted room. The end of a call is the exception.
+  Files are uploaded before that, so they go through `sendingFiles`
+  (`core/matrix/plain_sends.dart`), whose uploads are refused the same way.
+- **The interface asks first.** Every way to send or call has to ask
+  `isHeldBack` (`people/starting_chats.dart`), which also says why nothing went
+  out. Otherwise the message fails without a reason.
+- **"Send anyway" is for one new text message.** `sendInTheClear`
+  (`core/matrix/plain_sends.dart`) binds the consent to the room and the running
+  send. The quote in front of a reply is taken out: the answered message was
+  encrypted.
+- **"Try again" starts the encryption as a whole or not at all.** All device
+  lists are looked up first. What keeps encrypted events around listens to
+  `onEncryptionStarted`.
+- **The device keeps its account.** The SDK writes the session back without one
+  at such a start, which `KeepsOlmAccount` (`core/storage/`) prevents.
+- **Room keys that arrive in this state wait in memory** for "Try again". The
+  server sends them only once, so after a restart only the key backup has them.
 
 ## Calls
 

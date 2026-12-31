@@ -250,6 +250,26 @@ void main() {
       );
     }
 
+    testWidgets('forwards nothing that could not be encrypted', (tester) async {
+      client
+        ..canEncrypt = false
+        ..addRoom(_general, name: 'General')
+        ..state(_general, EventTypes.Encryption, {
+          'algorithm': AlgorithmTypes.megolmV1AesSha2,
+        });
+      await pumpBar(
+        tester,
+        message({'msgtype': MessageTypes.Text, 'body': 'secret'}),
+      );
+      await tester.tap(find.byKey(const Key('message_action_forward')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('forward_send_$_general')));
+      await tester.pump();
+      expect(client.sentMessages, isEmpty);
+      expect(find.byKey(const Key('forward_sent_$_general')), findsNothing);
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+    });
+
     testWidgets('forwards from the hover bar into the rooms picked', (
       tester,
     ) async {

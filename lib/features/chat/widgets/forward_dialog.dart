@@ -55,6 +55,7 @@ class _ForwardDialogState extends ConsumerState<ForwardDialog> {
   }
 
   Future<void> _send(Room room) async {
+    if (isHeldBack(context, room.id)) return;
     setState(() => _sent[room.id] = _SendState.sending);
     _SendState result;
     try {

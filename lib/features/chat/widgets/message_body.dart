@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../../core/matrix/plain_sends.dart';
 import '../../../core/matrix/transfers.dart';
 import '../../../core/util/display_name.dart';
 import '../../../theme/theme_context.dart';
@@ -333,7 +334,9 @@ class _FailedUploadState extends State<_FailedUpload> {
       // Reads the bytes back out of the SDK's cache and re-enters
       // sendFileEvent. Throws FileNoLongerInCacheException once the cache has
       // expired, which is a different message and leaves only Remove.
-      await Transfers.instance.sending(widget.event.sendAgain);
+      await Transfers.instance.sending(
+        () => sendingFiles(widget.event.room, widget.event.sendAgain),
+      );
     } catch (error) {
       debugPrint('Could not retry ${widget.event.eventId}: $error');
       if (mounted) setState(() => _error = describeAttachmentError(error));

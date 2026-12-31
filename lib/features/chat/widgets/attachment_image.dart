@@ -14,6 +14,7 @@ import '../../../theme/color_slots.dart';
 import '../attachments/attachment_kind.dart';
 import 'attachment_icons.dart';
 import '../viewer/attachment_viewer.dart';
+import '../../people/encryption_down.dart';
 import '../../common/bounded_image.dart';
 import '../../common/homeserver_image.dart';
 import '../../../core/matrix/media_limit.dart';
@@ -89,6 +90,13 @@ class _AttachmentImageState extends ConsumerState<AttachmentImage> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final size = _boxFor(widget.event, max: _floatingMax);
+    // It could not be decrypted before.
+    ref.listen(encryptionDownProvider(widget.event.room.id), (_, down) {
+      if (down) return;
+      setState(() {
+        _image = _resolve();
+      });
+    });
 
     // Not clickable while it is still uploading: there is nothing on the
     // server to fetch at full size yet, and the viewer would open onto its own

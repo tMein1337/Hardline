@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'keeps_olm_account.dart';
 import 'nested_transactions.dart';
 import 'refiled_state.dart';
 
@@ -34,7 +35,8 @@ import 'refiled_state.dart';
 /// here is declared on `DatabaseApi`, which is the type the SDK calls through.
 ///
 /// Nested transactions join the outer one, see [JoinsNestedTransactions].
-class HardlineStore extends MatrixSdkDatabase with JoinsNestedTransactions {
+class HardlineStore extends MatrixSdkDatabase
+    with JoinsNestedTransactions, KeepsOlmAccount {
   HardlineStore._(
     super.name, {
     required Database super.database,

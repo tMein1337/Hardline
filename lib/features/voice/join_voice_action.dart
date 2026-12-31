@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../people/encryption_down.dart';
 import '../people/starting_chats.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../theme/theme_context.dart';
@@ -41,6 +42,9 @@ Future<void> joinVoiceCall(
     await _explainForbidden(host);
     return;
   }
+
+  // Its media key could not reach anybody, nor theirs us.
+  if (isEncryptionDown(host, roomId, calling: true)) return;
 
   if (joinability == VoiceJoinability.needsEnabling) {
     bool live() => providers.read(joinableCallRunningProvider(roomId));

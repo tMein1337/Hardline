@@ -19,6 +19,7 @@ import '../common/notice.dart';
 import '../shell/chat_windows.dart';
 import '../shell/selection_providers.dart';
 import '../shell/split_view.dart';
+import 'encryption_down.dart';
 import 'plain_chat.dart';
 import 'starting_groups.dart';
 
@@ -1205,10 +1206,14 @@ final heldBackRoomsProvider = Provider<Set<String>>(
   },
 );
 
-/// Whether [roomId] is one of [heldBackRoomsProvider]. Says so as well.
-bool isHeldBack(BuildContext context, String roomId) {
+/// Whether nobody is to send or call in [roomId]: not yet, see
+/// [heldBackRoomsProvider], or because it could not be encrypted, see
+/// [isEncryptionDown]. Says so as well.
+bool isHeldBack(BuildContext context, String roomId, {bool calling = false}) {
   final providers = ProviderScope.containerOf(context, listen: false);
-  if (!providers.read(heldBackRoomsProvider).contains(roomId)) return false;
+  if (!providers.read(heldBackRoomsProvider).contains(roomId)) {
+    return isEncryptionDown(context, roomId, calling: calling);
+  }
   Notices.maybeOf(context)?.info(l10n.startingChat);
   return true;
 }

@@ -8,6 +8,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../core/matrix/hardline_client.dart';
+import '../../core/matrix/key_backup.dart';
 import '../../core/matrix/own_receipts.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/storage/account_values.dart';
@@ -247,6 +249,17 @@ class ForYouLog extends Notifier<ForYouState> {
     _syncSubscription = client.onSync.stream.listen(
       (_) => unawaited(_catchUpWithReceipts(client)),
     );
+    _locked.clear();
+    if (client case final HardlineClient client) {
+      final started = client.onEncryptionStarted.listen((_) async {
+        final events = _locked.toList();
+        _locked.clear();
+        for (final event in events) {
+          await _consider(client, await readableEvent(event));
+        }
+      });
+      ref.onDispose(started.cancel);
+    }
     ref.onDispose(() {
       _subscription?.cancel();
       _syncSubscription?.cancel();
@@ -256,6 +269,9 @@ class ForYouLog extends Notifier<ForYouState> {
   }
 
   StreamSubscription<SyncUpdate>? _syncSubscription;
+
+  /// What came in while the encryption was down, the newest of it.
+  final _locked = <Event>[];
 
   late ReadElsewhere _readElsewhere;
 
@@ -397,11 +413,22 @@ class ForYouLog extends Notifier<ForYouState> {
     final room = event.room;
     if (me == null) return;
     if (event.type == EventTypes.Redaction) {
-      if (event.redacts case final gone?) forget(gone);
+      if (event.redacts case final gone?) {
+        forget(gone);
+        _locked.removeWhere((locked) => locked.eventId == gone);
+      }
+      return;
+    }
+    if (client.encryption == null && isUntried(event)) {
+      _locked.add(event);
+      if (_locked.length > 500) _locked.removeAt(0);
       return;
     }
     try {
-      final found = await classifyForYou(event, me, room.getEventById);
+      final found = await classifyForYou(event, me, (id) async {
+        final original = await room.getEventById(id);
+        return original == null ? null : await readableEvent(original);
+      });
       // The lookup can outlast a switch to another account, whose list this
       // must not end up in.
       if (found == null || !_isCurrent(client)) return;
@@ -489,8 +516,10 @@ Future<bool> replyFromHome(
   final room = client.getRoomById(entry.roomId);
   if (room == null) return false;
   try {
-    final event = await room.getEventById(entry.eventId);
-    if (event == null) return false;
+    final found = await room.getEventById(entry.eventId);
+    if (found == null) return false;
+    // It is quoted, and the store may have it from before a late start.
+    final event = await readableEvent(found);
     final thread = event.relationshipType == RelationshipTypes.thread
         ? event.relationshipEventId
         : null;

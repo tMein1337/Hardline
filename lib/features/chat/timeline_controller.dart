@@ -9,7 +9,9 @@ import 'package:matrix/matrix.dart';
 // ignore: implementation_imports
 import 'package:matrix/src/models/timeline_chunk.dart';
 
+import '../../core/matrix/hardline_client.dart';
 import '../../core/matrix/key_backup.dart';
+import '../../core/matrix/plain_sends.dart';
 import '../../core/matrix/transfers.dart';
 
 import 'chat_prefs.dart';
@@ -117,6 +119,9 @@ class TimelineController extends ChangeNotifier {
   /// Fires when this session can open the key backup, e.g. after the recovery
   /// key was entered; see [_onSecretStored].
   StreamSubscription<String>? _secretSub;
+
+  /// Fires when a session opened without encryption has it after all.
+  StreamSubscription<void>? _encryptionSub;
 
   /// The backup was not reached: [_onSync] tries again after [_backupRetry],
   /// which grows with every failure.
@@ -290,9 +295,12 @@ class TimelineController extends ChangeNotifier {
         if (window != null) unawaited(_decryptIn(window, {sessionId}));
         unawaited(_decryptBeside(timeline, {sessionId}));
       });
-      _secretSub = client.encryption?.ssss.onSecretStored.stream.listen(
-        (_) => unawaited(_onSecretStored()),
-      );
+      _listenForSecrets();
+      if (client case final HardlineClient client) {
+        _encryptionSub = client.onEncryptionStarted.listen(
+          (_) => unawaited(_onEncryptionStarted()),
+        );
+      }
       await _unlock(timeline, timeline.events);
       if (_disposed) return;
       _rebuildItems();
@@ -584,7 +592,7 @@ class TimelineController extends ChangeNotifier {
     if (timeline == null) return Future.value();
     return _fetched.putIfAbsent(eventId, () async {
       try {
-        final event = await timeline.getEventById(eventId);
+        final event = await _readable(await timeline.getEventById(eventId));
         if (event == null || _disposed) return event;
         final shown = event.getDisplayEvent(timeline);
         _foundOriginals[eventId] = event;
@@ -597,6 +605,9 @@ class TimelineController extends ChangeNotifier {
       }
     });
   }
+
+  static Future<Event?> _readable(Event? event) async =>
+      event == null ? null : readableEvent(event);
 
   /// Lets a failed lookup in [cache] be tried again, but not at once.
   ///
@@ -648,7 +659,7 @@ class TimelineController extends ChangeNotifier {
     if (threadRoot(rootId) == null) {
       final root = await _rootRequests.putIfAbsent(rootId, () async {
         try {
-          return await timeline.getEventById(rootId);
+          return await _readable(await timeline.getEventById(rootId));
         } catch (error) {
           debugPrint('Could not fetch the thread root $rootId: $error');
           _forgetLater(_rootRequests, rootId, error);
@@ -1331,12 +1342,12 @@ class TimelineController extends ChangeNotifier {
   }
 
   /// Decrypts what [window] could not read before the keys of [sessions]
-  /// came.
-  Future<void> _decryptIn(Timeline window, Set<String> sessions) async {
-    if (sessions.isEmpty) return;
+  /// came, or everything if that is null.
+  Future<void> _decryptIn(Timeline window, Set<String>? sessions) async {
+    if (sessions != null && sessions.isEmpty) return;
     final changed = await _decryptEvents(
       window,
-      (event) => sessions.contains(event.content['session_id']),
+      (event) => sessions?.contains(event.content['session_id']) ?? true,
     );
     if (!changed || _disposed || !identical(window, _window)) return;
     _rebuildItems();
@@ -1350,14 +1361,15 @@ class TimelineController extends ChangeNotifier {
   }
 
   /// Decrypts what [live] holds beside its messages, such as the replies of a
-  /// thread, for the [sessions] whose key came. The SDK does the messages.
-  Future<void> _decryptBeside(Timeline live, Set<String> sessions) async {
-    if (sessions.isEmpty) return;
+  /// thread, for the [sessions] whose key came, or all of it if that is null.
+  /// The SDK does the messages.
+  Future<void> _decryptBeside(Timeline live, Set<String>? sessions) async {
+    if (sessions != null && sessions.isEmpty) return;
     final messages = {for (final event in live.events) event.eventId};
     final changed = await _decryptEvents(
       live,
       (event) =>
-          sessions.contains(event.content['session_id']) &&
+          (sessions?.contains(event.content['session_id']) ?? true) &&
           !messages.contains(event.eventId),
     );
     if (!changed || _disposed) return;
@@ -1370,9 +1382,10 @@ class TimelineController extends ChangeNotifier {
   /// from the store as they were when they arrived, even if their key has
   /// come since.
   Future<void> _unlock(Timeline live, Iterable<Event> events) async {
+    if (client.encryption == null) return;
     final locked = {
       for (final event in events)
-        if (isLocked(event)) event.eventId,
+        if (isLocked(event) || isUntried(event)) event.eventId,
     };
     if (locked.isEmpty) return;
     bool wanted(Event event) => locked.contains(event.eventId);
@@ -1413,6 +1426,40 @@ class TimelineController extends ChangeNotifier {
     }
     _backupWait = _firstBackupWait;
     await _askBackup();
+  }
+
+  void _listenForSecrets() {
+    unawaited(_secretSub?.cancel());
+    _secretSub = client.encryption?.ssss.onSecretStored.stream.listen(
+      (_) => unawaited(_onSecretStored()),
+    );
+  }
+
+  /// Reads what came while this app could not decrypt.
+  Future<void> _onEncryptionStarted() async {
+    _listenForSecrets();
+    // Looked up again when they are next shown, see [_readable].
+    _fetched.clear();
+    _rootRequests.clear();
+    for (final cache in [_found, _foundOriginals, _roots]) {
+      cache.removeWhere((_, event) => event.type == EventTypes.Encrypted);
+    }
+    for (final timeline in {?_live, ?_window}) {
+      if (identical(timeline, _live)) {
+        await _unlock(timeline, timeline.events);
+        // Not stored: the store would take them for the room's oldest.
+        await _decryptBeside(timeline, null);
+      } else {
+        await _decryptIn(timeline, null);
+      }
+      _requestKeys(_lockedIn(timeline));
+      if (_disposed) return;
+    }
+    for (final rootId in _openedThreads.toList()) {
+      if (threadRoot(rootId) == null) unawaited(loadThread(rootId));
+    }
+    _rebuildItems();
+    notifyListeners();
   }
 
   void _backupFailed() {
@@ -1475,7 +1522,9 @@ class TimelineController extends ChangeNotifier {
         updateType: EventUpdateType.history,
       );
       if (_disposed) return changed;
-      if (readable.type == EventTypes.Encrypted) continue;
+      // What was not tried before is replaced even so: it is locked now. Others
+      // hold the same event, so it is not to be changed itself.
+      if (readable.type == EventTypes.Encrypted && !isUntried(event)) continue;
       // Pages may have been added meanwhile.
       final index = window.events.indexWhere((e) => e.eventId == event.eventId);
       if (index >= 0) {
@@ -1527,6 +1576,7 @@ class TimelineController extends ChangeNotifier {
 
     final room = client.getRoomById(roomId);
     if (room == null) return;
+    inReplyTo = await _readable(inReplyTo);
     _showSent(threadRootId);
 
     try {
@@ -1769,6 +1819,7 @@ class TimelineController extends ChangeNotifier {
 
     final room = client.getRoomById(roomId);
     if (room == null) return;
+    inReplyTo = await _readable(inReplyTo);
     _showSent(threadRootId);
 
     final text = caption.trim();
@@ -1806,18 +1857,21 @@ class TimelineController extends ChangeNotifier {
       final answering = replyTo;
       if (!replyEach) replyTo = null;
       try {
-        await room.sendFileEvent(
-          file,
-          inReplyTo: answering,
-          threadRootEventId: threadRootId,
-          threadLastEventId: _threadLastEventId(threadRootId),
-          // sendFileEvent spreads extraContent last into the event content, so
-          // this overrides 'body' while 'filename' keeps the real file name —
-          // exactly the MSC2530 caption shape. Building the content by hand
-          // would mean reimplementing the encrypted-file block as well.
-          extraContent: text.isNotEmpty && files.length == 1
-              ? {'body': text}
-              : null,
+        await sendingFiles(
+          room,
+          () => room.sendFileEvent(
+            file,
+            inReplyTo: answering,
+            threadRootEventId: threadRootId,
+            threadLastEventId: _threadLastEventId(threadRootId),
+            // sendFileEvent spreads extraContent last into the event content, so
+            // this overrides 'body' while 'filename' keeps the real file name —
+            // exactly the MSC2530 caption shape. Building the content by hand
+            // would mean reimplementing the encrypted-file block as well.
+            extraContent: text.isNotEmpty && files.length == 1
+                ? {'body': text}
+                : null,
+          ),
         );
       } catch (error) {
         // The SDK has already flipped the local echo to EventStatus.error,
@@ -1838,6 +1892,7 @@ class TimelineController extends ChangeNotifier {
   }) => Transfers.instance.sending(() async {
     final room = client.getRoomById(roomId);
     if (room == null) return;
+    inReplyTo = await _readable(inReplyTo);
     _showSent(threadRootId);
     final file = MatrixAudioFile(
       bytes: draft.bytes,
@@ -1851,19 +1906,22 @@ class TimelineController extends ChangeNotifier {
       size: file.bytes.length,
     );
     try {
-      await room.sendFileEvent(
-        file,
-        inReplyTo: inReplyTo,
-        threadRootEventId: threadRootId,
-        threadLastEventId: _threadLastEventId(threadRootId),
-        extraContent: {
-          // Element's body; the file name stays "Voice message.ogg".
-          'body': 'Voice message',
-          ...voiceMessageContent(
-            duration: draft.duration,
-            waveform: draft.waveform,
-          ),
-        },
+      await sendingFiles(
+        room,
+        () => room.sendFileEvent(
+          file,
+          inReplyTo: inReplyTo,
+          threadRootEventId: threadRootId,
+          threadLastEventId: _threadLastEventId(threadRootId),
+          extraContent: {
+            // Element's body; the file name stays "Voice message.ogg".
+            'body': 'Voice message',
+            ...voiceMessageContent(
+              duration: draft.duration,
+              waveform: draft.waveform,
+            ),
+          },
+        ),
       );
     } catch (error) {
       // As for files: the local echo carries the error and the retry.
@@ -1881,6 +1939,7 @@ class TimelineController extends ChangeNotifier {
   }) async {
     final room = client.getRoomById(roomId);
     if (room == null) return;
+    inReplyTo = await _readable(inReplyTo);
     _showSent(threadRootId);
     try {
       await room.sendEvent(
@@ -1905,6 +1964,7 @@ class TimelineController extends ChangeNotifier {
   }) async {
     final room = client.getRoomById(roomId);
     if (room == null) return;
+    inReplyTo = await _readable(inReplyTo);
     _showSent(threadRootId);
     await room.sendEvent(
       content,
@@ -1927,6 +1987,7 @@ class TimelineController extends ChangeNotifier {
   }) async {
     final room = client.getRoomById(roomId);
     if (room == null || question.isEmpty || answers.length < 2) return;
+    inReplyTo = await _readable(inReplyTo);
     _showSent(threadRootId);
 
     final body = StringBuffer(question);
@@ -1965,6 +2026,7 @@ class TimelineController extends ChangeNotifier {
     _deletionSub?.cancel();
     _keySub?.cancel();
     _secretSub?.cancel();
+    _encryptionSub?.cancel();
     // The Timeline holds five live stream subscriptions. Leaking one set per
     // room switch means decryption keeps running for rooms that are closed.
     _closeWindow();

@@ -15,6 +15,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../core/matrix/hardline_client.dart';
 import '../core/matrix/media_cache.dart';
 import '../core/matrix/media_limit.dart';
 import '../core/matrix/transfers.dart';
@@ -105,7 +106,6 @@ Future<String> accountStorePath(String storageKey) async => kIsWeb
 /// none for a store that is encrypted throws it too, because an encrypted file
 /// read without a key is not a database.
 Future<Client> buildMatrixClient({
-  required bool encryptionAvailable,
   required String storageKey,
   String? storePassphrase,
 }) async {
@@ -152,11 +152,13 @@ Future<Client> buildMatrixClient({
   return _client(
     clientName,
     database: database,
-    nativeImplementations: encryptionAvailable
-        // Moves Olm/Megolm work off the UI thread. The isolate has its own copy
-        // of the Rust library state, hence the per-call init hook.
-        ? NativeImplementationsIsolate(compute, vodozemacInit: () => vod.init())
-        : NativeImplementations.dummy,
+    // Moves Olm/Megolm work off the UI thread. The isolate has its own copy of
+    // the Rust library state, hence the per-call init hook. Even while the
+    // library is missing here: it may load later (`retryEncryption`).
+    nativeImplementations: NativeImplementationsIsolate(
+      compute,
+      vodozemacInit: () => vod.init(),
+    ),
   );
 }
 
@@ -210,7 +212,7 @@ Client _client(
   required NativeImplementations nativeImplementations,
   http.Client? httpClient,
 }) {
-  return Client(
+  return HardlineClient(
     clientName,
     database: database,
     // Password, plus what a browser sign-in ends in. Without the last two,
