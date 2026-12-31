@@ -472,15 +472,15 @@ class HardlineClient extends Client {
   Future<void> updateUserDeviceKeys({Set<String>? additionalUsers}) async {
     if (encryption == null) return;
     if (_publishLater) await _finishPublishing();
-    final known = knowsRooms(this);
+    final (known, drops) = (knowsRooms(this), _drops);
     await super.updateUserDeviceKeys(
       // The SDK forgets whoever is in none of the rooms, or in one whose
       // members did not load, with which devices were verified or blocked.
-      additionalUsers: known && !_roomsDropped
+      additionalUsers: known && _lookedUpAfter == drops
           ? additionalUsers
           : {...?additionalUsers, ...userDeviceKeys.keys},
     );
-    if (known) _roomsDropped = false;
+    if (known) _lookedUpAfter = drops;
   }
 
   /// Files go up before the message that names them.
@@ -512,7 +512,7 @@ class HardlineClient extends Client {
       return super.sendMessage(roomId, eventType, txnId, body);
     }
     // The SDK leaves it in the clear if it no longer finds the room.
-    if (_bringBack(roomId) || _mayTryAgain) throw const RoomNotKnownYet();
+    if (await _bringBack(roomId) || _mayTryAgain) throw const RoomNotKnownYet();
     if (!mayGoInTheClear(roomId)) throw PlainSendRefused();
     return super.sendMessage(roomId, eventType, txnId, withoutQuote(body));
   }
@@ -540,12 +540,12 @@ class HardlineClient extends Client {
 
   bool _signedOut = false;
 
-  /// Whether [clearCache] ran, and nobody's devices were looked up since then
-  /// with the rooms there again.
-  bool _roomsDropped = false;
+  /// How often [clearCache] ran, and how often it had when everybody's devices
+  /// were last looked up with the rooms there.
+  int _drops = 0;
+  int _lookedUpAfter = 0;
 
-  /// How rooms were encrypted that may be dropped, by [clearCache] or by
-  /// leaving them.
+  /// How the rooms were encrypted that [clearCache] dropped.
   final _encryptions = <String, Map<String, Object?>>{};
 
   /// Drops all rooms and loads everything anew, as ignoring somebody does.
@@ -553,53 +553,96 @@ class HardlineClient extends Client {
   Future<void> clearCache() async {
     // A sync that is still being read may tell of an encryption.
     await abortSync();
-    rooms.forEach(_remember);
-    _roomsDropped = true;
+    for (final room in rooms) {
+      if (!room.encrypted) continue;
+      _encryptions[room.id] = room.getState(EventTypes.Encryption)!.content;
+    }
+    _drops++;
     // What is on its way now is of this session.
     if (isLogged()) _signedOut = false;
     await super.clearCache();
   }
 
-  void _remember(Room room) {
-    if (!room.encrypted) return;
-    _encryptions[room.id] = room.getState(EventTypes.Encryption)!.content;
-  }
+  bool _isMissing(String roomId) => !rooms.any((room) => room.id == roomId);
 
-  /// Adds the room if it is missing but was encrypted, with that known.
-  bool _bringBack(String roomId) {
-    final encryption = _encryptions[roomId];
-    if (encryption == null || getRoomById(roomId) != null) return false;
-    rooms.add(
-      Room(id: roomId, client: this)..setState(
-        StrippedStateEvent(
-          type: EventTypes.Encryption,
-          content: encryption,
-          senderId: '',
-          stateKey: '',
+  /// Adds the room if [clearCache] dropped it and it was encrypted.
+  Future<bool> _bringBack(String roomId) async {
+    if (knowsRooms(this) ||
+        !_isMissing(roomId) ||
+        !_encryptions.containsKey(roomId)) {
+      return false;
+    }
+    await database.transaction(
+      () => handleSync(
+        SyncUpdate(
+          nextBatch: '',
+          rooms: RoomsUpdate(join: {roomId: JoinedRoomUpdate()}),
         ),
       ),
     );
     return true;
   }
 
-  /// What the SDK adds itself, such as a message on its way. That brings back
-  /// a room which is missing.
+  /// What the SDK adds itself, such as a message on its way. It would add a
+  /// room that is missing with nothing known of it.
   @override
   Future<void> handleSync(SyncUpdate sync, {Direction? direction}) {
-    for (final id in [...?sync.rooms?.join?.keys]) {
-      if (getRoomById(id) case final room?) {
-        _remember(room);
-      } else {
-        _bringBack(id);
-      }
+    final join = sync.rooms?.join;
+    if (sync.nextBatch.isNotEmpty ||
+        direction != null ||
+        join == null ||
+        !join.keys.any(_isMissing)) {
+      return super.handleSync(sync, direction: direction);
     }
-    return super.handleSync(sync, direction: direction);
+    // A copy: the SDK uses the same one again.
+    return super.handleSync(
+      SyncUpdate(
+        nextBatch: '',
+        accountData: sync.accountData,
+        toDevice: sync.toDevice,
+        rooms: RoomsUpdate(
+          join: {
+            for (final MapEntry(key: id, value: update) in join.entries)
+              if (!_isMissing(id))
+                id: update
+              // Otherwise it was left.
+              else if (!knowsRooms(this))
+                id: _withEncryption(update, _encryptions[id]),
+          },
+          invite: sync.rooms?.invite,
+          leave: sync.rooms?.leave,
+        ),
+      ),
+    );
   }
+
+  JoinedRoomUpdate _withEncryption(
+    JoinedRoomUpdate update,
+    Map<String, Object?>? encryption,
+  ) => encryption == null
+      ? update
+      : JoinedRoomUpdate(
+          summary: update.summary,
+          state: [
+            ...?update.state,
+            MatrixEvent(
+              type: EventTypes.Encryption,
+              content: encryption,
+              senderId: userID!,
+              stateKey: '',
+              eventId: generateUniqueTransactionId(),
+              originServerTs: DateTime(1970),
+            ),
+          ],
+          timeline: update.timeline,
+          ephemeral: update.ephemeral,
+          accountData: update.accountData,
+          unreadNotifications: update.unreadNotifications,
+        );
 
   @override
   Future<void> clear() async {
     _signedOut = true;
-    _roomsDropped = false;
     _encryptions.clear();
     try {
       // Ends the encryption as well.

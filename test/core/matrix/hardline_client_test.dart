@@ -285,18 +285,29 @@ void main() {
     await ignore();
     expect((await bareRoom()).encrypted, isTrue);
     expect(sent(), isEmpty);
-    // Nor is it forgotten after a message comes back to a room that was left.
-    await sync(encrypted: true);
-    client.rooms.clear();
-    expect((await bareRoom()).encrypted, isTrue);
+    // Stored as well, for the next start.
+    final stored = await client.database.getSingleRoom(client, _roomId);
+    expect(stored?.encrypted, isTrue);
   });
 
-  test('brings a room back encrypted that was left meanwhile', () async {
+  test('does not bring back a room that was left', () async {
     final secret = room(encrypted: true);
-    // The first of two messages on their way.
-    await bareRoom();
-    client.rooms.remove(secret);
-    expect((await bareRoom()).encrypted, isTrue);
+    await client.handleSync(
+      SyncUpdate(
+        nextBatch: 'left',
+        rooms: RoomsUpdate(leave: {_roomId: LeftRoomUpdate()}),
+      ),
+    );
+    expect(client.rooms, isNot(contains(secret)));
+    // Two messages were on their way.
+    for (final id in ['first', 'second']) {
+      await expectLater(
+        secret.sendTextEvent('secret', txid: id),
+        throwsA(isA<PlainSendRefused>()),
+      );
+      expect(client.rooms.where((room) => room.id == _roomId), isEmpty);
+    }
+    expect(sent(), isEmpty);
   });
 
   test('waits after ignoring somebody if it was not encrypted', () async {
