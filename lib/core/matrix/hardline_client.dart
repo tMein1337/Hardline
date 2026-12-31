@@ -553,11 +553,17 @@ class HardlineClient extends Client {
   Future<void> clearCache() async {
     // A sync that is still being read may tell of an encryption.
     await abortSync();
+    // Some of an earlier time may have been left since.
+    if (knowsRooms(this)) _encryptions.clear();
     for (final room in rooms) {
       if (!room.encrypted) continue;
       _encryptions[room.id] = room.getState(EventTypes.Encryption)!.content;
     }
     _drops++;
+    // The next sync does not name whose devices changed until then.
+    for (final list in userDeviceKeys.values) {
+      list.outdated = true;
+    }
     // What is on its way now is of this session.
     if (isLogged()) _signedOut = false;
     await super.clearCache();
@@ -605,8 +611,8 @@ class HardlineClient extends Client {
             for (final MapEntry(key: id, value: update) in join.entries)
               if (!_isMissing(id))
                 id: update
-              // Otherwise it was left.
-              else if (!knowsRooms(this))
+              // Otherwise it was left, or is one of another account.
+              else if (!knowsRooms(this) && isLogged() && !_signedOut)
                 id: _withEncryption(update, _encryptions[id]),
           },
           invite: sync.rooms?.invite,

@@ -351,11 +351,20 @@ void main() {
   });
 
   test('does not wait for the rooms of another account', () async {
+    final before = room(encrypted: true);
     await client.clear();
     await expectLater(
       client.sendMessage(_roomId, EventTypes.Message, 'txn', {}),
       throwsA(isA<PlainSendRefused>()),
     );
+    // Nor is what was on its way left for the next account to find.
+    await client.handleSync(
+      SyncUpdate(
+        nextBatch: '',
+        rooms: RoomsUpdate(join: {before.id: JoinedRoomUpdate()}),
+      ),
+    );
+    expect(client.rooms, isEmpty);
     expect(sent(), isEmpty);
   });
 
