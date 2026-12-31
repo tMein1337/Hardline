@@ -291,10 +291,15 @@ void main() {
     expect((await bareRoom()).encrypted, isTrue);
   });
 
-  test('sends at once into a room that was not encrypted', () async {
+  test('waits after ignoring somebody if it was not encrypted', () async {
+    // It may be by now.
     room(encrypted: false);
     await ignore();
-    await (await bareRoom()).sendTextEvent('hi', txid: 'open');
+    final sending = (await bareRoom()).sendTextEvent('hi', txid: 'open');
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(sent(), isEmpty);
+    await sync(encrypted: false);
+    expect(await sending, isNotNull);
     expect(sent().single, contains('/send/m.room.message/open'));
   });
 
@@ -563,6 +568,7 @@ void main() {
       // Loaded by an earlier test.
       expect(client.encryptionEnabled, isTrue);
       final before = room(encrypted: true);
+      await client.updateUserDeviceKeys(additionalUsers: {_alice});
       await ignore();
       // The SDK leaves this in the clear at first: the room is missing.
       expect(
@@ -573,6 +579,10 @@ void main() {
         ),
         isNotNull,
       );
+      // Nor is anybody forgotten who is in another room.
+      expect(client.userDeviceKeys[_alice]?.deviceKeys, isNotEmpty);
+      await client.updateUserDeviceKeys();
+      expect(client.userDeviceKeys[_alice]?.deviceKeys, isNotEmpty);
       // No sync was needed.
       expect(client.prevBatch, isNull);
       expect(sent().single, contains('/send/m.room.encrypted/old'));

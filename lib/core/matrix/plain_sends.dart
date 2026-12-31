@@ -37,19 +37,9 @@ class RoomNotKnownYet implements Exception {
 /// list: a room can be there before it is known to be encrypted.
 bool knowsRooms(Client client) => client.prevBatch != null;
 
-/// A client that remembers its rooms while they are loaded anew.
-abstract interface class RemembersRooms {
-  /// Whether [roomId] was not encrypted before.
-  bool wasPlain(String roomId);
-}
-
 extension MayBeEncrypted on Room {
   /// Whether this is encrypted, or not known not to be; see [knowsRooms].
-  bool get mayBeEncrypted {
-    if (encrypted || knowsRooms(client)) return encrypted;
-    final Object remembering = client;
-    return !(remembering is RemembersRooms && remembering.wasPlain(id));
-  }
+  bool get mayBeEncrypted => encrypted || !knowsRooms(client);
 }
 
 /// The SDK's commands that put no message into the room.

@@ -14,7 +14,7 @@ import 'plain_sends.dart';
 ///
 /// The SDK then sends into encrypted rooms in the clear, and could only
 /// encrypt again after a restart.
-class HardlineClient extends Client implements RemembersRooms {
+class HardlineClient extends Client {
   HardlineClient(
     super.clientName, {
     required super.database,
@@ -472,7 +472,13 @@ class HardlineClient extends Client implements RemembersRooms {
   Future<void> updateUserDeviceKeys({Set<String>? additionalUsers}) async {
     if (encryption == null) return;
     if (_publishLater) await _finishPublishing();
-    await super.updateUserDeviceKeys(additionalUsers: additionalUsers);
+    await super.updateUserDeviceKeys(
+      additionalUsers: knowsRooms(this)
+          ? additionalUsers
+          // The SDK forgets whoever is in none of the rooms, with which of
+          // their devices were verified or blocked.
+          : {...?additionalUsers, ...userDeviceKeys.keys},
+    );
   }
 
   /// Files go up before the message that names them.
@@ -532,12 +538,8 @@ class HardlineClient extends Client implements RemembersRooms {
 
   bool _signedOut = false;
 
-  /// What was known of the rooms when [clearCache] dropped them.
+  /// How the rooms were encrypted that [clearCache] dropped.
   final _encryptions = <String, Map<String, Object?>>{};
-  final _plainRooms = <String>{};
-
-  @override
-  bool wasPlain(String roomId) => _plainRooms.contains(roomId);
 
   /// Drops all rooms and loads everything anew, as ignoring somebody does.
   @override
@@ -547,11 +549,10 @@ class HardlineClient extends Client implements RemembersRooms {
     for (final room in rooms) {
       if (room.encrypted) {
         _encryptions[room.id] = room.getState(EventTypes.Encryption)!.content;
-        _plainRooms.remove(room.id);
-      } else if (knowsRooms(this)) {
-        _plainRooms.add(room.id);
       }
     }
+    // What is on its way now is of this session.
+    if (isLogged()) _signedOut = false;
     await super.clearCache();
   }
 
@@ -584,7 +585,6 @@ class HardlineClient extends Client implements RemembersRooms {
   Future<void> clear() async {
     _signedOut = true;
     _encryptions.clear();
-    _plainRooms.clear();
     try {
       // Ends the encryption as well.
       await super.clear();
