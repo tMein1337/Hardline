@@ -21,6 +21,27 @@ class PlainSendRefused extends MatrixException {
       });
 }
 
+/// A send that came before it was known whether the room is encrypted.
+///
+/// Not a [MatrixException]: the SDK then tries again every second for a
+/// while, and encrypts the message if the room turns out to be encrypted.
+class RoomNotKnownYet implements Exception {
+  const RoomNotKnownYet();
+
+  @override
+  String toString() => 'Not known yet whether the room is encrypted';
+}
+
+/// Whether the rooms [client] has are what the homeserver told. Not until the
+/// first sync is through, also after ignoring somebody, which empties the
+/// list: a message on its way brings its room back with nothing known of it.
+bool knowsRooms(Client client) => client.prevBatch != null;
+
+extension MayBeEncrypted on Room {
+  /// Whether this is encrypted, or not known not to be; see [knowsRooms].
+  bool get mayBeEncrypted => encrypted || !knowsRooms(client);
+}
+
 /// The SDK's commands that put no message into the room.
 const _silentCommands = {
   'dm',
@@ -95,11 +116,11 @@ bool _encryptsFiles(Room room) =>
 const _uploadRoom = #uploadRoom;
 
 /// Whether the running [sendingFiles] would upload in the clear for a room
-/// that is encrypted. The SDK decides only once whether to encrypt a file, so
-/// one that was sent before that was possible stays as it is.
+/// that is or may be encrypted. The SDK decides only once whether to encrypt a
+/// file, so one that was sent before that was possible stays as it is.
 bool uploadsInTheClear() => switch (Zone.current[_uploadRoom]) {
   (final Room room, final bool encrypts) =>
-    room.encrypted && !(encrypts && _encryptsFiles(room)),
+    room.mayBeEncrypted && !(encrypts && _encryptsFiles(room)),
   _ => false,
 };
 

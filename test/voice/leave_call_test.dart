@@ -4,6 +4,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hardline/l10n/l10n.dart';
 import 'package:hardline/features/rooms/room_admin.dart';
 import 'package:hardline/features/voice/livekit_call_controller.dart';
 import 'package:hardline/features/voice/livekit_token_service.dart';
@@ -84,6 +85,23 @@ void main() {
     await _settle();
     expect(call.status, CallStatus.joining);
     expect(call.roomId, _b);
+  });
+
+  test('joins no call before it is known whether to encrypt it', () async {
+    // As right after ignoring somebody.
+    final client = FakeMatrixClient()
+      ..homeserver = Uri.parse('https://example.org')
+      ..prevBatch = null;
+    client.addRoom(_a, levels: {client.me: 100}).partial = false;
+    final call = LiveKitCallController(
+      client: client,
+      tokenService: _NoTokens(client),
+      readPrefs: () => const VoicePrefsState(),
+      playSound: (_, _) {},
+    );
+    await call.join(_a);
+    expect(call.status, CallStatus.failed);
+    expect(call.error, l10n.syncNotReady);
   });
 
   group('who is in the call', () {

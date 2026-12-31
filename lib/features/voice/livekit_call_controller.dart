@@ -11,6 +11,7 @@ import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:matrix/matrix.dart';
 
 import '../../core/matrix/group_chats.dart';
+import '../../core/matrix/plain_sends.dart';
 import '../../core/util/display_name.dart';
 import 'audio_devices_provider.dart';
 import 'call_encryption_manager.dart';
@@ -529,6 +530,12 @@ class LiveKitCallController extends ChangeNotifier {
       final focus = _resolveFocus(room);
       if (focus == null) {
         throw _VoiceUserError(l10n.noCallServerConfigured);
+      }
+
+      // Without encryption if that is not known yet, as right after ignoring
+      // somebody.
+      if (!room.encrypted && room.mayBeEncrypted) {
+        throw _VoiceUserError(l10n.syncNotReady);
       }
 
       // Media encryption mirrors the Matrix room: an encrypted room gets

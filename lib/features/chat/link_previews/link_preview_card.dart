@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../../core/matrix/plain_sends.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/hoverable.dart';
 import '../../common/mxc_image.dart';
@@ -53,7 +54,7 @@ class _LinkPreviewsState extends ConsumerState<LinkPreviews> {
   Widget build(BuildContext context) {
     final event = widget.event;
     final prefs = ref.watch(linkPreviewPrefsProvider);
-    final encrypted = event.room.encrypted;
+    final encrypted = event.room.mayBeEncrypted;
     if (prefs.sourceFor(encrypted: encrypted) == PreviewSource.off) {
       return const SizedBox.shrink();
     }
