@@ -108,7 +108,10 @@ class TimelineController extends ChangeNotifier {
       while (!isOver()) {
         final membership = client.getRoomById(roomId)?.membership;
         if (left || membership != null && membership != Membership.join) break;
-        if (membership != null && !isHeldBack()) return true;
+        // Until that sync is through, a message on its way can bring the room
+        // back bare, without it being known to be encrypted.
+        final known = client.prevBatch != null;
+        if (membership != null && known && !isHeldBack()) return true;
         await Future<void>.delayed(const Duration(seconds: 1));
       }
     } finally {

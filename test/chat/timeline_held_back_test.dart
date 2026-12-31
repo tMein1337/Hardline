@@ -103,7 +103,12 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 1100));
     expect(room.sent, ['a.txt', 'b.txt']);
     final anew = _Room(id: roomId, client: client, onSend: () {});
+    // Brought back by a message on its way, with nothing known of it.
+    client.prevBatch = null;
     client.rooms.add(anew);
+    await Future<void>.delayed(const Duration(milliseconds: 1100));
+    expect(anew.sent, isEmpty);
+    client.prevBatch = 's9';
     await last;
     expect(anew.sent, ['e.txt']);
     // Still missing after that, it was left.

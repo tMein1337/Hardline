@@ -675,7 +675,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
               texts.set(scope, since.isEmpty ? text : '$since\n$text');
             }
           }
-          if (inReplyTo != null && !controller.isOver()) {
+          if (!controller.isOver()) {
             targets.replyAgain(inReplyTo, scope: scope);
           }
           return;

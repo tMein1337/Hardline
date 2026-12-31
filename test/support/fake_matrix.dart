@@ -34,6 +34,10 @@ class FakeMatrixClient extends Client {
   String me;
   bool loggedOut = false;
 
+  /// Null until the first sync is through, also after the cache was emptied.
+  @override
+  String? prevBatch = 's0';
+
   @override
   String? get userID => loggedOut ? null : me;
 

@@ -57,9 +57,15 @@ class ComposerTargets extends Notifier<Map<String, ComposerTarget>> {
   void replyTo(Event event, {String? scope, bool automatic = false}) =>
       _set(scope ?? event.roomId!, ReplyTarget(event, automatic: automatic));
 
-  /// [replyTo], unless another message was picked meanwhile.
-  void replyAgain(Event event, {required String scope}) {
-    if (!state.containsKey(scope)) {
+  /// Has what comes back to the composer answer [event] again, or nothing if
+  /// that is null, unless somebody picked another message meanwhile. What a
+  /// jump suggested was not meant for it.
+  void replyAgain(Event? event, {required String scope}) {
+    final now = state[scope];
+    if (now != null && !(now is ReplyTarget && now.automatic)) return;
+    if (event == null) {
+      clear(scope);
+    } else {
       _set(scope, ReplyTarget(event, restored: true));
     }
   }

@@ -706,6 +706,34 @@ void main() {
       });
     }
 
+    test('what comes back does not answer what a jump suggested', () {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final targets = container.read(composerTargetsProvider.notifier);
+      Event event(String id) => Event(
+        type: EventTypes.Message,
+        content: {'msgtype': 'm.text', 'body': id},
+        eventId: id,
+        senderId: '@bob:example.org',
+        originServerTs: DateTime(2026),
+        room: client.getRoomById(_room)!,
+      );
+      String? now() =>
+          container.read(composerTargetProvider(_room))?.event.eventId;
+
+      targets.replyTo(event('jump'), automatic: true);
+      targets.replyAgain(event('asked'), scope: _room);
+      expect(now(), 'asked');
+      targets.replyTo(event('jump'), automatic: true);
+      targets.replyAgain(null, scope: _room);
+      expect(now(), isNull);
+      targets.replyTo(event('picked'));
+      targets.replyAgain(event('asked'), scope: _room);
+      expect(now(), 'picked');
+      targets.replyAgain(null, scope: _room);
+      expect(now(), 'picked');
+    });
+
     testWidgets('a reply that comes back leaves the caret in the other chat', (
       tester,
     ) async {
