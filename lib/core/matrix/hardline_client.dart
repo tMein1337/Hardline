@@ -246,6 +246,7 @@ class HardlineClient extends Client {
       }
     }),
     onSync.stream.listen((update) {
+      _checkBroughtBack(update);
       if (_starting != null) _changed.addAll(update.deviceLists?.changed ?? []);
     }),
   ];
@@ -480,7 +481,10 @@ class HardlineClient extends Client {
           ? additionalUsers
           : {...?additionalUsers, ...userDeviceKeys.keys},
     );
-    if (known) _lookedUpAfter = drops;
+    // The SDK does not say whether that worked. Our own list tells.
+    if (known && userDeviceKeys[userID]?.outdated == false) {
+      _lookedUpAfter = drops;
+    }
   }
 
   /// Files go up before the message that names them.
@@ -545,8 +549,11 @@ class HardlineClient extends Client {
   int _drops = 0;
   int _lookedUpAfter = 0;
 
-  /// How the rooms were encrypted that [clearCache] dropped.
-  final _encryptions = <String, Map<String, Object?>>{};
+  /// The rooms [clearCache] dropped, and how each was encrypted, if it was.
+  final _dropped = <String, Map<String, Object?>?>{};
+
+  /// Those of them that are there again without the server having named them.
+  final _broughtBack = <String>{};
 
   /// Drops all rooms and loads everything anew, as ignoring somebody does.
   @override
@@ -554,28 +561,31 @@ class HardlineClient extends Client {
     // A sync that is still being read may tell of an encryption.
     await abortSync();
     // Some of an earlier time may have been left since.
-    if (knowsRooms(this)) _encryptions.clear();
+    if (knowsRooms(this)) _dropped.clear();
+    _broughtBack.clear();
     for (final room in rooms) {
-      if (!room.encrypted) continue;
-      _encryptions[room.id] = room.getState(EventTypes.Encryption)!.content;
+      final encryption = room.getState(EventTypes.Encryption)?.content;
+      _dropped[room.id] = room.encrypted ? encryption : _dropped[room.id];
     }
     _drops++;
-    // The next sync does not name whose devices changed until then.
-    for (final list in userDeviceKeys.values) {
-      list.outdated = true;
-    }
     // What is on its way now is of this session.
     if (isLogged()) _signedOut = false;
     await super.clearCache();
+    // The next sync does not name whose devices changed until then.
+    await database.transaction(() async {
+      for (final MapEntry(key: id, value: list)
+          in userDeviceKeys.entries.toList()) {
+        list.outdated = true;
+        await database.storeUserDeviceKeysInfo(id, true);
+      }
+    });
   }
 
   bool _isMissing(String roomId) => !rooms.any((room) => room.id == roomId);
 
   /// Adds the room if [clearCache] dropped it and it was encrypted.
   Future<bool> _bringBack(String roomId) async {
-    if (knowsRooms(this) ||
-        !_isMissing(roomId) ||
-        !_encryptions.containsKey(roomId)) {
+    if (knowsRooms(this) || !_isMissing(roomId) || _dropped[roomId] == null) {
       return false;
     }
     await database.transaction(
@@ -595,7 +605,6 @@ class HardlineClient extends Client {
   Future<void> handleSync(SyncUpdate sync, {Direction? direction}) {
     final join = sync.rooms?.join;
     if (sync.nextBatch.isNotEmpty ||
-        direction != null ||
         join == null ||
         !join.keys.any(_isMissing)) {
       return super.handleSync(sync, direction: direction);
@@ -612,44 +621,67 @@ class HardlineClient extends Client {
               if (!_isMissing(id))
                 id: update
               // Otherwise it was left, or is one of another account.
-              else if (!knowsRooms(this) && isLogged() && !_signedOut)
-                id: _withEncryption(update, _encryptions[id]),
+              else if (!knowsRooms(this) && _dropped.containsKey(id))
+                id: _bringingBack(id, update),
           },
           invite: sync.rooms?.invite,
           leave: sync.rooms?.leave,
         ),
       ),
+      direction: direction,
     );
   }
 
-  JoinedRoomUpdate _withEncryption(
-    JoinedRoomUpdate update,
-    Map<String, Object?>? encryption,
-  ) => encryption == null
-      ? update
-      : JoinedRoomUpdate(
-          summary: update.summary,
-          state: [
-            ...?update.state,
-            MatrixEvent(
-              type: EventTypes.Encryption,
-              content: encryption,
-              senderId: userID!,
-              stateKey: '',
-              eventId: generateUniqueTransactionId(),
-              originServerTs: DateTime(1970),
+  JoinedRoomUpdate _bringingBack(String roomId, JoinedRoomUpdate update) {
+    _broughtBack.add(roomId);
+    final encryption = _dropped[roomId];
+    if (encryption == null) return update;
+    return JoinedRoomUpdate(
+      summary: update.summary,
+      state: [
+        ...?update.state,
+        MatrixEvent(
+          type: EventTypes.Encryption,
+          content: encryption,
+          senderId: userID!,
+          stateKey: '',
+          eventId: generateUniqueTransactionId(),
+          originServerTs: DateTime(1970),
+        ),
+      ],
+      timeline: update.timeline,
+      ephemeral: update.ephemeral,
+      accountData: update.accountData,
+      unreadNotifications: update.unreadNotifications,
+    );
+  }
+
+  /// Takes out what was brought back but was left meanwhile. The first sync
+  /// does not name such a room.
+  void _checkBroughtBack(SyncUpdate sync) {
+    if (_broughtBack.isEmpty || sync.nextBatch.isEmpty) return;
+    final left = _broughtBack.difference({
+      ...?sync.rooms?.join?.keys,
+      ...?sync.rooms?.invite?.keys,
+    });
+    _broughtBack.clear();
+    for (final id in left) {
+      rooms.removeWhere((room) => room.id == id);
+      unawaited(
+        database
+            .forgetRoom(id)
+            .catchError(
+              (Object error) => debugPrint('Could not forget $id: $error'),
             ),
-          ],
-          timeline: update.timeline,
-          ephemeral: update.ephemeral,
-          accountData: update.accountData,
-          unreadNotifications: update.unreadNotifications,
-        );
+      );
+    }
+  }
 
   @override
   Future<void> clear() async {
     _signedOut = true;
-    _encryptions.clear();
+    _dropped.clear();
+    _broughtBack.clear();
     try {
       // Ends the encryption as well.
       await super.clear();

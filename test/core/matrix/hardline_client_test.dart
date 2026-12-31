@@ -157,10 +157,11 @@ void main() {
   }
 
   /// The room as a message on its way brings it in, with nothing known of it.
-  Future<Room> bareRoom() async {
+  /// Or as the first sync does, with [place].
+  Future<Room> bareRoom({String place = ''}) async {
     await client.handleSync(
       SyncUpdate(
-        nextBatch: '',
+        nextBatch: place,
         rooms: RoomsUpdate(join: {_roomId: JoinedRoomUpdate()}),
       ),
     );
@@ -310,6 +311,22 @@ void main() {
     expect(sent(), isEmpty);
   });
 
+  test('takes out a room that was left while it was missing', () async {
+    room(encrypted: true);
+    await ignore();
+    await bareRoom();
+    await client.oneShotSync();
+    await client.abortSync();
+    expect(client.prevBatch, isNotNull);
+    expect(client.rooms, isEmpty);
+    Future<Room?> stored() => client.database.getSingleRoom(client, _roomId);
+    final limit = DateTime.now().add(const Duration(seconds: 5));
+    while (await stored() != null && DateTime.now().isBefore(limit)) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    expect(await stored(), isNull);
+  });
+
   test('waits after ignoring somebody if it was not encrypted', () async {
     // It may be by now.
     room(encrypted: false);
@@ -324,7 +341,9 @@ void main() {
 
   test('waits with a message until the first sync', () async {
     await restart();
-    final sending = (await bareRoom()).sendTextEvent('hi', txid: 'open');
+    final sending = (await bareRoom(
+      place: 'first',
+    )).sendTextEvent('hi', txid: 'open');
     await Future<void>.delayed(const Duration(milliseconds: 300));
     expect(sent(), isEmpty);
     await sync(encrypted: false);
@@ -334,7 +353,7 @@ void main() {
 
   test('uploads no file before it is known whether to encrypt it', () async {
     await restart();
-    final bare = await bareRoom();
+    final bare = await bareRoom(place: 'first');
     final file = MatrixFile(bytes: utf8.encode('secret'), name: 'file.mp3');
     final sending = expectLater(
       sendingFiles(bare, () => bare.sendFileEvent(file)),
@@ -616,7 +635,9 @@ void main() {
       expect(sent().single, contains('/send/m.room.encrypted/old'));
 
       await restart();
-      final sending = (await bareRoom()).sendTextEvent('secret', txid: 'bare');
+      final sending = (await bareRoom(
+        place: 'first',
+      )).sendTextEvent('secret', txid: 'bare');
       await Future<void>.delayed(const Duration(milliseconds: 300));
       expect(sent(), isEmpty);
       await sync(encrypted: true);
