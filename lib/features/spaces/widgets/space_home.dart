@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart' show Membership;
 
+import '../../../core/matrix/hardline_client.dart';
 import '../../../core/matrix/room_capabilities.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../core/providers/matrix_tick_provider.dart';
@@ -98,7 +99,8 @@ class SpaceRoomsList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final space = ref.watch(clientProvider).getRoomById(spaceId);
+    ref.watch(roomsLoadedAnewProvider);
+    final space = roomToShow(ref.watch(clientProvider), spaceId);
     final removable = space != null && canRemoveFromSpace(space);
     Widget note(String text) => Padding(
       padding: const EdgeInsets.fromLTRB(14, 2, 14, 6),
@@ -202,7 +204,8 @@ class _List extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final space = ref.watch(clientProvider).getRoomById(spaceId);
+    ref.watch(roomsLoadedAnewProvider);
+    final space = roomToShow(ref.watch(clientProvider), spaceId);
     final removable = space != null && canRemoveFromSpace(space);
 
     return ListView(

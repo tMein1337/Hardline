@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../../core/matrix/hardline_client.dart';
 import '../../shell/chat_windows.dart';
 import '../../shell/split_view.dart';
 import '../../shell/window_return.dart';
@@ -200,7 +201,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     _live.all.add(this);
     windowViewId;
 
-    final room = ref.read(clientProvider).getRoomById(widget.roomId);
+    final room = roomToShow(ref.read(clientProvider), widget.roomId);
     if (room != null) {
       _typing = TypingNotifier(
         room,

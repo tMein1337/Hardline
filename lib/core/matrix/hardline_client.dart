@@ -649,6 +649,7 @@ class HardlineClient extends Client {
   /// which [clearCache] empties.
   Future<List<Event>> _unsent() async {
     final unsent = <Event>[];
+    _unsentFiles.clear();
     _sentMeanwhile = {};
     try {
       for (final room in _asTheyWere.values.toList()) {
@@ -1020,7 +1021,18 @@ class HardlineClient extends Client {
             ),
       );
     }
-    if (loadedAnew) _loadedAnew.add(null);
+    if (loadedAnew) unawaited(_sayLoadedAnew());
+  }
+
+  /// Once the sync is stored. What reads the store before would remember what
+  /// is not in it yet as missing.
+  Future<void> _sayLoadedAnew() async {
+    try {
+      await database.transaction(() async {});
+    } catch (_) {
+      // Closed, and nobody is there to tell.
+    }
+    _loadedAnew.add(null);
   }
 
   final _loadedAnew = StreamController<void>.broadcast();

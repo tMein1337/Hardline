@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/providers/matrix_tick_provider.dart';
+import '../../core/matrix/hardline_client.dart';
 import '../people/encryption_down.dart';
 import '../people/starting_chats.dart';
 import '../../core/matrix/group_chats.dart';
@@ -346,7 +348,8 @@ class _SpaceHead extends ConsumerWidget {
         .where((e) => e.id == spaceId)
         .firstOrNull;
     final name = entry?.name ?? l10n.space;
-    final space = ref.watch(clientProvider).getRoomById(spaceId);
+    ref.watch(roomsLoadedAnewProvider);
+    final space = roomToShow(ref.watch(clientProvider), spaceId);
     final contents = ref.watch(spaceHierarchyProvider(spaceId)).value;
     // From the room summary; before sync has sent one, whoever is loaded.
     final members =

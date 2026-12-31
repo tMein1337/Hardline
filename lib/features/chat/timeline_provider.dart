@@ -5,7 +5,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/matrix/hardline_client.dart';
+import '../../core/providers/matrix_tick_provider.dart';
 import '../../core/providers/injected_providers.dart';
 import '../people/starting_chats.dart';
 import 'chat_prefs.dart';
@@ -42,12 +42,7 @@ final timelineControllerProvider = Provider.family<TimelineController, String>(
     );
 
     // The room it has is not the client's any more then.
-    if (client is HardlineClient) {
-      final loadedAnew = client.onLoadedAnew.listen(
-        (_) => ref.invalidateSelf(),
-      );
-      ref.onDispose(() => unawaited(loadedAnew.cancel()));
-    }
+    ref.watch(roomsLoadedAnewProvider);
 
     ref.onDispose(controller.dispose);
     unawaited(controller.start());

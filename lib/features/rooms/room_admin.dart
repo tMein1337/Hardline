@@ -496,11 +496,13 @@ final roomAdminProvider = Provider<RoomAdmin>(
 ///
 /// Not tried again on a failure: what there is gets shown then, and waiting
 /// for further attempts would leave the dialog empty meanwhile.
-final roomStateLoadProvider = FutureProvider.autoDispose.family<void, String>(
-  (ref, roomId) async =>
-      ref.watch(clientProvider).getRoomById(roomId)?.postLoad(),
-  retry: (_, _) => null,
-);
+final roomStateLoadProvider = FutureProvider.autoDispose.family<void, String>((
+  ref,
+  roomId,
+) async {
+  ref.watch(roomsLoadedAnewProvider);
+  await ref.watch(clientProvider).getRoomById(roomId)?.postLoad();
+}, retry: (_, _) => null);
 
 /// Whether a room is in the homeserver's public directory.
 ///

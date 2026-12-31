@@ -476,10 +476,9 @@ void main() {
     await opened.start();
     expect(opened.status, TimelineStatus.ready);
     await sync(encrypted: true);
-    await container.pump();
+    await Future<void>.delayed(const Duration(milliseconds: 200));
     // The first one goes on with a room that is not the client's any more.
     expect(chats, hasLength(2));
-    await Future<void>.delayed(const Duration(milliseconds: 200));
     expect(_bodies(chats.last), ['unsent']);
   });
 

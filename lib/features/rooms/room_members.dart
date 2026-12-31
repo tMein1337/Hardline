@@ -174,6 +174,7 @@ class RoomMemberList {
 /// then whatever the server said when it was opened.
 final roomMembersLoadProvider = FutureProvider.autoDispose
     .family<List<RoomMember>, String>((ref, roomId) async {
+      ref.watch(roomsLoadedAnewProvider);
       final client = ref.watch(clientProvider);
       final room = client.getRoomById(roomId);
       if (room == null) return const [];

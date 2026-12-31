@@ -88,3 +88,21 @@ class MatrixTick extends Notifier<int> {
 }
 
 final matrixTickProvider = NotifierProvider<MatrixTick, int>(MatrixTick.new);
+
+/// Counts how often all rooms were replaced, as ignoring somebody does. For
+/// what holds on to a `Room`, or asked for something of one that was missing.
+class RoomsLoadedAnew extends Notifier<int> {
+  @override
+  int build() {
+    final client = ref.watch(clientProvider);
+    if (client is HardlineClient) {
+      final loaded = client.onLoadedAnew.listen((_) => state++);
+      ref.onDispose(() => unawaited(loaded.cancel()));
+    }
+    return 0;
+  }
+}
+
+final roomsLoadedAnewProvider = NotifierProvider<RoomsLoadedAnew, int>(
+  RoomsLoadedAnew.new,
+);

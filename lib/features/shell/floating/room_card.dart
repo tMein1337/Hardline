@@ -4,6 +4,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/providers/matrix_tick_provider.dart';
+import '../../../core/matrix/hardline_client.dart';
 import '../../people/starting_chat_view.dart';
 import '../../people/starting_chats.dart';
 import '../../people/new_chat.dart';
@@ -348,7 +350,8 @@ class _RoomCardHeader extends ConsumerWidget {
   /// could be added to it.
   bool _canCreateHere(WidgetRef ref) {
     if (spaceId.startsWith('@')) return true;
-    final space = ref.watch(clientProvider).getRoomById(spaceId);
+    ref.watch(roomsLoadedAnewProvider);
+    final space = roomToShow(ref.watch(clientProvider), spaceId);
     return space != null && canAddToSpace(space);
   }
 }
