@@ -32,23 +32,24 @@ class RoomNotKnownYet implements Exception {
   String toString() => 'Not known yet whether the room is encrypted';
 }
 
-/// A client that keeps its rooms while they are loaded anew.
-abstract interface class KeepsRooms {
-  /// Whether it does so right now.
-  bool get keepingRooms;
-}
-
 /// Whether the rooms [client] has are what the homeserver told. Not until the
-/// first sync is through: a room can be there before it is known to be
-/// encrypted.
-bool knowsRooms(Client client) =>
-    client.prevBatch != null || client is KeepsRooms && _keeping(client);
+/// first sync is through, also after ignoring somebody, which empties the
+/// list: a room can be there before it is known to be encrypted.
+bool knowsRooms(Client client) => client.prevBatch != null;
 
-bool _keeping(Object client) => (client as KeepsRooms).keepingRooms;
+/// A client that remembers its rooms while they are loaded anew.
+abstract interface class RemembersRooms {
+  /// Whether [roomId] was not encrypted before.
+  bool wasPlain(String roomId);
+}
 
 extension MayBeEncrypted on Room {
   /// Whether this is encrypted, or not known not to be; see [knowsRooms].
-  bool get mayBeEncrypted => encrypted || !knowsRooms(client);
+  bool get mayBeEncrypted {
+    if (encrypted || knowsRooms(client)) return encrypted;
+    final Object remembering = client;
+    return !(remembering is RemembersRooms && remembering.wasPlain(id));
+  }
 }
 
 /// The SDK's commands that put no message into the room.

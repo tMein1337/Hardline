@@ -271,54 +271,30 @@ void main() {
     expect(client.encryptionEnabled, isFalse);
   });
 
-  test('keeps the rooms while they are loaded anew', () async {
-    final secret = room(encrypted: true);
-    final left = Room(id: _otherRoomId, client: client);
-    client.rooms.add(left);
-    secret.lastEvent = Event(
-      type: EventTypes.Message,
-      content: {'msgtype': 'm.text', 'body': 'from somebody ignored'},
-      senderId: _alice,
-      eventId: r'$ignored',
-      originServerTs: DateTime(2030),
-      room: secret,
-    );
-    var reloaded = 0;
-    final sub = client.onRoomsReloaded.listen((_) => reloaded++);
+  test('brings a room back encrypted after ignoring somebody', () async {
+    room(encrypted: true);
     await ignore();
-    expect(client.getRoomById(_roomId), same(secret));
-    expect(client.rooms, contains(left));
-    // Refused, not taken for one that is not encrypted.
+    expect(client.rooms, isEmpty);
+    // Nothing on its way, but the room is needed.
     await expectLater(
-      secret.sendTextEvent('secret'),
-      throwsA(isA<PlainSendRefused>()),
+      client.sendMessage(_roomId, EventTypes.Message, 'txn', {}),
+      throwsA(isA<RoomNotKnownYet>()),
     );
+    expect(client.getRoomById(_roomId)?.encrypted, isTrue);
+    // The same again, before the sync.
+    await ignore();
+    expect((await bareRoom()).encrypted, isTrue);
     expect(sent(), isEmpty);
-    expect(reloaded, 0);
-    await sync(
-      encrypted: true,
-      timeline: [
-        {
-          'type': EventTypes.Message,
-          'content': {'msgtype': 'm.text', 'body': 'older'},
-          'sender': '@bob:example.com',
-          'event_id': r'$older',
-          'origin_server_ts': 1,
-        },
-      ],
-    );
-    expect(client.getRoomById(_roomId), same(secret));
-    expect(client.rooms, isNot(contains(left)));
-    expect(secret.lastEvent?.body, 'older');
-    expect(reloaded, 1);
-    expect(client.keepingRooms, isFalse);
-    await sub.cancel();
+    // Nor is it forgotten after a message comes back to a room that was left.
+    await sync(encrypted: true);
+    client.rooms.clear();
+    expect((await bareRoom()).encrypted, isTrue);
   });
 
-  test('sends at once while the rooms are loaded anew', () async {
-    final open = room(encrypted: false);
+  test('sends at once into a room that was not encrypted', () async {
+    room(encrypted: false);
     await ignore();
-    await open.sendTextEvent('hi', txid: 'open');
+    await (await bareRoom()).sendTextEvent('hi', txid: 'open');
     expect(sent().single, contains('/send/m.room.message/open'));
   });
 
@@ -586,11 +562,20 @@ void main() {
     () async {
       // Loaded by an earlier test.
       expect(client.encryptionEnabled, isTrue);
-      final secret = room(encrypted: true);
+      final before = room(encrypted: true);
       await ignore();
-      // Straight away: the room is still there.
-      expect(await secret.sendTextEvent('secret', txid: 'kept'), isNotNull);
-      expect(sent().single, contains('/send/m.room.encrypted/kept'));
+      // The SDK leaves this in the clear at first: the room is missing.
+      expect(
+        await before.sendEvent(
+          {'msgtype': 'm.text', 'body': 'secret'},
+          txid: 'old',
+          displayPendingEvent: false,
+        ),
+        isNotNull,
+      );
+      // No sync was needed.
+      expect(client.prevBatch, isNull);
+      expect(sent().single, contains('/send/m.room.encrypted/old'));
 
       await restart();
       final sending = (await bareRoom()).sendTextEvent('secret', txid: 'bare');

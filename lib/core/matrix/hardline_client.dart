@@ -14,7 +14,7 @@ import 'plain_sends.dart';
 ///
 /// The SDK then sends into encrypted rooms in the clear, and could only
 /// encrypt again after a restart.
-class HardlineClient extends Client implements KeepsRooms {
+class HardlineClient extends Client implements RemembersRooms {
   HardlineClient(
     super.clientName, {
     required super.database,
@@ -245,24 +245,7 @@ class HardlineClient extends Client implements KeepsRooms {
         _unread.add(event);
       }
     }),
-    onSyncStatus.stream.listen((update) {
-      // Its place is noted by then.
-      if (update.status == SyncStatus.cleaningUp && _keepingRooms) {
-        _keepingRooms = prevBatch == null;
-        if (!_keepingRooms) _reloaded.add(null);
-      }
-    }),
     onSync.stream.listen((update) {
-      // The SDK adds its own, which have no place.
-      if (_keepingRooms && update.nextBatch.isNotEmpty) {
-        // It does not name what was left meanwhile, nor what somebody who is
-        // ignored now invited us to.
-        final named = {
-          ...?update.rooms?.join?.keys,
-          ...?update.rooms?.invite?.keys,
-        };
-        rooms.removeWhere((room) => !named.contains(room.id));
-      }
       if (_starting != null) _changed.addAll(update.deviceLists?.changed ?? []);
     }),
   ];
@@ -520,7 +503,8 @@ class HardlineClient extends Client implements KeepsRooms {
     if (!_wouldBePlain(roomId, eventType, body)) {
       return super.sendMessage(roomId, eventType, txnId, body);
     }
-    if (_mayTryAgain) throw const RoomNotKnownYet();
+    // The SDK leaves it in the clear if it no longer finds the room.
+    if (_bringBack(roomId) || _mayTryAgain) throw const RoomNotKnownYet();
     if (!mayGoInTheClear(roomId)) throw PlainSendRefused();
     return super.sendMessage(roomId, eventType, txnId, withoutQuote(body));
   }
@@ -548,63 +532,59 @@ class HardlineClient extends Client implements KeepsRooms {
 
   bool _signedOut = false;
 
-  @override
-  bool get keepingRooms => _keepingRooms;
-  bool _keepingRooms = false;
-
-  /// Fires when the rooms are loaded anew, as after ignoring somebody.
-  Stream<void> get onRoomsReloaded => _reloaded.stream;
-  final _reloaded = StreamController<void>.broadcast();
-
-  static final _emptying = Object();
-
-  /// A copy while [clearCache] empties it.
-  @override
-  List<Room> get rooms =>
-      Zone.current[_emptying] == true ? super.rooms.toList() : super.rooms;
-
-  /// Loads everything anew, as ignoring somebody does.
-  ///
-  /// The SDK drops the rooms until that is done. A message on its way would
-  /// bring its room back with nothing known of it, and be sent in the clear.
-  @override
-  Future<void> clearCache() {
-    // Those that are only half there are of no use.
-    if (!knowsRooms(this)) return super.clearCache();
-    _keepingRooms = true;
-    return runZoned(super.clearCache, zoneValues: {_emptying: true});
-  }
+  /// What was known of the rooms when [clearCache] dropped them.
+  final _encryptions = <String, Map<String, Object?>>{};
+  final _plainRooms = <String>{};
 
   @override
-  Future<SyncUpdate> sync({
-    String? filter,
-    String? since,
-    bool? fullState,
-    PresenceType? setPresence,
-    int? timeout,
-    bool? useStateAfter,
-  }) async {
-    final update = await super.sync(
-      filter: filter,
-      since: since,
-      fullState: fullState,
-      setPresence: setPresence,
-      timeout: timeout,
-      useStateAfter: useStateAfter,
-    );
-    if (since == null && _keepingRooms) {
-      // May be by somebody who is ignored now. The update brings the newest.
-      for (final room in rooms) {
-        room.lastEvent = null;
+  bool wasPlain(String roomId) => _plainRooms.contains(roomId);
+
+  /// Drops all rooms and loads everything anew, as ignoring somebody does.
+  @override
+  Future<void> clearCache() async {
+    // A sync that is still being read may tell of an encryption.
+    await abortSync();
+    for (final room in rooms) {
+      if (room.encrypted) {
+        _encryptions[room.id] = room.getState(EventTypes.Encryption)!.content;
+        _plainRooms.remove(room.id);
+      } else if (knowsRooms(this)) {
+        _plainRooms.add(room.id);
       }
     }
-    return update;
+    await super.clearCache();
+  }
+
+  /// Adds the room if it is missing but was encrypted, with that known.
+  bool _bringBack(String roomId) {
+    final encryption = _encryptions[roomId];
+    if (encryption == null || getRoomById(roomId) != null) return false;
+    rooms.add(
+      Room(id: roomId, client: this)..setState(
+        StrippedStateEvent(
+          type: EventTypes.Encryption,
+          content: encryption,
+          senderId: '',
+          stateKey: '',
+        ),
+      ),
+    );
+    return true;
+  }
+
+  /// What the SDK adds itself, such as a message on its way. That brings back
+  /// a room which is missing.
+  @override
+  Future<void> handleSync(SyncUpdate sync, {Direction? direction}) {
+    sync.rooms?.join?.keys.forEach(_bringBack);
+    return super.handleSync(sync, direction: direction);
   }
 
   @override
   Future<void> clear() async {
-    _keepingRooms = false;
     _signedOut = true;
+    _encryptions.clear();
+    _plainRooms.clear();
     try {
       // Ends the encryption as well.
       await super.clear();

@@ -412,8 +412,8 @@ a room can be there without it being known that it is encrypted.
 - **Ask `Room.mayBeEncrypted`,** not `encrypted`, before anything that an
   encrypted room must not do in the clear. Messages and files wait.
 - **Ignoring somebody loads everything anew,** and the SDK drops all rooms until
-  that is done. `HardlineClient.clearCache` keeps them instead, so what is sent
-  meanwhile is encrypted as before. `onRoomsReloaded` fires at the end.
+  that is done. A message on its way brings its room back. `HardlineClient`
+  remembers which rooms were encrypted, and brings it back as one.
 
 ## Calls
 

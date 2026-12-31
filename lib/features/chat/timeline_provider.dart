@@ -5,7 +5,6 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/matrix/hardline_client.dart';
 import '../../core/providers/injected_providers.dart';
 import '../people/starting_chats.dart';
 import 'chat_prefs.dart';
@@ -40,14 +39,6 @@ final timelineControllerProvider = Provider.family<TimelineController, String>(
       chatPrefsProvider.select((prefs) => prefs.display),
       (_, next) => controller.display = next,
     );
-
-    // Messages of somebody ignored since are to go.
-    if (client is HardlineClient) {
-      final reloads = client.onRoomsReloaded.listen(
-        (_) => ref.invalidateSelf(),
-      );
-      ref.onDispose(reloads.cancel);
-    }
 
     ref.onDispose(controller.dispose);
     unawaited(controller.start());
