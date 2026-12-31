@@ -987,7 +987,16 @@ class HardlineClient extends Client {
     final lookup = Completer<void>();
     firstSyncReceived = lookup.future..ignore();
     try {
-      await super.clearCache();
+      try {
+        await super.clearCache();
+      } catch (error) {
+        // The rooms are gone all the same, and only a sync brings them back.
+        debugPrint('Could not empty the store: $error');
+        if (ended != _ended) return;
+        encryption?.keyManager.clearOutboundGroupSessions();
+        onCacheCleared.add(true);
+        backgroundSync = true;
+      }
       if (ended == _ended) await _storeUnsent(unsent);
       if (ended == _ended) unawaited(_lookUpAnew());
     } finally {

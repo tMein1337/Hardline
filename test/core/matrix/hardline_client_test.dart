@@ -738,6 +738,26 @@ void main() {
     expect(sent(), hasLength(1));
   });
 
+  test('goes on when the store cannot be emptied', () async {
+    room(encrypted: false);
+    final store = client.database as HardlineStore;
+    // Only a new file: the SDK also takes out old ones after each sync.
+    await store.storeFile(
+      Uri.parse('mxc://example.org/file'),
+      Uint8List(1),
+      DateTime.now().millisecondsSinceEpoch,
+    );
+    await store.connection.execute(
+      'CREATE TRIGGER keep BEFORE DELETE ON hardline_files '
+      "BEGIN SELECT RAISE(ABORT, 'full'); END",
+    );
+    final loaded = client.onLoadedAnew.first;
+    await client.ignoreUser(_alice, leaveRooms: false);
+    await loaded.timeout(const Duration(seconds: 15));
+    await client.abortSync();
+    expect(client.isLoadingAnew, isFalse);
+  });
+
   test('waits for a file uploaded since the rooms were dropped', () async {
     final before = room(encrypted: false);
     await ignore();
