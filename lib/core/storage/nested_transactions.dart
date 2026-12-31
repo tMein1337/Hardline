@@ -69,14 +69,14 @@ mixin JoinsNestedTransactions on MatrixSdkDatabase {
   Future<void> _last = Future.value();
 
   /// Whether this runs inside the work of this store's running transaction.
-  bool get _inRunning {
+  bool get isInTransaction {
     final outer = Zone.current[_zoneKey];
     return outer != null && identical(outer, _running);
   }
 
   @override
   Future<void> transaction(Future<void> Function() action) {
-    if (_inRunning) {
+    if (isInTransaction) {
       final joined = action();
       _running!.joined.add(joined);
       return joined;
@@ -101,13 +101,16 @@ mixin JoinsNestedTransactions on MatrixSdkDatabase {
   // The SDK lets them through there as nested, and so does this.
 
   @override
-  Future<void> close() => _inRunning ? super.close() : _queued(super.close);
+  Future<void> close() =>
+      isInTransaction ? super.close() : _queued(super.close);
 
   @override
-  Future<void> clear() => _inRunning ? super.clear() : _queued(super.clear);
+  Future<void> clear() =>
+      isInTransaction ? super.clear() : _queued(super.clear);
 
   @override
-  Future<void> delete() => _inRunning ? super.delete() : _queued(super.delete);
+  Future<void> delete() =>
+      isInTransaction ? super.delete() : _queued(super.delete);
 
   /// Runs [step] once everything queued on this store before it is done.
   Future<void> _queued(Future<void> Function() step) {

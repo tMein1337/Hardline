@@ -859,6 +859,18 @@ void main() {
       expect(client.encryptionEnabled, isTrue);
       final before = room(encrypted: true);
       await client.updateUserDeviceKeys(additionalUsers: {_alice});
+      // As the SDK does while it stores a sync, with another one running that
+      // cannot store what it found meanwhile.
+      await client.database.transaction(() async {
+        final other = Zone.root.run(
+          () => client.updateUserDeviceKeys(additionalUsers: {_alice}),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        await client
+            .updateUserDeviceKeys(additionalUsers: {_alice})
+            .timeout(const Duration(seconds: 5));
+        unawaited(other);
+      });
       // The first lookup of the devices fails.
       final posts = FakeMatrixApi.currentApi!.api['POST']!;
       final query = posts['/client/v3/keys/query']!;

@@ -8,6 +8,7 @@ import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
 
 import '../../features/voice/matrix_rtc_membership.dart';
+import '../storage/nested_transactions.dart';
 import 'plain_sends.dart';
 
 /// The SDK's client, for when the encryption library did not load.
@@ -484,9 +485,12 @@ class HardlineClient extends Client {
     final before = _lookup;
     final done = Completer<void>();
     _lookup = done.future;
-    // Not without an end: the SDK also looks up while it stores a sync, which
-    // the one before may be waiting for.
-    await before.timeout(const Duration(seconds: 15), onTimeout: () {});
+    // Not while a sync is stored, when the SDK looks up as well: the one
+    // before may be waiting for that to end.
+    final store = database;
+    if (store is! JoinsNestedTransactions || !store.isInTransaction) {
+      await before;
+    }
     try {
       await _updateUserDeviceKeys(additionalUsers, members);
     } finally {
@@ -852,16 +856,33 @@ class HardlineClient extends Client {
       if (room.membership != Membership.join) continue;
       final encryption = room.getState(EventTypes.Encryption)?.content;
       _dropped[room.id] = room.encrypted ? encryption : _dropped[room.id];
-      _waiting[room.id] = [...room.sendingQueue];
     }
     _drops++;
     // What is on its way now is of this session.
     _signedOut = false;
     final unsent = await _unsent();
     if (ended != _ended) return;
-    await super.clearCache();
-    if (ended == _ended) await _storeUnsent(unsent);
-    if (ended == _ended) unawaited(_lookUpAnew());
+    for (final room in rooms) {
+      _waiting[room.id] = [...room.sendingQueue];
+    }
+    // Nothing is encrypted for the devices known from before, also until the
+    // lookup starts.
+    final lookup = Completer<void>();
+    firstSyncReceived = lookup.future..ignore();
+    try {
+      await super.clearCache();
+      if (ended == _ended) await _storeUnsent(unsent);
+      if (ended == _ended) unawaited(_lookUpAnew());
+    } finally {
+      final started = firstSyncReceived;
+      if (encryption == null) {
+        lookup.complete();
+      } else if (identical(started, lookup.future)) {
+        lookup.completeError(const RoomNotKnownYet());
+      } else {
+        lookup.complete(started);
+      }
+    }
   }
 
   /// Looks up everybody's devices until that worked: nothing is encrypted for
