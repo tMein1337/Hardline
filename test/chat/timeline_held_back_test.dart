@@ -127,7 +127,7 @@ void main() {
   });
 
   test('sends no voice message to a room not known yet', () async {
-    // As right after ignoring somebody.
+    // As before the first sync.
     final client = FakeMatrixClient()..prevBatch = null;
     final bare = _Room(id: roomId, client: client, onSend: () {});
     client.rooms.add(bare);
@@ -145,19 +145,6 @@ void main() {
     client.prevBatch = 's9';
     await done;
     expect(bare.sent, ['Voice message.ogg']);
-  });
-
-  test('sends a text although the room is missing for now', () async {
-    final client = FakeMatrixClient()..prevBatch = null;
-    final controller = TimelineController(client: client, roomId: roomId);
-    addTearDown(controller.dispose);
-    await controller.send('Hey');
-    expect(client.sentMessages, hasLength(1));
-    // Not into one that was left.
-    client.prevBatch = 's9';
-    client.rooms.clear();
-    await controller.send('Hey');
-    expect(client.sentMessages, hasLength(1));
   });
 }
 

@@ -404,18 +404,16 @@ can start the encryption later.
 - **Room keys that arrive in this state wait in memory** for "Try again". The
   server sends them only once, so after a restart only the key backup has them.
 
-## While the rooms are not known
+## Before the rooms are known
 
-The first sync, ignoring somebody and no longer ignoring them all start from an
-empty list of rooms. Until that sync is through (`knowsRooms` in
-`core/matrix/plain_sends.dart`), a message on its way can bring its room back
-without its encryption.
+Until the first sync is through (`knowsRooms` in `core/matrix/plain_sends.dart`),
+a room can be there without it being known that it is encrypted.
 
 - **Ask `Room.mayBeEncrypted`,** not `encrypted`, before anything that an
-  encrypted room must not do in the clear.
-- **What is sent waits.** `HardlineClient` holds back messages and uploads until
-  the rooms are known, then encrypts or refuses them.
-- **Calls cannot be joined** in that time: their media would not be encrypted.
+  encrypted room must not do in the clear. Messages and files wait.
+- **Ignoring somebody loads everything anew,** and the SDK drops all rooms until
+  that is done. `HardlineClient.clearCache` keeps them instead, so what is sent
+  meanwhile is encrypted as before. `onRoomsReloaded` fires at the end.
 
 ## Calls
 

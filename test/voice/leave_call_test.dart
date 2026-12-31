@@ -88,7 +88,7 @@ void main() {
   });
 
   test('joins no call before it is known whether to encrypt it', () async {
-    // As right after ignoring somebody.
+    // As before the first sync.
     final client = FakeMatrixClient()
       ..homeserver = Uri.parse('https://example.org')
       ..prevBatch = null;

@@ -21,30 +21,35 @@ class PlainSendRefused extends MatrixException {
       });
 }
 
-/// A send that came before it was known that the room is encrypted.
+/// A send that came before it was known whether the room is encrypted.
 ///
-/// Not a [MatrixException]: the SDK then tries again, and encrypts the
-/// message.
+/// Not a [MatrixException]: the SDK then tries again every second for a
+/// while, and encrypts the message if the room turns out to be encrypted.
 class RoomNotKnownYet implements Exception {
   const RoomNotKnownYet();
 
   @override
-  String toString() => 'Not known before that the room is encrypted';
+  String toString() => 'Not known yet whether the room is encrypted';
+}
+
+/// A client that keeps its rooms while they are loaded anew.
+abstract interface class KeepsRooms {
+  /// Whether it does so right now.
+  bool get keepingRooms;
 }
 
 /// Whether the rooms [client] has are what the homeserver told. Not until the
-/// first sync is through, also after ignoring somebody, which empties the
-/// list: a message on its way brings its room back with nothing known of it.
-bool knowsRooms(Client client) => client.prevBatch != null;
+/// first sync is through: a room can be there before it is known to be
+/// encrypted.
+bool knowsRooms(Client client) =>
+    client.prevBatch != null || client is KeepsRooms && _keeping(client);
+
+bool _keeping(Object client) => (client as KeepsRooms).keepingRooms;
 
 extension MayBeEncrypted on Room {
   /// Whether this is encrypted, or not known not to be; see [knowsRooms].
   bool get mayBeEncrypted => encrypted || !knowsRooms(client);
 }
-
-/// Whether [roomId] is missing or bare for now, see [knowsRooms].
-bool isRoomUnknown(Client client, String roomId) =>
-    !knowsRooms(client) && !(client.getRoomById(roomId)?.encrypted ?? false);
 
 /// The SDK's commands that put no message into the room.
 const _silentCommands = {
@@ -124,7 +129,7 @@ const _uploadRoom = #uploadRoom;
 /// file, so one that was sent before that was possible stays as it is.
 bool uploadsInTheClear() => switch (Zone.current[_uploadRoom]) {
   (final Room room, final bool encrypts) =>
-    // Looked up: ignoring somebody replaces every room.
+    // Looked up: the room may have been replaced since.
     (room.client.getRoomById(room.id)?.mayBeEncrypted ?? true) &&
         !(encrypts && _encryptsFiles(room)),
   _ => false,

@@ -14,7 +14,7 @@ import 'plain_sends.dart';
 ///
 /// The SDK then sends into encrypted rooms in the clear, and could only
 /// encrypt again after a restart.
-class HardlineClient extends Client {
+class HardlineClient extends Client implements KeepsRooms {
   HardlineClient(
     super.clientName, {
     required super.database,
@@ -245,7 +245,24 @@ class HardlineClient extends Client {
         _unread.add(event);
       }
     }),
+    onSyncStatus.stream.listen((update) {
+      // Its place is noted by then.
+      if (update.status == SyncStatus.cleaningUp && _keepingRooms) {
+        _keepingRooms = prevBatch == null;
+        if (!_keepingRooms) _reloaded.add(null);
+      }
+    }),
     onSync.stream.listen((update) {
+      // The SDK adds its own, which have no place.
+      if (_keepingRooms && update.nextBatch.isNotEmpty) {
+        // It does not name what was left meanwhile, nor what somebody who is
+        // ignored now invited us to.
+        final named = {
+          ...?update.rooms?.join?.keys,
+          ...?update.rooms?.invite?.keys,
+        };
+        rooms.removeWhere((room) => !named.contains(room.id));
+      }
       if (_starting != null) _changed.addAll(update.deviceLists?.changed ?? []);
     }),
   ];
@@ -482,8 +499,9 @@ class HardlineClient extends Client {
     String? filename,
     String? contentType,
   }) async {
-    if (uploadsInTheClear()) await _untilRoomsKnown();
-    if (uploadsInTheClear()) throw PlainSendRefused();
+    if (uploadsInTheClear()) {
+      throw _mayTryAgain ? const RoomNotKnownYet() : PlainSendRefused();
+    }
     return super.uploadContent(
       file,
       filename: filename,
@@ -500,38 +518,9 @@ class HardlineClient extends Client {
     Map<String, Object?> body,
   ) async {
     if (!_wouldBePlain(roomId, eventType, body)) {
-      if (_endsCall.contains(eventType) && !knowsRooms(this)) {
-        _endedCalls.add(body['call_id']);
-      }
       return super.sendMessage(roomId, eventType, txnId, body);
     }
-    if (!knowsRooms(this)) {
-      await _untilRoomsKnown();
-      if (eventType.startsWith('m.call.') &&
-          _endedCalls.contains(body['call_id'])) {
-        throw PlainSendRefused();
-      }
-      if (!_wouldBePlain(roomId, eventType, body)) {
-        return super.sendMessage(roomId, eventType, txnId, body);
-      }
-      if (encryptionEnabled && getRoomById(roomId) != null) {
-        // The SDK does not try again with those.
-        if (eventType.startsWith('m.call.')) {
-          return super.sendMessage(
-            roomId,
-            EventTypes.Encrypted,
-            txnId,
-            await encryption!.encryptGroupMessagePayload(
-              roomId,
-              body,
-              type: eventType,
-            ),
-          );
-        }
-        // Not here: the SDK may have dropped what the message answers.
-        throw const RoomNotKnownYet();
-      }
-    }
+    if (_mayTryAgain) throw const RoomNotKnownYet();
     if (!mayGoInTheClear(roomId)) throw PlainSendRefused();
     return super.sendMessage(roomId, eventType, txnId, withoutQuote(body));
   }
@@ -553,48 +542,69 @@ class HardlineClient extends Client {
     return !(encryptionEnabled && onlyRelation);
   }
 
-  /// Waits for as long as the rooms are not known, see [knowsRooms]. Refused
-  /// if the send is or may be one of another session.
+  /// Whether a send that is refused may go through once the rooms are known.
+  /// Not after another session, which it may be from.
+  bool get _mayTryAgain => !knowsRooms(this) && isLogged() && !_signedOut;
+
+  bool _signedOut = false;
+
+  @override
+  bool get keepingRooms => _keepingRooms;
+  bool _keepingRooms = false;
+
+  /// Fires when the rooms are loaded anew, as after ignoring somebody.
+  Stream<void> get onRoomsReloaded => _reloaded.stream;
+  final _reloaded = StreamController<void>.broadcast();
+
+  static final _emptying = Object();
+
+  /// A copy while [clearCache] empties it.
+  @override
+  List<Room> get rooms =>
+      Zone.current[_emptying] == true ? super.rooms.toList() : super.rooms;
+
+  /// Loads everything anew, as ignoring somebody does.
   ///
-  /// One wait for all, so that they go on in the order they came.
-  Future<void> _untilRoomsKnown() =>
-      _waiting ??= _wait().whenComplete(() => _waiting = null);
-  Future<void>? _waiting;
-
-  Future<void> _wait() async {
-    final session = _session;
-    while (!knowsRooms(this)) {
-      if (_closed || !isLogged() || (session > 0 && !_emptied)) {
-        throw PlainSendRefused();
-      }
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-      if (session != _session) throw PlainSendRefused();
-    }
-  }
-
-  /// The calls that ended while the rooms were not known. What still waits for
-  /// one would ring after it is over.
-  final _endedCalls = <Object?>{};
-
-  /// How many sessions have ended. A send from one of them may still try while
-  /// the next is signing in.
-  int _session = 0;
-
-  /// Whether [clearCache] ran in this session.
-  bool _emptied = false;
-
-  /// Ignoring somebody does this as well.
+  /// The SDK drops the rooms until that is done. A message on its way would
+  /// bring its room back with nothing known of it, and be sent in the clear.
   @override
   Future<void> clearCache() {
-    _emptied = true;
-    return super.clearCache();
+    // Those that are only half there are of no use.
+    if (!knowsRooms(this)) return super.clearCache();
+    _keepingRooms = true;
+    return runZoned(super.clearCache, zoneValues: {_emptying: true});
+  }
+
+  @override
+  Future<SyncUpdate> sync({
+    String? filter,
+    String? since,
+    bool? fullState,
+    PresenceType? setPresence,
+    int? timeout,
+    bool? useStateAfter,
+  }) async {
+    final update = await super.sync(
+      filter: filter,
+      since: since,
+      fullState: fullState,
+      setPresence: setPresence,
+      timeout: timeout,
+      useStateAfter: useStateAfter,
+    );
+    if (since == null && _keepingRooms) {
+      // May be by somebody who is ignored now. The update brings the newest.
+      for (final room in rooms) {
+        room.lastEvent = null;
+      }
+    }
+    return update;
   }
 
   @override
   Future<void> clear() async {
-    _emptied = false;
-    _session++;
-    _endedCalls.clear();
+    _keepingRooms = false;
+    _signedOut = true;
     try {
       // Ends the encryption as well.
       await super.clear();

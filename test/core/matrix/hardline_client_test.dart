@@ -24,6 +24,7 @@ import 'package:vodozemac/vodozemac.dart' as vod;
 
 const _roomId = '!1234:fakeServer.notExisting';
 const _otherRoomId = '!5678:fakeServer.notExisting';
+const _firstSync = '/client/v3/sync?filter=1234&timeout=0';
 const _alice = '@alice:example.com';
 
 void main() {
@@ -84,52 +85,78 @@ void main() {
     return room;
   }
 
-  /// Ignores somebody, which empties the list of rooms. The next sync is held
-  /// back: it runs once the returned function is called, and tells of the room.
-  Future<Future<void> Function()> ignore({required bool encrypted}) async {
-    room(encrypted: encrypted);
-    await client.ignoreUser(_alice, leaveRooms: false);
-    await client.abortSync();
-    expect(client.rooms, isEmpty);
-    expect(client.prevBatch, isNull);
-    return () async {
-      final api = FakeMatrixApi.currentApi!.api['GET']!;
-      const path = '/client/v3/sync?filter=1234&timeout=0';
-      final before = api[path]!;
-      api[path] = (_) => {
-        'next_batch': 'again',
-        'rooms': {
-          'join': {
-            _roomId: {
-              'state': {
-                'events': [
-                  if (encrypted)
-                    {
-                      'type': EventTypes.Encryption,
-                      'content': {'algorithm': AlgorithmTypes.megolmV1AesSha2},
-                      'sender': _alice,
-                      'state_key': '',
-                      'event_id': r'$encryption',
-                      'origin_server_ts': 1,
-                    },
-                ],
-              },
+  /// Runs the next sync, which tells of the room.
+  Future<void> sync({
+    required bool encrypted,
+    List<Object?> timeline = const [],
+  }) async {
+    final api = FakeMatrixApi.currentApi!.api['GET']!;
+    final before = api[_firstSync]!;
+    api[_firstSync] = (_) => {
+      'next_batch': 'again',
+      'rooms': {
+        'join': {
+          _roomId: {
+            'state': {
+              'events': [
+                if (encrypted)
+                  {
+                    'type': EventTypes.Encryption,
+                    'content': {'algorithm': AlgorithmTypes.megolmV1AesSha2},
+                    'sender': _alice,
+                    'state_key': '',
+                    'event_id': r'$encryption',
+                    'origin_server_ts': 1,
+                  },
+              ],
             },
+            'timeline': {'events': timeline},
           },
         },
-      };
-      try {
-        await client.oneShotSync(timeout: Duration.zero);
-        await client.abortSync();
-      } finally {
-        api[path] = before;
-      }
-      expect(client.prevBatch, isNotNull);
-      expect(client.getRoomById(_roomId)?.encrypted, encrypted);
+      },
     };
+    try {
+      await client.oneShotSync(timeout: Duration.zero);
+      await client.abortSync();
+    } finally {
+      api[_firstSync] = before;
+    }
+    expect(client.prevBatch, isNotNull);
+    expect(client.getRoomById(_roomId)?.encrypted, encrypted);
   }
 
-  /// The room as a message on its way brings it back.
+  /// Ignores somebody. The SDK loads everything anew then, with [sync].
+  Future<void> ignore() async {
+    await client.ignoreUser(_alice, leaveRooms: false);
+    await client.abortSync();
+    expect(client.prevBatch, isNull);
+  }
+
+  /// Starts the app again before a first sync was through.
+  Future<void> restart() async {
+    final database = client.database;
+    await client.dispose(closeDatabase: false);
+    await database.clearCache();
+    final api = FakeMatrixApi.currentApi!.api['GET']!;
+    final before = api[_firstSync]!;
+    api[_firstSync] = (_) => throw const SocketException('gone');
+    client = HardlineClient(
+      'hardline-test',
+      httpClient: FakeMatrixApi(),
+      database: database,
+    );
+    FakeMatrixApi.client = client;
+    FakeMatrixApi.currentApi!.api['GET']![_firstSync] = (_) =>
+        throw const SocketException('gone');
+    await client.init(waitForFirstSync: false);
+    await client.abortSync();
+    FakeMatrixApi.currentApi!.api['GET']![_firstSync] = before;
+    FakeMatrixApi.calledEndpoints.clear();
+    expect(client.prevBatch, isNull);
+    expect(client.rooms, isEmpty);
+  }
+
+  /// The room as a message on its way brings it in, with nothing known of it.
   Future<Room> bareRoom() async {
     await client.handleSync(
       SyncUpdate(
@@ -244,87 +271,91 @@ void main() {
     expect(client.encryptionEnabled, isFalse);
   });
 
-  test('waits with a message until the rooms are there again', () async {
-    final sync = await ignore(encrypted: false);
-    final sending = (await bareRoom()).sendTextEvent('hi', txid: 'open');
-    await Future<void>.delayed(const Duration(milliseconds: 1200));
+  test('keeps the rooms while they are loaded anew', () async {
+    final secret = room(encrypted: true);
+    final left = Room(id: _otherRoomId, client: client);
+    client.rooms.add(left);
+    secret.lastEvent = Event(
+      type: EventTypes.Message,
+      content: {'msgtype': 'm.text', 'body': 'from somebody ignored'},
+      senderId: _alice,
+      eventId: r'$ignored',
+      originServerTs: DateTime(2030),
+      room: secret,
+    );
+    var reloaded = 0;
+    final sub = client.onRoomsReloaded.listen((_) => reloaded++);
+    await ignore();
+    expect(client.getRoomById(_roomId), same(secret));
+    expect(client.rooms, contains(left));
+    // Refused, not taken for one that is not encrypted.
+    await expectLater(
+      secret.sendTextEvent('secret'),
+      throwsA(isA<PlainSendRefused>()),
+    );
     expect(sent(), isEmpty);
-    await sync();
+    expect(reloaded, 0);
+    await sync(
+      encrypted: true,
+      timeline: [
+        {
+          'type': EventTypes.Message,
+          'content': {'msgtype': 'm.text', 'body': 'older'},
+          'sender': '@bob:example.com',
+          'event_id': r'$older',
+          'origin_server_ts': 1,
+        },
+      ],
+    );
+    expect(client.getRoomById(_roomId), same(secret));
+    expect(client.rooms, isNot(contains(left)));
+    expect(secret.lastEvent?.body, 'older');
+    expect(reloaded, 1);
+    expect(client.keepingRooms, isFalse);
+    await sub.cancel();
+  });
+
+  test('sends at once while the rooms are loaded anew', () async {
+    final open = room(encrypted: false);
+    await ignore();
+    await open.sendTextEvent('hi', txid: 'open');
+    expect(sent().single, contains('/send/m.room.message/open'));
+  });
+
+  test('waits with a message until the first sync', () async {
+    await restart();
+    final sending = (await bareRoom()).sendTextEvent('hi', txid: 'open');
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(sent(), isEmpty);
+    await sync(encrypted: false);
     expect(await sending, isNotNull);
     expect(sent().single, contains('/send/m.room.message/open'));
   });
 
-  test('refuses it if the room turns out to be encrypted', () async {
-    final sync = await ignore(encrypted: true);
-    final sending = expectLater(
-      (await bareRoom()).sendTextEvent('secret'),
-      throwsA(isA<PlainSendRefused>()),
-    );
-    await sync();
-    await sending;
-    expect(sent(), isEmpty);
-  });
-
-  test('uploads no file while the rooms are missing', () async {
-    final sync = await ignore(encrypted: true);
+  test('uploads no file before it is known whether to encrypt it', () async {
+    await restart();
     final bare = await bareRoom();
-    final file = MatrixFile(bytes: utf8.encode('secret'), name: 'secret.txt');
+    final file = MatrixFile(bytes: utf8.encode('secret'), name: 'file.mp3');
     final sending = expectLater(
       sendingFiles(bare, () => bare.sendFileEvent(file)),
       throwsA(isA<PlainSendRefused>()),
     );
-    bool uploaded() =>
-        FakeMatrixApi.calledEndpoints.keys.any((e) => e.contains('/upload'));
     await Future<void>.delayed(const Duration(milliseconds: 300));
-    expect(uploaded(), isFalse);
-    await sync();
+    await sync(encrypted: true);
     await sending;
-    expect(uploaded(), isFalse);
-  });
-
-  test('uploads it if the room is not encrypted', () async {
-    final sync = await ignore(encrypted: false);
-    final bare = await bareRoom();
-    final file = MatrixFile(bytes: utf8.encode('open'), name: 'file.mp3');
-    final sending = sendingFiles(bare, () => bare.sendFileEvent(file));
-    await sync();
-    expect(await sending, isNotNull);
-    expect(sent(), hasLength(1));
-  });
-
-  test('sends in order what waited, but no call that is over', () async {
-    final sync = await ignore(encrypted: false);
-    await bareRoom();
-    Future<String> send(
-      String type,
-      String txn, [
-      Map<String, Object?>? body,
-    ]) => client.sendMessage(_roomId, type, txn, body ?? {'body': 'hi'});
-    final first = send(EventTypes.Message, '1');
-    final call = expectLater(
-      send(EventTypes.CallInvite, 'call', {'call_id': 'c'}),
-      throwsA(isA<PlainSendRefused>()),
-    );
-    await Future<void>.delayed(const Duration(milliseconds: 150));
-    final second = send(EventTypes.Message, '2');
-    await send(EventTypes.CallHangup, 'over', {'call_id': 'c'});
-    await sync();
-    await Future.wait([first, second, call]);
     expect(
-      [for (final endpoint in sent()) endpoint.split('/').last],
-      ['over', '1', '2'],
+      FakeMatrixApi.calledEndpoints.keys.where((e) => e.contains('/upload')),
+      isEmpty,
     );
+    expect(sent(), isEmpty);
   });
 
   test('does not wait for the rooms of another account', () async {
-    await ignore(encrypted: true);
-    Future<void> send() =>
-        client.sendMessage(_roomId, EventTypes.Message, 'txn', {});
-    final waiting = expectLater(send(), throwsA(isA<PlainSendRefused>()));
-    await pumpEventQueue();
     await client.clear();
-    await waiting;
-    await expectLater(send(), throwsA(isA<PlainSendRefused>()));
+    await expectLater(
+      client.sendMessage(_roomId, EventTypes.Message, 'txn', {}),
+      throwsA(isA<PlainSendRefused>()),
+    );
     expect(sent(), isEmpty);
   });
 
@@ -550,38 +581,24 @@ void main() {
   );
 
   test(
-    'encrypts what was sent while the rooms were missing',
+    'encrypts what is sent before the rooms are known',
     skip: libraryPath == null,
     () async {
       // Loaded by an earlier test.
       expect(client.encryptionEnabled, isTrue);
-      final before = room(encrypted: true);
-      final sync = await ignore(encrypted: true);
-      // The SDK leaves this one in the clear: it no longer finds the room.
-      final old = before.sendEvent(
-        {'msgtype': 'm.text', 'body': 'secret'},
-        txid: 'old',
-        displayPendingEvent: false,
-      );
-      await pumpEventQueue();
-      expect(client.rooms, isEmpty);
-      final bare = await bareRoom();
-      expect(bare.encrypted, isFalse);
-      final sending = bare.sendTextEvent('secret', txid: 'bare');
-      // As the SDK sends what makes up a direct call.
-      final call = client.sendMessage(_roomId, EventTypes.CallAnswer, 'call', {
-        'call_id': '1',
-      });
-      await Future<void>.delayed(const Duration(milliseconds: 1200));
+      final secret = room(encrypted: true);
+      await ignore();
+      // Straight away: the room is still there.
+      expect(await secret.sendTextEvent('secret', txid: 'kept'), isNotNull);
+      expect(sent().single, contains('/send/m.room.encrypted/kept'));
+
+      await restart();
+      final sending = (await bareRoom()).sendTextEvent('secret', txid: 'bare');
+      await Future<void>.delayed(const Duration(milliseconds: 300));
       expect(sent(), isEmpty);
-      await sync();
-      expect(await old, isNotNull);
+      await sync(encrypted: true);
       expect(await sending, isNotNull);
-      await call;
-      expect(sent(), hasLength(3));
-      for (final endpoint in sent()) {
-        expect(endpoint, contains('/send/m.room.encrypted/'));
-      }
+      expect(sent().single, contains('/send/m.room.encrypted/bare'));
     },
   );
 }

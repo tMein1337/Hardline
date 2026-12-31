@@ -50,7 +50,7 @@ Future<void> joinVoiceCall(
   // Asked here as well: joining first leaves the call one is in, and what is
   // changed below goes by what the room is known to have.
   bool unknown() {
-    if (!isRoomUnknown(providers.read(clientProvider), roomId)) return false;
+    if (knowsRooms(providers.read(clientProvider))) return false;
     if (host.mounted) Notices.maybeOf(host)?.failed(l10n.syncNotReady);
     return true;
   }
