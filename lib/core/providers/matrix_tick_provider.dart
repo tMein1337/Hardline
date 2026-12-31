@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../matrix/hardline_client.dart';
 import 'injected_providers.dart';
 
 /// Coalescing window: events arriving closer together than this are merged.
@@ -59,11 +60,20 @@ class MatrixTick extends Notifier<int> {
     // Max-wait: if we have been silent long enough, emit now rather than
     // adding latency to an isolated event.
     if (DateTime.now().difference(_lastEmit) > _maxWait) {
-      _emit();
+      _tick();
       return;
     }
     _debounce?.cancel();
-    _debounce = Timer(_debounceWindow, _emit);
+    _debounce = Timer(_debounceWindow, _tick);
+  }
+
+  /// Not while the rooms are only missing, as after ignoring somebody: a chat
+  /// that is open would close as if it was left. The sync that brings them
+  /// ticks again.
+  void _tick() {
+    final client = ref.read(clientProvider);
+    if (client is HardlineClient && client.isLoadingAnew) return;
+    _emit();
   }
 
   /// For a change that comes with no sync.

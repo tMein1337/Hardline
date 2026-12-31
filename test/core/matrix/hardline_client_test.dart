@@ -10,11 +10,15 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/matrix/hardline_client.dart';
 import 'package:hardline/core/matrix/plain_sends.dart';
+import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/core/providers/matrix_tick_provider.dart';
 import 'package:hardline/features/chat/message_item.dart';
 import 'package:hardline/features/chat/timeline_controller.dart';
+import 'package:hardline/features/rooms/room_list_provider.dart';
 import 'package:hardline/features/voice/matrix_rtc_membership.dart';
 import 'package:matrix/encryption/utils/pickle_key.dart';
 import 'package:matrix/encryption/utils/ssss_cache.dart';
@@ -411,6 +415,32 @@ void main() {
     await second;
     expect(sent(), hasLength(1));
     expect(client.getRoomById(_roomId)!.sendingQueue, isEmpty);
+  });
+
+  test('changes no list while the rooms are missing', () async {
+    room(encrypted: true);
+    final container = ProviderContainer(
+      overrides: [clientProvider.overrideWithValue(client)],
+    );
+    addTearDown(container.dispose);
+    final names = <String?>[];
+    container.listen(
+      roomHeaderProvider(_otherRoomId).select((header) => header?.id),
+      (_, id) => names.add(id),
+    );
+    client.rooms.add(Room(id: _otherRoomId, client: client));
+    container.read(matrixTickProvider.notifier).bump();
+    await container.pump();
+    expect(names, [_otherRoomId]);
+    await ignore();
+    // Only this one is there again.
+    expect(await client.bringBack(_roomId), isTrue);
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    expect(names, [_otherRoomId]);
+    // Now the other one turns out to be left.
+    await sync(encrypted: true);
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    expect(names, [_otherRoomId, null]);
   });
 
   test('writes no roles before it knows them', () async {

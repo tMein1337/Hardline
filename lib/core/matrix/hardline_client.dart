@@ -631,6 +631,9 @@ class HardlineClient extends Client {
   /// The rooms [clearCache] dropped, and how each was encrypted, if it was.
   final _dropped = <String, Map<String, Object?>?>{};
 
+  /// Whether [clearCache] dropped the rooms and they are not back yet.
+  bool get isLoadingAnew => _dropped.isNotEmpty && !knowsRooms(this);
+
   /// What was on its way in them.
   final _waiting = <String, List<Completer<dynamic>>>{};
 
