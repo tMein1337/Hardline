@@ -505,21 +505,24 @@ final forYouProvider = NotifierProvider<ForYouLog, ForYouState>(ForYouLog.new);
 /// Answers [entry] from Home, without opening its room: "Reply directly" in
 /// For you. A reply to the message, in its thread when it is in one, and naming
 /// its sender so their client notifies them, as the composer does. False when
-/// the message cannot be found any more.
+/// the message cannot be found any more, or nobody is to write in the room.
 Future<bool> replyFromHome(
   Client client,
   ForYouEntry entry,
-  String text,
-) async {
+  String text, {
+  required bool Function() isHeldBack,
+}) async {
   final body = text.trim();
   if (body.isEmpty) return false;
   final room = client.getRoomById(entry.roomId);
-  if (room == null) return false;
+  if (room == null || isHeldBack()) return false;
   try {
     final found = await room.getEventById(entry.eventId);
     if (found == null) return false;
     // It is quoted, and the store may have it from before a late start.
     final event = await readableEvent(found);
+    // It may have changed meanwhile.
+    if (isHeldBack()) return false;
     final thread = event.relationshipType == RelationshipTypes.thread
         ? event.relationshipEventId
         : null;

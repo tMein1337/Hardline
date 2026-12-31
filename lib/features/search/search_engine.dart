@@ -197,6 +197,7 @@ SearchOutcome searchJumpTargets(
   SearchQuery query,
   SearchScope scope, {
   List<String> recent = const [],
+  String? Function(String userId)? directChatWith,
 }) {
   final needle = query.text.trim().toLowerCase();
   if (needle.isEmpty || query.filters.isNotEmpty) return SearchOutcome.empty;
@@ -233,7 +234,9 @@ SearchOutcome searchJumpTargets(
       if (user.membership != Membership.join) continue;
       final name = displaySafeName(user.calcDisplayname());
       if (!matches(name) && !matches(user.id)) continue;
-      final directRoomId = client.getDirectChatFromUserId(user.id);
+      final directRoomId = (directChatWith ?? client.getDirectChatFromUserId)(
+        user.id,
+      );
       if (scope == SearchScope.dms && directRoomId == null) continue;
       people[user.id] = PersonResult(
         userId: user.id,

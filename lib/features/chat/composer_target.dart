@@ -24,11 +24,19 @@ sealed class ComposerTarget {
 
 /// The next message answers [event].
 class ReplyTarget extends ComposerTarget {
-  const ReplyTarget(super.event, {this.automatic = false});
+  const ReplyTarget(
+    super.event, {
+    this.automatic = false,
+    this.restored = false,
+  });
 
   /// Whether a jump or the search preview set this up, rather than somebody
   /// choosing to reply.
   final bool automatic;
+
+  /// Whether it came back after a send that did not happen: nobody asked for
+  /// the caret then.
+  final bool restored;
 }
 
 /// The next send replaces the text of [event], which is ours.
@@ -48,6 +56,19 @@ class ComposerTargets extends Notifier<Map<String, ComposerTarget>> {
   /// see [composerScopeKey].
   void replyTo(Event event, {String? scope, bool automatic = false}) =>
       _set(scope ?? event.roomId!, ReplyTarget(event, automatic: automatic));
+
+  /// Has what comes back to the composer answer [event] again, or nothing if
+  /// that is null, unless somebody picked another message meanwhile. What a
+  /// jump suggested was not meant for it.
+  void replyAgain(Event? event, {required String scope}) {
+    final now = state[scope];
+    if (now != null && !(now is ReplyTarget && now.automatic)) return;
+    if (event == null) {
+      clear(scope);
+    } else {
+      _set(scope, ReplyTarget(event, restored: true));
+    }
+  }
 
   /// Starts editing [original], whose current text is [text].
   void edit(Event original, {required String text, String? scope}) =>

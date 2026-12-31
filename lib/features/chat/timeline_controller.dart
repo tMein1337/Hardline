@@ -71,6 +71,8 @@ class TimelineController extends ChangeNotifier {
     required this.client,
     required this.roomId,
     TimelineDisplay display = kDefaultTimelineDisplay,
+    this.isHeldBack = _never,
+    this.isOver = _never,
   }) {
     _display = display;
     assert(() {
@@ -81,6 +83,45 @@ class TimelineController extends ChangeNotifier {
 
   final Client client;
   final String roomId;
+
+  /// Whether the room is not known to be encrypted yet, so that nothing is to
+  /// be sent.
+  final bool Function() isHeldBack;
+
+  /// Whether the account is not the open one any more, and [isHeldBack] about
+  /// another.
+  final bool Function() isOver;
+
+  /// Waits for as long as nobody is to write in the room, which may only turn
+  /// out between two messages of one send. False if that or the account was
+  /// left.
+  Future<bool> untilWritable() async {
+    // Ignoring somebody empties the list of rooms until the next sync, which
+    // brings new ones: the room is to be looked up again after this. One still
+    // missing then was left.
+    var left = false;
+    final syncs = client.onSync.stream.listen((sync) {
+      if (sync.nextBatch.isEmpty) return;
+      left = client.getRoomById(roomId) == null;
+    });
+    try {
+      while (!isOver()) {
+        final membership = client.getRoomById(roomId)?.membership;
+        if (left || membership != null && membership != Membership.join) break;
+        // Until that sync is through, a message on its way can bring the room
+        // back bare, without it being known to be encrypted.
+        final known = client.prevBatch != null;
+        if (membership != null && known && !isHeldBack()) return true;
+        await Future<void>.delayed(const Duration(seconds: 1));
+      }
+    } finally {
+      unawaited(syncs.cancel());
+    }
+    debugPrint('Did not send the rest to $roomId: it or the account was left');
+    return false;
+  }
+
+  static bool _never() => false;
 
   /// Debug-only leak counter. Switching rooms must return this to zero; a
   /// climbing value means `cancelSubscriptions` is being missed somewhere.
@@ -1747,7 +1788,7 @@ class TimelineController extends ChangeNotifier {
   Future<void> react(Event original, String key) async {
     final room = client.getRoomById(roomId);
     final timeline = timelineOf(original.eventId);
-    if (room == null || !original.status.isSent) return;
+    if (room == null || !original.status.isSent || isHeldBack()) return;
     final pending = (original.eventId, key);
     if (!_reacting.add(pending)) return;
     try {
@@ -1764,6 +1805,7 @@ class TimelineController extends ChangeNotifier {
           return;
         }
       }
+      if (isHeldBack()) return;
       await room.sendReaction(original.eventId, key);
     } catch (error) {
       debugPrint('Could not react to ${original.eventId}: $error');
@@ -1817,12 +1859,13 @@ class TimelineController extends ChangeNotifier {
   }) => Transfers.instance.sending(() async {
     if (files.isEmpty) return;
 
-    final room = client.getRoomById(roomId);
-    if (room == null) return;
     inReplyTo = await _readable(inReplyTo);
     _showSent(threadRootId);
 
     final text = caption.trim();
+    // Reading the files may have taken a while.
+    if (!await untilWritable()) return;
+    var room = client.getRoomById(roomId)!;
 
     // MSC2530 attaches a caption to *one* file. With several, putting it on the
     // first makes Element render it under whichever image happens to lead,
@@ -1845,17 +1888,16 @@ class TimelineController extends ChangeNotifier {
     }
 
     for (final file in files) {
+      final answering = replyTo;
+      if (!replyEach) replyTo = null;
+      if (!await untilWritable()) return;
+      room = client.getRoomById(roomId)!;
       // Lets the upload be shown with its progress and real name.
       Transfers.instance.expectUpload(
         roomId: roomId,
         name: file.name,
         size: file.bytes.length,
       );
-    }
-
-    for (final file in files) {
-      final answering = replyTo;
-      if (!replyEach) replyTo = null;
       try {
         await sendingFiles(
           room,

@@ -416,7 +416,11 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     // Choosing "Reply" or "Edit" on a message is a request to type; the caret
     // should already be there.
     // A preview on its way out must not take it, though.
-    if (next != null && next != previous && onTop) _focus.requestFocus();
+    // Nor one that came back by itself: somebody may be writing elsewhere.
+    final restored = next is ReplyTarget && next.restored;
+    if (next != null && next != previous && onTop && !restored) {
+      _focus.requestFocus();
+    }
   }
 
   /// Held here rather than built inline: a fresh instance on every rebuild
@@ -477,8 +481,13 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
   }
 
   /// Puts [text] below what is being written, or was before an edit. With a
-  /// [cursor] in it, typing goes on there.
-  void _addUnsent(String text, TextSelection? cursor) {
+  /// [cursor] in it, typing goes on there. The emoji names in [keptNames] stay
+  /// text.
+  void _addUnsent(
+    String text,
+    TextSelection? cursor, {
+    Set<String> keptNames = const {},
+  }) {
     if (cursor != null && !_editing) _focus.requestFocus();
     if (cursor != null && _editing) {
       // Typing on in an edit would change the old message, and the focus falls
@@ -491,8 +500,10 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     String below(String before) => before.isEmpty ? text : '$before\n$text';
     if (_editing) {
       final draft = _stashedDraft = below(_stashedDraft ?? '');
+      _stashedNames = {..._stashedNames, ...keptNames};
       // This composer may go before the edit ends.
       ref.read(messageDraftsProvider.notifier).set(_scope, draft);
+      ref.read(keptEmojiNamesProvider)[_scope] = {..._stashedNames};
       return;
     }
     final before = _controller.value;
@@ -507,6 +518,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
             )
           : before.selection,
     );
+    _shortcodes.kept = {..._shortcodes.kept, ...keptNames};
     _onChanged(after, handedOver: true);
   }
 
@@ -615,6 +627,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     if (poll != null && !poll.isComplete) return;
 
     final finished = _shortcodes.finish(text);
+    final keptNames = {..._shortcodes.kept};
     // Cleared first so the field feels instant; the local echo appears in the
     // timeline before the request completes anyway.
     _controller.clear();
@@ -629,10 +642,25 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     setState(() => _sending = true);
     try {
       final controller = ref.read(timelineControllerProvider(widget.roomId));
+      // The chat may be closed before the poll is sent.
+      final candidates = ref.read(mentionCandidatesProvider(widget.roomId));
+      final drafts = ref.read(attachmentDraftsProvider.notifier);
+      final texts = ref.read(messageDraftsProvider.notifier);
+      final names = ref.read(keptEmojiNamesProvider);
+      final targets = ref.read(composerTargetsProvider.notifier);
+      final composers = ref.read(liveComposersProvider);
+      final insert = ref.read(composerInsertProvider.notifier);
+      final scope = _scope;
+
+      // Before the upload, not after: sendFileEvent already shows a pending
+      // tile in the timeline, so leaving the chips up would show the same files
+      // twice for the length of it. And before the poll: this composer may be
+      // gone by the time that is sent, and the next one would send them again.
+      drafts.clear(scope);
 
       // In the order of the blocks: the poll, then the files or the text.
       if (poll != null) {
-        ref.read(pollDraftsProvider.notifier).clear(_scope);
+        ref.read(pollDraftsProvider.notifier).clear(scope);
         await controller.sendPoll(
           question: poll.question.trim(),
           answers: poll.filledOptions,
@@ -640,12 +668,39 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
           inReplyTo: inReplyTo,
           threadRootId: widget.threadRootId,
         );
+        // It may only turn out now that nobody is to write in the room yet, or
+        // the account was left.
+        if (controller.isOver() || controller.isHeldBack()) {
+          if (text.trim().isEmpty && attachments.isEmpty) return;
+          drafts.putBack(scope, attachments);
+          if (mounted) {
+            _addUnsent(text, null, keptNames: keptNames);
+            _heldBack();
+          } else if (text.isNotEmpty) {
+            if (composers.all.any((c) => c.scope == scope && !c.closing)) {
+              // Which does not follow the draft if those are not kept.
+              insert.insert(scope, text, unsent: true, keptNames: keptNames);
+            } else {
+              final since = texts.forRoom(scope);
+              texts.set(scope, since.isEmpty ? text : '$since\n$text');
+              names.update(
+                scope,
+                (kept) => {...kept, ...keptNames},
+                ifAbsent: () => keptNames,
+              );
+            }
+          }
+          if (!controller.isOver()) {
+            targets.replyAgain(inReplyTo, scope: scope);
+          }
+          return;
+        }
       }
 
       if (attachments.isEmpty) {
         Future<void> send() => controller.send(
           finished,
-          candidates: ref.read(mentionCandidatesProvider(widget.roomId)),
+          candidates: candidates,
           inReplyTo: inReplyTo,
           threadRootId: widget.threadRootId,
         );
@@ -786,11 +841,6 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
         debugPrint('Could not read ${attachment.name}: $error');
       }
     }
-
-    // Cleared before the upload, not after: sendFileEvent already shows a
-    // pending tile in the timeline, so leaving the chips up would show the same
-    // files twice for the length of the upload.
-    ref.read(attachmentDraftsProvider.notifier).clear(_scope);
 
     // Deliberately not awaited. sendFileEvent resolves only once the bytes are
     // on the server, and blocking the composer on that would lock the input for
@@ -1261,7 +1311,9 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     ref.listen(composerFocusProvider, (_, _) => unawaited(_focusIfAsked()));
     ref.listen<ComposerInsertion?>(composerInsertProvider, (_, next) {
       if (next == null || next.roomId != _scope) return;
-      next.unsent ? _addUnsent(next.text, next.cursor) : _insert(next.text);
+      next.unsent
+          ? _addUnsent(next.text, next.cursor, keptNames: next.keptNames)
+          : _insert(next.text);
     });
 
     return UnsavedInput(
