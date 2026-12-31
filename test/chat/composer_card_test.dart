@@ -31,6 +31,7 @@ import 'package:hardline/features/chat/widgets/message_composer.dart';
 import 'package:hardline/features/chat/widgets/reply_preview.dart';
 import 'package:hardline/features/chat/widgets/suggestion_card.dart';
 import 'package:hardline/features/common/hoverable.dart';
+import 'package:hardline/features/shell/split_view.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
 import 'package:hardline/theme/theme_builder.dart';
@@ -217,7 +218,7 @@ void main() {
       client.addRoom(_room, name: 'Lobby');
     });
 
-    Future<void> pump(WidgetTester tester) async {
+    Future<void> pump(WidgetTester tester, {Widget? body}) async {
       tester.view.physicalSize = const Size(1000, 800);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -238,11 +239,13 @@ void main() {
           container: container,
           child: MaterialApp(
             theme: buildThemeData(AppPalettes.dark, AppMetrics.standard),
-            home: const Scaffold(
-              body: Align(
-                alignment: Alignment.bottomCenter,
-                child: MessageComposer(roomId: _room, roomName: 'Lobby'),
-              ),
+            home: Scaffold(
+              body:
+                  body ??
+                  const Align(
+                    alignment: Alignment.bottomCenter,
+                    child: MessageComposer(roomId: _room, roomName: 'Lobby'),
+                  ),
             ),
           ),
         ),
@@ -702,6 +705,68 @@ void main() {
         );
       });
     }
+
+    testWidgets('a reply that comes back leaves the caret in the other chat', (
+      tester,
+    ) async {
+      _Sink.holdBackAfterPoll = true;
+      final gate = _Sink.pollGate = Completer<void>();
+      addTearDown(() {
+        _Sink.holdBackAfterPoll = false;
+        _Sink.pollGate = null;
+      });
+      final left = ValueNotifier(false);
+      addTearDown(left.dispose);
+      final beside = FocusNode();
+      addTearDown(beside.dispose);
+      await pump(
+        tester,
+        body: Column(
+          children: [
+            TextField(focusNode: beside),
+            ValueListenableBuilder(
+              valueListenable: left,
+              builder: (_, left, child) =>
+                  SplitPaneScope(active: !left, child: child!),
+              child: const MessageComposer(roomId: _room, roomName: 'Lobby'),
+            ),
+          ],
+        ),
+      );
+      final question = Event(
+        type: EventTypes.Message,
+        content: {'msgtype': 'm.text', 'body': 'When?'},
+        eventId: r'$1',
+        senderId: '@bob:example.org',
+        originServerTs: DateTime(2026),
+        room: client.getRoomById(_room)!,
+      );
+      container.read(composerTargetsProvider.notifier).replyTo(question);
+      container
+          .read(pollDraftsProvider.notifier)
+          .set(
+            _room,
+            const PollDraft(question: 'Day?', options: ['Fri', 'Sat']),
+          );
+      await tester.enterText(
+        find.byKey(const Key('composer_field')),
+        'Please vote',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('composer_send')));
+      await tester.pump();
+      beside.requestFocus();
+      left.value = true;
+      await tester.pump();
+      gate.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(
+        container.read(composerTargetProvider(_room))?.event.eventId,
+        r'$1',
+      );
+      expect(beside.hasFocus, isTrue);
+    });
 
     testWidgets('adds a poll from the add menu and waits for it', (
       tester,

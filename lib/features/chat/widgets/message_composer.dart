@@ -416,7 +416,11 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     // Choosing "Reply" or "Edit" on a message is a request to type; the caret
     // should already be there.
     // A preview on its way out must not take it, though.
-    if (next != null && next != previous && onTop) _focus.requestFocus();
+    // Nor one that came back by itself: somebody may be writing elsewhere.
+    final restored = next is ReplyTarget && next.restored;
+    if (next != null && next != previous && onTop && !restored) {
+      _focus.requestFocus();
+    }
   }
 
   /// Held here rather than built inline: a fresh instance on every rebuild

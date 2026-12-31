@@ -24,11 +24,19 @@ sealed class ComposerTarget {
 
 /// The next message answers [event].
 class ReplyTarget extends ComposerTarget {
-  const ReplyTarget(super.event, {this.automatic = false});
+  const ReplyTarget(
+    super.event, {
+    this.automatic = false,
+    this.restored = false,
+  });
 
   /// Whether a jump or the search preview set this up, rather than somebody
   /// choosing to reply.
   final bool automatic;
+
+  /// Whether it came back after a send that did not happen: nobody asked for
+  /// the caret then.
+  final bool restored;
 }
 
 /// The next send replaces the text of [event], which is ours.
@@ -51,7 +59,9 @@ class ComposerTargets extends Notifier<Map<String, ComposerTarget>> {
 
   /// [replyTo], unless another message was picked meanwhile.
   void replyAgain(Event event, {required String scope}) {
-    if (!state.containsKey(scope)) replyTo(event, scope: scope);
+    if (!state.containsKey(scope)) {
+      _set(scope, ReplyTarget(event, restored: true));
+    }
   }
 
   /// Starts editing [original], whose current text is [text].
