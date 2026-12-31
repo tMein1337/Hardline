@@ -472,13 +472,15 @@ class HardlineClient extends Client {
   Future<void> updateUserDeviceKeys({Set<String>? additionalUsers}) async {
     if (encryption == null) return;
     if (_publishLater) await _finishPublishing();
+    final known = knowsRooms(this);
     await super.updateUserDeviceKeys(
-      additionalUsers: knowsRooms(this)
+      // The SDK forgets whoever is in none of the rooms, or in one whose
+      // members did not load, with which devices were verified or blocked.
+      additionalUsers: known && !_roomsDropped
           ? additionalUsers
-          // The SDK forgets whoever is in none of the rooms, with which of
-          // their devices were verified or blocked.
           : {...?additionalUsers, ...userDeviceKeys.keys},
     );
+    if (known) _roomsDropped = false;
   }
 
   /// Files go up before the message that names them.
@@ -538,7 +540,12 @@ class HardlineClient extends Client {
 
   bool _signedOut = false;
 
-  /// How the rooms were encrypted that [clearCache] dropped.
+  /// Whether [clearCache] ran, and nobody's devices were looked up since then
+  /// with the rooms there again.
+  bool _roomsDropped = false;
+
+  /// How rooms were encrypted that may be dropped, by [clearCache] or by
+  /// leaving them.
   final _encryptions = <String, Map<String, Object?>>{};
 
   /// Drops all rooms and loads everything anew, as ignoring somebody does.
@@ -546,14 +553,16 @@ class HardlineClient extends Client {
   Future<void> clearCache() async {
     // A sync that is still being read may tell of an encryption.
     await abortSync();
-    for (final room in rooms) {
-      if (room.encrypted) {
-        _encryptions[room.id] = room.getState(EventTypes.Encryption)!.content;
-      }
-    }
+    rooms.forEach(_remember);
+    _roomsDropped = true;
     // What is on its way now is of this session.
     if (isLogged()) _signedOut = false;
     await super.clearCache();
+  }
+
+  void _remember(Room room) {
+    if (!room.encrypted) return;
+    _encryptions[room.id] = room.getState(EventTypes.Encryption)!.content;
   }
 
   /// Adds the room if it is missing but was encrypted, with that known.
@@ -577,13 +586,20 @@ class HardlineClient extends Client {
   /// a room which is missing.
   @override
   Future<void> handleSync(SyncUpdate sync, {Direction? direction}) {
-    sync.rooms?.join?.keys.forEach(_bringBack);
+    for (final id in [...?sync.rooms?.join?.keys]) {
+      if (getRoomById(id) case final room?) {
+        _remember(room);
+      } else {
+        _bringBack(id);
+      }
+    }
     return super.handleSync(sync, direction: direction);
   }
 
   @override
   Future<void> clear() async {
     _signedOut = true;
+    _roomsDropped = false;
     _encryptions.clear();
     try {
       // Ends the encryption as well.

@@ -291,6 +291,14 @@ void main() {
     expect((await bareRoom()).encrypted, isTrue);
   });
 
+  test('brings a room back encrypted that was left meanwhile', () async {
+    final secret = room(encrypted: true);
+    // The first of two messages on their way.
+    await bareRoom();
+    client.rooms.remove(secret);
+    expect((await bareRoom()).encrypted, isTrue);
+  });
+
   test('waits after ignoring somebody if it was not encrypted', () async {
     // It may be by now.
     room(encrypted: false);
