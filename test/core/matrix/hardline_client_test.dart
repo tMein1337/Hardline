@@ -26,6 +26,7 @@ import 'package:hardline/features/voice/matrix_rtc_membership.dart';
 import 'package:hardline/features/notifications/desktop_notifications.dart';
 import 'package:hardline/features/notifications/message_notifications.dart';
 import 'package:hardline/features/notifications/notification_content.dart';
+import 'package:hardline/features/rooms/room_admin.dart';
 import 'package:matrix/encryption/utils/pickle_key.dart';
 import 'package:matrix/encryption/utils/ssss_cache.dart';
 import 'package:matrix/matrix.dart';
@@ -552,6 +553,34 @@ void main() {
     expect((await stored())?.membership, Membership.invite);
   });
 
+  test('knows that a message failed while the rooms were dropped', () async {
+    final before = room(encrypted: false);
+    SyncUpdate own(EventStatus status) => SyncUpdate(
+      nextBatch: '',
+      rooms: RoomsUpdate(join: {_roomId: _own(client, status)}),
+    );
+    before.sendingQueueEventsByTxId.add('failed');
+    await client.handleSync(own(EventStatus.sending));
+    // It fails after it was read, while the store is emptied.
+    final ignoring = ignore();
+    while (client.rooms.isNotEmpty) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    await client.handleSync(own(EventStatus.error));
+    await ignoring;
+    await pumpEventQueue();
+    final stored = await client.database.getEventList(before);
+    expect(stored.single.status, EventStatus.error);
+  });
+
+  test('takes no room apart that it does not know', () async {
+    room(encrypted: true);
+    await ignore();
+    expect(await client.bringBack(_roomId), isTrue);
+    await expectLater(RoomAdmin(client).dismantle(_roomId), throwsStateError);
+    expect(client.getRoomById(_roomId)?.membership, Membership.join);
+  });
+
   test('keeps ignoring the first one when ignoring another', () async {
     // Already on the server, but no sync has told of it.
     FakeMatrixApi.currentApi!.api['GET']![_ignored] = (_) => {
@@ -970,7 +999,9 @@ void main() {
 }
 
 /// A message that could not be sent.
-JoinedRoomUpdate _failed(Client client) => JoinedRoomUpdate(
+JoinedRoomUpdate _failed(Client client) => _own(client, EventStatus.error);
+
+JoinedRoomUpdate _own(Client client, EventStatus status) => JoinedRoomUpdate(
   timeline: TimelineUpdate(
     events: [
       MatrixEvent(
@@ -980,7 +1011,7 @@ JoinedRoomUpdate _failed(Client client) => JoinedRoomUpdate(
         eventId: 'failed',
         originServerTs: DateTime.now(),
         unsigned: {
-          messageSendingStatusKey: EventStatus.error.intValue,
+          messageSendingStatusKey: status.intValue,
           'transaction_id': 'failed',
         },
       ),

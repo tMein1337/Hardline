@@ -7,6 +7,7 @@ import 'package:matrix/matrix.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/matrix/group_chats.dart';
+import '../../core/matrix/plain_sends.dart';
 import '../../core/matrix/room_capabilities.dart' as capabilities;
 import '../../core/matrix/room_permissions.dart';
 import '../../core/matrix/space_children.dart';
@@ -363,6 +364,8 @@ class RoomAdmin {
     String roomId, {
     void Function(DismantleStep step)? onStep,
   }) async {
+    // Members, address and spaces would be missing.
+    if (!knowsRooms(_client)) throw StateError(l10n.syncNotReady);
     final room = _require(roomId);
     final problems = <String>[];
 

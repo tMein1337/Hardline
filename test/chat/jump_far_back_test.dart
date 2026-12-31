@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/core/providers/matrix_tick_provider.dart';
 import 'package:hardline/features/activity/activity_navigation.dart';
 import 'package:hardline/features/chat/chat_prefs.dart';
 import 'package:hardline/features/chat/composer_target.dart';
@@ -1298,6 +1299,28 @@ void main() {
     expect(controller.window, same(window));
     expectOnScreen(tester, 700);
   });
+
+  for (final n in [4900, 700]) {
+    testWidgets('goes on at message $n once the rooms were loaded anew', (
+      tester,
+    ) async {
+      final before = await pump(tester);
+      await jump(tester, n);
+      await tester.pump(const Duration(seconds: 3));
+      client.rooms.single.notificationCount = 5;
+      client.calls.clear();
+
+      container.read(roomsLoadedAnewProvider.notifier).state++;
+      await settle(tester);
+      await tester.pump(const Duration(seconds: 1));
+
+      final controller = container.read(timelineControllerProvider(_roomId));
+      expect(controller, isNot(same(before)));
+      expectOnScreen(tester, n);
+      expect(find.byKey(const Key('jump_to_latest')), findsOneWidget);
+      expect(client.calls.where((c) => c.startsWith('read')), isEmpty);
+    });
+  }
 
   testWidgets('passing the newest messages does not mark them read', (
     tester,

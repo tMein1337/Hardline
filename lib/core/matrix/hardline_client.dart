@@ -655,6 +655,7 @@ class HardlineClient extends Client {
     final unsent = <Event>[];
     _unsentFiles.clear();
     _sentMeanwhile = {};
+    _failedMeanwhile.clear();
     try {
       for (final room in _asTheyWere.values.toList()) {
         unsent.addAll(await database.getEventList(room, onlySending: true));
@@ -677,6 +678,9 @@ class HardlineClient extends Client {
   /// The transaction ids of what was sent or taken back since [_unsent] looked.
   Set<String>? _sentMeanwhile;
 
+  /// The same for what could not be sent.
+  final _failedMeanwhile = <String>{};
+
   /// Where the SDK keeps a file, to send it again.
   static List<Uri> _filesOf(Event event) => [
     for (final kind in ['file', 'thumbnail'])
@@ -693,12 +697,11 @@ class HardlineClient extends Client {
     for (final room in {...?sync.rooms?.join}.values) {
       for (final event in room.timeline?.events ?? const <MatrixEvent>[]) {
         final status = event.unsigned?[messageSendingStatusKey];
-        final id = event.unsigned?['transaction_id'];
-        if (status is int &&
-            eventStatusFromInt(status).isSent &&
-            id is String) {
-          sent.add(id);
-        }
+        final id = event.unsigned?['transaction_id'] ?? event.eventId;
+        if (status is! int || id is! String) continue;
+        final now = eventStatusFromInt(status);
+        if (now.isSent) sent.add(id);
+        now.isError ? _failedMeanwhile.add(id) : _failedMeanwhile.remove(id);
       }
     }
   }
@@ -726,7 +729,11 @@ class HardlineClient extends Client {
               stateKey: event.stateKey,
               unsigned: {
                 ...?event.unsigned,
-                messageSendingStatusKey: event.status.intValue,
+                messageSendingStatusKey:
+                    (_failedMeanwhile.contains(event.eventId)
+                            ? EventStatus.error
+                            : event.status)
+                        .intValue,
               },
             ),
             EventUpdateType.timeline,
@@ -738,6 +745,7 @@ class HardlineClient extends Client {
       debugPrint('Could not store what is not sent: $error');
     } finally {
       _unsentFiles.clear();
+      _failedMeanwhile.clear();
       _sentMeanwhile = null;
     }
   }
