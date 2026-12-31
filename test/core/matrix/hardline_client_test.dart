@@ -331,6 +331,17 @@ void main() {
     expect(sent(), hasLength(1));
   });
 
+  test('does not bring back a room that turned out to be left', () async {
+    room(encrypted: true);
+    await ignore();
+    // The first sync is read, but the SDK has not taken note of it yet.
+    await client.handleSync(SyncUpdate(nextBatch: 'first'));
+    await pumpEventQueue();
+    expect(client.prevBatch, isNull);
+    expect(await client.bringBack(_roomId), isFalse);
+    expect(client.rooms, isEmpty);
+  });
+
   for (final restarted in [false, true]) {
     test('takes out a room that was left while it was missing'
         '${restarted ? ', after a restart' : ''}', () async {
@@ -663,6 +674,11 @@ void main() {
       );
       await Future<void>.delayed(const Duration(seconds: 2));
       expect(sent(), isEmpty);
+      // Not waited for without an end: the message can fail, as offline.
+      await expectLater(
+        client.firstSyncReceived,
+        throwsA(isA<RoomNotKnownYet>()),
+      );
       posts['/client/v3/keys/query'] = query;
       expect(await old, isNotNull);
       // For the devices everybody has now.

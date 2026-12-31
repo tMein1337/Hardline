@@ -606,9 +606,7 @@ class HardlineClient extends Client {
     // What is on its way now is of this session.
     _signedOut = false;
     await super.clearCache();
-    // Waited for before a new session to encrypt with is made: a message may go
-    // out before that sync.
-    if (ended == _ended) firstSyncReceived = _lookUpAnew();
+    if (ended == _ended) unawaited(_lookUpAnew());
   }
 
   /// Looks up everybody's devices until that worked: nothing is encrypted for
@@ -617,14 +615,24 @@ class HardlineClient extends Client {
     final (ended, drops) = (_ended, _drops);
     bool isOver() => _closed || ended != _ended || drops != _drops;
     while (!isOver() && encryption != null) {
+      final lookup = _lookUpOnce();
+      // Waited for before a new session to encrypt with is made: a message may
+      // go out before the first sync. It tries again if this fails.
+      firstSyncReceived = lookup;
       try {
-        await updateUserDeviceKeys();
+        return await lookup;
       } catch (error) {
         debugPrint('Could not look up devices: $error');
       }
-      // The SDK does not say whether that worked. Our own list tells.
-      if (userDeviceKeys[userID]?.outdated == false) return;
-      if (!isOver()) await Future<void>.delayed(const Duration(seconds: 5));
+      await Future<void>.delayed(const Duration(seconds: 5));
+    }
+  }
+
+  Future<void> _lookUpOnce() async {
+    await updateUserDeviceKeys();
+    // The SDK does not say whether that worked. Our own list tells.
+    if (userDeviceKeys[userID]?.outdated != false) {
+      throw const RoomNotKnownYet();
     }
   }
 
@@ -708,6 +716,8 @@ class HardlineClient extends Client {
   /// but was left meanwhile. The first sync does not name such a room.
   void _checkBroughtBack(SyncUpdate sync) {
     if (sync.nextBatch.isEmpty || knowsRooms(this)) return;
+    // What is not there now was left.
+    _dropped.clear();
     final left = {
       for (final room in rooms) room.id,
     }.difference({...?sync.rooms?.join?.keys, ...?sync.rooms?.invite?.keys});
