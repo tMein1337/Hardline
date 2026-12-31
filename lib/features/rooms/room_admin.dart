@@ -123,7 +123,11 @@ class RoomAdmin {
 
   Room _require(String roomId) {
     final room = _client.getRoomById(roomId);
-    if (room == null) throw StateError(l10n.spaceNoLongerHere);
+    if (room == null) {
+      throw StateError(
+        knowsRooms(_client) ? l10n.spaceNoLongerHere : l10n.syncNotReady,
+      );
+    }
     return room;
   }
 

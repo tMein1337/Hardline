@@ -27,6 +27,7 @@ import 'package:hardline/features/notifications/desktop_notifications.dart';
 import 'package:hardline/features/notifications/message_notifications.dart';
 import 'package:hardline/features/notifications/notification_content.dart';
 import 'package:hardline/features/rooms/room_admin.dart';
+import 'package:hardline/l10n/l10n.dart';
 import 'package:matrix/encryption/utils/pickle_key.dart';
 import 'package:matrix/encryption/utils/ssss_cache.dart';
 import 'package:matrix/matrix.dart';
@@ -578,6 +579,12 @@ void main() {
     await ignore();
     expect(await client.bringBack(_roomId), isTrue);
     await expectLater(RoomAdmin(client).dismantle(_roomId), throwsStateError);
+    await expectLater(
+      RoomAdmin(client).leave(_otherRoomId),
+      throwsA(
+        isA<StateError>().having((e) => e.message, 'why', l10n.syncNotReady),
+      ),
+    );
     expect(client.getRoomById(_roomId)?.membership, Membership.join);
   });
 

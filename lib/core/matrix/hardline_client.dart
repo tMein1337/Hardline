@@ -708,11 +708,8 @@ class HardlineClient extends Client {
 
   Future<void> _storeUnsent(List<Event> unsent) async {
     try {
-      final now = DateTime.now().millisecondsSinceEpoch;
-      for (final MapEntry(key: file, value: bytes) in _unsentFiles.entries) {
-        if (_sentMeanwhile?.contains(file.pathSegments.last) ?? false) continue;
-        await database.storeFile(file, bytes, now);
-      }
+      // Before the first sync, which opens the chats again. The files may take
+      // longer.
       await database.transaction(() async {
         // The newest comes first, and is to be stored last.
         for (final event in unsent.reversed) {
@@ -741,6 +738,11 @@ class HardlineClient extends Client {
           );
         }
       });
+      final now = DateTime.now().millisecondsSinceEpoch;
+      for (final MapEntry(key: file, value: bytes) in _unsentFiles.entries) {
+        if (_sentMeanwhile?.contains(file.pathSegments.last) ?? false) continue;
+        await database.storeFile(file, bytes, now);
+      }
     } catch (error) {
       debugPrint('Could not store what is not sent: $error');
     } finally {

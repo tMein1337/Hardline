@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../../core/matrix/hardline_client.dart';
 import '../../../core/matrix/plain_sends.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
@@ -53,7 +54,7 @@ List<CardAction> chatMoreActions(
   WidgetRef ref,
   String roomId,
 ) {
-  final room = ref.read(clientProvider).getRoomById(roomId);
+  final room = roomToShow(ref.read(clientProvider), roomId);
   if (room == null) return const [];
   return [
     CardAction(

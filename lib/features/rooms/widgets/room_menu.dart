@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/matrix/hardline_client.dart';
 import '../../../core/matrix/group_chats.dart';
 import '../../phone/phone_layout.dart';
 import 'package:matrix/matrix.dart';
@@ -107,7 +108,7 @@ class _RoomMenu extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final room = ref.watch(clientProvider).getRoomById(roomId);
+    final room = roomToShow(ref.watch(clientProvider), roomId);
     if (room == null) return const SizedBox.shrink();
     final isSpace = room.isSpace;
     final noun = switch (room) {
