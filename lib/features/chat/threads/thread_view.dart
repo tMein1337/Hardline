@@ -29,7 +29,7 @@ import '../../../l10n/l10n.dart';
 /// Shares the room's timeline rather than opening a second one: the thread's
 /// messages arrive by the room's sync anyway, and the timeline already folds
 /// edits and reactions onto them.
-class ThreadView extends ConsumerStatefulWidget {
+class ThreadView extends ConsumerWidget {
   const ThreadView({
     super.key,
     required this.roomId,
@@ -56,10 +56,41 @@ class ThreadView extends ConsumerStatefulWidget {
   final VoidCallback? onAutofocus;
 
   @override
-  ConsumerState<ThreadView> createState() => _ThreadViewState();
+  Widget build(BuildContext context, WidgetRef ref) => _ThreadView(
+    // Another one opens once the rooms were loaded anew.
+    key: ObjectKey(ref.watch(timelineControllerProvider(roomId))),
+    roomId: roomId,
+    rootId: rootId,
+    onBack: onBack,
+    onClose: onClose,
+    autofocus: autofocus,
+    onAutofocus: onAutofocus,
+  );
 }
 
-class _ThreadViewState extends ConsumerState<ThreadView> {
+class _ThreadView extends ConsumerStatefulWidget {
+  const _ThreadView({
+    super.key,
+    required this.roomId,
+    required this.rootId,
+    required this.onBack,
+    required this.onClose,
+    required this.autofocus,
+    required this.onAutofocus,
+  });
+
+  final String roomId;
+  final String rootId;
+  final VoidCallback? onBack;
+  final VoidCallback? onClose;
+  final bool autofocus;
+  final VoidCallback? onAutofocus;
+
+  @override
+  ConsumerState<_ThreadView> createState() => _ThreadViewState();
+}
+
+class _ThreadViewState extends ConsumerState<_ThreadView> {
   final _scroll = ScrollController();
   late final TimelineController _controller;
   bool _loaded = false;

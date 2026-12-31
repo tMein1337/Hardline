@@ -631,6 +631,58 @@ class HardlineClient extends Client {
   /// The rooms [clearCache] dropped, and how each was encrypted, if it was.
   final _dropped = <String, Map<String, Object?>?>{};
 
+  /// The same rooms, for what is shown until they are back.
+  final _asTheyWere = <String, Room>{};
+
+  /// The room, as it was if the rooms are loaded anew. Not to send in.
+  Room? roomToShow(String roomId) =>
+      (isLoadingAnew ? _asTheyWere[roomId] : null) ?? getRoomById(roomId);
+
+  /// What is not sent yet, or could not be. It is nowhere but in the store,
+  /// which [clearCache] empties.
+  Future<List<Event>> _unsent() async {
+    final unsent = <Event>[];
+    try {
+      for (final room in rooms.toList()) {
+        unsent.addAll(await database.getEventList(room, onlySending: true));
+      }
+    } catch (error) {
+      debugPrint('Could not read what is not sent: $error');
+    }
+    return unsent;
+  }
+
+  Future<void> _storeUnsent(List<Event> unsent) async {
+    if (unsent.isEmpty) return;
+    try {
+      await database.transaction(() async {
+        // The newest comes first, and is to be stored last.
+        for (final event in unsent.reversed) {
+          await database.storeEventUpdate(
+            event.room.id,
+            MatrixEvent(
+              type: event.type,
+              content: event.content,
+              senderId: event.senderId,
+              eventId: event.eventId,
+              roomId: event.room.id,
+              originServerTs: event.originServerTs,
+              stateKey: event.stateKey,
+              unsigned: {
+                ...?event.unsigned,
+                messageSendingStatusKey: event.status.intValue,
+              },
+            ),
+            EventUpdateType.timeline,
+            this,
+          );
+        }
+      });
+    } catch (error) {
+      debugPrint('Could not store what is not sent: $error');
+    }
+  }
+
   /// Whether [clearCache] dropped the rooms and they are not back yet.
   bool get isLoadingAnew => _dropped.isNotEmpty && !knowsRooms(this);
 
@@ -681,18 +733,25 @@ class HardlineClient extends Client {
     }
     if (ended != _ended) return;
     // Some of an earlier time may have been left since.
-    if (knowsRooms(this)) _dropped.clear();
+    if (knowsRooms(this)) {
+      _dropped.clear();
+      _asTheyWere.clear();
+    }
     for (final room in rooms) {
       // An invite would come back as a room that was joined.
       if (room.membership != Membership.join) continue;
       final encryption = room.getState(EventTypes.Encryption)?.content;
       _dropped[room.id] = room.encrypted ? encryption : _dropped[room.id];
       _waiting[room.id] = [...room.sendingQueue];
+      _asTheyWere.putIfAbsent(room.id, () => room);
     }
     _drops++;
     // What is on its way now is of this session.
     _signedOut = false;
+    final unsent = await _unsent();
+    if (ended != _ended) return;
     await super.clearCache();
+    if (ended == _ended) await _storeUnsent(unsent);
     if (ended == _ended) unawaited(_lookUpAnew());
   }
 
@@ -808,6 +867,7 @@ class HardlineClient extends Client {
     final loadedAnew = isLoadingAnew;
     // What is not there now was left.
     _dropped.clear();
+    _asTheyWere.clear();
     _keepOrder();
     _waiting.clear();
     final left = {
@@ -836,6 +896,14 @@ class HardlineClient extends Client {
             .transaction(() async {
               await database.forgetRoom(id);
               await database.storeRoomUpdate(id, invite, null, this);
+              for (final state in invite.inviteState ?? const []) {
+                await database.storeEventUpdate(
+                  id,
+                  state,
+                  EventUpdateType.inviteState,
+                  this,
+                );
+              }
             })
             .catchError(
               (Object error) => debugPrint('Could not store $id: $error'),
@@ -855,6 +923,7 @@ class HardlineClient extends Client {
     _signedOut = _clearing = true;
     _ended++;
     _dropped.clear();
+    _asTheyWere.clear();
     _waiting.clear();
     try {
       // Ends the encryption as well.

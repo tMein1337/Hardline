@@ -312,6 +312,10 @@ class TimelineController extends ChangeNotifier {
 
   Future<void> start() async {
     try {
+      if (client case HardlineClient(isLoadingAnew: true)) {
+        await _roomToSendIn();
+        if (_disposed) return;
+      }
       final room = client.getRoomById(roomId);
       if (room == null) {
         throw StateError('Room $roomId is not in the local store');

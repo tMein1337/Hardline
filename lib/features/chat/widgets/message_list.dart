@@ -57,7 +57,7 @@ const _maxOfflineRevealPages = 40;
 /// How many screens to look through for the target row once it is loaded.
 const _maxRevealSteps = 60;
 
-class MessageList extends ConsumerStatefulWidget {
+class MessageList extends ConsumerWidget {
   const MessageList({
     super.key,
     required this.roomId,
@@ -77,10 +77,35 @@ class MessageList extends ConsumerStatefulWidget {
   final EdgeInsets padding;
 
   @override
-  ConsumerState<MessageList> createState() => _MessageListState();
+  Widget build(BuildContext context, WidgetRef ref) => _MessageList(
+    // Another one opens once the rooms were loaded anew.
+    key: ObjectKey(ref.watch(timelineControllerProvider(roomId))),
+    roomId: roomId,
+    roomName: roomName,
+    padding: padding,
+    jumpAnswers: jumpAnswers,
+  );
 }
 
-class _MessageListState extends ConsumerState<MessageList> {
+class _MessageList extends ConsumerStatefulWidget {
+  const _MessageList({
+    super.key,
+    required this.roomId,
+    required this.roomName,
+    required this.padding,
+    required this.jumpAnswers,
+  });
+
+  final JumpAnswerLink? jumpAnswers;
+  final String roomId;
+  final String roomName;
+  final EdgeInsets padding;
+
+  @override
+  ConsumerState<_MessageList> createState() => _MessageListState();
+}
+
+class _MessageListState extends ConsumerState<_MessageList> {
   /// Replaced when the list starts over: see [_followWindow].
   var _scroll = ScrollController();
 

@@ -346,27 +346,7 @@ void main() {
     await client.handleSync(
       SyncUpdate(
         nextBatch: '',
-        rooms: RoomsUpdate(
-          join: {
-            _roomId: JoinedRoomUpdate(
-              timeline: TimelineUpdate(
-                events: [
-                  MatrixEvent(
-                    type: EventTypes.Message,
-                    content: {'msgtype': 'm.text', 'body': 'unsent'},
-                    senderId: client.userID!,
-                    eventId: 'failed',
-                    originServerTs: DateTime.now(),
-                    unsigned: {
-                      messageSendingStatusKey: EventStatus.error.intValue,
-                      'transaction_id': 'failed',
-                    },
-                  ),
-                ],
-              ),
-            ),
-          },
-        ),
+        rooms: RoomsUpdate(join: {_roomId: _failed(client)}),
       ),
     );
     await pumpEventQueue();
@@ -462,6 +442,13 @@ void main() {
       fireImmediately: true,
     );
     await pumpEventQueue();
+    // As if it could not be sent.
+    await client.handleSync(
+      SyncUpdate(
+        nextBatch: '',
+        rooms: RoomsUpdate(join: {_roomId: _failed(client)}),
+      ),
+    );
     await ignore();
     expect(await client.bringBack(_roomId), isTrue);
     expect(chats, hasLength(1));
@@ -469,6 +456,8 @@ void main() {
     await container.pump();
     // The first one goes on with a room that is not the client's any more.
     expect(chats, hasLength(2));
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(_bodies(chats.last), ['unsent']);
   });
 
   test('shows an invite to a room that was brought back', () async {
@@ -887,6 +876,25 @@ void main() {
     },
   );
 }
+
+/// A message that could not be sent.
+JoinedRoomUpdate _failed(Client client) => JoinedRoomUpdate(
+  timeline: TimelineUpdate(
+    events: [
+      MatrixEvent(
+        type: EventTypes.Message,
+        content: {'msgtype': 'm.text', 'body': 'unsent'},
+        senderId: client.userID!,
+        eventId: 'failed',
+        originServerTs: DateTime.now(),
+        unsigned: {
+          messageSendingStatusKey: EventStatus.error.intValue,
+          'transaction_id': 'failed',
+        },
+      ),
+    ],
+  ),
+);
 
 List<String> _bodies(TimelineController chat) => [
   for (final item in chat.items.whereType<MessageItem>()) item.event.body,
