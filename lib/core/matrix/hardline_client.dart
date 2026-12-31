@@ -484,7 +484,7 @@ class HardlineClient extends Client {
     final members = await _membersAnew();
     final before = _lookup;
     final done = Completer<void>();
-    _lookup = done.future;
+    _lookup = Future.wait([before, done.future]);
     // Not while a sync is stored, when the SDK looks up as well: the one
     // before may be waiting for that to end.
     final store = database;
@@ -498,7 +498,7 @@ class HardlineClient extends Client {
     }
   }
 
-  /// Done once the newest lookup is.
+  /// Done once every lookup so far is.
   Future<void> _lookup = Future.value();
 
   /// Everybody in the encrypted rooms, if they were loaded anew. The SDK

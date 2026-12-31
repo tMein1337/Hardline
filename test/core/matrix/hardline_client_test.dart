@@ -23,6 +23,9 @@ import 'package:hardline/features/chat/timeline_controller.dart';
 import 'package:hardline/features/chat/timeline_provider.dart';
 import 'package:hardline/features/rooms/room_list_provider.dart';
 import 'package:hardline/features/voice/matrix_rtc_membership.dart';
+import 'package:hardline/features/notifications/desktop_notifications.dart';
+import 'package:hardline/features/notifications/message_notifications.dart';
+import 'package:hardline/features/notifications/notification_content.dart';
 import 'package:matrix/encryption/utils/pickle_key.dart';
 import 'package:matrix/encryption/utils/ssss_cache.dart';
 import 'package:matrix/matrix.dart';
@@ -36,6 +39,18 @@ const _firstSync = '/client/v3/sync?filter=1234&timeout=0';
 const _ignored =
     '/client/v3/user/%40test%3AfakeServer.notExisting/account_data/m.ignored_user_list';
 const _alice = '@alice:example.com';
+
+class _Notifications implements NotificationSink {
+  final shown = <String>[];
+  final cancelled = <String>[];
+
+  @override
+  Future<void> show(NotificationContent content) async =>
+      shown.add(content.roomId);
+
+  @override
+  Future<void> cancelRoom(String roomId) async => cancelled.add(roomId);
+}
 
 void main() {
   final libraryPath = Platform.environment['HARDLINE_VODOZEMAC_LIB'];
@@ -436,6 +451,40 @@ void main() {
     await sync(encrypted: true);
     await Future<void>.delayed(const Duration(milliseconds: 700));
     expect(names, [_otherRoomId, null]);
+  });
+
+  test('leaves notifications while the rooms are missing', () async {
+    room(encrypted: true);
+    SharedPreferences.setMockInitialValues({});
+    final sink = _Notifications();
+    final container = ProviderContainer(
+      overrides: [
+        clientProvider.overrideWithValue(client),
+        prefsProvider.overrideWithValue(await SharedPreferences.getInstance()),
+        notificationSinkProvider.overrideWithValue(sink),
+        appFocusedProvider.overrideWithValue(() => false),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.read(messageNotificationsProvider);
+    final other = Room(id: _otherRoomId, client: client, notificationCount: 1);
+    client.rooms.add(other);
+    client.onNotification.add(
+      Event(
+        content: {'msgtype': MessageTypes.Text, 'body': 'hi'},
+        type: EventTypes.Message,
+        eventId: r'$hi',
+        senderId: _alice,
+        originServerTs: DateTime(2026),
+        room: other,
+      ),
+    );
+    await pumpEventQueue();
+    expect(sink.shown, [_otherRoomId]);
+    await ignore();
+    expect(await client.bringBack(_roomId), isTrue);
+    await pumpEventQueue();
+    expect(sink.cancelled, isEmpty);
   });
 
   test('opens a chat again once the rooms are there', () async {

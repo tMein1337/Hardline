@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
 import '../../core/matrix/group_chats.dart';
+import '../../core/matrix/hardline_client.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/util/display_name.dart';
 import '../../l10n/l10n.dart';
@@ -235,7 +236,7 @@ final messageNotificationsProvider = Provider<void>((ref) {
   final events = client.onNotification.stream.listen(onEvent);
   final syncs = client.onSync.stream.listen((_) {
     for (final roomId in [...showing]) {
-      final room = client.getRoomById(roomId);
+      final room = roomToShow(client, roomId);
       if (room == null ||
           (room.notificationCount == 0 &&
               room.membership != Membership.invite)) {
