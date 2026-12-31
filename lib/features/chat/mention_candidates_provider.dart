@@ -4,6 +4,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../core/matrix/hardline_client.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/providers/matrix_tick_provider.dart';
 import '../../core/util/display_name.dart';
@@ -23,7 +24,7 @@ final mentionCandidatesProvider =
     Provider.family<List<MentionCandidate>, String>((ref, roomId) {
       ref.watch(matrixTickProvider);
       final client = ref.watch(clientProvider);
-      final room = client.getRoomById(roomId);
+      final room = roomToShow(client, roomId);
       if (room == null) return const [];
 
       return [

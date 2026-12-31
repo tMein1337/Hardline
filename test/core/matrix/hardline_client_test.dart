@@ -33,6 +33,8 @@ import 'package:vodozemac/vodozemac.dart' as vod;
 const _roomId = '!1234:fakeServer.notExisting';
 const _otherRoomId = '!5678:fakeServer.notExisting';
 const _firstSync = '/client/v3/sync?filter=1234&timeout=0';
+const _ignored =
+    '/client/v3/user/%40test%3AfakeServer.notExisting/account_data/m.ignored_user_list';
 const _alice = '@alice:example.com';
 
 void main() {
@@ -70,6 +72,11 @@ void main() {
       newDeviceName: 'Hardline test',
       newDeviceID: 'GHTYAJCE',
     );
+    // Nobody is ignored yet.
+    FakeMatrixApi.currentApi!.api['GET']![_ignored] = (_) => {
+      'errcode': 'M_NOT_FOUND',
+      'error': 'Account data not found.',
+    };
     await client.abortSync();
     FakeMatrixApi.calledEndpoints.clear();
   });
@@ -490,6 +497,15 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 20));
     }
     expect((await stored())?.membership, Membership.invite);
+  });
+
+  test('keeps ignoring the first one when ignoring another', () async {
+    // Already on the server, but no sync has told of it.
+    FakeMatrixApi.currentApi!.api['GET']![_ignored] = (_) => {
+      'ignored_users': {'@bob:example.com': <String, Object?>{}},
+    };
+    await ignore();
+    expect(client.ignoredUsers, {_alice, '@bob:example.com'});
   });
 
   test('writes no roles before it knows them', () async {

@@ -747,13 +747,27 @@ class HardlineClient extends Client {
   /// room it dropped.
   void _keepOrder() {
     for (final room in rooms) {
+      final before = _asTheyWere[room.id];
+      if (before == null || identical(before, room)) continue;
+      // Or the SDK takes what is older than a minute for failed.
+      final ids = [...before.sendingQueueEventsByTxId];
+      room.sendingQueueEventsByTxId.addAll(
+        ids.where((id) => !room.sendingQueueEventsByTxId.contains(id)),
+      );
       for (final sending in _waiting.remove(room.id) ?? const <Completer>[]) {
         if (sending.isCompleted || room.sendingQueue.contains(sending)) {
           continue;
         }
         room.sendingQueue.add(sending);
         unawaited(
-          sending.future.whenComplete(() => room.sendingQueue.remove(sending)),
+          sending.future.whenComplete(() {
+            room.sendingQueue.remove(sending);
+            room.sendingQueueEventsByTxId.removeWhere(
+              (id) =>
+                  ids.contains(id) &&
+                  !before.sendingQueueEventsByTxId.contains(id),
+            );
+          }),
         );
       }
     }
@@ -761,6 +775,30 @@ class HardlineClient extends Client {
 
   /// Counts the sessions that ended.
   int _ended = 0;
+
+  /// Written whole, from what the last sync told: whoever was ignored since
+  /// would not be any more.
+  Future<void> _readIgnored() async {
+    const type = 'm.ignored_user_list';
+    try {
+      final content = await getAccountData(userID!, type);
+      accountData[type] = BasicEvent(type: type, content: content);
+    } on MatrixException catch (error) {
+      if (error.error != MatrixError.M_NOT_FOUND) rethrow;
+    }
+  }
+
+  @override
+  Future<void> ignoreUser(String userId, {bool leaveRooms = true}) async {
+    await _readIgnored();
+    await super.ignoreUser(userId, leaveRooms: leaveRooms);
+  }
+
+  @override
+  Future<void> unignoreUser(String userId) async {
+    await _readIgnored();
+    await super.unignoreUser(userId);
+  }
 
   /// Drops all rooms and loads everything anew, as ignoring somebody does.
   @override
@@ -942,8 +980,8 @@ class HardlineClient extends Client {
       ..._asTheyWere.keys,
     }.difference({...?sync.rooms?.join?.keys, ...?sync.rooms?.invite?.keys});
     _dropped.clear();
-    _asTheyWere.clear();
     _keepOrder();
+    _asTheyWere.clear();
     _waiting.clear();
     for (final id in left) {
       rooms.removeWhere((room) => room.id == id);

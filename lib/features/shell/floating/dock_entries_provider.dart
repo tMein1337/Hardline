@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:matrix/matrix.dart';
 
+import '../../../core/matrix/hardline_client.dart';
 import '../../../core/matrix/hero_loader.dart';
 import '../../../core/matrix/room_buckets.dart';
 import '../../../core/providers/injected_providers.dart';
@@ -66,7 +67,7 @@ final dockChatsProvider = Provider<ListSnapshot<RoomListItem>>((ref) {
   };
   final rooms = [
     for (final id in ids)
-      if (client.getRoomById(id) case final room?
+      if (roomToShow(client, id) case final room?
           when !room.isSpace && room.membership == Membership.join)
         room,
   ];
