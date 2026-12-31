@@ -626,6 +626,8 @@ void main() {
         ),
         isNotNull,
       );
+      // For the devices everybody has now.
+      expect(client.userDeviceKeys[_alice]?.outdated, isFalse);
       // Nor is anybody forgotten who is in another room.
       expect(client.userDeviceKeys[_alice]?.deviceKeys, isNotEmpty);
       await client.updateUserDeviceKeys();

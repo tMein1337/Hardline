@@ -600,6 +600,8 @@ class HardlineClient extends Client {
     // What is on its way now is of this session.
     if (isLogged()) _signedOut = false;
     await super.clearCache();
+    // Waited for before a message is encrypted: it may go out before that sync.
+    if (ended == _ended) userDeviceKeysLoading = updateUserDeviceKeys();
   }
 
   bool _isMissing(String roomId) => !rooms.any((room) => room.id == roomId);
