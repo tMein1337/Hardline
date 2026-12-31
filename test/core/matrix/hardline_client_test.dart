@@ -27,6 +27,7 @@ import 'package:hardline/features/notifications/desktop_notifications.dart';
 import 'package:hardline/features/notifications/message_notifications.dart';
 import 'package:hardline/features/notifications/notification_content.dart';
 import 'package:hardline/features/chat/export/chat_export.dart';
+import 'package:hardline/features/chat/forwarding.dart';
 import 'package:hardline/features/rooms/room_admin.dart';
 import 'package:hardline/l10n/l10n.dart';
 import 'package:http/testing.dart';
@@ -716,6 +717,25 @@ void main() {
       client.getRoomById(_roomId)!,
     );
     expect([for (final event in stored) event.eventId], [r'$new', r'$old']);
+  });
+
+  test('forwards into a room that is loaded anew', () async {
+    final target = room(encrypted: false);
+    final message = Event(
+      content: {'msgtype': 'm.text', 'body': 'forwarded'},
+      type: EventTypes.Message,
+      eventId: r'$forwarded',
+      senderId: _alice,
+      originServerTs: DateTime(2026),
+      room: target,
+    );
+    await ignore();
+    final forwarding = forwardMessage(target, message);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(sent(), isEmpty);
+    await sync(encrypted: false);
+    await forwarding;
+    expect(sent(), hasLength(1));
   });
 
   test('waits for a file uploaded since the rooms were dropped', () async {

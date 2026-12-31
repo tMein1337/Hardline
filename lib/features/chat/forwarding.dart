@@ -133,7 +133,9 @@ Future<void> forwardMessage(Room target, Event shown) async {
     throw ArgumentError(l10n.messageCannotForwarded);
   }
   // Another one if the rooms were loaded anew since.
-  final room = target.client.getRoomById(target.id);
+  final client = target.client;
+  if (client is HardlineClient) await client.bringBack(target.id);
+  final room = client.getRoomById(target.id);
   if (room == null) throw StateError(l10n.syncNotReady);
   final eventId = await room.sendEvent(content, type: shown.type);
   if (eventId == null) {
