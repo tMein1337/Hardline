@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../core/matrix/plain_sends.dart';
 import '../../core/matrix/hardline_client.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/providers/matrix_tick_provider.dart';
@@ -172,6 +173,8 @@ class NotificationRules {
   }) async {
     final room = roomToShow(_client, roomId);
     if (room == null) throw StateError(l10n.roomNoLongerHere);
+    // The rules it is compared with are from before.
+    if (!knowsRooms(_client)) throw StateError(l10n.syncNotReady);
     if (!keepTimedMute) await _ref.read(timedMutesProvider).forget(roomId);
     if (RoomNotifyLevel.of(room.pushRuleState) == level) return;
     final pending = _ref.read(_pendingLevelsProvider.notifier);

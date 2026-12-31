@@ -418,10 +418,16 @@ a room can be there without it being known that it is encrypted.
 - **Devices are looked up anew** before a message is encrypted in that time. Until
   that works nothing goes out, and the message can fail as when offline.
 - **The lists stay as they were** meanwhile (`isLoadingAnew`, `MatrixTick`), or
-  open chats would close as if their rooms were left.
+  open chats would close as if their rooms were left. Show rooms from
+  `roomsToShow` and `roomToShow`, not `client.rooms`; a send needs `bringBack`
+  first.
+- **All `Room` objects are new** afterwards. What holds on to one watches
+  `roomsLoadedAnewProvider`. An open chat starts over where it was read.
+- **What is not sent yet** is stored again after the SDK emptied the store.
 - **Commands** such as `/op` are refused with a notice, as are calls.
 - **Roles and pinned messages** cannot be changed: they are written whole, and
-  would replace what is not known yet.
+  would replace what is not known yet. Room settings and notification levels
+  wait as well.
 
 ## Calls
 

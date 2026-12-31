@@ -99,6 +99,9 @@ class _MessageListOpenState extends ConsumerState<MessageList> {
 /// Where in history a list was read when another one took its place.
 class _ReadingPlace {
   String? eventId;
+
+  /// Whether that list had lost its place as well.
+  bool lost = false;
 }
 
 class _MessageList extends ConsumerStatefulWidget {
@@ -229,6 +232,8 @@ class _MessageListState extends ConsumerState<_MessageList> {
         ),
       );
     }
+    _lost = widget.place.lost;
+    widget.place.lost = false;
     // Not before a jump has begun: the timeline can be there already.
     _markReadIfLooking();
   }
@@ -256,7 +261,9 @@ class _MessageListState extends ConsumerState<_MessageList> {
   void _keepPlace() {
     // Not there yet itself.
     if (_revealing && widget.place.eventId != null) return;
-    widget.place.eventId = _placeRead();
+    widget.place
+      ..eventId = _placeRead()
+      ..lost = _lost;
   }
 
   /// The message in the middle of the list, or null at the newest end.
@@ -348,6 +355,7 @@ class _MessageListState extends ConsumerState<_MessageList> {
     _followWindow();
     _followNewest();
     // What comes in is seen to come.
+    _newestWhenLost ??= _controller.newestSyncedEventId;
     if (_controller.newestSyncedEventId != _newestWhenLost) _lost = false;
     _markReadIfLooking();
     _scheduleFill();
@@ -637,7 +645,16 @@ class _MessageListState extends ConsumerState<_MessageList> {
     // would find no event, see `canLoadMore` false because there is no timeline
     // to page, and give up before the room had opened.
     await _awaitTimeline(controller);
-    if (gone() || controller.status != TimelineStatus.ready) return;
+    // The store has much to do right after the rooms were loaded anew.
+    for (var more = 0; goingOn && more < 7; more++) {
+      if (gone() || controller.status != TimelineStatus.loading) break;
+      await _awaitTimeline(controller);
+    }
+    if (gone()) return;
+    if (controller.status != TimelineStatus.ready) {
+      _lost = goingOn;
+      return;
+    }
 
     // A message in a thread has no row here: it is shown in its thread.
     Future<bool> openedThread(String? rootId) async {

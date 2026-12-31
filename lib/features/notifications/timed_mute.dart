@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../core/matrix/plain_sends.dart';
 import '../../core/matrix/hardline_client.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/providers/matrix_tick_provider.dart';
@@ -133,6 +134,7 @@ class TimedMutes {
     final room = roomToShow(_client, roomId);
     final userId = _client.userID;
     if (room == null || userId == null) throw StateError(l10n.roomNoLongerHere);
+    if (!knowsRooms(_client)) throw StateError(l10n.syncNotReady);
     final restore =
         TimedMute.of(room)?.restore ?? RoomNotifyLevel.of(room.pushRuleState);
     // The record first: should the rule change fail, an "Off" that was never
@@ -156,6 +158,7 @@ class TimedMutes {
     final room = roomToShow(_client, roomId);
     final userId = _client.userID;
     if (room == null || userId == null) return;
+    if (!knowsRooms(_client)) throw StateError(l10n.syncNotReady);
     final mute = TimedMute.of(room);
     if (mute == null) return;
     if (RoomNotifyLevel.of(room.pushRuleState) == RoomNotifyLevel.off) {

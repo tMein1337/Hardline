@@ -1388,6 +1388,12 @@ void main() {
 
     expect(client.calls.where((c) => c.startsWith('read')), isEmpty);
 
+    // Nor when another one is ignored after that.
+    container.read(roomsLoadedAnewProvider.notifier).state++;
+    await settle(tester);
+    await tester.pump(const Duration(seconds: 1));
+    expect(client.calls.where((c) => c.startsWith('read')), isEmpty);
+
     // Whoever clicks there looks at them.
     await tester.tapAt(const Offset(5, 300));
     await tester.pump(const Duration(seconds: 1));
