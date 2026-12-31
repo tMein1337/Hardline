@@ -656,16 +656,13 @@ class HardlineClient extends Client {
     _unsentFiles.clear();
     _sentMeanwhile = {};
     _failedMeanwhile.clear();
+    _startedMeanwhile.clear();
     try {
       for (final room in _asTheyWere.values.toList()) {
         unsent.addAll(await database.getEventList(room, onlySending: true));
       }
       for (final event in unsent) {
-        for (final file in _filesOf(event)) {
-          if (await database.getFile(file) case final bytes?) {
-            _unsentFiles[file] = bytes;
-          }
-        }
+        await _readFiles(event.transactionId ?? event.eventId);
       }
     } catch (error) {
       debugPrint('Could not read what is not sent: $error');
@@ -681,20 +678,36 @@ class HardlineClient extends Client {
   /// The same for what could not be sent.
   final _failedMeanwhile = <String>{};
 
+  /// What was first sent since then, with its room.
+  final _startedMeanwhile = <String, (String, MatrixEvent)>{};
+
+  /// Done once the files of those are in [_unsentFiles].
+  Future<void> _readingFiles = Future.value();
+
   /// Where the SDK keeps a file, to send it again.
-  static List<Uri> _filesOf(Event event) => [
+  static List<Uri> _filesOf(String txnId) => [
     for (final kind in ['file', 'thumbnail'])
-      Uri(
-        scheme: 'cache',
-        host: kind,
-        path: event.transactionId ?? event.eventId,
-      ),
+      Uri(scheme: 'cache', host: kind, path: txnId),
   ];
+
+  Future<void> _readFiles(String txnId) async {
+    for (final file in _filesOf(txnId)) {
+      try {
+        if (await database.getFile(file) case final bytes?) {
+          _unsentFiles[file] = bytes;
+        }
+      } catch (error) {
+        debugPrint('Could not read a file that is not sent: $error');
+      }
+    }
+  }
 
   void _noteSent(SyncUpdate sync) {
     final sent = _sentMeanwhile;
     if (sent == null) return;
-    for (final room in {...?sync.rooms?.join}.values) {
+    for (final MapEntry(key: roomId, value: room) in {
+      ...?sync.rooms?.join,
+    }.entries) {
       for (final event in room.timeline?.events ?? const <MatrixEvent>[]) {
         final status = event.unsigned?[messageSendingStatusKey];
         final id = event.unsigned?['transaction_id'] ?? event.eventId;
@@ -702,6 +715,17 @@ class HardlineClient extends Client {
         final now = eventStatusFromInt(status);
         if (now.isSent) sent.add(id);
         now.isError ? _failedMeanwhile.add(id) : _failedMeanwhile.remove(id);
+        if (now.isSending && !_startedMeanwhile.containsKey(id)) {
+          final before = _readingFiles;
+          final files = _readFiles(id);
+          _readingFiles = before.then((_) => files);
+        }
+        if (now.isSending) {
+          // A copy: the SDK goes on with the same one.
+          final copy = MatrixEvent.fromJson(event.toJson())
+            ..unsigned = {...?event.unsigned};
+          _startedMeanwhile[id] = (roomId, copy);
+        }
       }
     }
   }
@@ -711,33 +735,45 @@ class HardlineClient extends Client {
       // Before the first sync, which opens the chats again. The files may take
       // longer.
       await database.transaction(() async {
-        // The newest comes first, and is to be stored last.
-        for (final event in unsent.reversed) {
-          if (_sentMeanwhile?.contains(event.eventId) ?? false) continue;
-          await database.storeEventUpdate(
-            event.room.id,
-            MatrixEvent(
-              type: event.type,
-              content: event.content,
-              senderId: event.senderId,
-              eventId: event.eventId,
-              roomId: event.room.id,
-              originServerTs: event.originServerTs,
-              stateKey: event.stateKey,
-              unsigned: {
-                ...?event.unsigned,
-                messageSendingStatusKey:
-                    (_failedMeanwhile.contains(event.eventId)
-                            ? EventStatus.error
-                            : event.status)
-                        .intValue,
-              },
+        final events = {
+          // The newest comes first, and is to be stored last.
+          for (final event in unsent.reversed)
+            event.eventId: (
+              event.room.id,
+              MatrixEvent(
+                type: event.type,
+                content: event.content,
+                senderId: event.senderId,
+                eventId: event.eventId,
+                roomId: event.room.id,
+                originServerTs: event.originServerTs,
+                stateKey: event.stateKey,
+                unsigned: {
+                  ...?event.unsigned,
+                  messageSendingStatusKey: event.status.intValue,
+                },
+              ),
             ),
+          ..._startedMeanwhile,
+        };
+        for (final MapEntry(key: id, value: (roomId, event))
+            in events.entries) {
+          if (_sentMeanwhile?.contains(id) ?? false) continue;
+          if (_failedMeanwhile.contains(id)) {
+            event.unsigned = {
+              ...?event.unsigned,
+              messageSendingStatusKey: EventStatus.error.intValue,
+            };
+          }
+          await database.storeEventUpdate(
+            roomId,
+            event,
             EventUpdateType.timeline,
             this,
           );
         }
       });
+      await _readingFiles;
       final now = DateTime.now().millisecondsSinceEpoch;
       for (final MapEntry(key: file, value: bytes) in _unsentFiles.entries) {
         if (_sentMeanwhile?.contains(file.pathSegments.last) ?? false) continue;
@@ -748,6 +784,7 @@ class HardlineClient extends Client {
     } finally {
       _unsentFiles.clear();
       _failedMeanwhile.clear();
+      _startedMeanwhile.clear();
       _sentMeanwhile = null;
     }
   }
@@ -788,17 +825,23 @@ class HardlineClient extends Client {
   /// What was on its way in them.
   final _waiting = <String, List<Completer<dynamic>>>{};
 
+  /// What is on its way in [from] also is in [to]. Otherwise the SDK takes what
+  /// is older than a minute for failed.
+  static List<String> _keepQueued(Room from, Room to) {
+    final ids = [...from.sendingQueueEventsByTxId];
+    to.sendingQueueEventsByTxId.addAll(
+      ids.where((id) => !to.sendingQueueEventsByTxId.contains(id)),
+    );
+    return ids;
+  }
+
   /// Has a new message wait for those before it. The SDK keeps them with the
   /// room it dropped.
   void _keepOrder() {
     for (final room in rooms) {
       final before = _asTheyWere[room.id];
       if (before == null || identical(before, room)) continue;
-      // Or the SDK takes what is older than a minute for failed.
-      final ids = [...before.sendingQueueEventsByTxId];
-      room.sendingQueueEventsByTxId.addAll(
-        ids.where((id) => !room.sendingQueueEventsByTxId.contains(id)),
-      );
+      final ids = _keepQueued(before, room);
       for (final sending in _waiting.remove(room.id) ?? const <Completer>[]) {
         if (sending.isCompleted || room.sendingQueue.contains(sending)) {
           continue;
@@ -891,7 +934,8 @@ class HardlineClient extends Client {
       _asTheyWere.clear();
     }
     for (final room in rooms) {
-      _asTheyWere.putIfAbsent(room.id, () => room);
+      final first = _asTheyWere.putIfAbsent(room.id, () => room);
+      if (!identical(first, room)) _keepQueued(room, first);
       // An invite would come back as a room that was joined.
       if (room.membership != Membership.join) continue;
       final encryption = room.getState(EventTypes.Encryption)?.content;

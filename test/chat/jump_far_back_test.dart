@@ -68,6 +68,9 @@ class _Server {
   /// What `/relations` answers with for any poll.
   final List<Map<String, Object?>> votes = [];
 
+  /// The message `/context` no longer gives out, or -1 for all.
+  int? gone;
+
   /// Holds back the answer to `/context` until it completes.
   Completer<void>? contextGate;
 
@@ -103,7 +106,7 @@ class _Server {
       requests.add('context');
       await contextGate?.future;
       final n = int.tryParse(path.split(r'/context/$').last);
-      if (n == null || n >= count) {
+      if (n == null || n >= count || gone == -1 || gone == n) {
         return http.Response(
           jsonEncode({'errcode': 'M_NOT_FOUND', 'error': 'no'}),
           404,
@@ -1321,6 +1324,48 @@ void main() {
       expect(client.calls.where((c) => c.startsWith('read')), isEmpty);
     });
   }
+
+  testWidgets('does not go on at a message of somebody ignored', (
+    tester,
+  ) async {
+    server.special[700] = {'sender': '@eve:example.org'};
+    await pump(tester);
+    await jump(tester, 700);
+    server.gone = 700;
+    client.accountData['m.ignored_user_list'] = BasicEvent(
+      type: 'm.ignored_user_list',
+      content: {
+        'ignored_users': {'@eve:example.org': <String, Object?>{}},
+      },
+    );
+    container.read(roomsLoadedAnewProvider.notifier).state++;
+    await settle(tester);
+
+    final near = find.byKey(const ValueKey(r'$701')).evaluate().isNotEmpty;
+    expect(near || message(699).evaluate().isNotEmpty, isTrue);
+  });
+
+  testWidgets('reads nothing when the place to go on at is gone', (
+    tester,
+  ) async {
+    await pump(tester);
+    await jump(tester, 700);
+    client.rooms.single.notificationCount = 5;
+    client.calls.clear();
+    // All of it was written by the one ignored.
+    server.gone = -1;
+    client.accountData['m.ignored_user_list'] = BasicEvent(
+      type: 'm.ignored_user_list',
+      content: {
+        'ignored_users': {'@bob:example.org': <String, Object?>{}},
+      },
+    );
+    container.read(roomsLoadedAnewProvider.notifier).state++;
+    await settle(tester);
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(client.calls.where((c) => c.startsWith('read')), isEmpty);
+  });
 
   testWidgets('passing the newest messages does not mark them read', (
     tester,

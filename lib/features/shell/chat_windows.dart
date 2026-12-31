@@ -13,6 +13,7 @@ import 'package:flutter/widgets.dart'
     show AppLifecycleListener, BuildContext, WidgetsBinding;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/matrix/hardline_client.dart';
 import '../../core/matrix/group_chats.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/storage/account_values.dart';
@@ -429,7 +430,7 @@ class ChatWindows extends Notifier<List<ChatWindowEntry>> {
     // that store is kept for the next sign-in.
     final session = _session = _Session(
       values,
-      keep: (roomId) => client.getRoomById(roomId) != null,
+      keep: (roomId) => roomToShow(client, roomId) != null,
     );
     // Signing in, out or over: the main window shows a splash meanwhile, so
     // nothing acts on a client being swapped or emptied. Chat windows close.

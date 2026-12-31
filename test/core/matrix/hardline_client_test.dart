@@ -662,6 +662,40 @@ void main() {
     expect(client.isReplacingRooms, isFalse);
   });
 
+  test('keeps what is sent just while the store is emptied', () async {
+    final before = room(encrypted: false);
+    final file = Uri.parse('cache://file/failed');
+    final ignoring = ignore();
+    // After everything was read.
+    while (client.rooms.isNotEmpty) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    await client.database.storeFile(file, Uint8List.fromList([1, 2]), 0);
+    await client.handleSync(
+      SyncUpdate(
+        nextBatch: '',
+        rooms: RoomsUpdate(join: {_roomId: _own(client, EventStatus.sending)}),
+      ),
+    );
+    await ignoring;
+    await pumpEventQueue();
+    final stored = await client.database.getEventList(before);
+    expect(stored.single.status, EventStatus.sending);
+    expect(await client.database.getFile(file), [1, 2]);
+  });
+
+  test('knows what is on its way after ignoring two people', () async {
+    final first = room(encrypted: false);
+    await ignore();
+    expect(await client.bringBack(_roomId), isTrue);
+    final second = client.getRoomById(_roomId)!;
+    expect(second, isNot(same(first)));
+    second.sendingQueueEventsByTxId.add('waiting');
+    await ignore();
+    expect(await client.bringBack(_roomId), isTrue);
+    expect(client.getRoomById(_roomId)!.sendingQueueEventsByTxId, ['waiting']);
+  });
+
   test('takes no room apart that it does not know', () async {
     room(encrypted: true);
     await ignore();

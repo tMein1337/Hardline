@@ -297,7 +297,7 @@ class _ProfileCard extends ConsumerWidget {
     ref.watch(matrixTickProvider);
     final Room? room = openRoomId == null
         ? null
-        : client.getRoomById(openRoomId);
+        : roomToShow(client, openRoomId);
     final level = room?.getPowerLevelByUserId(person.userId).level ?? 0;
 
     final chips = [

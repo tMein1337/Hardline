@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/matrix/plain_sends.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../l10n/l10n.dart';
 import '../../../theme/theme_context.dart';
@@ -97,10 +98,18 @@ class RoomManageDialog extends ConsumerStatefulWidget {
     BuildContext context,
     String roomId, {
     RoomManageSection? section,
-  }) => showDialog(
-    context: context,
-    builder: (_) => RoomManageDialog(roomId: roomId, initialSection: section),
-  );
+  }) async {
+    final providers = ProviderScope.containerOf(context, listen: false);
+    // Much of it would read as not set.
+    if (!knowsRooms(providers.read(clientProvider))) {
+      Notices.maybeOf(context)?.failed(l10n.syncNotReady);
+      return;
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (_) => RoomManageDialog(roomId: roomId, initialSection: section),
+    );
+  }
 
   @override
   ConsumerState<RoomManageDialog> createState() => _RoomManageDialogState();

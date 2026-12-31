@@ -316,7 +316,7 @@ class _SpaceButton extends ConsumerWidget {
     // A subspace, opened from its parent's overview, has no dock entry.
     final space =
         entries.where((e) => e.id == spaceId).firstOrNull ??
-        switch (ref.watch(clientProvider).getRoomById(spaceId)) {
+        switch (roomToShow(ref.watch(clientProvider), spaceId)) {
           final room? => SpaceSummary.from(room),
           null => null,
         };

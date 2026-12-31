@@ -266,26 +266,32 @@ class _MessageListState extends ConsumerState<_MessageList> {
     }
     final list = context.findRenderObject();
     if (list is! RenderBox || !list.hasSize) return null;
-    final ids = {
+    // The server does not give those out any more.
+    final ignored = ref.read(clientProvider).ignoredUsers.toSet();
+    final events = {
       for (final item in _controller.items)
         item.key: switch (item) {
-          MessageItem() => item.original.eventId,
-          SystemItem() => item.event.eventId,
-          DateSeparatorItem() => null,
+          MessageItem() => item.original,
+          SystemItem() => item.event,
+          _ => null,
         },
     };
     final middle = list.size.height / 2;
     String? nearest;
     var distance = double.infinity;
+    var gone = true;
     void visit(Element element) {
       final key = element.widget.key;
-      final id = key is ValueKey<String> ? ids[key.value] : null;
-      if (id == null) return element.visitChildren(visit);
+      final event = key is ValueKey<String> ? events[key.value] : null;
+      if (event == null) return element.visitChildren(visit);
       final row = element.renderObject;
       if (row is! RenderBox || !row.hasSize) return;
       final top = row.localToGlobal(Offset.zero, ancestor: list).dy;
       final away = math.max(top - middle, middle - top - row.size.height);
-      if (away < distance) (nearest, distance) = (id, away);
+      final isGone = ignored.contains(event.senderId);
+      if (isGone == gone ? away < distance : gone) {
+        (nearest, distance, gone) = (event.eventId, away, isGone);
+      }
     }
 
     context.visitChildElements(visit);
@@ -297,6 +303,7 @@ class _MessageListState extends ConsumerState<_MessageList> {
     _reveals++;
     _revealing = false;
     widget.place.eventId = null;
+    _lost = false;
     _fadeHighlight();
     if (ref.read(highlightedEventProvider)?.roomId == widget.roomId) {
       ref.read(highlightedEventProvider.notifier).clear();
@@ -315,6 +322,7 @@ class _MessageListState extends ConsumerState<_MessageList> {
   }
 
   void _onScroll() {
+    _lost = false;
     if (_scroll.hasClients) {
       final position = _scroll.position;
       _awayFromNewest.value =
@@ -498,6 +506,7 @@ class _MessageListState extends ConsumerState<_MessageList> {
     final atBottom =
         _controller.reachesNewest &&
         !_revealing &&
+        !_lost &&
         (!_scroll.hasClients || isAtNewestEnd(_scroll.position));
     _receipts.onNewest(_controller.newestSyncedEventId, atBottom: atBottom);
     // A reaction moves no read receipt, so Home's "For you" is told directly
@@ -555,6 +564,10 @@ class _MessageListState extends ConsumerState<_MessageList> {
 
   /// Whether a jump is under way, whose scrolling is not the user's.
   bool _revealing = false;
+
+  /// Whether the place to go on at was not found. The newest messages are only
+  /// shown for want of it, and not read.
+  bool _lost = false;
 
   /// Whether the newest jump only goes on where the last list was read.
   bool _goingOn = false;
@@ -730,6 +743,7 @@ class _MessageListState extends ConsumerState<_MessageList> {
     final index = controller.indexNearEvent(eventId, newerFirst: newer);
     _setHighlight(index < 0 ? eventId : controller.items[index].key);
     if (!goingOn) ref.read(highlightedEventProvider.notifier).clear();
+    _lost = goingOn && index < 0;
     if (index >= 0) await _scrollToHighlight(index, gone);
     if (gone()) return;
     if (widget.jumpAnswers == null || !answers(widget.roomId)) {

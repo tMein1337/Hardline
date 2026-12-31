@@ -245,10 +245,11 @@ class HardlineStore extends MatrixSdkDatabase
   }
 
   /// A cache clear that left the largest cache in the database untouched would
-  /// be a strange thing to offer.
+  /// be a strange thing to offer. What is not sent yet is no copy of anything,
+  /// and stays: one may be on its way just now.
   @override
   Future<void> clearCache() async {
     await super.clearCache();
-    await connection.delete(_table);
+    await connection.delete(_table, where: "mxc NOT LIKE 'cache:%'");
   }
 }
