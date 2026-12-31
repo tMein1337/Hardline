@@ -456,7 +456,7 @@ class TimelineController extends ChangeNotifier {
 
   void _noteUnsent() => _unsent = [
     for (final event in _live?.events ?? const <Event>[])
-      if (!event.status.isSynced) event,
+      if (!event.status.isSent) event,
   ];
 
   /// Puts back [_unsent]. The SDK drops it as well when a sync leaves a gap, as
