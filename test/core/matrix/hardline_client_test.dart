@@ -470,6 +470,11 @@ void main() {
     await ignore();
     expect(await client.bringBack(_roomId), isTrue);
     expect(chats, hasLength(1));
+    // Another one can be opened meanwhile.
+    final opened = TimelineController(client: client, roomId: _roomId);
+    addTearDown(opened.dispose);
+    await opened.start();
+    expect(opened.status, TimelineStatus.ready);
     await sync(encrypted: true);
     await container.pump();
     // The first one goes on with a room that is not the client's any more.

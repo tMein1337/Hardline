@@ -313,7 +313,10 @@ class TimelineController extends ChangeNotifier {
   Future<void> start() async {
     try {
       if (client case HardlineClient(isLoadingAnew: true)) {
-        await _roomToSendIn();
+        final room = await _roomToSendIn();
+        // Not while a sync is stored: the store would remember what is not in
+        // it yet as missing.
+        if (room != null) await client.database.transaction(room.postLoad);
         if (_disposed) return;
       }
       final room = client.getRoomById(roomId);
