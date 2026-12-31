@@ -5,6 +5,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/matrix/plain_sends.dart';
+import '../../core/providers/injected_providers.dart';
 import '../../theme/theme_context.dart';
 import '../chat/chat_panel.dart';
 import '../people/starting_chats.dart';
@@ -103,8 +105,10 @@ class _SplitChatAreaState extends ConsumerState<SplitChatArea> {
     final secondRoom = split.roomId;
     if (secondRoom == null) return _limit(first);
 
-    // The room was left, or is gone: nothing to show beside the first.
+    // The room was left, or is gone: nothing to show beside the first. Not one
+    // that is only loaded anew, as after ignoring somebody.
     final gone =
+        knowsRooms(ref.watch(clientProvider)) &&
         ref.watch(roomHeaderProvider(secondRoom)) == null &&
         ref.watch(startingChatProvider(secondRoom)) == null;
     if (gone) {

@@ -631,6 +631,25 @@ class HardlineClient extends Client {
   /// The rooms [clearCache] dropped, and how each was encrypted, if it was.
   final _dropped = <String, Map<String, Object?>?>{};
 
+  /// What was on its way in them.
+  final _waiting = <String, List<Completer<dynamic>>>{};
+
+  /// Has a new message wait for those before it. The SDK keeps them with the
+  /// room it dropped.
+  void _keepOrder() {
+    for (final room in rooms) {
+      for (final sending in _waiting.remove(room.id) ?? const <Completer>[]) {
+        if (sending.isCompleted || room.sendingQueue.contains(sending)) {
+          continue;
+        }
+        room.sendingQueue.add(sending);
+        unawaited(
+          sending.future.whenComplete(() => room.sendingQueue.remove(sending)),
+        );
+      }
+    }
+  }
+
   /// Counts the sessions that ended.
   int _ended = 0;
 
@@ -665,6 +684,7 @@ class HardlineClient extends Client {
       if (room.membership != Membership.join) continue;
       final encryption = room.getState(EventTypes.Encryption)?.content;
       _dropped[room.id] = room.encrypted ? encryption : _dropped[room.id];
+      _waiting[room.id] = [...room.sendingQueue];
     }
     _drops++;
     // What is on its way now is of this session.
@@ -724,7 +744,7 @@ class HardlineClient extends Client {
   /// What the SDK adds itself, such as a message on its way. It would add a
   /// room that is missing with nothing known of it.
   @override
-  Future<void> handleSync(SyncUpdate sync, {Direction? direction}) {
+  Future<void> handleSync(SyncUpdate sync, {Direction? direction}) async {
     final join = sync.rooms?.join;
     if (sync.nextBatch.isNotEmpty ||
         join == null ||
@@ -732,7 +752,7 @@ class HardlineClient extends Client {
       return super.handleSync(sync, direction: direction);
     }
     // A copy: the SDK uses the same one again.
-    return super.handleSync(
+    await super.handleSync(
       SyncUpdate(
         nextBatch: '',
         accountData: sync.accountData,
@@ -752,6 +772,7 @@ class HardlineClient extends Client {
       ),
       direction: direction,
     );
+    _keepOrder();
   }
 
   JoinedRoomUpdate _bringingBack(String roomId, JoinedRoomUpdate update) {
@@ -783,6 +804,8 @@ class HardlineClient extends Client {
     if (sync.nextBatch.isEmpty || knowsRooms(this)) return;
     // What is not there now was left.
     _dropped.clear();
+    _keepOrder();
+    _waiting.clear();
     final left = {
       for (final room in rooms) room.id,
     }.difference({...?sync.rooms?.join?.keys, ...?sync.rooms?.invite?.keys});
@@ -804,6 +827,7 @@ class HardlineClient extends Client {
     _signedOut = _clearing = true;
     _ended++;
     _dropped.clear();
+    _waiting.clear();
     try {
       // Ends the encryption as well.
       await super.clear();

@@ -61,10 +61,11 @@ Future<void> writePack(Client client, PackRef ref, Map<String, Object?> pack) {
 
 /// Whether this account may change [ref].
 bool canEditPack(Client client, PackRef ref) {
+  // A pack is written whole, from what is known of it.
+  if (!knowsRooms(client)) return false;
   if (ref.isUser) return true;
   final room = client.getRoomById(ref.roomId!);
   return room != null &&
-      knowsRooms(client) &&
       room.membership == Membership.join &&
       room.canChangeStateEvent(kRoomPackType);
 }

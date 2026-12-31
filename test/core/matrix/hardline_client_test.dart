@@ -395,6 +395,24 @@ void main() {
     expect(_bodies(chat), unorderedEquals(['unsent', 'new', 'newer']));
   });
 
+  test('sends in the order things were written', () async {
+    final before = room(encrypted: false);
+    // On its way when somebody is ignored.
+    final first = Completer<void>();
+    before.sendingQueue.add(first);
+    await ignore();
+    await sync(encrypted: false);
+    final second = client
+        .getRoomById(_roomId)!
+        .sendTextEvent('two', txid: 'two');
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(sent(), isEmpty);
+    first.complete();
+    await second;
+    expect(sent(), hasLength(1));
+    expect(client.getRoomById(_roomId)!.sendingQueue, isEmpty);
+  });
+
   test('writes no roles before it knows them', () async {
     room(encrypted: true);
     await ignore();
