@@ -1365,6 +1365,11 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
 
     expect(client.calls.where((c) => c.startsWith('read')), isEmpty);
+
+    // Whoever clicks there looks at them.
+    await tester.tapAt(const Offset(5, 300));
+    await tester.pump(const Duration(seconds: 1));
+    expect(client.calls.where((c) => c.startsWith('read')), hasLength(1));
   });
 
   testWidgets('passing the newest messages does not mark them read', (

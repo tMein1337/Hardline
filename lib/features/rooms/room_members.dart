@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../core/matrix/hardline_client.dart';
 import '../../core/matrix/room_capabilities.dart' as capabilities;
 import '../../core/matrix/room_permissions.dart';
 import '../../core/providers/injected_providers.dart';
@@ -359,7 +360,7 @@ Future<T> waitingOutLimits<T>(Future<T> Function() request) async {
 /// with [peopleMatching].
 List<KnownPerson> peopleToMessage(Client client) {
   final partners = <String, KnownPerson>{};
-  for (final room in client.rooms) {
+  for (final room in roomsToShow(client)) {
     if (room.membership != Membership.join) continue;
     final userId = room.directChatMatrixID;
     if (userId == null ||
@@ -416,7 +417,7 @@ List<KnownPerson> _knownPeople(
   final me = client.userID;
   final found = <String, KnownPerson>{};
 
-  for (final room in client.rooms) {
+  for (final room in roomsToShow(client)) {
     if (room.membership != Membership.join) continue;
     for (final user in room.getParticipants(const [Membership.join])) {
       if (user.id == me || found.containsKey(user.id) || skip(user.id)) {

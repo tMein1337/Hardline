@@ -341,6 +341,8 @@ class _MessageListState extends ConsumerState<_MessageList> {
     if (!mounted) return;
     _followWindow();
     _followNewest();
+    // What comes in is seen to come.
+    if (_controller.newestSyncedEventId != _newestWhenLost) _lost = false;
     _markReadIfLooking();
     _scheduleFill();
   }
@@ -568,6 +570,7 @@ class _MessageListState extends ConsumerState<_MessageList> {
   /// Whether the place to go on at was not found. The newest messages are only
   /// shown for want of it, and not read.
   bool _lost = false;
+  String? _newestWhenLost;
 
   /// Whether the newest jump only goes on where the last list was read.
   bool _goingOn = false;
@@ -744,6 +747,7 @@ class _MessageListState extends ConsumerState<_MessageList> {
     _setHighlight(index < 0 ? eventId : controller.items[index].key);
     if (!goingOn) ref.read(highlightedEventProvider.notifier).clear();
     _lost = goingOn && index < 0;
+    _newestWhenLost = controller.newestSyncedEventId;
     if (index >= 0) await _scrollToHighlight(index, gone);
     if (gone()) return;
     if (widget.jumpAnswers == null || !answers(widget.roomId)) {
@@ -1044,7 +1048,14 @@ class _MessageListState extends ConsumerState<_MessageList> {
         );
         return Stack(
           children: [
-            list,
+            Listener(
+              onPointerDown: (_) {
+                if (!_lost) return;
+                _lost = false;
+                _markReadIfLooking();
+              },
+              child: list,
+            ),
             Positioned(
               left: 0,
               right: 0,
