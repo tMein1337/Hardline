@@ -418,6 +418,8 @@ a room can be there without it being known that it is encrypted.
 - **Devices are looked up anew** before a message is encrypted in that time. Until
   that works nothing goes out, and the message can fail as when offline.
 - **Commands** such as `/op` are refused with a notice, as are calls.
+- **Roles and pinned messages** cannot be changed: they are written whole, and
+  would replace what is not known yet.
 
 ## Calls
 

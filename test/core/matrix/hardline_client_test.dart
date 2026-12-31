@@ -331,6 +331,21 @@ void main() {
     expect(sent(), hasLength(1));
   });
 
+  test('writes no roles before it knows them', () async {
+    room(encrypted: true);
+    await ignore();
+    await expectLater(
+      client.setRoomStateWithKey(_roomId, EventTypes.RoomPowerLevels, '', {
+        'users': {client.userID!: 0},
+      }),
+      throwsA(isA<RoomNotKnownYet>()),
+    );
+    expect(
+      FakeMatrixApi.calledEndpoints.keys.where((e) => e.contains('/state/')),
+      isEmpty,
+    );
+  });
+
   test('does not bring back an invite as a joined room', () async {
     room(encrypted: true).membership = Membership.invite;
     await ignore();

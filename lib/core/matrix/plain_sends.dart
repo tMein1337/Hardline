@@ -29,7 +29,7 @@ class RoomNotKnownYet implements Exception {
   const RoomNotKnownYet();
 
   @override
-  String toString() => 'Not known yet whether the room is encrypted';
+  String toString() => 'The room is not loaded yet';
 }
 
 /// Whether the rooms [client] has are what the homeserver told. Not until the

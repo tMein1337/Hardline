@@ -437,6 +437,10 @@ class HardlineClient extends Client {
       onMigration: onMigration,
       onInitStateChanged: onInitStateChanged,
     );
+    // The app ended before a first sync was through, as [clearCache] asks for.
+    if (newToken != null || !isLogged() || knowsRooms(this)) return;
+    _drops++;
+    unawaited(_lookUpAnew());
   }
 
   /// Whether [init] has found a [_halfPublishedAccount]. Published after the
@@ -473,24 +477,56 @@ class HardlineClient extends Client {
   Future<void> updateUserDeviceKeys({Set<String>? additionalUsers}) async {
     if (encryption == null) return;
     if (_publishLater) await _finishPublishing();
+    // One after the other: the SDK empties the lists while it reads them, and
+    // would forget which devices were blocked.
+    final before = _lookup;
+    final done = Completer<void>();
+    _lookup = done.future;
+    await before;
+    try {
+      await _updateUserDeviceKeys(additionalUsers);
+    } finally {
+      done.complete();
+    }
+  }
+
+  /// Done once the newest lookup is.
+  Future<void> _lookup = Future.value();
+
+  Future<void> _updateUserDeviceKeys(Set<String>? additionalUsers) async {
+    if (encryption == null) return;
     final (known, drops) = (knowsRooms(this), _drops);
     final anew = known && _lookedUpAfter != drops;
     // May have been looked up before the sync, which names no changes.
     if (anew) userDeviceKeys[userID]?.outdated = true;
-    // One still running may succeed with what was true before that sync.
-    final alone = _lookups++ == 0;
+    // The SDK gathered them while there were no rooms, and does so only once.
+    final members = <String>{};
+    if (anew) {
+      for (final room in _encryptedRooms) {
+        try {
+          final found = await room.requestParticipants([
+            Membership.join,
+            Membership.invite,
+          ], true);
+          members.addAll(found.map((member) => member.id));
+        } catch (error) {
+          debugPrint('Could not load the members of ${room.id}: $error');
+        }
+      }
+      if (!isLogged()) return;
+    }
     await runZoned(
       () => super.updateUserDeviceKeys(
         // The SDK forgets whoever is in none of the rooms, or in one whose
         // members did not load, with which devices were verified or blocked.
         additionalUsers: known && !anew
             ? additionalUsers
-            : {...?additionalUsers, ...userDeviceKeys.keys},
+            : {...?additionalUsers, ...members, ...userDeviceKeys.keys},
       ),
       zoneValues: {_readingRooms: true},
-    ).whenComplete(() => _lookups--);
+    );
     // The SDK does not say whether that worked. Our own list tells.
-    if (anew && alone && userDeviceKeys[userID]?.outdated == false) {
+    if (anew && userDeviceKeys[userID]?.outdated == false) {
       _lookedUpAfter = drops;
     }
   }
@@ -518,6 +554,27 @@ class HardlineClient extends Client {
       filename: filename,
       contentType: contentType,
     );
+  }
+
+  /// Written whole, from what is known of the room.
+  static const _writtenWhole = {
+    EventTypes.RoomPowerLevels,
+    EventTypes.RoomPinnedEvents,
+  };
+
+  /// Not what would replace something not known yet: nobody would have a role
+  /// any more.
+  @override
+  Future<String> setRoomStateWithKey(
+    String roomId,
+    String eventType,
+    String stateKey,
+    Map<String, Object?> body,
+  ) async {
+    if (!knowsRooms(this) && _writtenWhole.contains(eventType)) {
+      throw const RoomNotKnownYet();
+    }
+    return super.setRoomStateWithKey(roomId, eventType, stateKey, body);
   }
 
   /// Every message goes through here, whoever sends it.
@@ -567,9 +624,6 @@ class HardlineClient extends Client {
   /// were last looked up with the rooms there.
   int _drops = 0;
   int _lookedUpAfter = 0;
-
-  /// How many lookups are running.
-  int _lookups = 0;
 
   /// The rooms [clearCache] dropped, and how each was encrypted, if it was.
   final _dropped = <String, Map<String, Object?>?>{};
@@ -636,6 +690,7 @@ class HardlineClient extends Client {
   }
 
   Future<void> _lookUpOnce() async {
+    await userDeviceKeysLoading;
     await updateUserDeviceKeys();
     // The SDK does not say whether that worked. Our own list tells.
     if (userDeviceKeys[userID]?.outdated != false) {

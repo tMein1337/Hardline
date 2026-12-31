@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../../core/matrix/plain_sends.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
 import '../../activity/activity_navigation.dart';
@@ -137,6 +138,11 @@ Future<void> _ring(
   final notices = Notices.maybeOf(host);
   // May not be known to be encrypted yet.
   if (isHeldBack(host, room.id, calling: true)) return;
+  // It would ring much later, once the room is known.
+  if (!knowsRooms(room.client)) {
+    notices?.failed(l10n.syncNotReady);
+    return;
+  }
   try {
     await ref.read(directCallsProvider).start(room, userId, video: video);
   } catch (error) {
