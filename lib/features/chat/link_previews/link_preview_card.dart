@@ -54,7 +54,9 @@ class _LinkPreviewsState extends ConsumerState<LinkPreviews> {
   Widget build(BuildContext context) {
     final event = widget.event;
     final prefs = ref.watch(linkPreviewPrefsProvider);
-    final encrypted = event.room.mayBeEncrypted;
+    final encrypted = event.room.encrypted;
+    // Either setting could be the wrong one.
+    if (!encrypted && event.room.mayBeEncrypted) return const SizedBox.shrink();
     if (prefs.sourceFor(encrypted: encrypted) == PreviewSource.off) {
       return const SizedBox.shrink();
     }

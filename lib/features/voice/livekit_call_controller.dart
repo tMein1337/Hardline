@@ -534,7 +534,7 @@ class LiveKitCallController extends ChangeNotifier {
 
       // Without encryption if that is not known yet, as right after ignoring
       // somebody.
-      if (!room.encrypted && room.mayBeEncrypted) {
+      if (isRoomUnknown(client, matrixRoomId)) {
         throw _VoiceUserError(l10n.syncNotReady);
       }
 

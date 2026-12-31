@@ -404,6 +404,19 @@ can start the encryption later.
 - **Room keys that arrive in this state wait in memory** for "Try again". The
   server sends them only once, so after a restart only the key backup has them.
 
+## While the rooms are not known
+
+The first sync, ignoring somebody and no longer ignoring them all start from an
+empty list of rooms. Until that sync is through (`knowsRooms` in
+`core/matrix/plain_sends.dart`), a message on its way can bring its room back
+without its encryption.
+
+- **Ask `Room.mayBeEncrypted`,** not `encrypted`, before anything that an
+  encrypted room must not do in the clear.
+- **What is sent waits.** `HardlineClient` holds back messages and uploads until
+  the rooms are known, then encrypts or refuses them.
+- **Calls cannot be joined** in that time: their media would not be encrypted.
+
 ## Calls
 
 - **Group and room calls** use MatrixRTC. `livekit_token_service.dart` trades a

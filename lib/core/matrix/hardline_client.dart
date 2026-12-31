@@ -482,6 +482,7 @@ class HardlineClient extends Client {
     String? filename,
     String? contentType,
   }) async {
+    if (uploadsInTheClear()) await _untilRoomsKnown();
     if (uploadsInTheClear()) throw PlainSendRefused();
     return super.uploadContent(
       file,
@@ -501,8 +502,28 @@ class HardlineClient extends Client {
     if (!_wouldBePlain(roomId, eventType, body)) {
       return super.sendMessage(roomId, eventType, txnId, body);
     }
-    if (_emptied && isLogged() && !knowsRooms(this)) {
-      throw const RoomNotKnownYet();
+    if (!knowsRooms(this)) {
+      await _untilRoomsKnown();
+      if (!_wouldBePlain(roomId, eventType, body)) {
+        return super.sendMessage(roomId, eventType, txnId, body);
+      }
+      if (encryptionEnabled && getRoomById(roomId) != null) {
+        // The SDK does not try again with those.
+        if (eventType.startsWith('m.call.')) {
+          return super.sendMessage(
+            roomId,
+            EventTypes.Encrypted,
+            txnId,
+            await encryption!.encryptGroupMessagePayload(
+              roomId,
+              body,
+              type: eventType,
+            ),
+          );
+        }
+        // Not here: the SDK may have dropped what the message answers.
+        throw const RoomNotKnownYet();
+      }
     }
     if (!mayGoInTheClear(roomId)) throw PlainSendRefused();
     return super.sendMessage(roomId, eventType, txnId, withoutQuote(body));
@@ -525,8 +546,24 @@ class HardlineClient extends Client {
     return !(encryptionEnabled && onlyRelation);
   }
 
-  /// Whether [clearCache] ran in this session. A send from before may wait for
-  /// the rooms then. It may not wait for those of another account.
+  /// Waits for as long as the rooms are not known, see [knowsRooms]. Refused
+  /// if the send is or may be one of another session.
+  Future<void> _untilRoomsKnown() async {
+    final session = _session;
+    while (!knowsRooms(this)) {
+      if (_closed || !isLogged() || (session > 0 && !_emptied)) {
+        throw PlainSendRefused();
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      if (session != _session) throw PlainSendRefused();
+    }
+  }
+
+  /// How many sessions have ended. A send from one of them may still try while
+  /// the next is signing in.
+  int _session = 0;
+
+  /// Whether [clearCache] ran in this session.
   bool _emptied = false;
 
   /// Ignoring somebody does this as well.
@@ -539,6 +576,7 @@ class HardlineClient extends Client {
   @override
   Future<void> clear() async {
     _emptied = false;
+    _session++;
     try {
       // Ends the encryption as well.
       await super.clear();

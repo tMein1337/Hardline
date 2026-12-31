@@ -21,15 +21,15 @@ class PlainSendRefused extends MatrixException {
       });
 }
 
-/// A send that came before it was known whether the room is encrypted.
+/// A send that came before it was known that the room is encrypted.
 ///
-/// Not a [MatrixException]: the SDK then tries again every second for a
-/// while, and encrypts the message if the room turns out to be encrypted.
+/// Not a [MatrixException]: the SDK then tries again, and encrypts the
+/// message.
 class RoomNotKnownYet implements Exception {
   const RoomNotKnownYet();
 
   @override
-  String toString() => 'Not known yet whether the room is encrypted';
+  String toString() => 'Not known before that the room is encrypted';
 }
 
 /// Whether the rooms [client] has are what the homeserver told. Not until the
@@ -41,6 +41,10 @@ extension MayBeEncrypted on Room {
   /// Whether this is encrypted, or not known not to be; see [knowsRooms].
   bool get mayBeEncrypted => encrypted || !knowsRooms(client);
 }
+
+/// Whether [roomId] is missing or bare for now, see [knowsRooms].
+bool isRoomUnknown(Client client, String roomId) =>
+    !knowsRooms(client) && !(client.getRoomById(roomId)?.encrypted ?? false);
 
 /// The SDK's commands that put no message into the room.
 const _silentCommands = {
@@ -120,7 +124,9 @@ const _uploadRoom = #uploadRoom;
 /// file, so one that was sent before that was possible stays as it is.
 bool uploadsInTheClear() => switch (Zone.current[_uploadRoom]) {
   (final Room room, final bool encrypts) =>
-    room.mayBeEncrypted && !(encrypts && _encryptsFiles(room)),
+    // Looked up: ignoring somebody replaces every room.
+    (room.client.getRoomById(room.id)?.mayBeEncrypted ?? true) &&
+        !(encrypts && _encryptsFiles(room)),
   _ => false,
 };
 

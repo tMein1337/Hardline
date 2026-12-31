@@ -266,25 +266,40 @@ void main() {
   });
 
   test('uploads no file while the rooms are missing', () async {
-    await ignore(encrypted: true);
+    final sync = await ignore(encrypted: true);
     final bare = await bareRoom();
     final file = MatrixFile(bytes: utf8.encode('secret'), name: 'secret.txt');
-    await expectLater(
+    final sending = expectLater(
       sendingFiles(bare, () => bare.sendFileEvent(file)),
       throwsA(isA<PlainSendRefused>()),
     );
-    expect(
-      FakeMatrixApi.calledEndpoints.keys.where((e) => e.contains('/upload')),
-      isEmpty,
-    );
+    bool uploaded() =>
+        FakeMatrixApi.calledEndpoints.keys.any((e) => e.contains('/upload'));
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(uploaded(), isFalse);
+    await sync();
+    await sending;
+    expect(uploaded(), isFalse);
+  });
+
+  test('uploads it if the room is not encrypted', () async {
+    final sync = await ignore(encrypted: false);
+    final bare = await bareRoom();
+    final file = MatrixFile(bytes: utf8.encode('open'), name: 'file.mp3');
+    final sending = sendingFiles(bare, () => bare.sendFileEvent(file));
+    await sync();
+    expect(await sending, isNotNull);
+    expect(sent(), hasLength(1));
   });
 
   test('does not wait for the rooms of another account', () async {
     await ignore(encrypted: true);
     Future<void> send() =>
         client.sendMessage(_roomId, EventTypes.Message, 'txn', {});
-    await expectLater(send(), throwsA(isA<RoomNotKnownYet>()));
+    final waiting = expectLater(send(), throwsA(isA<PlainSendRefused>()));
+    await pumpEventQueue();
     await client.clear();
+    await waiting;
     await expectLater(send(), throwsA(isA<PlainSendRefused>()));
     expect(sent(), isEmpty);
   });
@@ -529,12 +544,17 @@ void main() {
       final bare = await bareRoom();
       expect(bare.encrypted, isFalse);
       final sending = bare.sendTextEvent('secret', txid: 'bare');
+      // As the SDK sends what makes up a direct call.
+      final call = client.sendMessage(_roomId, EventTypes.CallAnswer, 'call', {
+        'call_id': '1',
+      });
       await Future<void>.delayed(const Duration(milliseconds: 1200));
       expect(sent(), isEmpty);
       await sync();
       expect(await old, isNotNull);
       expect(await sending, isNotNull);
-      expect(sent(), hasLength(2));
+      await call;
+      expect(sent(), hasLength(3));
       for (final endpoint in sent()) {
         expect(endpoint, contains('/send/m.room.encrypted/'));
       }

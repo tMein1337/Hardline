@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../people/encryption_down.dart';
 import '../people/starting_chats.dart';
+import '../../core/matrix/plain_sends.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../theme/theme_context.dart';
 import '../common/notice.dart';
@@ -74,6 +75,12 @@ Future<void> joinVoiceCall(
   // the call would stay unencrypted.
   if (providers.read(heldBackRoomsProvider).contains(roomId)) {
     if (host.mounted) Notices.maybeOf(host)?.info(l10n.startingChat);
+    return;
+  }
+
+  // Asked here as well: joining first leaves the call one is in.
+  if (isRoomUnknown(providers.read(clientProvider), roomId)) {
+    if (host.mounted) Notices.maybeOf(host)?.failed(l10n.syncNotReady);
     return;
   }
 

@@ -120,6 +120,13 @@ class TimelineController extends ChangeNotifier {
     return false;
   }
 
+  /// The room to send in. Waited for only if it is not known for now, so that
+  /// the time the SDK tries for does not run out meanwhile.
+  Future<Room?> _roomToSendIn() async =>
+      knowsRooms(client) || await untilWritable()
+      ? client.getRoomById(roomId)
+      : null;
+
   static bool _never() => false;
 
   /// Debug-only leak counter. Switching rooms must return this to zero; a
@@ -1614,7 +1621,7 @@ class TimelineController extends ChangeNotifier {
     final body = text.trim();
     if (body.isEmpty) return;
 
-    final room = client.getRoomById(roomId);
+    final room = await _roomToSendIn();
     if (room == null) return;
     inReplyTo = await _readable(inReplyTo);
     _showSent(threadRootId);
@@ -1677,7 +1684,7 @@ class TimelineController extends ChangeNotifier {
     final caption = hasEditableCaption(original);
     if (body.isEmpty && !caption) return true;
 
-    final room = client.getRoomById(roomId);
+    final room = await _roomToSendIn();
     if (room == null) return false;
 
     final timeline = timelineOf(original.eventId);
@@ -1978,7 +1985,7 @@ class TimelineController extends ChangeNotifier {
     Event? inReplyTo,
     String? threadRootId,
   }) async {
-    final room = client.getRoomById(roomId);
+    final room = await _roomToSendIn();
     if (room == null) return;
     inReplyTo = await _readable(inReplyTo);
     _showSent(threadRootId);
@@ -2003,7 +2010,7 @@ class TimelineController extends ChangeNotifier {
     Event? inReplyTo,
     String? threadRootId,
   }) async {
-    final room = client.getRoomById(roomId);
+    final room = await _roomToSendIn();
     if (room == null) return;
     inReplyTo = await _readable(inReplyTo);
     _showSent(threadRootId);
@@ -2026,7 +2033,7 @@ class TimelineController extends ChangeNotifier {
     Event? inReplyTo,
     String? threadRootId,
   }) async {
-    final room = client.getRoomById(roomId);
+    final room = await _roomToSendIn();
     if (room == null || question.isEmpty || answers.length < 2) return;
     inReplyTo = await _readable(inReplyTo);
     _showSent(threadRootId);
