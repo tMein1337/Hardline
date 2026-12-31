@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mime/mime.dart';
 
 import '../../../core/platform/file_dialog.dart';
+import '../../../core/matrix/plain_sends.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/hoverable.dart';
@@ -50,6 +51,7 @@ class _PackEditorState extends ConsumerState<_PackEditor> {
     ref.read(clientProvider),
     widget.pack,
   );
+  late bool _known = knowsRooms(ref.read(clientProvider));
   bool _busy = false;
   String? _error;
 
@@ -138,6 +140,11 @@ class _PackEditorState extends ConsumerState<_PackEditor> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final client = ref.watch(clientProvider);
+    if (!_known && knowsRooms(client)) {
+      // Read before the room was there, and saved whole.
+      _known = true;
+      _pack = readPack(client, widget.pack);
+    }
     final editable = canEditPack(client, widget.pack);
     final images = packImages(_pack);
     final packInfo = _pack['pack'];

@@ -560,6 +560,8 @@ class HardlineClient extends Client {
   static const _writtenWhole = {
     EventTypes.RoomPowerLevels,
     EventTypes.RoomPinnedEvents,
+    // A room's emoji and stickers.
+    'im.ponies.room_emotes',
   };
 
   /// Not what would replace something not known yet: nobody would have a role

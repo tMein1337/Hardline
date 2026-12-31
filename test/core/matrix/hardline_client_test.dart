@@ -331,6 +331,56 @@ void main() {
     expect(sent(), hasLength(1));
   });
 
+  test('still shows a message that was not sent after the sync', () async {
+    room(encrypted: false);
+    final chat = TimelineController(client: client, roomId: _roomId);
+    addTearDown(chat.dispose);
+    await chat.start();
+    // As if it could not be sent.
+    await client.handleSync(
+      SyncUpdate(
+        nextBatch: '',
+        rooms: RoomsUpdate(
+          join: {
+            _roomId: JoinedRoomUpdate(
+              timeline: TimelineUpdate(
+                events: [
+                  MatrixEvent(
+                    type: EventTypes.Message,
+                    content: {'msgtype': 'm.text', 'body': 'unsent'},
+                    senderId: client.userID!,
+                    eventId: 'failed',
+                    originServerTs: DateTime.now(),
+                    unsigned: {
+                      messageSendingStatusKey: EventStatus.error.intValue,
+                      'transaction_id': 'failed',
+                    },
+                  ),
+                ],
+              ),
+            ),
+          },
+        ),
+      ),
+    );
+    await pumpEventQueue();
+    expect(_bodies(chat), ['unsent']);
+    await client.handleSync(
+      SyncUpdate(
+        nextBatch: 'gap',
+        rooms: RoomsUpdate(
+          join: {
+            _roomId: JoinedRoomUpdate(
+              timeline: TimelineUpdate(limited: true, events: []),
+            ),
+          },
+        ),
+      ),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(_bodies(chat), ['unsent']);
+  });
+
   test('writes no roles before it knows them', () async {
     room(encrypted: true);
     await ignore();

@@ -4,6 +4,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../../core/matrix/plain_sends.dart';
+
 /// Custom emoji and sticker packs (MSC2545), as Element and others keep
 /// them: the account's own pack in account data, a room's packs in its
 /// state, and the room packs to offer everywhere in a third place.
@@ -62,6 +64,7 @@ bool canEditPack(Client client, PackRef ref) {
   if (ref.isUser) return true;
   final room = client.getRoomById(ref.roomId!);
   return room != null &&
+      knowsRooms(client) &&
       room.membership == Membership.join &&
       room.canChangeStateEvent(kRoomPackType);
 }
