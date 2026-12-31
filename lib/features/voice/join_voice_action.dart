@@ -47,6 +47,14 @@ Future<void> joinVoiceCall(
   // Its media key could not reach anybody, nor theirs us.
   if (isEncryptionDown(host, roomId, calling: true)) return;
 
+  // Asked here as well: joining first leaves the call one is in, and what is
+  // changed below goes by what the room is known to have.
+  bool unknown() {
+    if (!isRoomUnknown(providers.read(clientProvider), roomId)) return false;
+    if (host.mounted) Notices.maybeOf(host)?.failed(l10n.syncNotReady);
+    return true;
+  }
+
   if (joinability == VoiceJoinability.needsEnabling) {
     bool live() => providers.read(joinableCallRunningProvider(roomId));
     final wasLive = live();
@@ -61,6 +69,7 @@ Future<void> joinVoiceCall(
     // Explicitly, and before joining: nothing lowers this power level as a side
     // effect, and it is a permanent, room-wide, publicly visible change that
     // this app cannot undo.
+    if (unknown()) return;
     final room = providers.read(clientProvider).getRoomById(roomId);
     if (room == null) return;
     try {
@@ -78,11 +87,7 @@ Future<void> joinVoiceCall(
     return;
   }
 
-  // Asked here as well: joining first leaves the call one is in.
-  if (isRoomUnknown(providers.read(clientProvider), roomId)) {
-    if (host.mounted) Notices.maybeOf(host)?.failed(l10n.syncNotReady);
-    return;
-  }
+  if (unknown()) return;
 
   await providers.read(callControllerProvider).join(roomId);
 }

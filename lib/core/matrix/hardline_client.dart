@@ -500,10 +500,17 @@ class HardlineClient extends Client {
     Map<String, Object?> body,
   ) async {
     if (!_wouldBePlain(roomId, eventType, body)) {
+      if (_endsCall.contains(eventType) && !knowsRooms(this)) {
+        _endedCalls.add(body['call_id']);
+      }
       return super.sendMessage(roomId, eventType, txnId, body);
     }
     if (!knowsRooms(this)) {
       await _untilRoomsKnown();
+      if (eventType.startsWith('m.call.') &&
+          _endedCalls.contains(body['call_id'])) {
+        throw PlainSendRefused();
+      }
       if (!_wouldBePlain(roomId, eventType, body)) {
         return super.sendMessage(roomId, eventType, txnId, body);
       }
@@ -548,7 +555,13 @@ class HardlineClient extends Client {
 
   /// Waits for as long as the rooms are not known, see [knowsRooms]. Refused
   /// if the send is or may be one of another session.
-  Future<void> _untilRoomsKnown() async {
+  ///
+  /// One wait for all, so that they go on in the order they came.
+  Future<void> _untilRoomsKnown() =>
+      _waiting ??= _wait().whenComplete(() => _waiting = null);
+  Future<void>? _waiting;
+
+  Future<void> _wait() async {
     final session = _session;
     while (!knowsRooms(this)) {
       if (_closed || !isLogged() || (session > 0 && !_emptied)) {
@@ -558,6 +571,10 @@ class HardlineClient extends Client {
       if (session != _session) throw PlainSendRefused();
     }
   }
+
+  /// The calls that ended while the rooms were not known. What still waits for
+  /// one would ring after it is over.
+  final _endedCalls = <Object?>{};
 
   /// How many sessions have ended. A send from one of them may still try while
   /// the next is signing in.
@@ -577,6 +594,7 @@ class HardlineClient extends Client {
   Future<void> clear() async {
     _emptied = false;
     _session++;
+    _endedCalls.clear();
     try {
       // Ends the encryption as well.
       await super.clear();

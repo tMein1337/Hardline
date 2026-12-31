@@ -292,6 +292,30 @@ void main() {
     expect(sent(), hasLength(1));
   });
 
+  test('sends in order what waited, but no call that is over', () async {
+    final sync = await ignore(encrypted: false);
+    await bareRoom();
+    Future<String> send(
+      String type,
+      String txn, [
+      Map<String, Object?>? body,
+    ]) => client.sendMessage(_roomId, type, txn, body ?? {'body': 'hi'});
+    final first = send(EventTypes.Message, '1');
+    final call = expectLater(
+      send(EventTypes.CallInvite, 'call', {'call_id': 'c'}),
+      throwsA(isA<PlainSendRefused>()),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    final second = send(EventTypes.Message, '2');
+    await send(EventTypes.CallHangup, 'over', {'call_id': 'c'});
+    await sync();
+    await Future.wait([first, second, call]);
+    expect(
+      [for (final endpoint in sent()) endpoint.split('/').last],
+      ['over', '1', '2'],
+    );
+  });
+
   test('does not wait for the rooms of another account', () async {
     await ignore(encrypted: true);
     Future<void> send() =>

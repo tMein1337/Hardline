@@ -120,12 +120,13 @@ class TimelineController extends ChangeNotifier {
     return false;
   }
 
-  /// The room to send in. Waited for only if it is not known for now, so that
-  /// the time the SDK tries for does not run out meanwhile.
-  Future<Room?> _roomToSendIn() async =>
-      knowsRooms(client) || await untilWritable()
-      ? client.getRoomById(roomId)
-      : null;
+  /// The room to send in. Also while it is missing, see [knowsRooms]: the
+  /// message is shown then, and waits.
+  Room? _roomToSendIn() =>
+      client.getRoomById(roomId) ??
+      (knowsRooms(client) || isOver()
+          ? null
+          : Room(id: roomId, client: client));
 
   static bool _never() => false;
 
@@ -1621,7 +1622,7 @@ class TimelineController extends ChangeNotifier {
     final body = text.trim();
     if (body.isEmpty) return;
 
-    final room = await _roomToSendIn();
+    final room = _roomToSendIn();
     if (room == null) return;
     inReplyTo = await _readable(inReplyTo);
     _showSent(threadRootId);
@@ -1684,7 +1685,7 @@ class TimelineController extends ChangeNotifier {
     final caption = hasEditableCaption(original);
     if (body.isEmpty && !caption) return true;
 
-    final room = await _roomToSendIn();
+    final room = _roomToSendIn();
     if (room == null) return false;
 
     final timeline = timelineOf(original.eventId);
@@ -1985,7 +1986,7 @@ class TimelineController extends ChangeNotifier {
     Event? inReplyTo,
     String? threadRootId,
   }) async {
-    final room = await _roomToSendIn();
+    final room = _roomToSendIn();
     if (room == null) return;
     inReplyTo = await _readable(inReplyTo);
     _showSent(threadRootId);
@@ -2010,7 +2011,7 @@ class TimelineController extends ChangeNotifier {
     Event? inReplyTo,
     String? threadRootId,
   }) async {
-    final room = await _roomToSendIn();
+    final room = _roomToSendIn();
     if (room == null) return;
     inReplyTo = await _readable(inReplyTo);
     _showSent(threadRootId);
@@ -2033,7 +2034,7 @@ class TimelineController extends ChangeNotifier {
     Event? inReplyTo,
     String? threadRootId,
   }) async {
-    final room = await _roomToSendIn();
+    final room = _roomToSendIn();
     if (room == null || question.isEmpty || answers.length < 2) return;
     inReplyTo = await _readable(inReplyTo);
     _showSent(threadRootId);

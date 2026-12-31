@@ -146,6 +146,19 @@ void main() {
     await done;
     expect(bare.sent, ['Voice message.ogg']);
   });
+
+  test('sends a text although the room is missing for now', () async {
+    final client = FakeMatrixClient()..prevBatch = null;
+    final controller = TimelineController(client: client, roomId: roomId);
+    addTearDown(controller.dispose);
+    await controller.send('Hey');
+    expect(client.sentMessages, hasLength(1));
+    // Not into one that was left.
+    client.prevBatch = 's9';
+    client.rooms.clear();
+    await controller.send('Hey');
+    expect(client.sentMessages, hasLength(1));
+  });
 }
 
 /// A room that notes the files sent to it.
