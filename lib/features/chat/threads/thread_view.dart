@@ -29,7 +29,7 @@ import '../../../l10n/l10n.dart';
 /// Shares the room's timeline rather than opening a second one: the thread's
 /// messages arrive by the room's sync anyway, and the timeline already folds
 /// edits and reactions onto them.
-class ThreadView extends ConsumerWidget {
+class ThreadView extends ConsumerStatefulWidget {
   const ThreadView({
     super.key,
     required this.roomId,
@@ -56,43 +56,12 @@ class ThreadView extends ConsumerWidget {
   final VoidCallback? onAutofocus;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => _ThreadView(
-    // Another one opens once the rooms were loaded anew.
-    key: ObjectKey(ref.watch(timelineControllerProvider(roomId))),
-    roomId: roomId,
-    rootId: rootId,
-    onBack: onBack,
-    onClose: onClose,
-    autofocus: autofocus,
-    onAutofocus: onAutofocus,
-  );
+  ConsumerState<ThreadView> createState() => _ThreadViewState();
 }
 
-class _ThreadView extends ConsumerStatefulWidget {
-  const _ThreadView({
-    super.key,
-    required this.roomId,
-    required this.rootId,
-    required this.onBack,
-    required this.onClose,
-    required this.autofocus,
-    required this.onAutofocus,
-  });
-
-  final String roomId;
-  final String rootId;
-  final VoidCallback? onBack;
-  final VoidCallback? onClose;
-  final bool autofocus;
-  final VoidCallback? onAutofocus;
-
-  @override
-  ConsumerState<_ThreadView> createState() => _ThreadViewState();
-}
-
-class _ThreadViewState extends ConsumerState<_ThreadView> {
+class _ThreadViewState extends ConsumerState<ThreadView> {
   final _scroll = ScrollController();
-  late final TimelineController _controller;
+  late TimelineController _controller;
   bool _loaded = false;
   bool _loading = false;
 
@@ -111,14 +80,24 @@ class _ThreadViewState extends ConsumerState<_ThreadView> {
     super.dispose();
   }
 
+  /// Once the rooms were loaded anew there is another. The composer stays.
+  void _follow(TimelineController next) {
+    if (identical(next, _controller)) return;
+    _controller.removeListener(_maybeLoad);
+    _controller = next..addListener(_maybeLoad);
+    _loaded = _loading = false;
+    _maybeLoad();
+  }
+
   /// Fetches the thread once the room's timeline is open.
   void _maybeLoad() {
     if (_loaded || _loading) return;
     if (_controller.status != TimelineStatus.ready) return;
     _loading = true;
+    final controller = _controller;
     unawaited(
-      _controller.loadThread(widget.rootId).whenComplete(() {
-        if (!mounted) return;
+      controller.loadThread(widget.rootId).whenComplete(() {
+        if (!mounted || !identical(controller, _controller)) return;
         setState(() {
           _loading = false;
           _loaded = true;
@@ -133,6 +112,7 @@ class _ThreadViewState extends ConsumerState<_ThreadView> {
     // Keeps the room's timeline alive while the thread is open, also where
     // the room itself is not (a dialog over another room).
     final controller = ref.watch(timelineControllerProvider(widget.roomId));
+    _follow(controller);
     final room = ref.watch(clientProvider).getRoomById(widget.roomId);
     final roomName = room?.shownName() ?? '';
 

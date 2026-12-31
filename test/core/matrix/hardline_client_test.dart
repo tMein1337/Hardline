@@ -450,6 +450,8 @@ void main() {
       ),
     );
     await ignore();
+    // And another time before the rooms are back.
+    await ignore();
     expect(await client.bringBack(_roomId), isTrue);
     expect(chats, hasLength(1));
     await sync(encrypted: true);

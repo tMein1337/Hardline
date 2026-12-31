@@ -482,7 +482,9 @@ class HardlineClient extends Client {
     final before = _lookup;
     final done = Completer<void>();
     _lookup = done.future;
-    await before;
+    // Not without an end: the SDK also looks up while it stores a sync, which
+    // the one before may be waiting for.
+    await before.timeout(const Duration(seconds: 15), onTimeout: () {});
     try {
       await _updateUserDeviceKeys(additionalUsers);
     } finally {
@@ -643,7 +645,7 @@ class HardlineClient extends Client {
   Future<List<Event>> _unsent() async {
     final unsent = <Event>[];
     try {
-      for (final room in rooms.toList()) {
+      for (final room in _asTheyWere.values.toList()) {
         unsent.addAll(await database.getEventList(room, onlySending: true));
       }
     } catch (error) {
@@ -711,6 +713,22 @@ class HardlineClient extends Client {
   /// Drops all rooms and loads everything anew, as ignoring somebody does.
   @override
   Future<void> clearCache() async {
+    final before = _dropping;
+    final done = Completer<void>();
+    _dropping = done.future;
+    // What the one before puts back would be lost.
+    await before;
+    try {
+      await _clearCache();
+    } finally {
+      done.complete();
+    }
+  }
+
+  /// Done once the newest [clearCache] is.
+  Future<void> _dropping = Future.value();
+
+  Future<void> _clearCache() async {
     if (_clearing || !isLogged()) return;
     final ended = _ended;
     // A sync that is still being read may tell of an encryption.
