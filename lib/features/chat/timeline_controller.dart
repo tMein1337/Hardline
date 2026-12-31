@@ -120,11 +120,11 @@ class TimelineController extends ChangeNotifier {
   }
 
   /// The room to send in. One missing for now, as after ignoring somebody, is
-  /// brought back, so that the message is shown. A [command] waits instead: it
-  /// may go by what is known of the room, such as who may do what.
+  /// brought back, so that the message is shown. Null for a [command]: it may go
+  /// by what is known of the room, such as who may do what.
   Future<Room?> _roomToSendIn({bool command = false}) async {
     if (!knowsRooms(client) && !isOver()) {
-      if (command && !await untilWritable()) return null;
+      if (command) return null;
       if (client case final HardlineClient client) {
         await client.bringBack(roomId);
       }

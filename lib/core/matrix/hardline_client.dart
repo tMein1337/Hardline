@@ -569,9 +569,6 @@ class HardlineClient extends Client {
   /// The rooms [clearCache] dropped, and how each was encrypted, if it was.
   final _dropped = <String, Map<String, Object?>?>{};
 
-  /// Those of them that are there again without the server having named them.
-  final _broughtBack = <String>{};
-
   /// Counts the sessions that ended.
   int _ended = 0;
 
@@ -583,19 +580,24 @@ class HardlineClient extends Client {
     // A sync that is still being read may tell of an encryption.
     await abortSync();
     if (ended != _ended) return;
-    // The next sync does not name whose devices changed until then. Stored
-    // first: the app may end before that sync.
-    await database.transaction(() async {
-      for (final MapEntry(key: id, value: list)
-          in userDeviceKeys.entries.toList()) {
-        list.outdated = true;
-        await database.storeUserDeviceKeysInfo(id, true);
-      }
-    });
+    // The next sync does not name whose devices changed until then.
+    for (final list in userDeviceKeys.values) {
+      list.outdated = true;
+    }
+    try {
+      // Stored first: the app may end before that sync.
+      await database.transaction(() async {
+        for (final id in userDeviceKeys.keys.toList()) {
+          await database.storeUserDeviceKeysInfo(id, true);
+        }
+      });
+    } catch (error) {
+      // Going on is what starts the sync again.
+      debugPrint('Could not store whose devices to look up: $error');
+    }
     if (ended != _ended) return;
     // Some of an earlier time may have been left since.
     if (knowsRooms(this)) _dropped.clear();
-    _broughtBack.clear();
     for (final room in rooms) {
       final encryption = room.getState(EventTypes.Encryption)?.content;
       _dropped[room.id] = room.encrypted ? encryption : _dropped[room.id];
@@ -606,7 +608,24 @@ class HardlineClient extends Client {
     await super.clearCache();
     // Waited for before a new session to encrypt with is made: a message may go
     // out before that sync.
-    if (ended == _ended) firstSyncReceived = updateUserDeviceKeys();
+    if (ended == _ended) firstSyncReceived = _lookUpAnew();
+  }
+
+  /// Looks up everybody's devices until that worked: nothing is encrypted for
+  /// those known from before.
+  Future<void> _lookUpAnew() async {
+    final (ended, drops) = (_ended, _drops);
+    bool isOver() => _closed || ended != _ended || drops != _drops;
+    while (!isOver() && encryption != null) {
+      try {
+        await updateUserDeviceKeys();
+      } catch (error) {
+        debugPrint('Could not look up devices: $error');
+      }
+      // The SDK does not say whether that worked. Our own list tells.
+      if (userDeviceKeys[userID]?.outdated == false) return;
+      if (!isOver()) await Future<void>.delayed(const Duration(seconds: 5));
+    }
   }
 
   bool _isMissing(String roomId) => !rooms.any((room) => room.id == roomId);
@@ -663,7 +682,6 @@ class HardlineClient extends Client {
   }
 
   JoinedRoomUpdate _bringingBack(String roomId, JoinedRoomUpdate update) {
-    _broughtBack.add(roomId);
     final encryption = _dropped[roomId];
     if (encryption == null) return update;
     return JoinedRoomUpdate(
@@ -686,20 +704,19 @@ class HardlineClient extends Client {
     );
   }
 
-  /// Takes out what was brought back but was left meanwhile. The first sync
-  /// does not name such a room.
+  /// Takes out what was brought back, maybe before the app was started again,
+  /// but was left meanwhile. The first sync does not name such a room.
   void _checkBroughtBack(SyncUpdate sync) {
-    if (_broughtBack.isEmpty || sync.nextBatch.isEmpty) return;
-    final left = _broughtBack.difference({
-      ...?sync.rooms?.join?.keys,
-      ...?sync.rooms?.invite?.keys,
-    });
-    _broughtBack.clear();
+    if (sync.nextBatch.isEmpty || knowsRooms(this)) return;
+    final left = {
+      for (final room in rooms) room.id,
+    }.difference({...?sync.rooms?.join?.keys, ...?sync.rooms?.invite?.keys});
     for (final id in left) {
       rooms.removeWhere((room) => room.id == id);
       unawaited(
+        // As a whole, and before the next sync, which may bring it again.
         database
-            .forgetRoom(id)
+            .transaction(() => database.forgetRoom(id))
             .catchError(
               (Object error) => debugPrint('Could not forget $id: $error'),
             ),
@@ -712,7 +729,6 @@ class HardlineClient extends Client {
     _signedOut = _clearing = true;
     _ended++;
     _dropped.clear();
-    _broughtBack.clear();
     try {
       // Ends the encryption as well.
       await super.clear();

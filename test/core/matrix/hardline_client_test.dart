@@ -317,7 +317,7 @@ void main() {
     addTearDown(chat.dispose);
     await ignore();
     final sending = chat.send('hi');
-    final command = chat.send('/op $_alice 50');
+    await chat.send('/op $_alice 50');
     await pumpEventQueue();
     await Future<void>.delayed(const Duration(milliseconds: 100));
     expect(client.getRoomById(_roomId)?.lastEvent?.body, 'hi');
@@ -328,25 +328,33 @@ void main() {
     );
     await sync(encrypted: false);
     await sending;
-    await command;
     expect(sent(), hasLength(1));
   });
 
-  test('takes out a room that was left while it was missing', () async {
-    room(encrypted: true);
-    await ignore();
-    await bareRoom();
-    await client.oneShotSync();
-    await client.abortSync();
-    expect(client.prevBatch, isNotNull);
-    expect(client.rooms, isEmpty);
-    Future<Room?> stored() => client.database.getSingleRoom(client, _roomId);
-    final limit = DateTime.now().add(const Duration(seconds: 5));
-    while (await stored() != null && DateTime.now().isBefore(limit)) {
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-    }
-    expect(await stored(), isNull);
-  });
+  for (final restarted in [false, true]) {
+    test('takes out a room that was left while it was missing'
+        '${restarted ? ', after a restart' : ''}', () async {
+      if (restarted) {
+        // Stored, but nothing says any more that it was brought back.
+        await restart();
+        await bareRoom(place: 'first');
+      } else {
+        room(encrypted: true);
+        await ignore();
+        await bareRoom();
+      }
+      await client.oneShotSync();
+      await client.abortSync();
+      expect(client.prevBatch, isNotNull);
+      expect(client.getRoomById(_roomId), isNull);
+      Future<Room?> stored() => client.database.getSingleRoom(client, _roomId);
+      final limit = DateTime.now().add(const Duration(seconds: 5));
+      while (await stored() != null && DateTime.now().isBefore(limit)) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(await stored(), isNull);
+    });
+  }
 
   test('waits after ignoring somebody if it was not encrypted', () async {
     // It may be by now.
@@ -637,16 +645,22 @@ void main() {
       expect(client.encryptionEnabled, isTrue);
       final before = room(encrypted: true);
       await client.updateUserDeviceKeys(additionalUsers: {_alice});
+      // The first lookup of the devices fails.
+      final posts = FakeMatrixApi.currentApi!.api['POST']!;
+      final query = posts['/client/v3/keys/query']!;
+      posts['/client/v3/keys/query'] = (_) =>
+          throw const SocketException('gone');
       await ignore();
       // The SDK leaves this in the clear at first: the room is missing.
-      expect(
-        await before.sendEvent(
-          {'msgtype': 'm.text', 'body': 'secret'},
-          txid: 'old',
-          displayPendingEvent: false,
-        ),
-        isNotNull,
+      final old = before.sendEvent(
+        {'msgtype': 'm.text', 'body': 'secret'},
+        txid: 'old',
+        displayPendingEvent: false,
       );
+      await Future<void>.delayed(const Duration(seconds: 2));
+      expect(sent(), isEmpty);
+      posts['/client/v3/keys/query'] = query;
+      expect(await old, isNotNull);
       // For the devices everybody has now.
       expect(client.userDeviceKeys[_alice]?.outdated, isFalse);
       // Nor is anybody forgotten who is in another room.

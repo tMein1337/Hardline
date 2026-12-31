@@ -621,6 +621,13 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     final poll = ref.read(roomPollDraftProvider(_scope));
     if (text.trim().isEmpty && attachments.isEmpty && poll == null) return;
     if (!inTheClear && !_silent(target) && _heldBack()) return;
+    if (_silent(target) &&
+        !knowsRooms(
+          ref.read(timelineControllerProvider(widget.roomId)).client,
+        )) {
+      Notices.maybeOf(context)?.failed(l10n.syncNotReady);
+      return;
+    }
     // Enter must not silently discard the file the server would refuse.
     if (attachments.any((attachment) => !attachment.isValid)) return;
     // Nor send half a poll.
