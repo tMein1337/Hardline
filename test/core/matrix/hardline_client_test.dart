@@ -650,6 +650,10 @@ void main() {
       final query = posts['/client/v3/keys/query']!;
       posts['/client/v3/keys/query'] = (_) =>
           throw const SocketException('gone');
+      // The SDK still tries the sync that was started, after a while.
+      final gets = FakeMatrixApi.currentApi!.api['GET']!;
+      const later = '/client/v3/sync?filter=1234';
+      gets[later] = (_) => throw const SocketException('gone');
       await ignore();
       // The SDK leaves this in the clear at first: the room is missing.
       final old = before.sendEvent(
@@ -670,6 +674,7 @@ void main() {
       // No sync was needed.
       expect(client.prevBatch, isNull);
       expect(sent().single, contains('/send/m.room.encrypted/old'));
+      gets.remove(later);
 
       await restart();
       final sending = (await bareRoom(
