@@ -497,8 +497,9 @@ class HardlineClient extends Client {
     if (encryption == null) return;
     final (known, drops) = (knowsRooms(this), _drops);
     final anew = known && _lookedUpAfter != drops;
-    // May have been looked up before the sync, which names no changes.
-    if (anew) userDeviceKeys[userID]?.outdated = true;
+    // May have been looked up before the sync, which names no changes. Or
+    // before the app was started again.
+    if (anew || !known) userDeviceKeys[userID]?.outdated = true;
     // The SDK gathered them while there were no rooms, and does so only once.
     final members = <String>{};
     if (anew) {

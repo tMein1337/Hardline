@@ -344,6 +344,7 @@ class TimelineController extends ChangeNotifier {
 
       _live = timeline;
       _status = TimelineStatus.ready;
+      _noteUnsent();
       _receiptSub = client.onSync.stream.listen(_onSync);
       _keySub = room.onSessionKeyReceived.stream.listen((sessionId) {
         _keysArrived.add(sessionId);
@@ -391,7 +392,9 @@ class TimelineController extends ChangeNotifier {
   void _onTimelineChanged() {
     // Callbacks can still fire between cancelSubscriptions() and the stream
     // actually detaching, and notifyListeners() asserts after dispose.
-    if (_disposed || _folding) return;
+    if (_disposed) return;
+    _noteUnsent();
+    if (_folding) return;
     // Rows from history stay as they are; what is newest still changed.
     if (_window == null) _rebuildItems();
     notifyListeners();
@@ -448,35 +451,30 @@ class TimelineController extends ChangeNotifier {
     );
   }
 
-  /// Puts back what is not sent. The SDK drops it as well when a sync leaves a
-  /// gap, as the first one after ignoring somebody does.
-  Future<void> _keepUnsent() async {
-    final (room, live) = (client.getRoomById(roomId), _live);
-    if (room == null || live == null) return;
-    try {
-      final unsent = await client.database.getEventList(
-        room,
-        onlySending: true,
-      );
-      if (_disposed || !identical(live, _live)) return;
-      final shown = {
-        for (final event in live.events) ...[
-          event.eventId,
-          event.transactionId,
-        ],
-      };
-      final missing = [
-        for (final event in unsent)
-          if (!event.status.isSynced && !shown.contains(event.eventId)) event,
-      ];
-      if (missing.isEmpty) return;
-      live.events.insertAll(0, missing);
-      missing.forEach(live.addAggregatedEvent);
-      _rebuildItems();
-      notifyListeners();
-    } catch (error) {
-      debugPrint('Could not read what is not sent to $roomId: $error');
-    }
+  /// What is not sent yet, or could not be, of the newest messages.
+  List<Event> _unsent = const [];
+
+  void _noteUnsent() => _unsent = [
+    for (final event in _live?.events ?? const <Event>[])
+      if (!event.status.isSynced) event,
+  ];
+
+  /// Puts back [_unsent]. The SDK drops it as well when a sync leaves a gap, as
+  /// the first one after ignoring somebody does.
+  void _keepUnsent() {
+    final live = _live;
+    if (live == null) return;
+    final shown = {
+      for (final event in live.events) ...[event.eventId, event.transactionId],
+    };
+    final missing = [
+      for (final event in _unsent)
+        if (!shown.contains(event.transactionId ?? event.eventId)) event,
+    ];
+    if (missing.isEmpty) return;
+    live.events.insertAll(0, missing);
+    if (_window == null) _rebuildItems();
+    notifyListeners();
   }
 
   /// Redraws when a sync carried receipts for this room.
@@ -491,7 +489,7 @@ class TimelineController extends ChangeNotifier {
     // The SDK drops what it has loaded when a sync leaves a gap. The window
     // keeps its messages up to the gap, which [loadNewer] then fills.
     final arrived = sync.rooms?.join?[roomId]?.timeline;
-    if (arrived?.limited ?? false) unawaited(_keepUnsent());
+    if (arrived?.limited ?? false) _keepUnsent();
     if (_window case final window?
         when reachesNewest && (arrived?.limited ?? false)) {
       // What came in pages has no gap before it, and [loadNewer] goes on

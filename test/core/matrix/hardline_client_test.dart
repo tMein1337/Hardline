@@ -365,20 +365,34 @@ void main() {
     );
     await pumpEventQueue();
     expect(_bodies(chat), ['unsent']);
-    await client.handleSync(
-      SyncUpdate(
-        nextBatch: 'gap',
-        rooms: RoomsUpdate(
-          join: {
-            _roomId: JoinedRoomUpdate(
-              timeline: TimelineUpdate(limited: true, events: []),
-            ),
-          },
+    for (final (id, limited) in [('new', true), ('newer', false)]) {
+      await client.handleSync(
+        SyncUpdate(
+          nextBatch: id,
+          rooms: RoomsUpdate(
+            join: {
+              _roomId: JoinedRoomUpdate(
+                timeline: TimelineUpdate(
+                  limited: limited,
+                  events: [
+                    MatrixEvent(
+                      type: EventTypes.Message,
+                      content: {'msgtype': 'm.text', 'body': id},
+                      senderId: _alice,
+                      eventId: id,
+                      originServerTs: DateTime.now(),
+                    ),
+                  ],
+                ),
+              ),
+            },
+          ),
         ),
-      ),
-    );
+      );
+      await pumpEventQueue();
+    }
     await Future<void>.delayed(const Duration(milliseconds: 200));
-    expect(_bodies(chat), ['unsent']);
+    expect(_bodies(chat), unorderedEquals(['unsent', 'new', 'newer']));
   });
 
   test('writes no roles before it knows them', () async {

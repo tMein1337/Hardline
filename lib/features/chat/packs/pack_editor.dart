@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:matrix/matrix.dart' show SyncStatus;
 import 'package:mime/mime.dart';
 
 import '../../../core/platform/file_dialog.dart';
@@ -34,6 +35,15 @@ Future<void> showPackEditor(
 }) => showDialog<void>(
   context: context,
   builder: (_) => _PackEditor(pack: pack, title: title),
+);
+
+/// Fires whenever a sync is through.
+final _syncedProvider = StreamProvider.autoDispose(
+  (ref) => ref
+      .watch(clientProvider)
+      .onSyncStatus
+      .stream
+      .where((update) => update.status == SyncStatus.finished),
 );
 
 class _PackEditor extends ConsumerStatefulWidget {
@@ -145,6 +155,7 @@ class _PackEditorState extends ConsumerState<_PackEditor> {
       _known = true;
       _pack = readPack(client, widget.pack);
     }
+    if (!_known) ref.watch(_syncedProvider);
     final editable = canEditPack(client, widget.pack);
     final images = packImages(_pack);
     final packInfo = _pack['pack'];
