@@ -1325,6 +1325,28 @@ void main() {
     });
   }
 
+  testWidgets('goes on at the lower end of a stretch of history', (
+    tester,
+  ) async {
+    final before = await pump(tester);
+    await jump(tester, 700);
+    server.offline = true;
+    final position = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    for (var i = 0; i < 5; i++) {
+      position.jumpTo(position.minScrollExtent);
+      await settle(tester, 5);
+    }
+    expect(before.reachesNewest, isFalse);
+    server.offline = false;
+    container.read(roomsLoadedAnewProvider.notifier).state++;
+    await settle(tester);
+
+    final after = container.read(timelineControllerProvider(_roomId));
+    expect(after.reachesNewest, isFalse);
+  });
+
   testWidgets('does not go on at a message of somebody ignored', (
     tester,
   ) async {

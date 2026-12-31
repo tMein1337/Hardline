@@ -798,6 +798,35 @@ class HardlineClient extends Client {
 
   bool _storingRooms = false;
 
+  /// Has the first sync replace what is stored of a room that was brought back,
+  /// which is no more than what was sent since. The SDK would put everything
+  /// else before it.
+  @override
+  Future<SyncUpdate> sync({
+    String? filter,
+    String? since,
+    bool? fullState,
+    PresenceType? setPresence,
+    int? timeout,
+    bool? useStateAfter,
+  }) async {
+    final update = await super.sync(
+      filter: filter,
+      since: since,
+      fullState: fullState,
+      setPresence: setPresence,
+      timeout: timeout,
+      useStateAfter: useStateAfter,
+    );
+    if (since != null) return update;
+    for (final MapEntry(key: id, value: room) in {
+      ...?update.rooms?.join,
+    }.entries) {
+      if (!_isMissing(id)) room.timeline?.limited = true;
+    }
+    return update;
+  }
+
   /// Not a page asked for before the rooms were dropped. It would be stored
   /// next to what the first sync brings, with a gap that nobody sees.
   @override
@@ -842,7 +871,11 @@ class HardlineClient extends Client {
       final before = _asTheyWere[room.id];
       if (before == null || identical(before, room)) continue;
       final ids = _keepQueued(before, room);
-      for (final sending in _waiting.remove(room.id) ?? const <Completer>[]) {
+      for (final sending in {
+        ...?_waiting.remove(room.id),
+        // A file joins them only when it is uploaded.
+        ...before.sendingQueue,
+      }) {
         if (sending.isCompleted || room.sendingQueue.contains(sending)) {
           continue;
         }
@@ -1022,6 +1055,8 @@ class HardlineClient extends Client {
   @override
   Future<void> handleSync(SyncUpdate sync, {Direction? direction}) async {
     _noteSent(sync);
+    // A new message is shown before it waits for others.
+    if (isLoadingAnew) _keepOrder();
     final join = sync.rooms?.join;
     if (sync.nextBatch.isNotEmpty ||
         join == null ||

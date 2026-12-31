@@ -684,6 +684,61 @@ void main() {
     expect(await client.database.getFile(file), [1, 2]);
   });
 
+  test('puts what was sent meanwhile after what was there before', () async {
+    room(encrypted: false);
+    await ignore();
+    MatrixEvent message(String id, {int? status}) => MatrixEvent(
+      type: EventTypes.Message,
+      content: {'msgtype': 'm.text', 'body': id},
+      senderId: client.userID!,
+      eventId: id,
+      originServerTs: DateTime.now(),
+      unsigned: {messageSendingStatusKey: ?status},
+    );
+    final sentNow = message(r'$new', status: EventStatus.sent.intValue);
+    await client.handleSync(
+      SyncUpdate(
+        nextBatch: '',
+        rooms: RoomsUpdate(
+          join: {
+            _roomId: JoinedRoomUpdate(
+              timeline: TimelineUpdate(events: [sentNow]),
+            ),
+          },
+        ),
+      ),
+    );
+    await sync(
+      encrypted: false,
+      timeline: [message(r'$old').toJson(), message(r'$new').toJson()],
+    );
+    final stored = await client.database.getEventList(
+      client.getRoomById(_roomId)!,
+    );
+    expect([for (final event in stored) event.eventId], [r'$new', r'$old']);
+  });
+
+  test('waits for a file uploaded since the rooms were dropped', () async {
+    final before = room(encrypted: false);
+    await ignore();
+    expect(await client.bringBack(_roomId), isTrue);
+    final file = Completer<void>();
+    before.sendingQueue.add(file);
+    final text = client.getRoomById(_roomId)!.sendTextEvent('hi', txid: 'text');
+    final queue = client.getRoomById(_roomId)!.sendingQueue;
+    while (queue.length < 2) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    expect(queue.first, same(file));
+    await sync(encrypted: false);
+    await pumpEventQueue();
+    expect(sent(), isEmpty);
+    before.sendingQueue.remove(file);
+    file.complete();
+    await text;
+    expect(sent(), hasLength(1));
+  });
+
   test('knows what is on its way after ignoring two people', () async {
     final first = room(encrypted: false);
     await ignore();

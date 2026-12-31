@@ -207,6 +207,7 @@ class _MessageListState extends ConsumerState<_MessageList> {
     _controller.addListener(_onTimelineChanged);
     _window = _controller.window;
     _awayFromNewest.value = _window != null;
+    _newestShown = _controller.reachesNewest;
     _scheduleFill();
     // Every change counts, not only coming back: losing focus or hiding
     // means this room is no longer being looked at.
@@ -261,7 +262,7 @@ class _MessageListState extends ConsumerState<_MessageList> {
   /// The message in the middle of the list, or null at the newest end.
   String? _placeRead() {
     if (!_scroll.hasClients ||
-        (_controller.reachesNewest && isAtNewestEnd(_scroll.position))) {
+        (_newestShown && isAtNewestEnd(_scroll.position))) {
       return null;
     }
     final list = context.findRenderObject();
@@ -337,8 +338,13 @@ class _MessageListState extends ConsumerState<_MessageList> {
     _markReadIfLooking();
   }
 
+  /// [TimelineController.reachesNewest] at the last change. The controller is
+  /// closed, and its window with it, by the time [_keepPlace] asks.
+  bool _newestShown = true;
+
   void _onTimelineChanged() {
     if (!mounted) return;
+    _newestShown = _controller.reachesNewest;
     _followWindow();
     _followNewest();
     // What comes in is seen to come.
