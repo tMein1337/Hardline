@@ -9,6 +9,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,6 +17,7 @@ import 'package:hardline/core/matrix/hardline_client.dart';
 import 'package:hardline/core/matrix/plain_sends.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/core/providers/matrix_tick_provider.dart';
+import 'package:hardline/core/storage/hardline_store.dart';
 import 'package:hardline/features/chat/message_item.dart';
 import 'package:hardline/features/chat/timeline_controller.dart';
 import 'package:hardline/features/chat/timeline_provider.dart';
@@ -46,13 +48,14 @@ void main() {
     client = HardlineClient(
       'hardline-test',
       httpClient: FakeMatrixApi(),
-      database: await MatrixSdkDatabase.init(
-        'hardline_client_test',
-        database: await databaseFactoryFfi.openDatabase(
+      database: await HardlineStore.init(
+        name: 'hardline_client_test',
+        connection: await databaseFactoryFfi.openDatabase(
           inMemoryDatabasePath,
           options: OpenDatabaseOptions(singleInstance: false),
         ),
-        sqfliteFactory: databaseFactoryFfi,
+        factory: databaseFactoryFfi,
+        maxFileSize: 1024 * 1024,
       ),
     );
     FakeMatrixApi.client = client;
@@ -449,7 +452,10 @@ void main() {
         rooms: RoomsUpdate(join: {_roomId: _failed(client)}),
       ),
     );
+    final file = Uri.parse('cache://file/failed');
+    await client.database.storeFile(file, Uint8List.fromList([1, 2]), 0);
     await ignore();
+    expect(await client.database.getFile(file), [1, 2]);
     // And another time before the rooms are back.
     await ignore();
     expect(await client.bringBack(_roomId), isTrue);

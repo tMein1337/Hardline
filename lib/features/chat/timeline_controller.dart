@@ -1835,7 +1835,7 @@ class TimelineController extends ChangeNotifier {
 
   /// Reacts to [original] with [key], unless we already have.
   Future<void> react(Event original, String key) async {
-    final room = client.getRoomById(roomId);
+    final room = await _roomToSendIn();
     final timeline = timelineOf(original.eventId);
     if (room == null || !original.status.isSent || isHeldBack()) return;
     final pending = (original.eventId, key);
@@ -1873,7 +1873,7 @@ class TimelineController extends ChangeNotifier {
     if (mine == null) return react(original, reaction.key);
     if (!reaction.mySent) return;
 
-    final room = client.getRoomById(roomId);
+    final room = await _roomToSendIn();
     if (room == null) return;
     try {
       await room.redactEvent(mine);

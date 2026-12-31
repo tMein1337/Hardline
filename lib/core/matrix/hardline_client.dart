@@ -479,6 +479,7 @@ class HardlineClient extends Client {
     if (_publishLater) await _finishPublishing();
     // One after the other: the SDK empties the lists while it reads them, and
     // would forget which devices were blocked.
+    final members = await _membersAnew();
     final before = _lookup;
     final done = Completer<void>();
     _lookup = done.future;
@@ -486,7 +487,7 @@ class HardlineClient extends Client {
     // the one before may be waiting for.
     await before.timeout(const Duration(seconds: 15), onTimeout: () {});
     try {
-      await _updateUserDeviceKeys(additionalUsers);
+      await _updateUserDeviceKeys(additionalUsers, members);
     } finally {
       done.complete();
     }
@@ -495,41 +496,48 @@ class HardlineClient extends Client {
   /// Done once the newest lookup is.
   Future<void> _lookup = Future.value();
 
-  Future<void> _updateUserDeviceKeys(Set<String>? additionalUsers) async {
-    if (encryption == null) return;
+  /// Everybody in the encrypted rooms, if they were loaded anew. The SDK
+  /// gathered them while there were no rooms, and does so only once. Loaded
+  /// first, as it may take long.
+  Future<Set<String>?> _membersAnew() async {
+    if (!knowsRooms(this) || _lookedUpAfter == _drops) return null;
+    final members = <String>{};
+    for (final room in _encryptedRooms) {
+      try {
+        final found = await room.requestParticipants([
+          Membership.join,
+          Membership.invite,
+        ], true);
+        members.addAll(found.map((member) => member.id));
+      } catch (error) {
+        debugPrint('Could not load the members of ${room.id}: $error');
+      }
+    }
+    return members;
+  }
+
+  Future<void> _updateUserDeviceKeys(
+    Set<String>? additionalUsers,
+    Set<String>? members,
+  ) async {
+    if (encryption == null || !isLogged()) return;
     final (known, drops) = (knowsRooms(this), _drops);
     final anew = known && _lookedUpAfter != drops;
     // May have been looked up before the sync, which names no changes. Or
     // before the app was started again.
     if (anew || !known) userDeviceKeys[userID]?.outdated = true;
-    // The SDK gathered them while there were no rooms, and does so only once.
-    final members = <String>{};
-    if (anew) {
-      for (final room in _encryptedRooms) {
-        try {
-          final found = await room.requestParticipants([
-            Membership.join,
-            Membership.invite,
-          ], true);
-          members.addAll(found.map((member) => member.id));
-        } catch (error) {
-          debugPrint('Could not load the members of ${room.id}: $error');
-        }
-      }
-      if (!isLogged()) return;
-    }
     await runZoned(
       () => super.updateUserDeviceKeys(
         // The SDK forgets whoever is in none of the rooms, or in one whose
         // members did not load, with which devices were verified or blocked.
         additionalUsers: known && !anew
             ? additionalUsers
-            : {...?additionalUsers, ...members, ...userDeviceKeys.keys},
+            : {...?additionalUsers, ...?members, ...userDeviceKeys.keys},
       ),
       zoneValues: {_readingRooms: true},
     );
     // The SDK does not say whether that worked. Our own list tells.
-    if (anew && userDeviceKeys[userID]?.outdated == false) {
+    if (anew && members != null && userDeviceKeys[userID]?.outdated == false) {
       _lookedUpAfter = drops;
     }
   }
@@ -644,9 +652,17 @@ class HardlineClient extends Client {
   /// which [clearCache] empties.
   Future<List<Event>> _unsent() async {
     final unsent = <Event>[];
+    _sentMeanwhile = {};
     try {
       for (final room in _asTheyWere.values.toList()) {
         unsent.addAll(await database.getEventList(room, onlySending: true));
+      }
+      for (final event in unsent) {
+        for (final file in _filesOf(event)) {
+          if (await database.getFile(file) case final bytes?) {
+            _unsentFiles[file] = bytes;
+          }
+        }
       }
     } catch (error) {
       debugPrint('Could not read what is not sent: $error');
@@ -654,12 +670,47 @@ class HardlineClient extends Client {
     return unsent;
   }
 
+  final _unsentFiles = <Uri, Uint8List>{};
+
+  /// The transaction ids of what was sent since [_unsent] looked.
+  Set<String>? _sentMeanwhile;
+
+  /// Where the SDK keeps a file, to send it again.
+  static List<Uri> _filesOf(Event event) => [
+    for (final kind in ['file', 'thumbnail'])
+      Uri(
+        scheme: 'cache',
+        host: kind,
+        path: event.transactionId ?? event.eventId,
+      ),
+  ];
+
+  void _noteSent(SyncUpdate sync) {
+    final sent = _sentMeanwhile;
+    if (sent == null) return;
+    for (final room in {...?sync.rooms?.join}.values) {
+      for (final event in room.timeline?.events ?? const <MatrixEvent>[]) {
+        final status = event.unsigned?[messageSendingStatusKey];
+        final id = event.unsigned?['transaction_id'];
+        if (status is int &&
+            eventStatusFromInt(status).isSent &&
+            id is String) {
+          sent.add(id);
+        }
+      }
+    }
+  }
+
   Future<void> _storeUnsent(List<Event> unsent) async {
-    if (unsent.isEmpty) return;
     try {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      for (final MapEntry(key: file, value: bytes) in _unsentFiles.entries) {
+        await database.storeFile(file, bytes, now);
+      }
       await database.transaction(() async {
         // The newest comes first, and is to be stored last.
         for (final event in unsent.reversed) {
+          if (_sentMeanwhile?.contains(event.eventId) ?? false) continue;
           await database.storeEventUpdate(
             event.room.id,
             MatrixEvent(
@@ -682,6 +733,9 @@ class HardlineClient extends Client {
       });
     } catch (error) {
       debugPrint('Could not store what is not sent: $error');
+    } finally {
+      _unsentFiles.clear();
+      _sentMeanwhile = null;
     }
   }
 
@@ -825,6 +879,7 @@ class HardlineClient extends Client {
   /// room that is missing with nothing known of it.
   @override
   Future<void> handleSync(SyncUpdate sync, {Direction? direction}) async {
+    _noteSent(sync);
     final join = sync.rooms?.join;
     if (sync.nextBatch.isNotEmpty ||
         join == null ||
@@ -943,6 +998,8 @@ class HardlineClient extends Client {
     _dropped.clear();
     _asTheyWere.clear();
     _waiting.clear();
+    _unsentFiles.clear();
+    _sentMeanwhile = null;
     try {
       // Ends the encryption as well.
       await super.clear();
