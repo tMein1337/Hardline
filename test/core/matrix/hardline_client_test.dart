@@ -29,6 +29,8 @@ import 'package:hardline/features/notifications/notification_content.dart';
 import 'package:hardline/features/chat/export/chat_export.dart';
 import 'package:hardline/features/rooms/room_admin.dart';
 import 'package:hardline/l10n/l10n.dart';
+import 'package:http/testing.dart';
+import 'package:http/http.dart' as http;
 import 'package:matrix/encryption/utils/pickle_key.dart';
 import 'package:matrix/encryption/utils/ssss_cache.dart';
 import 'package:matrix/matrix.dart';
@@ -592,6 +594,72 @@ void main() {
       FakeMatrixApi.calledEndpoints.keys.where((e) => e.contains('/messages')),
       isEmpty,
     );
+  });
+
+  test('takes no page of history from before the rooms were dropped', () async {
+    room(encrypted: false);
+    final gate = Completer<http.Response>();
+    final before = client.httpClient;
+    client.httpClient = MockClient((_) => gate.future);
+    final page = expectLater(
+      client.getRoomEvents(_roomId, Direction.b, from: 'before'),
+      throwsA(isA<RoomNotKnownYet>()),
+    );
+    client.httpClient = before;
+    await ignore();
+    gate.complete(http.Response('{"start": "before", "chunk": []}', 200));
+    await page;
+  });
+
+  test('leaves the rows until another chat takes over', () async {
+    room(encrypted: false);
+    final chat = TimelineController(client: client, roomId: _roomId);
+    addTearDown(chat.dispose);
+    await chat.start();
+    await client.handleSync(
+      SyncUpdate(
+        nextBatch: '',
+        rooms: RoomsUpdate(
+          join: {
+            _roomId: JoinedRoomUpdate(
+              timeline: TimelineUpdate(
+                events: [
+                  MatrixEvent(
+                    type: EventTypes.Message,
+                    content: {'msgtype': 'm.text', 'body': 'old'},
+                    senderId: _alice,
+                    eventId: r'$old',
+                    originServerTs: DateTime.now(),
+                  ),
+                ],
+              ),
+            ),
+          },
+        ),
+      ),
+    );
+    await client.handleSync(
+      SyncUpdate(
+        nextBatch: '',
+        rooms: RoomsUpdate(join: {_roomId: _failed(client)}),
+      ),
+    );
+    await pumpEventQueue();
+    expect(_bodies(chat), ['unsent', 'old']);
+    await ignore();
+    final taken = client.onLoadedAnew.first.then((_) => _bodies(chat));
+    await client.handleSync(
+      SyncUpdate(
+        nextBatch: 'first',
+        rooms: RoomsUpdate(
+          join: {
+            _roomId: JoinedRoomUpdate(timeline: TimelineUpdate(limited: true)),
+          },
+        ),
+      ),
+    );
+    expect(await taken, ['unsent', 'old']);
+    expect(client.isReplacingRooms, isFalse);
   });
 
   test('takes no room apart that it does not know', () async {

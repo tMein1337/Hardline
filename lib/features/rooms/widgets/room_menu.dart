@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/matrix/hardline_client.dart';
+import '../../../core/matrix/plain_sends.dart';
 import '../../../core/matrix/group_chats.dart';
 import '../../phone/phone_layout.dart';
 import 'package:matrix/matrix.dart';
@@ -191,7 +192,8 @@ class _RoomMenu extends ConsumerWidget {
             );
           },
         ),
-        if (isSpace && canAddToSpace(room))
+        // It lists the rooms to choose from.
+        if (isSpace && knowsRooms(room.client) && canAddToSpace(room))
           CardAction(
             key: const Key('room_menu_add_rooms'),
             label: l10n.addExistingRooms2,

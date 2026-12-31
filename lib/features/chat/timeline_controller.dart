@@ -312,7 +312,7 @@ class TimelineController extends ChangeNotifier {
 
   Future<void> start() async {
     try {
-      if (client case HardlineClient(isLoadingAnew: true)) {
+      if (client case HardlineClient(isReplacingRooms: true)) {
         final room = await _roomToSendIn();
         // Not while a sync is stored: the store would remember what is not in
         // it yet as missing.
@@ -419,6 +419,14 @@ class TimelineController extends ChangeNotifier {
   }
 
   void _rebuildItems() {
+    // The first sync cut the timeline short. Another one takes its place, and
+    // goes on where this one was read.
+    if (client case HardlineClient(
+      isReplacingRooms: true,
+      isLoadingAnew: false,
+    )) {
+      return;
+    }
     if (_window case final window?) {
       _deleteIn(window);
       _shareThreadRoots(window);
@@ -830,7 +838,7 @@ class TimelineController extends ChangeNotifier {
     // The store is empty, and the server would be asked for what came before
     // everything that was in it.
     if (!identical(timeline, _window)) {
-      if (client case HardlineClient(isLoadingAnew: true)) return;
+      if (client case HardlineClient(isReplacingRooms: true)) return;
     }
     if (resume) {
       _lastLoadFailed = false;

@@ -755,6 +755,36 @@ class HardlineClient extends Client {
   /// Whether [clearCache] dropped the rooms and they are not back yet.
   bool get isLoadingAnew => _dropped.isNotEmpty && !knowsRooms(this);
 
+  /// The same, until [onLoadedAnew]: what the first sync brought may not be
+  /// stored yet.
+  bool get isReplacingRooms => isLoadingAnew || _storingRooms;
+
+  bool _storingRooms = false;
+
+  /// Not a page asked for before the rooms were dropped. It would be stored
+  /// next to what the first sync brings, with a gap that nobody sees.
+  @override
+  Future<GetRoomEventsResponse> getRoomEvents(
+    String roomId,
+    Direction dir, {
+    String? from,
+    String? to,
+    int? limit,
+    String? filter,
+  }) async {
+    final drops = _drops;
+    final page = await super.getRoomEvents(
+      roomId,
+      dir,
+      from: from,
+      to: to,
+      limit: limit,
+      filter: filter,
+    );
+    if (drops != _drops) throw const RoomNotKnownYet();
+    return page;
+  }
+
   /// What was on its way in them.
   final _waiting = <String, List<Completer<dynamic>>>{};
 
@@ -1052,7 +1082,10 @@ class HardlineClient extends Client {
             ),
       );
     }
-    if (loadedAnew) unawaited(_sayLoadedAnew());
+    if (loadedAnew) {
+      _storingRooms = true;
+      unawaited(_sayLoadedAnew());
+    }
   }
 
   /// Once the sync is stored. What reads the store before would remember what
@@ -1063,7 +1096,8 @@ class HardlineClient extends Client {
     } catch (_) {
       // Closed, and nobody is there to tell.
     }
-    _loadedAnew.add(null);
+    _storingRooms = false;
+    if (!_loadedAnew.isClosed) _loadedAnew.add(null);
   }
 
   final _loadedAnew = StreamController<void>.broadcast();
