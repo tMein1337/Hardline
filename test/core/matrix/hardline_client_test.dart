@@ -26,6 +26,7 @@ import 'package:hardline/features/voice/matrix_rtc_membership.dart';
 import 'package:hardline/features/notifications/desktop_notifications.dart';
 import 'package:hardline/features/notifications/message_notifications.dart';
 import 'package:hardline/features/notifications/notification_content.dart';
+import 'package:hardline/features/chat/export/chat_export.dart';
 import 'package:hardline/features/rooms/room_admin.dart';
 import 'package:hardline/l10n/l10n.dart';
 import 'package:matrix/encryption/utils/pickle_key.dart';
@@ -572,6 +573,25 @@ void main() {
     await pumpEventQueue();
     final stored = await client.database.getEventList(before);
     expect(stored.single.status, EventStatus.error);
+  });
+
+  test('reads no history past what was stored', () async {
+    final before = room(encrypted: false)..prev_batch = 'before';
+    final chat = TimelineController(client: client, roomId: _roomId);
+    addTearDown(chat.dispose);
+    await chat.start();
+    expect(chat.canLoadMore, isTrue);
+    await ignore();
+    FakeMatrixApi.calledEndpoints.clear();
+    await chat.loadMore(resume: true);
+    await expectLater(
+      collectForExport(before, ExportRange.last100),
+      throwsA(isA<Exception>()),
+    );
+    expect(
+      FakeMatrixApi.calledEndpoints.keys.where((e) => e.contains('/messages')),
+      isEmpty,
+    );
   });
 
   test('takes no room apart that it does not know', () async {

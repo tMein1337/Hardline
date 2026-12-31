@@ -827,6 +827,11 @@ class TimelineController extends ChangeNotifier {
         !canLoadMore) {
       return;
     }
+    // The store is empty, and the server would be asked for what came before
+    // everything that was in it.
+    if (!identical(timeline, _window)) {
+      if (client case HardlineClient(isLoadingAnew: true)) return;
+    }
     if (resume) {
       _lastLoadFailed = false;
       _pagesWithoutRows = 0;
