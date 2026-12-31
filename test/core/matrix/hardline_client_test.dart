@@ -331,6 +331,13 @@ void main() {
     expect(sent(), hasLength(1));
   });
 
+  test('does not bring back an invite as a joined room', () async {
+    room(encrypted: true).membership = Membership.invite;
+    await ignore();
+    expect(await client.bringBack(_roomId), isFalse);
+    expect(client.rooms, isEmpty);
+  });
+
   test('does not bring back a room that turned out to be left', () async {
     room(encrypted: true);
     await ignore();

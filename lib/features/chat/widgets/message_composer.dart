@@ -621,7 +621,8 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     final poll = ref.read(roomPollDraftProvider(_scope));
     if (text.trim().isEmpty && attachments.isEmpty && poll == null) return;
     if (!inTheClear && !_silent(target) && _heldBack()) return;
-    if (_silent(target) &&
+    if (attachments.isEmpty &&
+        isSilentCommand(text) &&
         !knowsRooms(
           ref.read(timelineControllerProvider(widget.roomId)).client,
         )) {

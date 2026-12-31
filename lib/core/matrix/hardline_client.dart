@@ -477,6 +477,8 @@ class HardlineClient extends Client {
     final anew = known && _lookedUpAfter != drops;
     // May have been looked up before the sync, which names no changes.
     if (anew) userDeviceKeys[userID]?.outdated = true;
+    // One still running may succeed with what was true before that sync.
+    final alone = _lookups++ == 0;
     await runZoned(
       () => super.updateUserDeviceKeys(
         // The SDK forgets whoever is in none of the rooms, or in one whose
@@ -486,9 +488,9 @@ class HardlineClient extends Client {
             : {...?additionalUsers, ...userDeviceKeys.keys},
       ),
       zoneValues: {_readingRooms: true},
-    );
+    ).whenComplete(() => _lookups--);
     // The SDK does not say whether that worked. Our own list tells.
-    if (anew && userDeviceKeys[userID]?.outdated == false) {
+    if (anew && alone && userDeviceKeys[userID]?.outdated == false) {
       _lookedUpAfter = drops;
     }
   }
@@ -566,6 +568,9 @@ class HardlineClient extends Client {
   int _drops = 0;
   int _lookedUpAfter = 0;
 
+  /// How many lookups are running.
+  int _lookups = 0;
+
   /// The rooms [clearCache] dropped, and how each was encrypted, if it was.
   final _dropped = <String, Map<String, Object?>?>{};
 
@@ -599,6 +604,8 @@ class HardlineClient extends Client {
     // Some of an earlier time may have been left since.
     if (knowsRooms(this)) _dropped.clear();
     for (final room in rooms) {
+      // An invite would come back as a room that was joined.
+      if (room.membership != Membership.join) continue;
       final encryption = room.getState(EventTypes.Encryption)?.content;
       _dropped[room.id] = room.encrypted ? encryption : _dropped[room.id];
     }

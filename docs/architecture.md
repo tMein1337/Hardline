@@ -413,7 +413,11 @@ a room can be there without it being known that it is encrypted.
   encrypted room must not do in the clear. Messages and files wait.
 - **Ignoring somebody loads everything anew,** and the SDK drops all rooms until
   that is done. A message on its way brings its room back. `HardlineClient`
-  remembers which rooms were encrypted, and brings it back as one.
+  remembers which rooms were encrypted, and brings it back as one. What the
+  first sync then does not name was left, and is taken out again.
+- **Devices are looked up anew** before a message is encrypted in that time. Until
+  that works nothing goes out, and the message can fail as when offline.
+- **Commands** such as `/op` are refused with a notice, as are calls.
 
 ## Calls
 

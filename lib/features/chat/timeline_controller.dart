@@ -126,7 +126,11 @@ class TimelineController extends ChangeNotifier {
     if (!knowsRooms(client) && !isOver()) {
       if (command) return null;
       if (client case final HardlineClient client) {
-        await client.bringBack(roomId);
+        try {
+          await client.bringBack(roomId);
+        } catch (error) {
+          debugPrint('Could not bring back $roomId: $error');
+        }
       }
     }
     return client.getRoomById(roomId);
