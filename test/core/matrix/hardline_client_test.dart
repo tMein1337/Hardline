@@ -417,9 +417,12 @@ void main() {
     container.read(matrixTickProvider.notifier).bump();
     await container.pump();
     expect(names, [_otherRoomId]);
+    final before = [...client.rooms];
     await ignore();
     // Only this one is there again.
     expect(await client.bringBack(_roomId), isTrue);
+    expect(client.rooms, hasLength(1));
+    expect(roomsToShow(client), before);
     await Future<void>.delayed(const Duration(milliseconds: 700));
     expect(names, [_otherRoomId]);
     // Now the other one turns out to be left.

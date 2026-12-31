@@ -56,10 +56,7 @@ const kDirectRoomsId = '@direct';
 /// so the chat header does not rebuild when some other room's unread changes.
 final roomHeaderProvider = Provider.family<RoomHeader?, String>((ref, roomId) {
   ref.watch(matrixTickProvider);
-  final client = ref.watch(clientProvider);
-  final room = client is HardlineClient
-      ? client.roomToShow(roomId)
-      : client.getRoomById(roomId);
+  final room = roomToShow(ref.watch(clientProvider), roomId);
   return room == null ? null : RoomHeader.from(room);
 });
 

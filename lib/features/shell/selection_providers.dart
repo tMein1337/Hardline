@@ -4,6 +4,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../core/matrix/hardline_client.dart';
 import '../../core/matrix/group_chats.dart';
 import '../../core/matrix/space_children.dart';
 import '../spaces/space_summary.dart';
@@ -75,7 +76,7 @@ bool isStartingChat(String? roomId) =>
 /// space-less rooms get an entry of their own.
 String placeOfRoom(Client client, String roomId) {
   if (isStartingChat(roomId)) return kHomeSpaceId;
-  final room = client.getRoomById(roomId);
+  final room = roomToShow(client, roomId);
   if (room != null && isPeopleChat(room)) return kHomeSpaceId;
   return spaceIdOfRoom(client, roomId) ?? kOtherRoomsId;
 }

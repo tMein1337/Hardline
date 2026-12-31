@@ -245,6 +245,7 @@ class HardlineClient extends Client {
         _unread.add(event);
       }
     }),
+    onCancelSendEvent.stream.listen((id) => _sentMeanwhile?.add(id)),
     onSync.stream.listen((update) {
       _checkBroughtBack(update);
       if (_starting != null) _changed.addAll(update.deviceLists?.changed ?? []);
@@ -644,10 +645,6 @@ class HardlineClient extends Client {
   /// The same rooms, for what is shown until they are back.
   final _asTheyWere = <String, Room>{};
 
-  /// The room, as it was if the rooms are loaded anew. Not to send in.
-  Room? roomToShow(String roomId) =>
-      (isLoadingAnew ? _asTheyWere[roomId] : null) ?? getRoomById(roomId);
-
   /// What is not sent yet, or could not be. It is nowhere but in the store,
   /// which [clearCache] empties.
   Future<List<Event>> _unsent() async {
@@ -672,7 +669,7 @@ class HardlineClient extends Client {
 
   final _unsentFiles = <Uri, Uint8List>{};
 
-  /// The transaction ids of what was sent since [_unsent] looked.
+  /// The transaction ids of what was sent or taken back since [_unsent] looked.
   Set<String>? _sentMeanwhile;
 
   /// Where the SDK keeps a file, to send it again.
@@ -705,6 +702,7 @@ class HardlineClient extends Client {
     try {
       final now = DateTime.now().millisecondsSinceEpoch;
       for (final MapEntry(key: file, value: bytes) in _unsentFiles.entries) {
+        if (_sentMeanwhile?.contains(file.pathSegments.last) ?? false) continue;
         await database.storeFile(file, bytes, now);
       }
       await database.transaction(() async {
@@ -810,12 +808,12 @@ class HardlineClient extends Client {
       _asTheyWere.clear();
     }
     for (final room in rooms) {
+      _asTheyWere.putIfAbsent(room.id, () => room);
       // An invite would come back as a room that was joined.
       if (room.membership != Membership.join) continue;
       final encryption = room.getState(EventTypes.Encryption)?.content;
       _dropped[room.id] = room.encrypted ? encryption : _dropped[room.id];
       _waiting[room.id] = [...room.sendingQueue];
-      _asTheyWere.putIfAbsent(room.id, () => room);
     }
     _drops++;
     // What is on its way now is of this session.
@@ -938,14 +936,15 @@ class HardlineClient extends Client {
   void _checkBroughtBack(SyncUpdate sync) {
     if (sync.nextBatch.isEmpty || knowsRooms(this)) return;
     final loadedAnew = isLoadingAnew;
-    // What is not there now was left.
+    // What is not there now was left. Some of it is stored again.
+    final left = {
+      ...{for (final room in rooms) room.id},
+      ..._asTheyWere.keys,
+    }.difference({...?sync.rooms?.join?.keys, ...?sync.rooms?.invite?.keys});
     _dropped.clear();
     _asTheyWere.clear();
     _keepOrder();
     _waiting.clear();
-    final left = {
-      for (final room in rooms) room.id,
-    }.difference({...?sync.rooms?.join?.keys, ...?sync.rooms?.invite?.keys});
     for (final id in left) {
       rooms.removeWhere((room) => room.id == id);
       unawaited(
@@ -1032,3 +1031,16 @@ class HardlineClient extends Client {
     }
   }
 }
+
+/// The rooms, as they were while they are loaded anew. Not to send in.
+Iterable<Room> roomsToShow(Client client) =>
+    client is HardlineClient && client.isLoadingAnew
+    ? client._asTheyWere.values
+    : client.rooms;
+
+/// One of [roomsToShow].
+Room? roomToShow(Client client, String roomId) =>
+    (client is HardlineClient && client.isLoadingAnew
+        ? client._asTheyWere[roomId]
+        : null) ??
+    client.getRoomById(roomId);
