@@ -18,11 +18,13 @@ import 'package:hardline/core/providers/injected_providers.dart';
 import 'package:hardline/core/providers/matrix_tick_provider.dart';
 import 'package:hardline/features/chat/message_item.dart';
 import 'package:hardline/features/chat/timeline_controller.dart';
+import 'package:hardline/features/chat/timeline_provider.dart';
 import 'package:hardline/features/rooms/room_list_provider.dart';
 import 'package:hardline/features/voice/matrix_rtc_membership.dart';
 import 'package:matrix/encryption/utils/pickle_key.dart';
 import 'package:matrix/encryption/utils/ssss_cache.dart';
 import 'package:matrix/matrix.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:vodozemac/vodozemac.dart' as vod;
 
@@ -441,6 +443,53 @@ void main() {
     await sync(encrypted: true);
     await Future<void>.delayed(const Duration(milliseconds: 700));
     expect(names, [_otherRoomId, null]);
+  });
+
+  test('opens a chat again once the rooms are there', () async {
+    room(encrypted: true);
+    SharedPreferences.setMockInitialValues({});
+    final container = ProviderContainer(
+      overrides: [
+        clientProvider.overrideWithValue(client),
+        prefsProvider.overrideWithValue(await SharedPreferences.getInstance()),
+      ],
+    );
+    addTearDown(container.dispose);
+    final chats = <TimelineController>[];
+    container.listen(
+      timelineControllerProvider(_roomId),
+      (_, chat) => chats.add(chat),
+      fireImmediately: true,
+    );
+    await pumpEventQueue();
+    await ignore();
+    expect(await client.bringBack(_roomId), isTrue);
+    expect(chats, hasLength(1));
+    await sync(encrypted: true);
+    await container.pump();
+    // The first one goes on with a room that is not the client's any more.
+    expect(chats, hasLength(2));
+  });
+
+  test('shows an invite to a room that was brought back', () async {
+    room(encrypted: true);
+    await ignore();
+    expect(await client.bringBack(_roomId), isTrue);
+    await client.handleSync(
+      SyncUpdate(
+        nextBatch: 'first',
+        rooms: RoomsUpdate(invite: {_roomId: InvitedRoomUpdate()}),
+      ),
+    );
+    await pumpEventQueue();
+    expect(client.getRoomById(_roomId)?.membership, Membership.invite);
+    Future<Room?> stored() => client.database.getSingleRoom(client, _roomId);
+    final limit = DateTime.now().add(const Duration(seconds: 5));
+    while ((await stored())?.membership != Membership.invite &&
+        DateTime.now().isBefore(limit)) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    expect((await stored())?.membership, Membership.invite);
   });
 
   test('writes no roles before it knows them', () async {

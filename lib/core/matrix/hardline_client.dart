@@ -805,6 +805,7 @@ class HardlineClient extends Client {
   /// but was left meanwhile. The first sync does not name such a room.
   void _checkBroughtBack(SyncUpdate sync) {
     if (sync.nextBatch.isEmpty || knowsRooms(this)) return;
+    final loadedAnew = isLoadingAnew;
     // What is not there now was left.
     _dropped.clear();
     _keepOrder();
@@ -823,7 +824,31 @@ class HardlineClient extends Client {
             ),
       );
     }
+    // The SDK leaves a room it has as it is.
+    for (final MapEntry(key: id, value: invite) in {
+      ...?sync.rooms?.invite,
+    }.entries) {
+      final room = getRoomById(id);
+      if (room == null || room.membership != Membership.join) continue;
+      room.membership = Membership.invite;
+      unawaited(
+        database
+            .transaction(() async {
+              await database.forgetRoom(id);
+              await database.storeRoomUpdate(id, invite, null, this);
+            })
+            .catchError(
+              (Object error) => debugPrint('Could not store $id: $error'),
+            ),
+      );
+    }
+    if (loadedAnew) _loadedAnew.add(null);
   }
+
+  final _loadedAnew = StreamController<void>.broadcast();
+
+  /// Fires when the rooms [clearCache] dropped are there again, as new objects.
+  Stream<void> get onLoadedAnew => _loadedAnew.stream;
 
   @override
   Future<void> clear() async {

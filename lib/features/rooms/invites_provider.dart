@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../core/matrix/plain_sends.dart';
 import '../../core/matrix/room_buckets.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/providers/matrix_tick_provider.dart';
@@ -125,6 +126,7 @@ class InviteActions {
   final Client _client;
 
   Future<void> accept(String roomId) async {
+    if (!knowsRooms(_client)) throw StateError(l10n.syncNotReady);
     final room = _client.getRoomById(roomId);
     if (room == null) throw StateError(l10n.invitationNoLongerThere);
     await room.join();
@@ -136,6 +138,7 @@ class InviteActions {
   /// account entirely, and somebody who declines by accident should be able to
   /// be invited again rather than having the record erased.
   Future<void> decline(String roomId) async {
+    if (!knowsRooms(_client)) throw StateError(l10n.syncNotReady);
     final room = _client.getRoomById(roomId);
     if (room == null) return;
     await room.leave();
