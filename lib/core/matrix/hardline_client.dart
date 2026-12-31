@@ -474,18 +474,32 @@ class HardlineClient extends Client {
     if (encryption == null) return;
     if (_publishLater) await _finishPublishing();
     final (known, drops) = (knowsRooms(this), _drops);
-    await super.updateUserDeviceKeys(
-      // The SDK forgets whoever is in none of the rooms, or in one whose
-      // members did not load, with which devices were verified or blocked.
-      additionalUsers: known && _lookedUpAfter == drops
-          ? additionalUsers
-          : {...?additionalUsers, ...userDeviceKeys.keys},
+    final anew = known && _lookedUpAfter != drops;
+    // May have been looked up before the sync, which names no changes.
+    if (anew) userDeviceKeys[userID]?.outdated = true;
+    await runZoned(
+      () => super.updateUserDeviceKeys(
+        // The SDK forgets whoever is in none of the rooms, or in one whose
+        // members did not load, with which devices were verified or blocked.
+        additionalUsers: known && !anew
+            ? additionalUsers
+            : {...?additionalUsers, ...userDeviceKeys.keys},
+      ),
+      zoneValues: {_readingRooms: true},
     );
     // The SDK does not say whether that worked. Our own list tells.
-    if (known && userDeviceKeys[userID]?.outdated == false) {
+    if (anew && userDeviceKeys[userID]?.outdated == false) {
       _lookedUpAfter = drops;
     }
   }
+
+  static final _readingRooms = Object();
+
+  /// A copy where the SDK goes through them with a request for each. A sync
+  /// may add some meanwhile.
+  @override
+  List<Room> get rooms =>
+      Zone.current[_readingRooms] == true ? [...super.rooms] : super.rooms;
 
   /// Files go up before the message that names them.
   @override
@@ -555,11 +569,26 @@ class HardlineClient extends Client {
   /// Those of them that are there again without the server having named them.
   final _broughtBack = <String>{};
 
+  /// Counts the sessions that ended.
+  int _ended = 0;
+
   /// Drops all rooms and loads everything anew, as ignoring somebody does.
   @override
   Future<void> clearCache() async {
+    final ended = _ended;
     // A sync that is still being read may tell of an encryption.
     await abortSync();
+    if (ended != _ended) return;
+    // The next sync does not name whose devices changed until then. Stored
+    // first: the app may end before that sync.
+    await database.transaction(() async {
+      for (final MapEntry(key: id, value: list)
+          in userDeviceKeys.entries.toList()) {
+        list.outdated = true;
+        await database.storeUserDeviceKeysInfo(id, true);
+      }
+    });
+    if (ended != _ended) return;
     // Some of an earlier time may have been left since.
     if (knowsRooms(this)) _dropped.clear();
     _broughtBack.clear();
@@ -571,14 +600,6 @@ class HardlineClient extends Client {
     // What is on its way now is of this session.
     if (isLogged()) _signedOut = false;
     await super.clearCache();
-    // The next sync does not name whose devices changed until then.
-    await database.transaction(() async {
-      for (final MapEntry(key: id, value: list)
-          in userDeviceKeys.entries.toList()) {
-        list.outdated = true;
-        await database.storeUserDeviceKeysInfo(id, true);
-      }
-    });
   }
 
   bool _isMissing(String roomId) => !rooms.any((room) => room.id == roomId);
@@ -680,6 +701,7 @@ class HardlineClient extends Client {
   @override
   Future<void> clear() async {
     _signedOut = true;
+    _ended++;
     _dropped.clear();
     _broughtBack.clear();
     try {

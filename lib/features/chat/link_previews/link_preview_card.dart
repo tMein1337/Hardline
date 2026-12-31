@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
 import '../../../core/matrix/plain_sends.dart';
+import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/hoverable.dart';
 import '../../common/mxc_image.dart';
@@ -35,6 +36,15 @@ List<Uri> previewableLinks(String body) {
   ];
 }
 
+/// Changes when a sync is through, and the rooms may be known.
+final _syncedProvider = StreamProvider.autoDispose(
+  (ref) => ref
+      .watch(clientProvider)
+      .onSyncStatus
+      .stream
+      .where((update) => update.status == SyncStatus.finished),
+);
+
 /// The previews under a message in the floating layouts: the first link's,
 /// and a line to show the rest. Closing one with × hides them for this
 /// message on this computer.
@@ -56,7 +66,10 @@ class _LinkPreviewsState extends ConsumerState<LinkPreviews> {
     final prefs = ref.watch(linkPreviewPrefsProvider);
     final encrypted = event.room.encrypted;
     // Either setting could be the wrong one.
-    if (!encrypted && event.room.mayBeEncrypted) return const SizedBox.shrink();
+    if (!encrypted && event.room.mayBeEncrypted) {
+      ref.watch(_syncedProvider);
+      return const SizedBox.shrink();
+    }
     if (prefs.sourceFor(encrypted: encrypted) == PreviewSource.off) {
       return const SizedBox.shrink();
     }
