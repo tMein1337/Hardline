@@ -629,10 +629,24 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     setState(() => _sending = true);
     try {
       final controller = ref.read(timelineControllerProvider(widget.roomId));
+      // The chat may be closed before the poll is sent.
+      final candidates = ref.read(mentionCandidatesProvider(widget.roomId));
+      final drafts = ref.read(attachmentDraftsProvider.notifier);
+      final texts = ref.read(messageDraftsProvider.notifier);
+      final targets = ref.read(composerTargetsProvider.notifier);
+      final composers = ref.read(liveComposersProvider);
+      final insert = ref.read(composerInsertProvider.notifier);
+      final scope = _scope;
+
+      // Before the upload, not after: sendFileEvent already shows a pending
+      // tile in the timeline, so leaving the chips up would show the same files
+      // twice for the length of it. And before the poll: this composer may be
+      // gone by the time that is sent, and the next one would send them again.
+      drafts.clear(scope);
 
       // In the order of the blocks: the poll, then the files or the text.
       if (poll != null) {
-        ref.read(pollDraftsProvider.notifier).clear(_scope);
+        ref.read(pollDraftsProvider.notifier).clear(scope);
         await controller.sendPoll(
           question: poll.question.trim(),
           answers: poll.filledOptions,
@@ -640,12 +654,34 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
           inReplyTo: inReplyTo,
           threadRootId: widget.threadRootId,
         );
+        // It may only turn out now that nobody is to write in the room yet, or
+        // the account was left.
+        if (controller.isOver() || controller.isHeldBack()) {
+          if (text.trim().isEmpty && attachments.isEmpty) return;
+          drafts.putBack(scope, attachments);
+          if (mounted) {
+            _addUnsent(text, null);
+            _heldBack();
+          } else if (text.isNotEmpty) {
+            if (composers.all.any((c) => c.scope == scope && !c.closing)) {
+              // Which does not follow the draft if those are not kept.
+              insert.insert(scope, text, unsent: true);
+            } else {
+              final since = texts.forRoom(scope);
+              texts.set(scope, since.isEmpty ? text : '$since\n$text');
+            }
+          }
+          if (inReplyTo != null && !controller.isOver()) {
+            targets.replyAgain(inReplyTo, scope: scope);
+          }
+          return;
+        }
       }
 
       if (attachments.isEmpty) {
         Future<void> send() => controller.send(
           finished,
-          candidates: ref.read(mentionCandidatesProvider(widget.roomId)),
+          candidates: candidates,
           inReplyTo: inReplyTo,
           threadRootId: widget.threadRootId,
         );
@@ -786,11 +822,6 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
         debugPrint('Could not read ${attachment.name}: $error');
       }
     }
-
-    // Cleared before the upload, not after: sendFileEvent already shows a
-    // pending tile in the timeline, so leaving the chips up would show the same
-    // files twice for the length of the upload.
-    ref.read(attachmentDraftsProvider.notifier).clear(_scope);
 
     // Deliberately not awaited. sendFileEvent resolves only once the bytes are
     // on the server, and blocking the composer on that would lock the input for

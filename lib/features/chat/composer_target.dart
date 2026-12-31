@@ -49,6 +49,11 @@ class ComposerTargets extends Notifier<Map<String, ComposerTarget>> {
   void replyTo(Event event, {String? scope, bool automatic = false}) =>
       _set(scope ?? event.roomId!, ReplyTarget(event, automatic: automatic));
 
+  /// [replyTo], unless another message was picked meanwhile.
+  void replyAgain(Event event, {required String scope}) {
+    if (!state.containsKey(scope)) replyTo(event, scope: scope);
+  }
+
   /// Starts editing [original], whose current text is [text].
   void edit(Event original, {required String text, String? scope}) =>
       _set(scope ?? original.roomId!, EditTarget(original, text: text));

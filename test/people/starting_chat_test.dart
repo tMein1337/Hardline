@@ -28,6 +28,7 @@ import 'package:hardline/features/shell/recent_rooms.dart';
 import 'package:hardline/features/shell/selection_providers.dart';
 import 'package:hardline/features/shell/split_view.dart';
 import 'package:hardline/features/spaces/space_summary.dart';
+import 'package:hardline/features/voice/matrix_rtc_membership.dart';
 import 'package:hardline/theme/app_layout.dart';
 import 'package:hardline/theme/metrics.dart';
 import 'package:hardline/theme/palettes.dart';
@@ -121,6 +122,17 @@ void main() {
     );
     client.synced();
   }
+
+  /// As the sync says once that has worked, although its answer was lost.
+  void joined(String theirs, {int people = 2}) => client.getRoomById(theirs)!
+    ..membership = Membership.join
+    ..summary = RoomSummary.fromJson({'m.joined_member_count': people});
+
+  RoomSummary withSofia() => RoomSummary.fromJson({
+    'm.joined_member_count': 1,
+    'm.invited_member_count': 1,
+    'm.heroes': [_sofia],
+  });
 
   testWidgets('opens at once, and goes on as the room with what was typed', (
     tester,
@@ -567,6 +579,1779 @@ void main() {
     expect(container.read(startingRoomsProvider), isEmpty);
     client.readGate!.complete();
     await step(tester);
+  });
+
+  testWidgets('a late answer does not hold back a room asked about', (
+    tester,
+  ) async {
+    client.createGate = Completer<void>();
+    // It is not filed yet when the answer comes.
+    client.directChatsSync = false;
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    await tester.pump(const Duration(seconds: 61));
+    await step(tester);
+    client.addRoom(_made, creator: client.me, members: [_sofia]).summary =
+        withSofia();
+    client.synced();
+    await step(tester);
+    expect(container.read(selectedRoomIdProvider), _id);
+    client
+      ..readGate = Completer<void>()
+      ..createGate!.complete();
+    await step(tester);
+    await tester.pump(const Duration(seconds: 6));
+    await step(tester);
+    expect(container.read(selectedRoomIdProvider), _made);
+    expect(container.read(heldBackRoomsProvider), isEmpty);
+    client.readGate!.complete();
+    await step(tester);
+  });
+
+  testWidgets('learns of a device they have by the time it is tried again', (
+    tester,
+  ) async {
+    client.encryptionGate = Completer<void>();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    await tester.pump(const Duration(seconds: 31));
+    await step(tester);
+    expect(find.byKey(const Key('starting_chat_failed')), findsOneWidget);
+    client.withKeys.add(_sofia);
+    client.state(_made, EventTypes.Encryption, {
+      'algorithm': 'm.megolm.v1.aes-sha2',
+    });
+    client.synced();
+    await step(tester);
+    expect(container.read(selectedRoomIdProvider), _made);
+    expect(client.userDeviceKeys[_sofia]?.deviceKeys, isNotEmpty);
+  });
+
+  testWidgets('asks about a lost room that was not asked for encrypted', (
+    tester,
+  ) async {
+    client.createGate = Completer<void>();
+    client.loseCreated = true;
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    await tester.pump(const Duration(seconds: 61));
+    await step(tester);
+    await tester.tap(find.byKey(const Key('starting_chat_close')));
+    await step(tester);
+    // Not one that may be about anything.
+    client.addRoom('!mine:example.org', creator: client.me).summary =
+        RoomSummary.fromJson({'m.joined_member_count': 1});
+    client.synced();
+    await step(tester);
+    expect(container.read(heldBackRoomsProvider), isEmpty);
+    client.readGate = Completer<void>();
+    client
+            .addRoom('!lost:example.org', creator: client.me, members: [_sofia])
+            .summary =
+        withSofia();
+    client.synced();
+    await step(tester);
+    expect(
+      container.read(heldBackRoomsProvider),
+      contains('!lost:example.org'),
+    );
+    client.readGate!.complete();
+    await step(tester);
+    client.synced();
+    await step(tester);
+    expect(container.read(heldBackRoomsProvider), isEmpty);
+    expect(container.read(startingChatsProvider), isEmpty);
+  });
+
+  for (final sealed in [false, true]) {
+    testWidgets(
+      'a room nobody says anything about stays in the list, held back '
+      'and asked about, once the chat goes on in another'
+      '${sealed ? ', and is encrypted if it was to be' : ''}',
+      (tester) async {
+        if (sealed) {
+          client
+            ..withKeys.add(_sofia)
+            ..encryptionGate = Completer<void>();
+        }
+        // Not filed, it is what was made for her last.
+        client.refuse['account-data'] = FakeMatrixClient.forbidden();
+        const other = '!other:example.org';
+        client.readGate = Completer<void>();
+        await pump(tester);
+        unawaited(message(tester));
+        await step(tester);
+        for (var i = 0; i < 30; i++) {
+          await tester.pump(const Duration(seconds: 5));
+        }
+        await step(tester);
+        expect(find.byKey(const Key('starting_chat_failed')), findsOneWidget);
+        // Made on another device, and encrypted.
+        client.addRoom(other, members: [_sofia]);
+        client.state(other, EventTypes.Encryption, {
+          'algorithm': 'm.megolm.v1.aes-sha2',
+        });
+        client.withKeys.add(_sofia);
+        client.accountData['m.direct'] = BasicEvent(
+          type: 'm.direct',
+          content: {
+            _lena: [_lenaRoom],
+            _sofia: [other],
+          },
+        );
+        client.synced();
+        await step(tester);
+        await tester.pump(const Duration(seconds: 6));
+        await step(tester);
+        client.synced();
+        await step(tester);
+        expect(container.read(selectedRoomIdProvider), other);
+        expect(container.read(startingRoomsProvider), isEmpty);
+        expect(container.read(heldBackRoomsProvider), {_made});
+        // Writing to her goes on there as well.
+        expect(await message(tester), other);
+        // Asked again by itself, after a while.
+        client.readGate!.complete();
+        if (sealed) {
+          client.encryptionGate = null;
+        }
+        client.synced();
+        await step(tester);
+        expect(container.read(heldBackRoomsProvider), {_made});
+        container.read(startingChatsProvider.notifier).clock = () =>
+            DateTime.now().add(const Duration(minutes: 3));
+        client.synced();
+        await step(tester);
+        expect(container.read(heldBackRoomsProvider), isEmpty);
+        expect(client.getRoomById(_made)!.encrypted, sealed);
+        expect(await message(tester), other);
+      },
+    );
+  }
+
+  testWidgets('an answer that comes while trying again is not forgotten', (
+    tester,
+  ) async {
+    const other = '!other:example.org';
+    void elsewhere(Membership membership) {
+      client.addRoom(other, members: [_sofia], membership: membership);
+      client.state(other, EventTypes.Encryption, {
+        'algorithm': 'm.megolm.v1.aes-sha2',
+      });
+      client.accountData['m.direct'] = BasicEvent(
+        type: 'm.direct',
+        content: {
+          _sofia: [if (membership == Membership.join) other],
+        },
+      );
+      client.synced();
+    }
+
+    Future<void> wait(int seconds) async {
+      for (var i = 0; i < seconds; i += 5) {
+        await tester.pump(const Duration(seconds: 5));
+      }
+      await step(tester);
+    }
+
+    client
+      ..refuse['read'] = FakeMatrixClient.forbidden()
+      ..refuse['account-data'] = FakeMatrixClient.forbidden();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    await wait(40);
+    expect(find.byKey(const Key('starting_chat_failed')), findsOneWidget);
+    elsewhere(Membership.join);
+    await step(tester);
+    await wait(10);
+    expect(container.read(heldBackRoomsProvider), {_made});
+    // Asked again by itself, which takes a while, and left the other room.
+    client.refuse.remove('read');
+    client.readGate = Completer<void>();
+    container.read(startingChatsProvider.notifier).clock = () =>
+        DateTime.now().add(const Duration(minutes: 3));
+    client.synced();
+    await step(tester);
+    final gate = client.readGate!;
+    client
+      ..readGate = null
+      ..refuse['read'] = FakeMatrixClient.forbidden();
+    elsewhere(Membership.leave);
+    await step(tester);
+    unawaited(message(tester));
+    await step(tester);
+    await wait(10);
+    client.refuse.remove('read');
+    gate.complete();
+    await wait(40);
+    expect(container.read(selectedRoomIdProvider), _made);
+    client.synced();
+    await step(tester);
+    expect(container.read(heldBackRoomsProvider), isEmpty);
+    expect(container.read(startingChatsProvider), isEmpty);
+  });
+
+  testWidgets('encrypts a room of its own before its state says whose it is', (
+    tester,
+  ) async {
+    client
+      ..withKeys.add(_sofia)
+      ..encryptionGate = Completer<void>()
+      ..readGate = Completer<void>();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    final states = client.getRoomById(_made)!.states;
+    expect(states.remove(EventTypes.RoomCreate), isNotNull);
+    // Left out by the homeserver.
+    client
+      ..encryptionGate = null
+      ..readGate!.complete();
+    await step(tester);
+    client.synced();
+    await step(tester);
+    expect(client.calls.where((c) => c.startsWith('state ')), hasLength(1));
+    expect(client.getRoomById(_made)!.encrypted, isTrue);
+    expect(container.read(selectedRoomIdProvider), _made);
+  });
+
+  testWidgets('remembers that a room was to be encrypted while its state is '
+      'yet to come', (tester) async {
+    client
+      ..withKeys.add(_sofia)
+      ..encryptionGate = Completer<void>()
+      ..refuse['read'] = FakeMatrixClient.forbidden();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    final states = client.getRoomById(_made)!.states;
+    final create = states.remove(EventTypes.RoomCreate)!;
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(seconds: 5));
+    }
+    await step(tester);
+    expect(find.byKey(const Key('starting_chat_failed')), findsOneWidget);
+    states[EventTypes.RoomCreate] = create;
+    client
+      ..encryptionGate = null
+      ..refuse.remove('read');
+    await tester.tap(find.byKey(const Key('starting_chat_retry')));
+    await step(tester);
+    client.synced();
+    await step(tester);
+    expect(client.getRoomById(_made)!.encrypted, isTrue);
+    expect(container.read(selectedRoomIdProvider), _made);
+  });
+
+  testWidgets('a lost room does not lock the chat in use', (tester) async {
+    const theirs = '!theirs:example.org';
+    const lost = '!lost:example.org';
+    client
+      ..createGate = Completer<void>()
+      ..loseCreated = true;
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    await tester.pump(const Duration(seconds: 61));
+    await step(tester);
+    await tester.tap(find.byKey(const Key('starting_chat_close')));
+    await step(tester);
+    client.addRoom(theirs, members: [_sofia]);
+    client.accountData['m.direct'] = BasicEvent(
+      type: 'm.direct',
+      content: {
+        _sofia: [theirs],
+      },
+    );
+    client.synced();
+    await step(tester);
+    client.readGate = Completer<void>();
+    client.addRoom(lost, creator: client.me, members: [_sofia]).summary =
+        withSofia();
+    client.synced();
+    await step(tester);
+    expect(container.read(startingChatsProvider), isEmpty);
+    expect(container.read(heldBackRoomsProvider), {lost});
+    client.synced();
+    await step(tester);
+    expect(container.read(heldBackRoomsProvider), {lost});
+    client.readGate!.complete();
+    await step(tester);
+    expect(container.read(heldBackRoomsProvider), isEmpty);
+    // Filed with the others, but it is not where to write to her.
+    expect(client.directChats[_sofia], [theirs, lost]);
+    void last(String roomId, int year, {String type = EventTypes.Message}) =>
+        client.getRoomById(roomId)!.lastEvent = Event(
+          type: type,
+          content: {'msgtype': 'm.text', 'body': 'Hey'},
+          eventId: '\$$year',
+          senderId: client.me,
+          originServerTs: DateTime(year),
+          room: client.getRoomById(roomId)!,
+        );
+    last(lost, 2100, type: EventTypes.refreshingLastEvent);
+    expect(client.getDirectChatFromUserId(_sofia), lost);
+    expect(await message(tester), theirs);
+    // Of the others, the one used last.
+    const old = '!old:example.org';
+    client.addRoom(old, members: [_sofia]);
+    last(theirs, 2099);
+    void direct(List<String> rooms) => client.accountData['m.direct'] =
+        BasicEvent(type: 'm.direct', content: {_sofia: rooms});
+    direct([old, theirs, lost]);
+    expect(await message(tester), theirs);
+    // Without another, it is as good as any.
+    direct([lost]);
+    expect(await message(tester), lost);
+    // Used, it is a chat like the others.
+    client.state(lost, kCallMemberEventType, {}, stateKey: client.me);
+    client.synced();
+    await step(tester);
+    direct([old, lost]);
+    expect(await message(tester), lost);
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('Close keeps a lost room held back while it is asked about', (
+    tester,
+  ) async {
+    client.refuse['create'] = Exception('504');
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    client.readGate = Completer<void>();
+    client.addRoom(_made, creator: client.me, members: [_sofia]).summary =
+        withSofia();
+    client.synced();
+    await step(tester);
+    client.synced();
+    await step(tester);
+    container
+        .read(startingChatsProvider.notifier)
+        .dismiss(container.read(startingChatsProvider).single);
+    await step(tester);
+    expect(container.read(heldBackRoomsProvider), {_made});
+    client.readGate!.complete();
+    await step(tester);
+    expect(container.read(heldBackRoomsProvider), isEmpty);
+  });
+
+  for (final filed in [true, false]) {
+    testWidgets('goes on in another room when nobody says anything about the '
+        'one made${filed ? '' : ', which could not be filed'}', (tester) async {
+      const other = '!other:example.org';
+      client.refuse['read'] = FakeMatrixClient.forbidden();
+      if (!filed) client.refuse['account-data'] = FakeMatrixClient.forbidden();
+      await pump(tester);
+      unawaited(message(tester));
+      await step(tester);
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(seconds: 5));
+      }
+      await step(tester);
+      expect(find.byKey(const Key('starting_chat_failed')), findsOneWidget);
+      client.refuse.remove('read');
+      client.addRoom(other, members: [_sofia]);
+      client.accountData['m.direct'] = BasicEvent(
+        type: 'm.direct',
+        content: {
+          _sofia: [if (filed) _made, other],
+        },
+      );
+      client.synced();
+      await step(tester);
+      await tester.pump(const Duration(seconds: 6));
+      await step(tester);
+      expect(container.read(selectedRoomIdProvider), other);
+      // Before any other sync.
+      expect(await message(tester), other);
+    });
+  }
+
+  testWidgets('asks about a lost room even if it is written in', (
+    tester,
+  ) async {
+    client.refuse['create'] = Exception('504');
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    await tester.tap(find.byKey(const Key('starting_chat_close')));
+    await step(tester);
+    client.readGate = Completer<void>();
+    final room = client.addRoom(_made, creator: client.me, members: [_sofia])
+      ..summary = withSofia();
+    // From a client that does not encrypt, whatever the room says.
+    room.lastEvent = Event(
+      type: EventTypes.Message,
+      content: {'msgtype': 'm.text', 'body': 'Hey'},
+      eventId: r'$1',
+      senderId: _sofia,
+      originServerTs: DateTime(2100),
+      room: room,
+    );
+    client.synced();
+    await step(tester);
+    expect(container.read(heldBackRoomsProvider), {_made});
+    client.readGate!.complete();
+    await step(tester);
+    expect(container.read(heldBackRoomsProvider), isEmpty);
+    expect(client.directChats[_sofia], [_made]);
+  });
+
+  testWidgets('nor when nobody said anything about it first', (tester) async {
+    const theirs = '!theirs:example.org';
+    client
+      ..withKeys.add(_sofia)
+      ..refuse['create'] = Exception('504')
+      ..refuse['read'] = FakeMatrixClient.forbidden();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    final room = client.addRoom(_made, creator: client.me, members: [_sofia])
+      ..summary = withSofia();
+    client.synced();
+    await step(tester);
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(seconds: 5));
+    }
+    expect(container.read(heldBackRoomsProvider), {_made});
+    client.refuse.remove('read');
+    client.addRoom(theirs, members: [_sofia]);
+    client.accountData['m.direct'] = BasicEvent(
+      type: 'm.direct',
+      content: {
+        _sofia: [theirs],
+      },
+    );
+    client.synced();
+    await step(tester);
+    await tester.pump(const Duration(seconds: 6));
+    container.read(startingChatsProvider.notifier).clock = () =>
+        DateTime.now().add(const Duration(minutes: 3));
+    for (var i = 0; i < 3; i++) {
+      client.synced();
+      await step(tester);
+    }
+    expect(container.read(heldBackRoomsProvider), isEmpty);
+    expect(client.calls.where((c) => c.startsWith('state ')), isEmpty);
+    expect(room.encrypted, isFalse);
+  });
+
+  testWidgets('holds back an invite joined while the chat goes on elsewhere', (
+    tester,
+  ) async {
+    const theirs = '!theirs:example.org';
+    const other = '!other:example.org';
+    client.refuse['join'] = MatrixException.fromJson({'errcode': 'M_UNKNOWN'});
+    await pump(tester);
+    invited(theirs);
+    await message(tester);
+    await step(tester);
+    client.readGate = Completer<void>();
+    client.addRoom(other, members: [_sofia]);
+    client.accountData['m.direct'] = BasicEvent(
+      type: 'm.direct',
+      content: {
+        _sofia: [other],
+      },
+    );
+    client.synced();
+    await step(tester);
+    joined(theirs);
+    client.synced();
+    await step(tester);
+    expect(container.read(heldBackRoomsProvider), {other, theirs});
+    client.readGate!.complete();
+    await step(tester);
+    await tester.pump(const Duration(seconds: 6));
+    client.synced();
+    await step(tester);
+    expect(container.read(heldBackRoomsProvider), isEmpty);
+    expect(container.read(selectedRoomIdProvider), other);
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('nor another one of ours the chat goes on in', (tester) async {
+    const mine = '!mine:example.org';
+    client
+      ..withKeys.add(_sofia)
+      ..encryptionGate = Completer<void>()
+      ..refuse['read'] = FakeMatrixClient.forbidden();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(seconds: 5));
+    }
+    client
+      ..encryptionGate = null
+      ..refuse.remove('read');
+    final room = client.addRoom(mine, creator: client.me, members: [_sofia])
+      ..summary = withSofia();
+    client.accountData['m.direct'] = BasicEvent(
+      type: 'm.direct',
+      content: {
+        _sofia: [mine],
+      },
+    );
+    client.synced();
+    await step(tester);
+    await tester.pump(const Duration(seconds: 6));
+    expect(container.read(selectedRoomIdProvider), mine);
+    expect(room.encrypted, isFalse);
+    expect(client.calls.where((c) => c.startsWith('state $mine')), isEmpty);
+  });
+
+  testWidgets('asks about an invite joined beside a chat that failed', (
+    tester,
+  ) async {
+    const theirs = '!theirs:example.org';
+    client.refuse['join'] = MatrixException.fromJson({'errcode': 'M_UNKNOWN'});
+    await pump(tester);
+    invited(theirs);
+    for (var i = 0; i < 2; i++) {
+      await message(tester);
+      await step(tester);
+    }
+    client.refuse['read'] = FakeMatrixClient.forbidden();
+    unawaited(message(tester));
+    await step(tester);
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(seconds: 5));
+    }
+    expect(find.byKey(const Key('starting_chat_failed')), findsOneWidget);
+    joined(theirs);
+    client.synced();
+    await step(tester);
+    // Listed, as the chat in the list is about the other one.
+    expect(container.read(heldBackRoomsProvider), {_made, theirs});
+    expect(container.read(startingRoomsProvider).keys, [_made]);
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(seconds: 5));
+    }
+    client.refuse.remove('read');
+    container.read(startingChatsProvider.notifier).clock = () =>
+        DateTime.now().add(const Duration(minutes: 3));
+    for (var i = 0; i < 3; i++) {
+      client.synced();
+      await step(tester);
+    }
+    expect(container.read(heldBackRoomsProvider), isNot(contains(theirs)));
+    await tester.pump(const Duration(seconds: 6));
+    expect(container.read(selectedRoomIdProvider), theirs);
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('holds back an invite joined while another room is made', (
+    tester,
+  ) async {
+    const theirs = '!theirs:example.org';
+    client.refuse['join'] = MatrixException.fromJson({'errcode': 'M_UNKNOWN'});
+    await pump(tester);
+    invited(theirs);
+    for (var i = 0; i < 2; i++) {
+      await message(tester);
+      await step(tester);
+    }
+    client
+      ..createGate = Completer<void>()
+      ..arrivalGate = Completer<void>()
+      ..readGate = Completer<void>();
+    unawaited(message(tester));
+    await step(tester);
+    joined(theirs);
+    client.synced();
+    await step(tester);
+    client.createGate!.complete();
+    await step(tester);
+    // Before any other sync.
+    expect(container.read(heldBackRoomsProvider), contains(theirs));
+    client.readGate!.complete();
+    client.arrivalGate!.complete();
+    for (var i = 0; i < 3; i++) {
+      client.synced();
+      await step(tester);
+    }
+    await tester.pump(const Duration(seconds: 6));
+    expect(container.read(heldBackRoomsProvider), isEmpty);
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('encrypts a set aside room the answer names after all', (
+    tester,
+  ) async {
+    const theirs = '!theirs:example.org';
+    client
+      ..withKeys.add(_sofia)
+      ..createGate = Completer<void>();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    await tester.pump(const Duration(seconds: 61));
+    await step(tester);
+    await tester.tap(find.byKey(const Key('starting_chat_close')));
+    await step(tester);
+    client.addRoom(theirs, members: [_sofia]);
+    client.accountData['m.direct'] = BasicEvent(
+      type: 'm.direct',
+      content: {
+        _sofia: [theirs],
+      },
+    );
+    // Its invite is yet to come.
+    final room = client.addRoom(_made, creator: client.me)
+      ..summary = RoomSummary.fromJson({'m.joined_member_count': 1});
+    client.synced();
+    await step(tester);
+    expect(container.read(startingChatsProvider), isEmpty);
+    expect(container.read(heldBackRoomsProvider), {_made});
+    room.summary = withSofia();
+    for (var i = 0; i < 3; i++) {
+      client.synced();
+      await step(tester);
+    }
+    expect(container.read(heldBackRoomsProvider), isEmpty);
+    expect(room.encrypted, isFalse);
+    // Left out of it by the homeserver.
+    client
+      ..encryptionGate = Completer<void>()
+      ..refuse['read'] = MatrixException.fromJson({'errcode': 'M_NOT_FOUND'})
+      ..createGate!.complete();
+    await step(tester);
+    for (var i = 0; i < 3; i++) {
+      client.synced();
+      await step(tester);
+    }
+    await tester.pump(const Duration(seconds: 6));
+    expect(client.calls.where((c) => c.startsWith('state $_made')), isNotEmpty);
+    expect(client.getRoomById(_made)!.encrypted, isTrue);
+    expect(await message(tester), theirs);
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('a stale answer does not undo what the sync has said', (
+    tester,
+  ) async {
+    client
+      ..withKeys.add(_sofia)
+      ..keysGate = Completer<void>()
+      ..encryptionGate = Completer<void>()
+      ..readGate = Completer<void>();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    client.staleRead = true;
+    client.encryptionGate!.complete();
+    await step(tester);
+    client.readGate!.complete();
+    await step(tester);
+    expect(client.getRoomById(_made)!.encrypted, isTrue);
+    // Still learning who to encrypt for.
+    expect(container.read(selectedRoomIdProvider), _id);
+    expect(container.read(plainChatsProvider), isEmpty);
+    client.keysGate!.complete();
+    await step(tester);
+    expect(container.read(selectedRoomIdProvider), _made);
+  });
+
+  testWidgets('a group joined late is not the chat with one of them', (
+    tester,
+  ) async {
+    const group = '!group:example.org';
+    client.refuse['join'] = MatrixException.fromJson({'errcode': 'M_UNKNOWN'});
+    await pump(tester);
+    invited(group);
+    await message(tester);
+    await step(tester);
+    await tester.tap(find.byKey(const Key('starting_chat_close')));
+    await step(tester);
+    client.refuse['read'] = FakeMatrixClient.forbidden();
+    client.getRoomById(group)!.membership = Membership.join;
+    client.synced();
+    await step(tester);
+    client.getRoomById(group)!.summary = RoomSummary.fromJson({
+      'm.joined_member_count': 5,
+    });
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(seconds: 5));
+    }
+    client.synced();
+    await step(tester);
+    // No chat with her, but still a room to ask about.
+    expect(container.read(startingChatsProvider), isEmpty);
+    expect(container.read(heldBackRoomsProvider), {group});
+    // Nor after a restart, when only that list is left.
+    expect(client.directChats[_sofia], isNull);
+    client.refuse.remove('read');
+    container.read(startingChatsProvider.notifier).clock = () =>
+        DateTime.now().add(const Duration(minutes: 3));
+    client.synced();
+    await step(tester);
+    expect(container.read(heldBackRoomsProvider), isEmpty);
+    expect(container.read(startingChatsProvider), isEmpty);
+    expect(await message(tester), _made);
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('a bot that joins later does not make their chat a group', (
+    tester,
+  ) async {
+    const theirs = '!theirs:example.org';
+    await pump(tester);
+    invited(theirs);
+    final opened = message(tester);
+    await step(tester);
+    for (var i = 0; i < 3; i++) {
+      client.synced();
+      await step(tester);
+    }
+    expect(await opened, theirs);
+    joined(theirs, people: 3);
+    client.synced();
+    await step(tester);
+    expect(await message(tester), theirs);
+    expect(client.created, isEmpty);
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('a held back group is not hidden behind a chat that failed', (
+    tester,
+  ) async {
+    const group = '!group:example.org';
+    client.refuse['join'] = MatrixException.fromJson({'errcode': 'M_UNKNOWN'});
+    await pump(tester);
+    invited(group);
+    await message(tester);
+    await step(tester);
+    await tester.tap(find.byKey(const Key('starting_chat_close')));
+    await step(tester);
+    client.refuse['read'] = FakeMatrixClient.forbidden();
+    client.getRoomById(group)!.membership = Membership.join;
+    client.synced();
+    await step(tester);
+    joined(group, people: 5);
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(seconds: 5));
+    }
+    client.synced();
+    await step(tester);
+    client.refuse['create'] = FakeMatrixClient.forbidden();
+    await message(tester);
+    await step(tester);
+    expect(container.read(startingChatsProvider).single.roomId, isNull);
+    expect(container.read(heldBackRoomsProvider), {group});
+    expect(container.read(startingRoomsProvider), isEmpty);
+    // And asked about all the same.
+    client.refuse.remove('read');
+    container.read(startingChatsProvider.notifier).clock = () =>
+        DateTime.now().add(const Duration(minutes: 3));
+    client.synced();
+    await step(tester);
+    expect(container.read(heldBackRoomsProvider), isEmpty);
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('still encrypts the lost room once the person has left it', (
+    tester,
+  ) async {
+    const lost = '!lost:example.org';
+    client
+      ..withKeys.add(_sofia)
+      ..encryptionGate = Completer<void>()
+      ..refuse['create'] = Exception('504')
+      ..refuse['read'] = FakeMatrixClient.forbidden();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    final room = client.addRoom(lost, creator: client.me)
+      ..summary = withSofia();
+    client.synced();
+    await step(tester);
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(seconds: 5));
+    }
+    expect(container.read(startingChatsProvider).single.roomId, lost);
+    room.summary = RoomSummary.fromJson({
+      'm.joined_member_count': 1,
+      'm.invited_member_count': 0,
+    });
+    client.refuse['read'] = MatrixException.fromJson({
+      'errcode': 'M_NOT_FOUND',
+    });
+    await tester.tap(find.byKey(const Key('starting_chat_retry')));
+    await step(tester);
+    client.synced();
+    await step(tester);
+    expect(room.encrypted, isTrue);
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  for (final (encrypted, away) in [
+    (false, false),
+    (true, false),
+    (false, true),
+  ]) {
+    testWidgets('a chat goes on without the room that is a group'
+        '${encrypted ? ', which is encrypted' : ''}'
+        '${away ? ', with another room open' : ''}', (tester) async {
+      const group = '!group:example.org';
+      client.refuse['read'] = FakeMatrixClient.forbidden();
+      await pump(tester);
+      invited(group);
+      client.joinGate = Completer<void>();
+      unawaited(message(tester));
+      await step(tester);
+      // Not counted yet.
+      client.getRoomById(group)!.membership = Membership.join;
+      client.refuse['join'] = MatrixException.fromJson({
+        'errcode': 'M_UNKNOWN',
+      });
+      client.joinGate!.complete();
+      for (var i = 0; i < 10; i++) {
+        client.synced();
+        await tester.pump(const Duration(seconds: 5));
+      }
+      expect(container.read(startingChatsProvider).single.roomId, group);
+      expect(client.directChats[_sofia], isNull);
+      if (away) {
+        container.read(splitViewProvider.notifier).replace(_id, _lenaRoom);
+      } else {
+        container.read(messageDraftsProvider.notifier).set(_id, 'Only for you');
+      }
+      client.refuse.remove('read');
+      joined(group, people: 5);
+      if (encrypted) {
+        client.state(group, EventTypes.Encryption, {
+          'algorithm': 'm.megolm.v1.aes-sha2',
+        });
+      }
+      client.synced();
+      for (var i = 0; i < 3; i++) {
+        await step(tester);
+        client.synced();
+      }
+      await tester.pump(const Duration(seconds: 6));
+      expect(container.read(startingChatsProvider), isEmpty);
+      expect(container.read(selectedRoomIdProvider), away ? _lenaRoom : _made);
+      expect(container.read(messageDraftsProvider), {
+        if (!away) _made: 'Only for you',
+      });
+      expect(client.directChats[_sofia], [_made]);
+      await tester.pump(const Duration(seconds: 6));
+    });
+  }
+
+  testWidgets('a group joined late is not filed beside their chat', (
+    tester,
+  ) async {
+    const group = '!group:example.org';
+    const theirs = '!theirs:example.org';
+    client.refuse['join'] = MatrixException.fromJson({'errcode': 'M_UNKNOWN'});
+    await pump(tester);
+    invited(group);
+    await message(tester);
+    await step(tester);
+    await tester.tap(find.byKey(const Key('starting_chat_close')));
+    await step(tester);
+    client.addRoom(theirs, members: [_sofia]);
+    client.accountData['m.direct'] = BasicEvent(
+      type: 'm.direct',
+      content: {
+        _sofia: [theirs],
+      },
+    );
+    client.getRoomById(group)!.membership = Membership.join;
+    client.synced();
+    await step(tester);
+    joined(group, people: 5);
+    client.synced();
+    await step(tester);
+    await tester.pump(const Duration(seconds: 6));
+    expect(client.directChats[_sofia], [theirs]);
+    expect(await message(tester), theirs);
+  });
+
+  testWidgets('a room with a bridge bot is their chat once it is filed so', (
+    tester,
+  ) async {
+    const portal = '!portal:example.org';
+    client.refuse['join'] = MatrixException.fromJson({'errcode': 'M_UNKNOWN'});
+    await pump(tester);
+    invited(portal);
+    await message(tester);
+    await step(tester);
+    await tester.tap(find.byKey(const Key('starting_chat_close')));
+    await step(tester);
+    joined(portal, people: 3);
+    client.synced();
+    await step(tester);
+    // By the bridge.
+    client.accountData['m.direct'] = BasicEvent(
+      type: 'm.direct',
+      content: {
+        _sofia: [portal],
+      },
+    );
+    client.synced();
+    await step(tester);
+    expect(await message(tester), portal);
+    expect(client.created, isEmpty);
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('holds a lost room back when its chat goes on in another', (
+    tester,
+  ) async {
+    const lost = '!lost:example.org';
+    const theirs = '!theirs:example.org';
+    client
+      ..withKeys.add(_sofia)
+      ..refuse['create'] = Exception('504')
+      ..refuse['read'] = FakeMatrixClient.forbidden();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    // Its invite is yet to come.
+    client.addRoom(lost, creator: client.me).summary = RoomSummary.fromJson({
+      'm.joined_member_count': 1,
+    });
+    client.synced();
+    await step(tester);
+    expect(container.read(heldBackRoomsProvider), {lost});
+    client.addRoom(theirs, members: [_sofia]);
+    client.state(theirs, EventTypes.Encryption, {
+      'algorithm': 'm.megolm.v1.aes-sha2',
+    });
+    client.accountData['m.direct'] = BasicEvent(
+      type: 'm.direct',
+      content: {
+        _sofia: [theirs],
+      },
+    );
+    client.synced();
+    await step(tester);
+    await tester.pump(const Duration(seconds: 6));
+    expect(container.read(selectedRoomIdProvider), theirs);
+    expect(container.read(heldBackRoomsProvider), {lost});
+    client.refuse['read'] = MatrixException.fromJson({
+      'errcode': 'M_NOT_FOUND',
+    });
+    container.read(startingChatsProvider.notifier).clock = () =>
+        DateTime.now().add(const Duration(minutes: 3));
+    for (var i = 0; i < 8; i++) {
+      client.synced();
+      await tester.pump(const Duration(seconds: 5));
+    }
+    expect(container.read(heldBackRoomsProvider), isEmpty);
+    expect(client.getRoomById(lost)!.encrypted, isFalse);
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('holds a lost room back while its chat waits for another', (
+    tester,
+  ) async {
+    const lost = '!lost:example.org';
+    const theirs = '!theirs:example.org';
+    client
+      ..withKeys.add(_sofia)
+      ..refuse['create'] = Exception('504')
+      ..refuse['read'] = FakeMatrixClient.forbidden();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    client.addRoom(lost, creator: client.me).summary = RoomSummary.fromJson({
+      'm.joined_member_count': 1,
+    });
+    client.synced();
+    await step(tester);
+    client.addRoom(theirs, members: [_sofia]);
+    client.accountData['m.direct'] = BasicEvent(
+      type: 'm.direct',
+      content: {
+        _sofia: [theirs],
+      },
+    );
+    // Not known to be encrypted, which takes a few syncs.
+    client.keysGate = Completer<void>();
+    for (var i = 0; i < 3; i++) {
+      client.synced();
+      await step(tester);
+      expect(container.read(heldBackRoomsProvider), contains(lost));
+    }
+    client.state(theirs, EventTypes.Encryption, {
+      'algorithm': 'm.megolm.v1.aes-sha2',
+    });
+    client.keysGate!.complete();
+    for (var i = 0; i < 8; i++) {
+      client.synced();
+      await tester.pump(const Duration(seconds: 5));
+    }
+    expect(container.read(selectedRoomIdProvider), theirs);
+    expect(container.read(heldBackRoomsProvider), {lost});
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('holds a lost room back when a later try has made another', (
+    tester,
+  ) async {
+    const lost = '!lost:example.org';
+    client
+      ..withKeys.add(_sofia)
+      ..refuse['create'] = Exception('504');
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    client.addRoom(lost, creator: client.me).summary = RoomSummary.fromJson({
+      'm.joined_member_count': 1,
+    });
+    client
+      ..joinedOnServer = [lost]
+      ..refuse['read'] = FakeMatrixClient.forbidden();
+    client.synced();
+    await step(tester);
+    client.refuse.remove('create');
+    for (var tries = 0; tries < 2; tries++) {
+      await tester.tap(find.byKey(const Key('starting_chat_retry')));
+      await step(tester);
+      await tester.pump(const Duration(seconds: 31));
+      await step(tester);
+    }
+    client.state(_made, EventTypes.Encryption, {
+      'algorithm': 'm.megolm.v1.aes-sha2',
+    });
+    for (var i = 0; i < 8; i++) {
+      client.synced();
+      await tester.pump(const Duration(seconds: 5));
+    }
+    expect(container.read(selectedRoomIdProvider), _made);
+    expect(container.read(heldBackRoomsProvider), {lost});
+    // It may be somebody else's, and is not where to write to her instead.
+    client.getRoomById(_made)!.membership = Membership.leave;
+    client.synced();
+    await step(tester);
+    expect(container.read(heldBackRoomsProvider), {lost});
+    expect(container.read(startingChatsProvider), isEmpty);
+    expect(client.directChats[_sofia], isNot(contains(lost)));
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('holds a lost room back when their invite is joined after all', (
+    tester,
+  ) async {
+    const lost = '!lost:example.org';
+    const theirs = '!theirs:example.org';
+    client
+      ..withKeys.add(_sofia)
+      ..refuse['join'] = MatrixException.fromJson({'errcode': 'M_UNKNOWN'})
+      ..refuse['create'] = Exception('504')
+      ..refuse['read'] = FakeMatrixClient.forbidden();
+    await pump(tester);
+    invited(theirs);
+    for (var i = 0; i < 3; i++) {
+      await message(tester);
+      await step(tester);
+    }
+    client.addRoom(lost, creator: client.me).summary = RoomSummary.fromJson({
+      'm.joined_member_count': 1,
+    });
+    client.synced();
+    await step(tester);
+    expect(container.read(heldBackRoomsProvider), {lost});
+    joined(theirs);
+    for (var i = 0; i < 3; i++) {
+      client.synced();
+      await step(tester);
+      expect(container.read(heldBackRoomsProvider), {lost, theirs});
+    }
+    client.state(theirs, EventTypes.Encryption, {
+      'algorithm': 'm.megolm.v1.aes-sha2',
+    });
+    // Not made to the end yet, so no answer to go by.
+    client.refuse['read'] = MatrixException.fromJson({
+      'errcode': 'M_NOT_FOUND',
+    });
+    for (var i = 0; i < 8; i++) {
+      client.synced();
+      await tester.pump(const Duration(seconds: 5));
+    }
+    expect(container.read(selectedRoomIdProvider), theirs);
+    expect(container.read(heldBackRoomsProvider), {lost});
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('holds back all rooms that may be lost ones', (tester) async {
+    const first = '!first:example.org';
+    const second = '!second:example.org';
+    client
+      ..withKeys.add(_sofia)
+      ..refuse['create'] = Exception('504')
+      ..refuse['read'] = FakeMatrixClient.forbidden();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    client.addRoom(first, creator: client.me).summary = RoomSummary.fromJson({
+      'm.joined_member_count': 1,
+    });
+    client
+      ..joinedOnServer = [first]
+      ..synced();
+    await step(tester);
+    // Lost once more.
+    for (var tries = 0; tries < 2; tries++) {
+      await tester.tap(find.byKey(const Key('starting_chat_retry')));
+      await step(tester);
+      await tester.pump(const Duration(seconds: 31));
+      await step(tester);
+    }
+    expect(client.calls.where((c) => c.startsWith('create')), hasLength(2));
+    client.addRoom(second, creator: client.me).summary = withSofia();
+    client.synced();
+    await step(tester);
+    expect(container.read(heldBackRoomsProvider), {first, second});
+    client.state(second, EventTypes.Encryption, {
+      'algorithm': 'm.megolm.v1.aes-sha2',
+    });
+    for (var i = 0; i < 8; i++) {
+      client.synced();
+      await tester.pump(const Duration(seconds: 5));
+    }
+    expect(container.read(selectedRoomIdProvider), second);
+    expect(container.read(heldBackRoomsProvider), {first});
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets("holds back a lost room taken for another person's", (
+    tester,
+  ) async {
+    const lost = '!lost:example.org';
+    client
+      ..withKeys.addAll([_sofia, '@tom:example.org'])
+      ..refuse['create'] = Exception('504')
+      ..refuse['read'] = FakeMatrixClient.forbidden();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    client
+      ..refuse.remove('create')
+      ..createGate = Completer<void>();
+    unawaited(
+      container.read(startingChatsProvider.notifier).start('@tom:example.org'),
+    );
+    await step(tester);
+    client.addRoom(lost, creator: client.me).summary = RoomSummary.fromJson({
+      'm.joined_member_count': 1,
+    });
+    client.synced();
+    await step(tester);
+    final starting = container.read(startingChatsProvider);
+    expect(
+      {for (final chat in starting) chat.userId: chat.early},
+      {'@tom:example.org': lost, _sofia: null},
+    );
+    client.createGate!.complete();
+    await step(tester);
+    expect(container.read(heldBackRoomsProvider), contains(lost));
+    client.synced();
+    await step(tester);
+    expect(container.read(heldBackRoomsProvider), contains(lost));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(seconds: 5));
+    }
+  });
+
+  testWidgets(
+    'does not hold back for good what is only taken for a lost room',
+    (tester) async {
+      client
+        ..withKeys.add(_sofia)
+        ..refuse['create'] = Exception('504')
+        ..refuse['read'] = MatrixException.fromJson({'errcode': 'M_NOT_FOUND'});
+      await pump(tester);
+      unawaited(message(tester));
+      await step(tester);
+      for (final id in ['!one:example.org', '!two:example.org']) {
+        client.addRoom(id, creator: client.me).summary = RoomSummary.fromJson({
+          'm.joined_member_count': 1,
+        });
+      }
+      for (var i = 0; i < 3; i++) {
+        client.synced();
+        await step(tester);
+      }
+      expect(container.read(heldBackRoomsProvider), hasLength(2));
+      container.read(startingChatsProvider.notifier).clock = () =>
+          DateTime.now().add(const Duration(minutes: 3));
+      client.synced();
+      await step(tester);
+      expect(container.read(heldBackRoomsProvider), isEmpty);
+      expect(find.byKey(const Key('starting_chat_failed')), findsOneWidget);
+    },
+  );
+
+  testWidgets('still knows a group when the rooms were gone for a moment', (
+    tester,
+  ) async {
+    const group = '!group:example.org';
+    client.refuse['join'] = MatrixException.fromJson({'errcode': 'M_UNKNOWN'});
+    await pump(tester);
+    invited(group);
+    await message(tester);
+    await step(tester);
+    await tester.tap(find.byKey(const Key('starting_chat_close')));
+    await step(tester);
+    client.refuse['read'] = FakeMatrixClient.forbidden();
+    joined(group, people: 5);
+    client.synced();
+    await step(tester);
+    // Ignoring somebody clears them, and the SDK adds a sync of its own.
+    final rooms = [...client.rooms];
+    client.rooms.clear();
+    client.onSync.add(SyncUpdate(nextBatch: ''));
+    await step(tester);
+    client.rooms.addAll(rooms);
+    client.synced();
+    await step(tester);
+    expect(container.read(startingChatsProvider), isEmpty);
+    expect(container.read(heldBackRoomsProvider), {group});
+    expect(client.directChats[_sofia], isNull);
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('holds back a lost room when the rooms were gone for a moment', (
+    tester,
+  ) async {
+    const lost = '!lost:example.org';
+    client
+      ..withKeys.add(_sofia)
+      ..refuse['create'] = Exception('504');
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    client.addRoom(lost, creator: client.me).summary = RoomSummary.fromJson({
+      'm.joined_member_count': 1,
+    });
+    client.synced();
+    await step(tester);
+    final rooms = [...client.rooms];
+    client.rooms.clear();
+    client.onSync.add(SyncUpdate(nextBatch: ''));
+    await step(tester);
+    client.rooms.addAll(rooms);
+    expect(container.read(heldBackRoomsProvider), {lost});
+  });
+
+  testWidgets('encrypts a lost room beside another one filed as the chat', (
+    tester,
+  ) async {
+    const first = '!first:example.org';
+    const second = '!second:example.org';
+    client
+      ..withKeys.add(_sofia)
+      ..refuse['create'] = Exception('504')
+      ..refuse['read'] = FakeMatrixClient.forbidden();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    await tester.tap(find.byKey(const Key('starting_chat_close')));
+    await step(tester);
+    for (final id in [first, second]) {
+      client.addRoom(id, creator: client.me).summary = withSofia();
+    }
+    client.accountData['m.direct'] = BasicEvent(
+      type: 'm.direct',
+      content: {
+        _sofia: [second],
+      },
+    );
+    client.synced();
+    await step(tester);
+    expect(container.read(heldBackRoomsProvider), {first, second});
+    client.refuse['read'] = MatrixException.fromJson({
+      'errcode': 'M_NOT_FOUND',
+    });
+    container.read(startingChatsProvider.notifier).clock = () =>
+        DateTime.now().add(const Duration(minutes: 3));
+    unawaited(message(tester));
+    for (var i = 0; i < 8; i++) {
+      client.synced();
+      await tester.pump(const Duration(seconds: 5));
+    }
+    final open = container.read(selectedRoomIdProvider)!;
+    expect(client.getRoomById(open)?.encrypted, isTrue);
+    await tester.pump(const Duration(seconds: 31));
+  });
+
+  testWidgets('holds a lost room back whoever of several it was for', (
+    tester,
+  ) async {
+    const lost = '!lost:example.org';
+    const theirs = '!theirs:example.org';
+    const others = ['@tom:example.org', '@mia:example.org'];
+    client
+      ..withKeys.addAll([_sofia, ...others])
+      ..refuse['create'] = Exception('504')
+      ..refuse['read'] = FakeMatrixClient.forbidden();
+    await pump(tester);
+    unawaited(message(tester));
+    for (final id in others) {
+      unawaited(container.read(startingChatsProvider.notifier).start(id));
+    }
+    await step(tester);
+    final room = client.addRoom(lost, creator: client.me)
+      ..summary = RoomSummary.fromJson({'m.joined_member_count': 1});
+    client.synced();
+    await step(tester);
+    expect(container.read(heldBackRoomsProvider), {lost});
+    client.addRoom(theirs, members: [_sofia]);
+    client.state(theirs, EventTypes.Encryption, {
+      'algorithm': 'm.megolm.v1.aes-sha2',
+    });
+    client.accountData['m.direct'] = BasicEvent(
+      type: 'm.direct',
+      content: {
+        _sofia: [theirs],
+      },
+    );
+    client.synced();
+    await step(tester);
+    await tester.pump(const Duration(seconds: 6));
+    room.summary = withSofia();
+    client.synced();
+    await step(tester);
+    expect(container.read(heldBackRoomsProvider), {lost});
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('a guess answered first does not open the room unencrypted', (
+    tester,
+  ) async {
+    const lost = '!lost:example.org';
+    client
+      ..withKeys.add(_sofia)
+      ..holdState = true
+      ..staleRead = true
+      ..refuse['create'] = Exception('504');
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    final room = client.addRoom(lost, creator: client.me)
+      ..summary = RoomSummary.fromJson({'m.joined_member_count': 1});
+    client.synced();
+    await step(tester);
+    container.read(startingChatsProvider.notifier).clock = () =>
+        DateTime.now().add(const Duration(minutes: 3));
+    // The guess is due with the sync that starts the chat.
+    room.summary = withSofia();
+    client.synced();
+    await step(tester);
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(seconds: 5));
+    }
+    expect(client.calls.where((c) => c.startsWith('state $lost')), isNotEmpty);
+    expect(container.read(plainChatsProvider), isEmpty);
+    expect(container.read(heldBackRoomsProvider), contains(lost));
+    expect(container.read(selectedRoomIdProvider), _id);
+  });
+
+  testWidgets('an older answer does not undo that the room was encrypted', (
+    tester,
+  ) async {
+    const lost = '!lost:example.org';
+    client
+      ..withKeys.add(_sofia)
+      ..holdState = true
+      ..staleRead = true
+      ..refuse['create'] = Exception('504');
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    final room = client.addRoom(lost, creator: client.me)
+      ..summary = RoomSummary.fromJson({'m.joined_member_count': 1});
+    client.synced();
+    await step(tester);
+    final older = client.readGate = Completer<void>();
+    container.read(startingChatsProvider.notifier).clock = () =>
+        DateTime.now().add(const Duration(minutes: 3));
+    client.synced();
+    await step(tester);
+    // Asked, but not answered yet.
+    client.readGate = null;
+    room.summary = withSofia();
+    client.synced();
+    await step(tester);
+    expect(client.calls.where((c) => c.startsWith('state $lost')), isNotEmpty);
+    older.complete();
+    await step(tester);
+    // Though the sync has not said so yet.
+    expect(room.encrypted, isFalse);
+    expect(container.read(plainChatsProvider), isEmpty);
+    expect(container.read(heldBackRoomsProvider), contains(lost));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(seconds: 5));
+    }
+    expect(container.read(heldBackRoomsProvider), contains(lost));
+  });
+
+  testWidgets("a closed chat does not come back for another person's room", (
+    tester,
+  ) async {
+    const room = '!room:example.org';
+    client
+      ..withKeys.addAll([_sofia, '@tom:example.org'])
+      ..refuse['create'] = Exception('504');
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    await tester.tap(find.byKey(const Key('starting_chat_close')));
+    await step(tester);
+    client
+      ..refuse.remove('create')
+      ..createGate = Completer<void>();
+    unawaited(
+      container.read(startingChatsProvider.notifier).start('@tom:example.org'),
+    );
+    await step(tester);
+    client.addRoom(room, creator: client.me).summary = RoomSummary.fromJson({
+      'm.joined_member_count': 1,
+    });
+    for (var i = 0; i < 3; i++) {
+      client.synced();
+      await step(tester);
+      expect(container.read(startingChatsProvider).map((chat) => chat.userId), [
+        '@tom:example.org',
+      ]);
+      expect(container.read(heldBackRoomsProvider), {room});
+    }
+    client.createGate!.complete();
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(seconds: 5));
+    }
+  });
+
+  testWidgets('does not lock a room again that is known not to be encrypted', (
+    tester,
+  ) async {
+    const mine = '!mine:example.org';
+    const theirs = '!theirs:example.org';
+    client
+      ..withKeys.addAll([_sofia, '@tom:example.org'])
+      ..refuse['create'] = Exception('504')
+      ..refuse['read'] = MatrixException.fromJson({'errcode': 'M_NOT_FOUND'});
+    await pump(tester);
+    unawaited(message(tester));
+    unawaited(
+      container.read(startingChatsProvider.notifier).start('@tom:example.org'),
+    );
+    await step(tester);
+    client.addRoom(mine, creator: client.me).summary = RoomSummary.fromJson({
+      'm.joined_member_count': 1,
+    });
+    client.synced();
+    await step(tester);
+    expect(container.read(heldBackRoomsProvider), {mine});
+    // Hers goes on in another, and leaves that one to be asked about.
+    client.addRoom(theirs, members: [_sofia]);
+    client.state(theirs, EventTypes.Encryption, {
+      'algorithm': 'm.megolm.v1.aes-sha2',
+    });
+    client.accountData['m.direct'] = BasicEvent(
+      type: 'm.direct',
+      content: {
+        _sofia: [theirs],
+      },
+    );
+    client.synced();
+    await step(tester);
+    await tester.pump(const Duration(seconds: 6));
+    container.read(startingChatsProvider.notifier).clock = () =>
+        DateTime.now().add(const Duration(minutes: 3));
+    for (var i = 0; i < 3; i++) {
+      client.synced();
+      await step(tester);
+    }
+    expect(container.read(startingChatsProvider), hasLength(1));
+    expect(container.read(heldBackRoomsProvider), isEmpty);
+    expect(container.read(startingRoomsProvider), isEmpty);
+    await tester.pump(const Duration(seconds: 31));
+  });
+
+  for (final late in [false, true]) {
+    testWidgets('holds back all lost rooms of a closed chat'
+        '${late ? ', which come later' : ''}', (tester) async {
+      const first = '!first:example.org';
+      const second = '!second:example.org';
+      void arrive() {
+        client.addRoom(first, creator: client.me).summary = late
+            ? withSofia()
+            : RoomSummary.fromJson({'m.joined_member_count': 1});
+        if (late) {
+          client.state(first, EventTypes.Encryption, {
+            'algorithm': 'm.megolm.v1.aes-sha2',
+          });
+        }
+        client.addRoom(second, creator: client.me).summary =
+            RoomSummary.fromJson({'m.joined_member_count': 1});
+        client.synced();
+      }
+
+      client
+        ..withKeys.add(_sofia)
+        ..refuse['create'] = Exception('504')
+        ..refuse['read'] = FakeMatrixClient.forbidden();
+      await pump(tester);
+      unawaited(message(tester));
+      await step(tester);
+      client.joinedOnServer = ['!owed:example.org'];
+      for (var tries = 0; tries < 2; tries++) {
+        await tester.tap(find.byKey(const Key('starting_chat_retry')));
+        await step(tester);
+        await tester.pump(const Duration(seconds: 31));
+        await step(tester);
+      }
+      expect(client.calls.where((c) => c.startsWith('create')), hasLength(2));
+      if (!late) arrive();
+      await step(tester);
+      await tester.tap(find.byKey(const Key('starting_chat_close')));
+      await step(tester);
+      if (late) arrive();
+      for (var i = 0; i < 3; i++) {
+        client.synced();
+        await step(tester);
+        expect(
+          container.read(heldBackRoomsProvider),
+          late ? {second} : {first, second},
+        );
+      }
+      await tester.pump(const Duration(seconds: 6));
+    });
+  }
+
+  testWidgets('holds back a lost room that comes while the chat is about '
+      'another', (tester) async {
+    const lost = '!lost:example.org';
+    const theirs = '!theirs:example.org';
+    client
+      ..withKeys.add(_sofia)
+      ..refuse['join'] = MatrixException.fromJson({'errcode': 'M_UNKNOWN'})
+      ..refuse['create'] = Exception('504')
+      ..refuse['read'] = FakeMatrixClient.forbidden();
+    await pump(tester);
+    invited(theirs);
+    for (var i = 0; i < 3; i++) {
+      await message(tester);
+      await step(tester);
+    }
+    await tester.tap(find.byKey(const Key('starting_chat_close')));
+    await step(tester);
+    joined(theirs);
+    client.synced();
+    await step(tester);
+    client.addRoom(lost, creator: client.me).summary = RoomSummary.fromJson({
+      'm.joined_member_count': 1,
+    });
+    client.synced();
+    await step(tester);
+    expect(container.read(heldBackRoomsProvider), {lost, theirs});
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(seconds: 5));
+    }
+  });
+
+  testWidgets("does not lock a room that turned out to be somebody else's", (
+    tester,
+  ) async {
+    const lenas = '!lenas:example.org';
+    client.refuse['create'] = Exception('504');
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    final room = client.addRoom(lenas, creator: client.me)
+      ..summary = RoomSummary.fromJson({'m.joined_member_count': 1});
+    client.synced();
+    await step(tester);
+    expect(container.read(heldBackRoomsProvider), {lenas});
+    client
+      ..joinedOnServer = [lenas]
+      ..refuse.remove('create')
+      ..createGate = Completer<void>()
+      ..refuse['read'] = FakeMatrixClient.forbidden();
+    for (var tries = 0; tries < 2; tries++) {
+      await tester.tap(find.byKey(const Key('starting_chat_retry')));
+      await step(tester);
+      if (tries == 0) await tester.pump(const Duration(seconds: 31));
+      await step(tester);
+    }
+    room.summary = RoomSummary.fromJson({
+      'm.joined_member_count': 1,
+      'm.invited_member_count': 1,
+      'm.heroes': [_lena],
+    });
+    client.synced();
+    await step(tester);
+    expect(container.read(heldBackRoomsProvider), isEmpty);
+    client.createGate!.complete();
+    for (var i = 0; i < 3; i++) {
+      await step(tester);
+      client.synced();
+    }
+    expect(container.read(heldBackRoomsProvider), isNot(contains(lenas)));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(seconds: 5));
+    }
+  });
+
+  testWidgets('holds a group back that is counted as it is joined', (
+    tester,
+  ) async {
+    const group = '!group:example.org';
+    client.refuse['join'] = MatrixException.fromJson({'errcode': 'M_UNKNOWN'});
+    await pump(tester);
+    invited(group);
+    await message(tester);
+    await step(tester);
+    await tester.tap(find.byKey(const Key('starting_chat_close')));
+    await step(tester);
+    client.refuse['read'] = FakeMatrixClient.forbidden();
+    joined(group, people: 5);
+    client.synced();
+    await step(tester);
+    expect(container.read(heldBackRoomsProvider), {group});
+    expect(container.read(startingChatsProvider), isEmpty);
+    client.state(group, EventTypes.Encryption, {
+      'algorithm': 'm.megolm.v1.aes-sha2',
+    });
+    client.synced();
+    await step(tester);
+    expect(container.read(heldBackRoomsProvider), isEmpty);
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('a bridge bot in the room does not close its chat', (
+    tester,
+  ) async {
+    client.refuse['read'] = FakeMatrixClient.forbidden();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(seconds: 5));
+    }
+    client.getRoomById(_made)!.summary = RoomSummary.fromJson({
+      'm.joined_member_count': 3,
+    });
+    client.synced();
+    await step(tester);
+    expect(find.byKey(const Key('starting_chat_failed')), findsOneWidget);
+  });
+
+  testWidgets('goes on in their invite when the room made was left', (
+    tester,
+  ) async {
+    const theirs = '!theirs:example.org';
+    client.refuse['read'] = FakeMatrixClient.forbidden();
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(seconds: 5));
+    }
+    client.refuse.remove('read');
+    client.getRoomById(_made)!.membership = Membership.leave;
+    invited(theirs);
+    await step(tester);
+    client.joinGate = Completer<void>();
+    await tester.tap(find.byKey(const Key('starting_chat_retry')));
+    await step(tester);
+    joined(theirs);
+    client.synced();
+    await step(tester);
+    client.joinGate!.complete();
+    await step(tester);
+    await tester.pump(const Duration(seconds: 6));
+    expect(client.created, hasLength(1));
+    expect(container.read(selectedRoomIdProvider), theirs);
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('does not encrypt a room in use on a guess', (tester) async {
+    const theirs = '!theirs:example.org';
+    client
+      ..withKeys.add(_sofia)
+      ..refuse['create'] = Exception('504');
+    await pump(tester);
+    unawaited(message(tester));
+    await step(tester);
+    await tester.tap(find.byKey(const Key('starting_chat_close')));
+    await step(tester);
+    client.addRoom(theirs, members: [_sofia]);
+    client.accountData['m.direct'] = BasicEvent(
+      type: 'm.direct',
+      content: {
+        _sofia: [theirs],
+      },
+    );
+    final room = client.addRoom(_made, creator: client.me, members: [_sofia])
+      ..summary = withSofia();
+    room.lastEvent = Event(
+      type: EventTypes.Message,
+      content: {'msgtype': 'm.text', 'body': 'Hey'},
+      eventId: r'$1',
+      senderId: client.me,
+      originServerTs: DateTime(2100),
+      room: room,
+    );
+    for (var i = 0; i < 3; i++) {
+      client.synced();
+      await step(tester);
+    }
+    expect(container.read(heldBackRoomsProvider), isEmpty);
+    expect(client.calls.where((c) => c.startsWith('state ')), isEmpty);
+    expect(room.encrypted, isFalse);
+  });
+
+  testWidgets('asks again about a room that was left and joined again', (
+    tester,
+  ) async {
+    await pump(tester);
+    expect(await message(tester), _made);
+    await step(tester);
+    client.getRoomById(_made)!.membership = Membership.leave;
+    client.synced();
+    await step(tester);
+    client.readGate = Completer<void>();
+    invited(_made);
+    await step(tester);
+    client.getRoomById(_made)!.membership = Membership.invite;
+    unawaited(message(tester));
+    await step(tester);
+    client.getRoomById(_made)!.membership = Membership.join;
+    client.synced();
+    await step(tester);
+    expect(container.read(heldBackRoomsProvider), {_made});
+    client.readGate!.complete();
+    await step(tester);
+    expect(container.read(heldBackRoomsProvider), isEmpty);
+  });
+
+  testWidgets('goes on in the room just made, filed or not', (tester) async {
+    client.refuse['account-data'] = FakeMatrixClient.forbidden();
+    await pump(tester);
+    expect(await message(tester), _made);
+    await step(tester);
+    client.addRoom('!other:example.org', members: [_sofia]);
+    client.accountData['m.direct'] = BasicEvent(
+      type: 'm.direct',
+      content: {
+        _sofia: ['!other:example.org'],
+      },
+    );
+    client.synced();
+    await step(tester);
+    expect(await message(tester), _made);
   });
 
   testWidgets('asks about an unencrypted room that comes after Close', (
@@ -1122,7 +2907,7 @@ void main() {
     await tester.tap(find.byKey(const Key('starting_chat_retry')));
     await step(tester);
     expect(find.byKey(const Key('starting_chat_failed')), findsOneWidget);
-    client.getRoomById(theirs)!.membership = Membership.join;
+    joined(theirs);
     client.synced();
     await step(tester);
     expect(container.read(selectedRoomIdProvider), theirs);
@@ -1737,10 +3522,10 @@ void main() {
     );
     client.synced();
     await step(tester);
-    expect(container.read(startingRoomsProvider), contains(_made));
+    expect(container.read(heldBackRoomsProvider), contains(_made));
     client.encryptionGate!.complete();
     await step(tester);
-    expect(container.read(startingRoomsProvider), isNot(contains(_made)));
+    expect(container.read(heldBackRoomsProvider), isNot(contains(_made)));
   });
 
   testWidgets('holds back an invite joined before the answer', (tester) async {
@@ -1750,7 +3535,7 @@ void main() {
     invited(theirs);
     unawaited(message(tester));
     await step(tester);
-    client.getRoomById(theirs)!.membership = Membership.join;
+    joined(theirs);
     client.synced();
     await step(tester);
     expect(container.read(startingRoomsProvider), contains(theirs));
@@ -1759,6 +3544,66 @@ void main() {
     expect(container.read(startingRoomsProvider), isEmpty);
     expect(container.read(selectedRoomIdProvider), theirs);
   });
+
+  testWidgets('asks about an invite joined after its chat was closed', (
+    tester,
+  ) async {
+    const theirs = '!theirs:example.org';
+    client.joinGate = Completer<void>();
+    await pump(tester);
+    invited(theirs);
+    unawaited(message(tester));
+    await step(tester);
+    await tester.pump(const Duration(seconds: 61));
+    await step(tester);
+    await tester.tap(find.byKey(const Key('starting_chat_close')));
+    await step(tester);
+    client.readGate = Completer<void>();
+    joined(theirs);
+    client.synced();
+    await step(tester);
+    expect(container.read(heldBackRoomsProvider), {theirs});
+    client.readGate!.complete();
+    await step(tester);
+    expect(container.read(heldBackRoomsProvider), isEmpty);
+    expect(container.read(startingChatsProvider), isEmpty);
+    client.joinGate!.complete();
+    await step(tester);
+  });
+
+  for (final filed in [true, false]) {
+    testWidgets('an invite joined late does not replace the chat in use'
+        '${filed ? '' : ', filed or not'}', (tester) async {
+      const theirs = '!theirs:example.org';
+      client.refuse['join'] = MatrixException.fromJson({
+        'errcode': 'M_UNKNOWN',
+      });
+      if (!filed) client.refuse['account-data'] = FakeMatrixClient.forbidden();
+      await pump(tester);
+      invited(theirs);
+      for (var i = 0; i < 2; i++) {
+        await message(tester);
+        await step(tester);
+      }
+      expect(await message(tester), _made);
+      await step(tester);
+      expect(container.read(heldBackRoomsProvider), isEmpty);
+      client.readGate = Completer<void>();
+      joined(theirs);
+      client.synced();
+      await step(tester);
+      client.synced();
+      await step(tester);
+      expect(container.read(startingChatsProvider), isEmpty);
+      expect(container.read(heldBackRoomsProvider), {theirs});
+      expect(await message(tester), _made);
+      client.readGate!.complete();
+      await step(tester);
+      expect(container.read(heldBackRoomsProvider), isEmpty);
+      expect(await message(tester), _made);
+      await tester.pump(const Duration(seconds: 6));
+    });
+  }
 
   testWidgets('files an invite joined after its chat was closed', (
     tester,
@@ -1771,7 +3616,7 @@ void main() {
     await step(tester);
     await tester.tap(find.byKey(const Key('starting_chat_close')));
     await step(tester);
-    client.getRoomById(theirs)!.membership = Membership.join;
+    joined(theirs);
     client.synced();
     await step(tester);
     expect(client.directChats[_sofia], [theirs]);
@@ -1876,6 +3721,90 @@ void main() {
     expect(client.created, hasLength(1));
     expect(client.directChats[_sofia], [_made]);
     expect(container.read(startingChatsProvider), isEmpty);
+  });
+
+  testWidgets('a late answer for another account does not lock an open chat', (
+    tester,
+  ) async {
+    final account = NotifierProvider<_Account, Client>(() => _Account(client));
+    final container = ProviderContainer(
+      overrides: [
+        clientProvider.overrideWith((ref) => ref.watch(account)),
+        prefsProvider.overrideWithValue(await _emptyPrefs()),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.listen(startingChatsProvider, (_, _) {});
+    final starting = container.read(startingChatsProvider.notifier);
+    client.createGate = Completer<void>();
+    unawaited(starting.start(_sofia));
+    await step(tester);
+    await tester.pump(const Duration(seconds: 61));
+    // Found by the sync and asked about, all before the answer.
+    client.addRoom(_made, creator: client.me, members: [_sofia]).summary =
+        withSofia();
+    client.synced();
+    await step(tester);
+    client.synced();
+    await step(tester);
+    expect(container.read(heldBackRoomsProvider), isEmpty);
+    container.read(account.notifier).become(FakeMatrixClient(me: '@b:b.org'));
+    container.read(startingChatsProvider);
+    client.createGate!.complete();
+    await step(tester);
+    container.read(account.notifier).become(client);
+    container.read(startingChatsProvider);
+    await step(tester);
+    client.synced();
+    await step(tester);
+    expect(container.read(heldBackRoomsProvider), isEmpty);
+    expect(container.read(startingChatsProvider), isEmpty);
+  });
+
+  test('goes on in the chat in use after another account', () async {
+    const other = '!other:example.org';
+    final account = NotifierProvider<_Account, Client>(() => _Account(client));
+    final container = ProviderContainer(
+      overrides: [
+        clientProvider.overrideWith((ref) => ref.watch(account)),
+        prefsProvider.overrideWithValue(await _emptyPrefs()),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.listen(startingChatsProvider, (_, _) {});
+    final starting = container.read(startingChatsProvider.notifier);
+    client.refuse['create'] = Exception('504');
+    await starting.start(_sofia);
+    for (final chat in container.read(startingChatsProvider)) {
+      starting.dismiss(chat);
+    }
+    client.addRoom(other, members: [_sofia]);
+    client.accountData['m.direct'] = BasicEvent(
+      type: 'm.direct',
+      content: {
+        _sofia: [other],
+      },
+    );
+    client.readGate = Completer<void>();
+    client.addRoom(_made, creator: client.me, members: [_sofia]).summary =
+        withSofia();
+    client.synced();
+    await pumpEventQueue();
+    expect(container.read(heldBackRoomsProvider), contains(_made));
+    container.read(account.notifier).become(FakeMatrixClient(me: '@b:b.org'));
+    container.read(startingChatsProvider);
+    await pumpEventQueue();
+    container.read(account.notifier).become(client);
+    container.read(startingChatsProvider);
+    await pumpEventQueue();
+    client.synced();
+    await pumpEventQueue();
+    expect(container.read(startingChatsProvider), isEmpty);
+    expect(container.read(heldBackRoomsProvider), {_made});
+    client.readGate!.complete();
+    await pumpEventQueue();
+    expect(container.read(heldBackRoomsProvider), isEmpty);
+    expect(starting.directChatWith(_sofia), other);
   });
 
   test('still knows why it is not encrypted after another account', () async {

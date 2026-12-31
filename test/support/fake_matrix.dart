@@ -309,6 +309,9 @@ class FakeMatrixClient extends Client {
       if (unsyncedCreate[roomId] case final content?) return content;
     }
     if (eventType == EventTypes.Encryption) {
+      if (staleRead) {
+        throw MatrixException.fromJson({'errcode': 'M_NOT_FOUND'});
+      }
       if (encryptionGate != null) return {'algorithm': 'm.megolm.v1.aes-sha2'};
       if (getRoomById(roomId)?.getState(eventType) == null) {
         throw MatrixException.fromJson({'errcode': 'M_NOT_FOUND'});
@@ -592,6 +595,9 @@ class FakeMatrixClient extends Client {
 
   /// Holds back the sync that says a room made here is encrypted.
   Completer<void>? encryptionGate;
+
+  /// Whether a room is said not to be encrypted though it is by now.
+  bool staleRead = false;
 
   /// Holds back the answers about a single state event until it completes.
   Completer<void>? readGate;
@@ -930,7 +936,12 @@ class FakeMatrixClient extends Client {
   }) async {
     await joinGate?.future;
     _request('join $roomIdOrAlias via=${via?.join(',') ?? ''}');
-    getRoomById(roomIdOrAlias.toString())?.membership = Membership.join;
+    final room = getRoomById(roomIdOrAlias.toString());
+    room?.membership = Membership.join;
+    // The sync that brings the join also counts who is there.
+    if (room != null && room.summary.mJoinedMemberCount == null) {
+      room.summary = RoomSummary.fromJson({'m.joined_member_count': 2});
+    }
     return roomIdOrAlias.toString();
   }
 

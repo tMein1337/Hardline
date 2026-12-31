@@ -49,6 +49,15 @@ class AttachmentDrafts extends Notifier<Map<String, List<PendingAttachment>>> {
     return items.length - accepted.length;
   }
 
+  /// Puts [items] that were not sent after all back before the others.
+  void putBack(String roomId, List<PendingAttachment> items) {
+    if (items.isEmpty) return;
+    state = {
+      ...state,
+      roomId: [...items, ...forRoom(roomId)],
+    };
+  }
+
   void remove(String roomId, String attachmentId) {
     final current = forRoom(roomId);
     if (current.isEmpty) return;
@@ -64,7 +73,7 @@ class AttachmentDrafts extends Notifier<Map<String, List<PendingAttachment>>> {
         : {...state, roomId: next};
   }
 
-  /// Called after a successful send.
+  /// Called as they are sent.
   void clear(String roomId) {
     if (!state.containsKey(roomId)) return;
     state = {...state}..remove(roomId);

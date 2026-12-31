@@ -307,6 +307,7 @@ class _SearchCardState extends ConsumerState<SearchCard> {
       query,
       _scope,
       recent: ref.read(recentRoomsProvider),
+      directChatWith: ref.read(startingChatsProvider.notifier).directChatWith,
     );
 
     setState(() => _searching = true);

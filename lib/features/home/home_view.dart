@@ -1099,11 +1099,20 @@ class _ForYouRowState extends ConsumerState<_ForYouRow> {
     final client = ref.read(clientProvider);
     final notifier = ref.read(forYouProvider.notifier);
     final notices = Notices.maybeOf(context);
-    // Nobody is to write in a chat still being made.
-    final starting = ref.read(heldBackRoomsProvider);
-    final sent =
-        !starting.contains(_entry.roomId) &&
-        await replyFromHome(client, _entry, _shortcodes.finish(_reply.text));
+    final providers = ref.container;
+    final me = client.userID;
+    final roomId = _entry.roomId;
+    final sent = await replyFromHome(
+      client,
+      _entry,
+      _shortcodes.finish(_reply.text),
+      // Nobody is to write in a chat still being made.
+      // Which another account does not know of.
+      isHeldBack: () =>
+          client.userID != me ||
+          !identical(providers.read(clientProvider), client) ||
+          providers.read(heldBackRoomsProvider).contains(roomId),
+    );
     if (!mounted) return;
     if (sent) {
       // Answered: it has been dealt with, and leaves the list.

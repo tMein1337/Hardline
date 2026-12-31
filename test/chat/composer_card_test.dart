@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +10,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/features/chat/message_drafts.dart';
 import 'package:hardline/features/chat/chat_prefs.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/features/chat/attachments/attachment_draft_controller.dart';
+import 'package:hardline/features/chat/attachments/attachment_kind.dart';
+import 'package:hardline/features/chat/attachments/pending_attachment.dart';
 import 'package:hardline/features/chat/composer_target.dart';
 import 'package:hardline/features/chat/emoji_data.dart';
 import 'package:hardline/features/chat/mentions.dart';
@@ -43,6 +48,38 @@ class _Sink extends TimelineController {
   _Sink(Client client, this.sent) : super(client: client, roomId: _room);
 
   final List<String> sent;
+
+  /// Whether the room is held back once a poll is sent.
+  static bool holdBackAfterPoll = false;
+  bool _heldBack = false;
+
+  @override
+  bool Function() get isHeldBack =>
+      () => _heldBack;
+
+  @override
+  Future<void> sendPoll({
+    required String question,
+    required List<String> answers,
+    bool disclosed = false,
+    Event? inReplyTo,
+    String? threadRootId,
+  }) async {
+    await pollGate?.future;
+    sent.add(question);
+    _heldBack = holdBackAfterPoll;
+  }
+
+  static Completer<void>? pollGate;
+
+  @override
+  Future<void> sendFiles(
+    List<MatrixFile> files, {
+    String caption = '',
+    Event? inReplyTo,
+    bool replyEach = false,
+    String? threadRootId,
+  }) async => sent.addAll([for (final file in files) file.name]);
 
   @override
   Future<void> send(
@@ -557,6 +594,114 @@ void main() {
         await finish(tester);
       });
     });
+
+    testWidgets('keeps the text of a composer that is gone', (tester) async {
+      final gate = _Sink.pollGate = Completer<void>();
+      _Sink.holdBackAfterPoll = true;
+      addTearDown(() {
+        _Sink.pollGate = null;
+        _Sink.holdBackAfterPoll = false;
+      });
+      await pump(tester);
+      final drafts = container.read(messageDraftsProvider.notifier);
+      container
+          .read(pollDraftsProvider.notifier)
+          .set(
+            _room,
+            const PollDraft(question: 'Day?', options: ['Fri', 'Sat']),
+          );
+      await tester.enterText(
+        find.byKey(const Key('composer_field')),
+        'Please vote',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('composer_send')));
+      await tester.pump();
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const SizedBox(),
+        ),
+      );
+      gate.complete();
+      await tester.pump();
+      expect(drafts.forRoom(_room), 'Please vote');
+    });
+
+    testWidgets(
+      'leaves the tray to others once a poll and its files are sent',
+      (tester) async {
+        final gate = _Sink.pollGate = Completer<void>();
+        addTearDown(() => _Sink.pollGate = null);
+        await pump(tester);
+        PendingAttachment file(String id) => PendingAttachment(
+          id: id,
+          name: '$id.txt',
+          mimeType: 'text/plain',
+          kind: AttachmentKind.file,
+          size: 1,
+          source: InMemoryBytes(Uint8List(1)),
+        );
+        final tray = container.read(attachmentDraftsProvider.notifier)
+          ..addAll(_room, [file('a')]);
+        container
+            .read(pollDraftsProvider.notifier)
+            .set(
+              _room,
+              const PollDraft(question: 'Day?', options: ['Fri', 'Sat']),
+            );
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('composer_send')));
+        await tester.pump();
+        expect(tray.forRoom(_room), isEmpty);
+        tray.addAll(_room, [file('b')]);
+        await tester.pump();
+        gate.complete();
+        await tester.pumpAndSettle();
+        expect(sent, ['Day?', 'a.txt']);
+        expect(tray.forRoom(_room).single.id, 'b');
+      },
+    );
+
+    for (final text in ['Please vote', '']) {
+      testWidgets('gives the text back when nobody is to write after the poll'
+          '${text.isEmpty ? ', if there was one' : ''}', (tester) async {
+        _Sink.holdBackAfterPoll = true;
+        addTearDown(() => _Sink.holdBackAfterPoll = false);
+        await pump(tester);
+        final question = Event(
+          type: EventTypes.Message,
+          content: {'msgtype': 'm.text', 'body': 'When?'},
+          eventId: r'$1',
+          senderId: '@bob:example.org',
+          originServerTs: DateTime(2026),
+          room: client.getRoomById(_room)!,
+        );
+        container.read(composerTargetsProvider.notifier).replyTo(question);
+        container
+            .read(pollDraftsProvider.notifier)
+            .set(
+              _room,
+              const PollDraft(question: 'Day?', options: ['Fri', 'Sat']),
+            );
+        await tester.enterText(find.byKey(const Key('composer_field')), text);
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('composer_send')));
+        await tester.pump();
+        await tester.pump();
+        expect(sent, ['Day?']);
+        expect(container.read(roomPollDraftProvider(_room)), isNull);
+        final field = tester.widget<TextField>(
+          find.byKey(const Key('composer_field')),
+        );
+        expect(field.controller!.text, text);
+        expect(container.read(roomDraftProvider(_room)), text);
+        expect(
+          container.read(composerTargetProvider(_room))?.event.eventId,
+          text.isEmpty ? null : r'$1',
+        );
+      });
+    }
 
     testWidgets('adds a poll from the add menu and waits for it', (
       tester,

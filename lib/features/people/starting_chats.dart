@@ -3,6 +3,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
@@ -19,6 +20,7 @@ import '../common/notice.dart';
 import '../shell/chat_windows.dart';
 import '../shell/selection_providers.dart';
 import '../shell/split_view.dart';
+import '../voice/matrix_rtc_membership.dart';
 import 'encryption_down.dart';
 import 'plain_chat.dart';
 import 'starting_groups.dart';
@@ -37,6 +39,10 @@ const _kLostPatience = Duration(minutes: 5);
 
 /// How long to leave the homeserver alone when it could not be filed.
 const _kMarkPause = Duration(seconds: 30);
+
+/// How long to wait before asking again about a room that has no chat to say
+/// so in. Longer than asking takes.
+const _kAskPause = Duration(minutes: 2);
 
 /// How long the homeserver may take to answer. Without a limit of our own, a
 /// connection that stalls would leave the chat starting for good.
@@ -71,6 +77,8 @@ class StartingChat {
     this.roomId,
     this.error,
     this.early,
+    this.sealed = false,
+    this.guessed = false,
   });
 
   final String userId;
@@ -90,10 +98,28 @@ class StartingChat {
   /// What looks like its room, before the homeserver has said so.
   final String? early;
 
+  /// Whether its room was asked for encrypted, which only the answer to that
+  /// tells for sure.
+  final bool sealed;
+
+  /// Whether this is about a room that may be somebody else's: not to be filed
+  /// as the one of [userId], nor opened as it.
+  final bool guessed;
+
   bool get failed => error != null;
 
   StartingChat _withoutRoom() =>
       StartingChat(userId: userId, name: name, avatarMxc: avatarMxc);
+
+  StartingChat _withSealed(bool sealed) => StartingChat(
+    userId: userId,
+    name: name,
+    avatarMxc: avatarMxc,
+    roomId: roomId,
+    error: error,
+    early: early,
+    sealed: sealed,
+  );
 
   StartingChat _with({String? roomId, Object? error}) => StartingChat(
     userId: userId,
@@ -101,7 +127,8 @@ class StartingChat {
     avatarMxc: avatarMxc,
     roomId: roomId ?? this.roomId,
     error: error,
-    early: early,
+    early: roomId == null ? early : null,
+    sealed: sealed,
   );
 
   StartingChat _withEarly(String? early) => StartingChat(
@@ -111,6 +138,7 @@ class StartingChat {
     roomId: roomId,
     error: error,
     early: early,
+    sealed: sealed,
   );
 }
 
@@ -136,6 +164,15 @@ class _Left {
     required this.filed,
     required this.unsure,
     required this.sealed,
+    required this.taken,
+    required this.aside,
+    required this.awaited,
+    required this.unanswered,
+    required this.closed,
+    required this.groups,
+    required this.cleared,
+    required this.refused,
+    required this.unasked,
   });
 
   final List<StartingChat> chats;
@@ -146,6 +183,15 @@ class _Left {
   final Map<String, String> filed;
   final Map<String, StartingChat> unsure;
   final Map<String, StartingChat> sealed;
+  final Map<String, String> taken;
+  final Set<String> aside;
+  final Map<String, Set<String>> awaited;
+  final Map<String, DateTime> unanswered;
+  final Map<String, DateTime> closed;
+  final Map<String, bool> groups;
+  final Set<String> cleared;
+  final Set<String> refused;
+  final Set<String> unasked;
   final typed = <String, String>{};
 }
 
@@ -168,6 +214,10 @@ class StartingChats extends Notifier<List<StartingChat>> {
   /// worked with only the answer late or lost.
   final _invites = <String, String>{};
 
+  /// Which of them led to a group, by the first count of the people there. Who
+  /// joins later, such as a bot, does not make it one.
+  final _groups = <String, bool>{};
+
   /// How often the homeserver could not join them.
   final _refusals = <String, int>{};
 
@@ -176,6 +226,9 @@ class StartingChats extends Notifier<List<StartingChat>> {
 
   /// The rooms there were before one was first asked for, by person.
   final _roomsBefore = <String, Set<String>>{};
+
+  /// The tries at making one that were not answered, by person.
+  final _unmade = <String, Set<Object>>{};
 
   /// Whom such a room was waited for in vain.
   final _waitedFor = <String>{};
@@ -190,9 +243,39 @@ class StartingChats extends Notifier<List<StartingChat>> {
   /// The chats an encrypted room was asked for, by person.
   final _sealed = <String, StartingChat>{};
 
-  /// The ones of them nobody could be asked about: not asked again without
-  /// being told to.
-  final _unanswered = <String>{};
+  /// What was taken for the room of one of those, by person: it stays that,
+  /// also when it no longer looks like it.
+  final _taken = <String, String>{};
+
+  /// The rooms held back the homeserver did not say anything about: not asked
+  /// again without being told to, or, without a chat to do that in, before this.
+  final _unanswered = <String, DateTime>{};
+
+  /// The rooms whose chat goes on in another. They are listed like any other
+  /// room, though held back while [_unsure], and not where to write to them.
+  final _aside = <String>{};
+
+  /// What looks like a room made for a chat that was closed, or that another is
+  /// taken for the room of, and whom for, until it is known whether it is.
+  Map<String, Set<String>> _awaited = const {};
+
+  /// The rooms this has encrypted, or is about to, whatever an older answer or
+  /// the sync says.
+  final _encrypted = <String>{};
+
+  /// Since when a room is only held back on a guess, or was last asked about.
+  final _guessed = <String, DateTime>{};
+
+  /// The rooms that were to be encrypted, which the homeserver would not have.
+  final _refused = <String>{};
+
+  /// Whose chat nobody asks for any more: closed, or never opened, it is only
+  /// listed to keep its room from being written in.
+  final _unasked = <String>{};
+
+  /// The rooms known not to be encrypted. Not asked about again: they are in
+  /// use.
+  final _cleared = <String>{};
 
   /// The rooms encryption was not asked for. The homeserver may have added it.
   final _plain = <String>{};
@@ -245,9 +328,30 @@ class StartingChats extends Notifier<List<StartingChat>> {
             filed: {..._filed},
             unsure: {..._unsure},
             sealed: {..._sealed},
+            taken: {..._taken},
+            aside: {..._aside},
+            awaited: _awaited,
+            // Asked too early, the answer would be wrong.
+            unanswered: {
+              for (final MapEntry(key: roomId, value: due)
+                  in _unanswered.entries)
+                if (_unsure[roomId]?.guessed ?? false) roomId: due,
+            },
+            closed: {..._closed},
+            groups: {..._groups},
+            cleared: {..._cleared},
+            refused: {..._refused},
+            unasked: {..._unasked},
           );
     if (last != null && left != null) _kept[last] = left;
-    final syncs = client.onSync.stream.listen((_) => _settle(client));
+    final syncs = client.onSync.stream.listen((sync) {
+      // The SDK adds its own, such as for a message being sent, which say
+      // nothing new. Its rooms may be gone then, as when somebody was just
+      // ignored, but none was left.
+      if (sync.nextBatch.isEmpty) return;
+      _forgetLeft(client);
+      _settle(client);
+    });
     ref.onDispose(syncs.cancel);
     // Signing out of the last account keeps the client for the next one. The
     // state also changes when only a token is renewed.
@@ -280,19 +384,37 @@ class StartingChats extends Notifier<List<StartingChat>> {
     _making.clear();
     _made.clear();
     _roomsBefore.clear();
+    _unmade.clear();
     _waitedFor.clear();
     _closed.clear();
     _unsure.clear();
     _unanswered.clear();
+    _guessed.clear();
+    _encrypted.clear();
+    _cleared.clear();
+    _refused.clear();
+    _groups.clear();
+    _unasked.clear();
+    _awaited = kept?.awaited ?? const {};
+    _aside.clear();
     _plain.clear();
     _sealed.clear();
+    _taken.clear();
     _invites.clear();
     // A room may have been made or joined without its answer getting here.
     _making.addAll(kept?.making ?? const {});
     _invites.addAll(kept?.invites ?? const {});
     _made.addAll(kept?.made ?? const {});
     _unsure.addAll(kept?.unsure ?? const {});
+    _unanswered.addAll(kept?.unanswered ?? const {});
     _sealed.addAll(kept?.sealed ?? const {});
+    _taken.addAll(kept?.taken ?? const {});
+    _aside.addAll(kept?.aside ?? const {});
+    _closed.addAll(kept?.closed ?? const {});
+    _groups.addAll(kept?.groups ?? const {});
+    _cleared.addAll(kept?.cleared ?? const {});
+    _refused.addAll(kept?.refused ?? const {});
+    _unasked.addAll(kept?.unasked ?? const {});
     _roomsBefore.addAll(kept?.roomsBefore ?? const {});
     _refusals.clear();
     _calls.clear();
@@ -320,6 +442,11 @@ class StartingChats extends Notifier<List<StartingChat>> {
   /// Answers its room id, or null when it did not work, which the chat itself
   /// then says. The chat is in the list as soon as this returns.
   Future<String?> start(String userId, {String? name, String? avatarMxc}) {
+    _unasked.remove(userId);
+    return _start(userId, name: name, avatarMxc: avatarMxc);
+  }
+
+  Future<String?> _start(String userId, {String? name, String? avatarMxc}) {
     if (_running[userId] case final running?) return running;
     // From an earlier chat with the same person.
     _became.remove(startingChatId(userId));
@@ -346,22 +473,39 @@ class StartingChats extends Notifier<List<StartingChat>> {
     try {
       final before =
           _there(client, chat) ??
-          await _invitedTo(client, userId) ??
+          await _invitedTo(session, userId) ??
           await _madeBefore(session, chat);
       if (_gone(session)) return null;
       final roomId = before ?? await _create(session, chat);
       if (_gone(session)) return null;
-      _put(chat._with(roomId: roomId));
+      // As it is by now: what looked like its room may no longer.
+      _put((_of(userId) ?? chat)._with(roomId: roomId));
       await Future.wait([
         _mark(
           session,
           userId,
           roomId,
         ).timeout(_kMarkPatience, onTimeout: () {}),
-        _arrive(client, userId, roomId),
+        _arrive(session, userId, roomId),
       ]);
       if (_gone(session)) return null;
+      _judge(client);
+      if (_isJoinedGroup(client, roomId)) {
+        // Not their chat after all.
+        if (!_isAsked(chat)) {
+          _running.remove(userId);
+          ref.read(splitViewProvider.notifier).replace(chat.id, null);
+          _remove(chat.id);
+          return null;
+        }
+        final next = chat._withoutRoom();
+        _put(next);
+        return _run(session, next);
+      }
       _running.remove(userId);
+      for (final MapEntry(key: other, value: people) in _awaited.entries) {
+        if (people.contains(userId)) _setAsideEarly(chat, other, roomId);
+      }
       _handOver(chat.id, roomId);
       return roomId;
     } catch (error) {
@@ -374,41 +518,127 @@ class StartingChats extends Notifier<List<StartingChat>> {
     }
   }
 
+  /// Goes on holding back [early], taken for the room of [chat] before that
+  /// goes on in [roomId]. Not when the homeserver has told that one to be the
+  /// room made, and there was no other try: then it was the wrong one.
+  void _setAsideEarly(StartingChat chat, String? early, String? roomId) {
+    final client = _session.client;
+    final userId = chat.userId;
+    if (early == null ||
+        early == roomId ||
+        roomId != null &&
+            _made[userId] == roomId &&
+            !_roomsBefore.containsKey(userId) ||
+        !_isIn(client, early) ||
+        _isEncryptedHere(client, early) ||
+        _cleared.contains(early)) {
+      return;
+    }
+    final lost = _lostRooms(client, userId).contains(early);
+    // Not known for sure in any case, so not to be encrypted.
+    _unsure[early] ??= StartingChat(
+      userId: userId,
+      name: chat.name,
+      avatarMxc: chat.avatarMxc,
+      guessed: !lost,
+    );
+    _aside.add(early);
+    if (lost) {
+      _markClosed(_session, userId, early);
+    } else {
+      // It may still be at making it, with the encryption yet to come.
+      _unanswered[early] ??= clock().add(_kAskPause);
+    }
+    ref.notifyListeners();
+  }
+
   bool _gone(_Session session) =>
       !ref.mounted ||
       !identical(session, _session) ||
       session.isOver ||
       !identical(session.client, ref.read(clientProvider));
 
+  /// Left, and perhaps joined again, much may have changed.
+  void _forgetLeft(Client client) {
+    _cleared.removeWhere((roomId) => !_isIn(client, roomId));
+    _aside.removeWhere((roomId) => !_isIn(client, roomId));
+    _groups.removeWhere((roomId, _) => !_isIn(client, roomId));
+  }
+
   /// Opens the chats that failed but are there after all: the room came later
   /// than expected, or was made from another device.
   void _settle(Client client) {
+    // As above, until the next sync.
+    if (client.rooms.isEmpty && heldBack.isNotEmpty) return;
     _filed.removeWhere((roomId, userId) => _isFiled(client, userId, roomId));
     // Another invite to the same room is a new one.
     _refusals.removeWhere(
       (roomId, _) =>
           client.getRoomById(roomId)?.membership != Membership.invite,
     );
-    _dropGroups(client);
-    // Joined after its chat was closed.
+    // Also when it leads to a group.
+    for (final MapEntry(key: roomId, value: userId) in _invites.entries) {
+      if (!_isIn(client, roomId)) continue;
+      if (!_isEncryptedHere(client, roomId) &&
+          !_cleared.contains(roomId) &&
+          !_unsure.containsKey(roomId)) {
+        // Its state may be yet to come: asked about below, or by its chat.
+        _unsure[roomId] = StartingChat(
+          userId: userId,
+          name: displaySafeName(userId),
+        );
+        ref.notifyListeners();
+      }
+    }
+    _judge(client);
+    _leaveGroups(client);
+    // Joined after its chat was closed, or went on elsewhere.
     for (final MapEntry(key: roomId, value: userId) in [..._invites.entries]) {
-      if (!_isIn(client, roomId) || _of(userId) != null) continue;
+      if (!_isIn(client, roomId)) continue;
+      // May still turn out to be a group, not to be filed under one of them.
+      if (!_isCounted(client, roomId)) continue;
+      // Unless it is still what that is about.
+      if (_of(userId) case final chat?
+          when chat.roomId == null || chat.roomId == roomId) {
+        continue;
+      }
       _invites.remove(roomId);
       _markClosed(_session, userId, roomId);
     }
     final unsure = _unsure.length;
     _unsure.removeWhere((roomId, _) => _isEncryptedHere(client, roomId));
-    _unanswered.removeWhere((roomId) => !_unsure.containsKey(roomId));
+    _unanswered.removeWhere((roomId, _) => !_unsure.containsKey(roomId));
     if (_unsure.length != unsure) ref.notifyListeners();
+    // Used, it is a chat like any other from then on.
+    _aside.removeWhere(
+      (roomId) => _usable(client, roomId) && _isUsed(client, roomId),
+    );
     // Back in the list for as long as nobody is to write in the room.
     for (final MapEntry(key: roomId, value: chat) in _unsure.entries) {
-      if (!_isIn(client, roomId) || _of(chat.userId) != null) continue;
-      // Their chat goes on in another room, and would come back at every sync.
-      if (_unanswered.contains(roomId) &&
-          _usable(client, client.getDirectChatFromUserId(chat.userId))) {
+      if (!_isIn(client, roomId)) continue;
+      // Not the chat with them, or perhaps not.
+      final other = chat.guessed || _isJoinedGroup(client, roomId);
+      final listed = _of(chat.userId);
+      if (listed != null &&
+          (listed.roomId == null && !other || listed.roomId == roomId)) {
         continue;
       }
+      // Their chat goes on in another room, which this one is not to replace.
+      final elsewhere = _elsewhere(client, chat.userId, roomId) != null;
+      if (elsewhere || listed != null || other) {
+        if (elsewhere && !other && _aside.add(roomId)) {
+          _markClosed(_session, chat.userId, roomId);
+        }
+        final due = _unanswered[roomId];
+        if (due == null || !clock().isBefore(due)) {
+          _unanswered[roomId] = clock().add(_kAskPause);
+          _askAside(_session, chat.userId, roomId).ignore();
+        }
+        continue;
+      }
+      _aside.remove(roomId);
       final error = chat.error ?? TimeoutException(null);
+      _unasked.add(chat.userId);
       state = [chat._with(roomId: roomId, error: error), ...state];
     }
     // The sync may bring a room before the homeserver has answered.
@@ -422,6 +652,25 @@ class StartingChats extends Notifier<List<StartingChat>> {
       }
     }
     final now = clock();
+    final awaited = <String, Set<String>>{};
+    // Nobody waiting for it, not on a guess if none was asked for encrypted.
+    Iterable<String> candidates(String userId) =>
+        _sealed.containsKey(userId) || !_unasked.contains(userId)
+        ? _mayBeLost(client, userId)
+        : _lostRooms(client, userId);
+    void hold(String userId) {
+      final chat = _of(userId);
+      for (final roomId in candidates(userId)) {
+        if (roomId == (chat?.roomId ?? chat?.early) ||
+            _isEncryptedHere(client, roomId) ||
+            _cleared.contains(roomId) ||
+            _unsure.containsKey(roomId)) {
+          continue;
+        }
+        (awaited[roomId] ??= {}).add(userId);
+      }
+    }
+
     // Made after its chat was closed, with the answer lost.
     for (final userId in [..._roomsBefore.keys]) {
       final chat = _of(userId);
@@ -431,7 +680,11 @@ class StartingChats extends Notifier<List<StartingChat>> {
         // Opened again, or written in since.
         _closed.remove(userId);
       }
-      if (chat != null && !_closed.containsKey(userId)) continue;
+      if (chat != null && !_closed.containsKey(userId)) {
+        // It is about one room, of which there may be more.
+        hold(userId);
+        continue;
+      }
       final since = _closed[userId] ??= now;
       if (now.difference(since) > _kLostPatience) {
         _roomsBefore.remove(userId);
@@ -442,20 +695,72 @@ class StartingChats extends Notifier<List<StartingChat>> {
         }
         continue;
       }
-      if (chat != null) continue;
-      if (_sealed[userId] case final asked?) {
-        final early = _earlyRoom(client, userId);
-        if (early != null && !_isEncryptedHere(client, early)) {
-          final error = asked.error ?? TimeoutException(null);
-          state = [asked._with(error: error)._withEarly(early), ...state];
+      if (chat != null) {
+        hold(userId);
+        continue;
+      }
+      // Also when it was not asked for encrypted: the homeserver may do that.
+      final lost = _lostRoom(client, userId);
+      final known =
+          lost != null &&
+          (_isEncryptedHere(client, lost) || _cleared.contains(lost));
+      final early = known
+          ? null
+          : candidates(userId)
+                .where((roomId) => !_isEncryptedHere(client, roomId))
+                // Listed for somebody else already.
+                .where((roomId) => state.every((chat) => chat.early != roomId))
+                .firstOrNull;
+      if (early != null) {
+        final asked =
+            _sealed[userId] ??
+            StartingChat(userId: userId, name: displaySafeName(userId));
+        // Their chat goes on in another room already: that is left alone.
+        // Not in one that may be lost as well.
+        final other = _elsewhere(client, userId, early);
+        if (other != null &&
+            (_isEncryptedHere(client, other) ||
+                _cleared.contains(other) ||
+                !candidates(userId).contains(other))) {
+          if (early != lost) {
+            hold(userId);
+            continue;
+          }
+          for (final roomId in candidates(userId).toList()) {
+            _setAsideEarly(asked, roomId, null);
+          }
+          _roomsBefore.remove(userId);
+          _sealed.remove(userId);
+          _closed.remove(userId);
           continue;
         }
+        final error = asked.error ?? TimeoutException(null);
+        _unasked.add(userId);
+        state = [asked._with(error: error)._withEarly(early), ...state];
+        hold(userId);
+        continue;
       }
-      if (_lostRoom(client, userId) case final roomId?) {
+      if (!known) {
+        hold(userId);
+      } else {
+        final asked = StartingChat(
+          userId: userId,
+          name: displaySafeName(userId),
+        );
+        for (final other in candidates(userId).toList()) {
+          _setAsideEarly(asked, other, lost);
+        }
         _roomsBefore.remove(userId);
         _closed.remove(userId);
-        _markClosed(_session, userId, roomId);
+        _markClosed(_session, userId, lost);
       }
+    }
+    if (awaited.length != _awaited.length ||
+        awaited.entries.any(
+          (entry) => !setEquals(entry.value, _awaited[entry.key]),
+        )) {
+      _awaited = awaited;
+      ref.notifyListeners();
     }
     for (final MapEntry(key: roomId, value: due) in [..._unfiled.entries]) {
       if (now.isBefore(due) || !_isIn(client, roomId)) continue;
@@ -468,37 +773,67 @@ class StartingChats extends Notifier<List<StartingChat>> {
       final there = _there(client, chat);
       if (there == null) continue;
       // Would only fail the same way, and hide that it did.
-      if (_unanswered.contains(there)) continue;
+      if (_unanswered.containsKey(there)) continue;
       _put(chat._with(roomId: there, error: chat.error));
-      unawaited(start(chat.userId));
+      unawaited(_start(chat.userId));
+    }
+    // Not those that a chat goes on in now, which asks itself.
+    _askGuessed(client);
+  }
+
+  /// Asks about the rooms that only look like one being made, once it would be
+  /// made to the end: somebody else's are not to be held back for longer.
+  void _askGuessed(Client client) {
+    final now = clock();
+    final guessed = {
+      for (final MapEntry(key: roomId, value: people) in _awaited.entries)
+        roomId: people.first,
+      for (final chat in state)
+        if (chat case StartingChat(failed: true, roomId: null, :final early?))
+          early: chat.userId,
+    }..removeWhere((roomId, _) => _cleared.contains(roomId));
+    _guessed.removeWhere((roomId, _) => !guessed.containsKey(roomId));
+    for (final MapEntry(key: roomId, value: userId) in guessed.entries) {
+      final since = _guessed[roomId] ??= now;
+      if (now.difference(since) < _kAskPause || _making.containsKey(userId)) {
+        continue;
+      }
+      _guessed[roomId] = now;
+      _isPlain(_session, userId, roomId, aside: true).ignore();
     }
   }
 
   /// The room for [chat] that we are in already, wherever it is from.
-  String? _there(Client client, StartingChat chat) => [
-    // Not asked about yet, which only going on with it does.
-    if (_unsure.containsKey(chat.roomId) && !_unanswered.contains(chat.roomId))
-      chat.roomId,
-    client.getDirectChatFromUserId(chat.userId),
-    chat.roomId,
-    for (final MapEntry(key: roomId, value: userId) in _invites.entries)
-      if (userId == chat.userId) roomId,
-    _lostRoom(client, chat.userId),
-  ].nonNulls.where((roomId) => _isIn(client, roomId)).firstOrNull;
+  String? _there(Client client, StartingChat chat) =>
+      [
+            // Not asked about yet, which only going on with it does.
+            if (_unsure.containsKey(chat.roomId) &&
+                !_unanswered.containsKey(chat.roomId))
+              chat.roomId,
+            directChatWith(chat.userId),
+            chat.roomId,
+            for (final MapEntry(key: roomId, value: userId) in _invites.entries)
+              if (userId == chat.userId) roomId,
+            _lostRoom(client, chat.userId),
+          ].nonNulls
+          .where((id) => _isIn(client, id) && !_isJoinedGroup(client, id))
+          .firstOrNull;
 
   /// The direct chat [userId] has asked for meanwhile, joined.
   ///
   /// The invite may be dead, but no answer tells that from a homeserver that is
   /// out of reach for now. So it is tried twice, and after that the chat goes
   /// on without the invite, which stays in the list for the person to decide.
-  Future<String?> _invitedTo(Client client, String userId) async {
-    final roomId = client.getDirectChatFromUserId(userId);
+  Future<String?> _invitedTo(_Session session, String userId) async {
+    final client = session.client;
+    final roomId = directChatWith(userId);
     if (roomId == null || _isIn(client, roomId)) return roomId;
     if ((_refusals[roomId] ?? 0) > 1) return null;
     _invites[roomId] = userId;
     try {
       await client.joinRoom(roomId).timeout(_kCreatePatience);
     } catch (error) {
+      if (_gone(session)) rethrow;
       // Not when we are known to be out of reach, or were only told to wait.
       // A timeout counts, though it may be ours: it is also all there is to
       // see of an invite from a server that is gone, and with that no chat
@@ -513,17 +848,63 @@ class StartingChats extends Notifier<List<StartingChat>> {
       rethrow;
     }
     await _until(client, () => _isIn(client, roomId), _kArrivalPatience);
-    _dropGroups(client);
-    return _invites.containsKey(roomId) ? roomId : null;
+    // What is known of the groups is another account's by now.
+    if (_gone(session)) return roomId;
+    _judge(client);
+    return _isJoinedGroup(client, roomId) ? null : roomId;
   }
 
   /// Some clients call the invite to a chat with several people a direct one,
   /// which only shows once it is joined. It is not the chat with one of them.
-  void _dropGroups(Client client) => _invites.removeWhere((roomId, _) {
+  void _judge(Client client) {
+    for (final roomId in _invites.keys) {
+      if (!_isCounted(client, roomId)) continue;
+      _groups.putIfAbsent(roomId, () => _isGroup(client, roomId));
+    }
+    _invites.removeWhere((roomId, _) => _isJoinedGroup(client, roomId));
+  }
+
+  /// Has the chats that failed with such a group as their room go on without.
+  void _leaveGroups(Client client) {
+    for (final chat in state.where((chat) => chat.failed).toList()) {
+      final roomId = chat.roomId;
+      if (roomId == null || !_isJoinedGroup(client, roomId)) continue;
+      if (_isAsked(chat)) {
+        _put(chat._withoutRoom());
+        unawaited(_start(chat.userId));
+      } else {
+        ref.read(splitViewProvider.notifier).replace(chat.id, null);
+        _remove(chat.id);
+      }
+    }
+  }
+
+  /// Whether somebody still wants [chat], or does again.
+  bool _isAsked(StartingChat chat) =>
+      !_unasked.contains(chat.userId) ||
+      ref.read(visibleRoomIdsProvider).contains(chat.id) ||
+      ref.read(messageDraftsProvider).containsKey(chat.id) ||
+      _waiting.containsKey(chat.id);
+
+  /// Whether an invite that was called a direct one led to a group. Not when it
+  /// is filed as a direct chat all the same: some have a bot of a bridge in it.
+  bool _isJoinedGroup(Client client, String roomId) =>
+      (_groups[roomId] ?? false) &&
+      _isIn(client, roomId) &&
+      !client.directChats.values.any((rooms) => rooms.contains(roomId));
+
+  /// Whether it is known if the room is a group.
+  static bool _isCounted(Client client, String roomId) {
+    final room = client.getRoomById(roomId);
+    return room?.membership == Membership.join &&
+        (room!.summary.mJoinedMemberCount != null || isGroupChat(room));
+  }
+
+  static bool _isGroup(Client client, String roomId) {
     final room = client.getRoomById(roomId);
     return room?.membership == Membership.join &&
         (_people(room!) > 2 || isGroupChat(room));
-  });
+  }
 
   /// The room an earlier try has made for [chat], unless it was left.
   Future<String?> _madeBefore(_Session session, StartingChat chat) async {
@@ -575,17 +956,20 @@ class StartingChats extends Notifier<List<StartingChat>> {
 
   /// The room the homeserver has made for [userId] although its answer was
   /// lost, once it has come down sync.
-  String? _lostRoom(Client client, String userId) {
+  String? _lostRoom(Client client, String userId) =>
+      _lostRooms(client, userId).firstOrNull;
+
+  /// There may be more of them when that has happened again.
+  Iterable<String> _lostRooms(Client client, String userId) sync* {
     final before = _roomsBefore[userId];
-    if (before == null) return null;
+    if (before == null) return;
     for (final room in client.rooms) {
       if (before.contains(room.id) || !_isIn(client, room.id)) continue;
       final heroes = room.summary.mHeroes ?? const [];
       if (_mayBeOurs(room) && _people(room) == 2 && heroes.contains(userId)) {
-        return room.id;
+        yield room.id;
       }
     }
-    return null;
   }
 
   /// The room [userId] has invited us to, once we are in it.
@@ -595,10 +979,21 @@ class StartingChats extends Notifier<List<StartingChat>> {
       ?.key;
 
   /// What looks like the room being made for [userId].
-  String? _earlyRoom(Client client, String userId) {
+  String? _earlyRoom(Client client, String userId) => _mayBeLost(client, userId)
+      .where(
+        (roomId) => state.every(
+          (chat) => chat.userId == userId || chat.early != roomId,
+        ),
+      )
+      .firstOrNull;
+
+  /// All that do, the likely ones first. One may look like that for several
+  /// people.
+  Iterable<String> _mayBeLost(Client client, String userId) sync* {
     final before = _roomsBefore[userId];
-    if (before == null) return null;
-    if (_lostRoom(client, userId) case final roomId?) return roomId;
+    if (before == null) return;
+    final lost = _lostRooms(client, userId).toList();
+    yield* lost;
     for (final room in client.rooms) {
       if (before.contains(room.id) || !_isIn(client, room.id)) continue;
       final other = room.directChatMatrixID ?? _filed[room.id];
@@ -606,16 +1001,14 @@ class StartingChats extends Notifier<List<StartingChat>> {
           (other == null || other == userId) &&
           !_became.containsValue(room.id) &&
           !_made.containsValue(room.id) &&
+          !_cleared.contains(room.id) &&
           state.every(
-            (chat) =>
-                chat.userId == userId ||
-                chat.roomId != room.id && chat.early != room.id,
+            (chat) => chat.userId == userId || chat.roomId != room.id,
           ) &&
           (_making.containsKey(userId) || !room.encrypted)) {
-        return room.id;
+        yield room.id;
       }
     }
-    return null;
   }
 
   /// Whether the room may be a lost one whose invite is still on its way.
@@ -623,10 +1016,6 @@ class StartingChats extends Notifier<List<StartingChat>> {
     final room = client.getRoomById(roomId);
     return room != null && _mayBeOurs(room) && _people(room) < 2;
   }
-
-  static bool _isOurs(Client client, String roomId) =>
-      client.getRoomById(roomId)?.getState(EventTypes.RoomCreate)?.senderId ==
-      client.userID;
 
   static bool _mayBeOurs(Room room) =>
       room.getState(EventTypes.RoomCreate)?.senderId == room.client.userID &&
@@ -641,11 +1030,58 @@ class StartingChats extends Notifier<List<StartingChat>> {
       (room.summary.mJoinedMemberCount ?? 0) +
       (room.summary.mInvitedMemberCount ?? 0);
 
+  /// The direct chat with [userId], which is not one that is [_isAside] as long
+  /// as there is another.
+  String? directChatWith(String userId) {
+    final client = ref.read(clientProvider);
+    final direct = client.getDirectChatFromUserId(userId);
+    if (direct == null || !_isAside(client, direct)) return direct;
+    return _elsewhere(client, userId, direct) ?? direct;
+  }
+
+  /// Whether the room is not where to write to them while there is another:
+  /// held back, or [_aside].
+  bool _isAside(Client client, String roomId) =>
+      _aside.contains(roomId) || !_usable(client, roomId);
+
+  /// Whether somebody has written or called in the room: the SDK keeps no other
+  /// event as the last one, but for a stand-in while it looks for that.
+  /// Calls as this app and others make them now are state instead.
+  static bool _isUsed(Client client, String roomId) {
+    final room = client.getRoomById(roomId);
+    return switch (room?.lastEvent?.type) {
+      null || EventTypes.refreshingLastEvent =>
+        room?.states[kCallMemberEventType]?.isNotEmpty ?? false,
+      _ => true,
+    };
+  }
+
+  /// The direct chat with [userId] other than [roomId] that can be written in
+  /// and was last, as the SDK chooses. One that is [_aside] only if there is no
+  /// other, and [roomId] cannot be written in.
+  String? _elsewhere(Client client, String userId, String roomId) {
+    DateTime last(String id) =>
+        client.getRoomById(id)?.lastEvent?.originServerTs ?? DateTime(0);
+    final others = <String>{
+      ...?client.directChats[userId],
+      // Not known to be one by the sync yet.
+      for (final MapEntry(key: id, value: other) in _filed.entries)
+        if (other == userId) id,
+    }.where((id) => id != roomId && _usable(client, id));
+    String? latest(Iterable<String> ids) => ids.fold(
+      null,
+      (best, id) => best == null || last(id).isAfter(last(best)) ? id : best,
+    );
+    return latest(others.where((id) => !_aside.contains(id))) ??
+        (_usable(client, roomId) ? null : latest(others));
+  }
+
   /// Whether we are in the room, and know whether it is encrypted.
-  bool _usable(Client client, String? roomId) =>
-      roomId != null &&
+  bool _usable(Client client, String roomId) =>
       _isIn(client, roomId) &&
-      (!_unsure.containsKey(roomId) || _isEncryptedHere(client, roomId));
+      (_isEncryptedHere(client, roomId) ||
+          !_unsure.containsKey(roomId) &&
+              (!_awaited.containsKey(roomId) || _cleared.contains(roomId)));
 
   static bool _isIn(Client client, String roomId) =>
       client.getRoomById(roomId)?.membership == Membership.join;
@@ -674,13 +1110,22 @@ class StartingChats extends Notifier<List<StartingChat>> {
       if (_made[userId] case final roomId?) return roomId;
       if (encrypt) unawaited(_learnKeys(client, userId));
       final first = !_roomsBefore.containsKey(userId);
-      if (first) _waitedFor.remove(userId);
+      if (first) {
+        _waitedFor.remove(userId);
+        _taken.remove(userId);
+      }
       if (encrypt) {
         _sealed[userId] = chat._withoutRoom();
       } else {
         _sealed.remove(userId);
       }
       _roomsBefore[userId] ??= {for (final room in client.rooms) room.id};
+      // From before the account was switched to, one is not known any more.
+      final unmade = first
+          ? _unmade[userId] = {}
+          : _unmade[userId] ??= {Object()};
+      final attempt = Object();
+      unmade.add(attempt);
       made = _making[userId] = client.createRoom(
         invite: [userId],
         isDirect: true,
@@ -695,10 +1140,16 @@ class StartingChats extends Notifier<List<StartingChat>> {
             ),
         ],
       );
-      // Once answered there is no room to look for, unless an earlier try lost
-      // its answer.
-      void answered() {
-        if (first && !_gone(session)) _roomsBefore.remove(userId);
+      // Once answered there is no room to look for, unless another try was not.
+      bool answered() {
+        unmade.remove(attempt);
+        if (unmade.isNotEmpty ||
+            _gone(session) ||
+            !identical(_unmade[userId], unmade)) {
+          return false;
+        }
+        _roomsBefore.remove(userId);
+        return true;
       }
 
       made
@@ -711,9 +1162,8 @@ class StartingChats extends Notifier<List<StartingChat>> {
               // With something wrong at the homeserver, it may be there.
               if (error is MatrixException &&
                   error.error != MatrixError.M_UNKNOWN) {
-                answered();
                 // A room made elsewhere is not to be encrypted.
-                if (first && !_gone(session)) _sealed.remove(userId);
+                if (answered()) _sealed.remove(userId);
               }
             },
           )
@@ -757,20 +1207,32 @@ class StartingChats extends Notifier<List<StartingChat>> {
     if (_gone(session)) {
       // For when the account it was made in is there again, or if it is.
       final left = _kept[session._me];
-      final (made, unsure) = identical(session, _session)
-          ? (_made, _unsure)
-          : (left?.made, left?.unsure);
+      final (made, unsure, cleared, refused) = identical(session, _session)
+          ? (_made, _unsure, _cleared, _refused)
+          : (left?.made, left?.unsure, left?.cleared, left?.refused);
       if (made != null) {
         made[userId] = roomId;
-        unsure?[roomId] = asked;
+        // As below: in use already, unless it was only guessed to be the one to
+        // encrypt.
+        final late = plain == null && !(refused?.contains(roomId) ?? false);
+        if (late) cleared?.remove(roomId);
+        if (late || !(cleared?.contains(roomId) ?? false)) {
+          unsure?[roomId] = asked._withSealed(plain == null);
+        }
         return;
       }
       if (_gone(_session) || _session._me != session._me) return;
       session = _session;
     }
     // Found by the sync before this answer, it is open and was asked about.
-    if (!wasStarting(roomId)) {
-      _unsure[roomId] = asked;
+    // Unless it was only guessed to be the one to encrypt.
+    final late =
+        plain == null &&
+        !_refused.contains(roomId) &&
+        !_isEncryptedHere(session.client, roomId);
+    if (late) _cleared.remove(roomId);
+    if (late || !wasStarting(roomId) && !_cleared.contains(roomId)) {
+      _unsure[roomId] = asked._withSealed(plain == null);
       if (plain != null) _plain.add(roomId);
     }
     ref.notifyListeners();
@@ -782,7 +1244,7 @@ class StartingChats extends Notifier<List<StartingChat>> {
     // Too late for the first try: go on from here.
     if (_of(userId) case final chat? when chat.failed) {
       _put(chat._with(roomId: roomId, error: chat.error));
-      unawaited(start(userId));
+      unawaited(_start(userId));
     } else if (_of(userId) == null) {
       _markClosed(session, userId, roomId);
       _settle(session.client);
@@ -835,42 +1297,107 @@ class StartingChats extends Notifier<List<StartingChat>> {
   }
 
   /// Waits for the room, and for what it takes to write in it.
-  Future<void> _arrive(Client client, String userId, String roomId) async {
-    final me = client.userID;
+  Future<void> _arrive(_Session session, String userId, String roomId) async {
+    final client = session.client;
     await _until(client, () => _isIn(client, roomId), _kArrivalPatience);
+    if (_gone(session)) return;
+    if (_sealed.containsKey(userId) &&
+        _lostRooms(client, userId).contains(roomId)) {
+      _taken[userId] = roomId;
+      // To be encrypted now, whatever was said when it was only a guess.
+      if (!_refused.contains(roomId)) _cleared.remove(roomId);
+    }
+    // Only this once: they may have a device by the next try.
+    final plain = _plain.remove(roomId);
     // The room is there before its state is. Written in now, a message would
     // go out in the clear.
     if (!_isEncryptedHere(client, roomId)) {
+      if (_cleared.contains(roomId)) {
+        _unsure.remove(roomId);
+        _unanswered.remove(roomId);
+        return;
+      }
       try {
-        // Also when it was not asked for: the homeserver may do it by itself.
-        if (!await _isEncrypted(client, roomId)) {
-          final wanted = _sealed.containsKey(userId) && _isOurs(client, roomId);
-          if (!wanted || !await _encrypt(client, roomId)) {
-            _unsure.remove(roomId);
-            _notePlain(
-              me,
-              roomId,
-              wanted ? PlainChatReason.homeserver : PlainChatReason.unknown,
-            );
-            ref.notifyListeners();
-            return;
-          }
-        }
+        if (await _isPlain(session, userId, roomId)) return;
         await _until(
           client,
           () => _isEncryptedHere(client, roomId),
           _kArrivalPatience,
         );
       } catch (_) {
+        if (_gone(session)) rethrow;
+        // Asked about by itself meanwhile, with an answer.
+        if (_cleared.contains(roomId)) return;
         // Nor tried again by itself, which would go on without a pause.
-        if (_of(userId) case final chat?) _unsure[roomId] = chat;
-        _unanswered.add(roomId);
+        if (_of(userId) case final chat?) {
+          _unsure[roomId] = chat._withSealed(_unsure[roomId]?.sealed ?? false);
+        }
+        _unanswered[roomId] = clock().add(_kAskPause);
         ref.notifyListeners();
         rethrow;
       }
     }
-    // Without a device there is nothing to learn, unless that was a while ago.
-    if (!_plain.remove(roomId)) await _learnKeys(client, userId);
+    // Without a device there is nothing to learn.
+    if (!plain) await _learnKeys(client, userId);
+  }
+
+  /// Asks about a room that is [_aside], which nobody waits for. The devices
+  /// first where this may encrypt it: it can be written in from then on.
+  Future<void> _askAside(_Session session, String userId, String roomId) async {
+    final learnt = _learnKeys(session.client, userId);
+    if (_unsure[roomId]?.sealed ?? false) await learnt;
+    if (!_gone(session)) await _isPlain(session, userId, roomId, aside: true);
+  }
+
+  /// Asks the homeserver whether the room is not encrypted, and will not be,
+  /// and lets go of it then. Also asked when encryption was not asked for: the
+  /// homeserver may do that by itself.
+  Future<bool> _isPlain(
+    _Session session,
+    String userId,
+    String roomId, {
+    bool aside = false,
+  }) async {
+    final client = session.client;
+    final me = session._me;
+    // Or the sync has said so while the question was out.
+    bool settled() =>
+        _gone(session) ||
+        _isEncryptedHere(client, roomId) ||
+        _encrypted.contains(roomId) ||
+        // Left to its chat, which is to have it encrypted.
+        aside &&
+            _taken.entries.any(
+              (taken) =>
+                  taken.value == roomId && _sealed.containsKey(taken.key),
+            );
+    if (await _isEncrypted(client, roomId) || settled()) return false;
+    // The answer has said so, or it is the best guess for the chat waiting.
+    final wanted =
+        (_unsure[roomId]?.sealed ?? false) ||
+        (!aside && _sealed.containsKey(userId) && _taken[userId] == roomId);
+    if (wanted) {
+      _encrypted.add(roomId);
+      var done = false;
+      try {
+        done = await _encrypt(client, roomId);
+      } finally {
+        if (!done && !_gone(session)) _encrypted.remove(roomId);
+      }
+      if (done) return false;
+    }
+    if (settled()) return false;
+    _unsure.remove(roomId);
+    _unanswered.remove(roomId);
+    _cleared.add(roomId);
+    if (wanted) _refused.add(roomId);
+    _notePlain(
+      me,
+      roomId,
+      wanted ? PlainChatReason.homeserver : PlainChatReason.unknown,
+    );
+    ref.notifyListeners();
+    return true;
   }
 
   /// Notes that the room is not encrypted, which its chat then says.
@@ -925,6 +1452,11 @@ class StartingChats extends Notifier<List<StartingChat>> {
   /// Never fails: the chat can be used without, and it is tried again.
   Future<void> _mark(_Session session, String userId, String roomId) async {
     final client = session.client;
+    // Not while it may turn out to be a group: done once that is known.
+    if (_isJoinedGroup(client, roomId) ||
+        _invites.containsKey(roomId) && !_isCounted(client, roomId)) {
+      return;
+    }
     _filed[roomId] = userId;
     await (_marking = _marking.then((_) async {
       if (_gone(session) || _isFiled(client, userId, roomId)) return;
@@ -1037,13 +1569,14 @@ class StartingChats extends Notifier<List<StartingChat>> {
 
   /// Takes back a chat that could not be made.
   void dismiss(StartingChat chat) {
+    _unasked.add(chat.userId);
     forgetCall(chat.userId);
     ref.read(messageDraftsProvider.notifier).clear(chat.id);
     ref.read(splitViewProvider.notifier).replace(chat.id, null);
     final client = ref.read(clientProvider);
     // Stays in the list: as an ordinary room, it could be written in.
     if (chat.roomId ?? chat.early case final roomId?
-        when (roomId == chat.early || _unsure.containsKey(roomId)) &&
+        when !_cleared.contains(roomId) &&
             _isIn(client, roomId) &&
             !_isEncryptedHere(client, roomId)) {
       // But not for good, when it is only taken for the room.
@@ -1057,6 +1590,23 @@ class StartingChats extends Notifier<List<StartingChat>> {
     }
   }
 
+  /// The rooms shown as a chat that is still being made: all [heldBack] but
+  /// those that no chat in the list is about, which nothing would stand for.
+  Map<String, StartingChat> get shownAsStarting {
+    final client = ref.read(clientProvider);
+    return {
+      for (final MapEntry(key: roomId, value: chat) in heldBack.entries)
+        if (_of(chat.userId) case final listed?
+            when (listed.roomId ??
+                    listed.early ??
+                    (chat.guessed || _isJoinedGroup(client, roomId)
+                        ? null
+                        : roomId)) ==
+                roomId)
+          roomId: chat,
+    };
+  }
+
   /// The rooms nobody is to write in: those of the chats still being made, and
   /// any other that is to be encrypted but not known to be.
   Map<String, StartingChat> get heldBack {
@@ -1064,7 +1614,15 @@ class StartingChats extends Notifier<List<StartingChat>> {
     return {
       for (final MapEntry(key: roomId, value: chat) in _unsure.entries)
         if (!_isEncryptedHere(client, roomId)) roomId: chat,
-      for (final chat in state) ?(chat.roomId ?? chat.early): chat,
+      for (final MapEntry(key: roomId, value: people) in _awaited.entries)
+        if (!_isEncryptedHere(client, roomId) && !_cleared.contains(roomId))
+          roomId: StartingChat(
+            userId: people.first,
+            name: displaySafeName(people.first),
+          ),
+      for (final chat in state)
+        if (chat.roomId != null || !_cleared.contains(chat.early))
+          ?(chat.roomId ?? chat.early): chat,
     };
   }
 
@@ -1075,7 +1633,12 @@ class StartingChats extends Notifier<List<StartingChat>> {
     if (_of(userId) != null) return null;
     final client = ref.read(clientProvider);
     return _filed.keys
-        .where((id) => _filed[id] == userId && _isIn(client, id))
+        .where(
+          (id) =>
+              _filed[id] == userId &&
+              _isIn(client, id) &&
+              (!_isAside(client, id) || _elsewhere(client, userId, id) == null),
+        )
         .firstOrNull;
   }
 
@@ -1177,9 +1740,14 @@ class StartingChats extends Notifier<List<StartingChat>> {
   StartingChat? _of(String userId) =>
       state.where((chat) => chat.userId == userId).firstOrNull;
 
-  void _put(StartingChat chat) => state = [
-    for (final other in state) other.userId == chat.userId ? chat : other,
-  ];
+  void _put(StartingChat chat) {
+    if ((_of(chat.userId), chat.roomId) case (final before?, final roomId?)) {
+      _setAsideEarly(before, before.early, roomId);
+    }
+    state = [
+      for (final other in state) other.userId == chat.userId ? chat : other,
+    ];
+  }
 
   void _remove(String id) => state = [
     for (final chat in state)
@@ -1194,17 +1762,18 @@ final startingChatsProvider =
 /// devices of the person may not be known, and it is listed as the chat.
 final startingRoomsProvider = Provider<Map<String, StartingChat>>((ref) {
   ref.watch(startingChatsProvider);
-  return ref.read(startingChatsProvider.notifier).heldBack;
+  return ref.read(startingChatsProvider.notifier).shownAsStarting;
 });
 
-/// The rooms nobody is to send or call in yet: those of [startingRoomsProvider]
-/// and of new group chats not known to be encrypted.
-final heldBackRoomsProvider = Provider<Set<String>>(
-  (ref) => {
-    ...ref.watch(startingRoomsProvider).keys,
+/// The rooms nobody is to send or call in yet: those of [startingRoomsProvider],
+/// and direct and group chats not known to be encrypted.
+final heldBackRoomsProvider = Provider<Set<String>>((ref) {
+  ref.watch(startingChatsProvider);
+  return {
+    ...ref.read(startingChatsProvider.notifier).heldBack.keys,
     ...ref.watch(startingGroupRoomsProvider),
-  },
-);
+  };
+});
 
 /// Whether nobody is to send or call in [roomId]: not yet, see
 /// [heldBackRoomsProvider], or because it could not be encrypted, see

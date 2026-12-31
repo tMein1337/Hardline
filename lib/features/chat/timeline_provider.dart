@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/injected_providers.dart';
+import '../people/starting_chats.dart';
 import 'chat_prefs.dart';
 import 'timeline_controller.dart';
 
@@ -19,10 +20,18 @@ import 'timeline_controller.dart';
 /// The async part happens in `start()`, which guards its own completion.
 final timelineControllerProvider = Provider.family<TimelineController, String>(
   (ref, roomId) {
+    // A reaction may still be picked when the room is closed already.
+    final container = ref.container;
+    final client = ref.watch(clientProvider);
+    final me = client.userID;
     final controller = TimelineController(
-      client: ref.watch(clientProvider),
+      client: client,
       roomId: roomId,
       display: ref.read(chatPrefsProvider).display,
+      isHeldBack: () => container.read(heldBackRoomsProvider).contains(roomId),
+      isOver: () =>
+          client.userID != me ||
+          !identical(container.read(clientProvider), client),
     );
     // Listened to, not watched: a new setting redraws this timeline rather
     // than throwing it away with its scroll position and loaded history.

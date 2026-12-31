@@ -50,10 +50,10 @@ Future<String?> messagePerson(
   starting.forgetCall(userId);
   final there = starting.isStarting(userId)
       ? null
-      : starting.justMade(userId) ?? client.getDirectChatFromUserId(userId);
+      : starting.justMade(userId) ?? starting.directChatWith(userId);
   // One they have asked for is joined first, as part of starting.
   if (there != null &&
-      !providers.read(startingRoomsProvider).containsKey(there) &&
+      !providers.read(heldBackRoomsProvider).contains(there) &&
       client.getRoomById(there)?.membership == Membership.join) {
     open(there);
     return there;

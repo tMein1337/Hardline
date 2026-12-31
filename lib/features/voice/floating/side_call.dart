@@ -197,6 +197,8 @@ class _SideChatViewState extends ConsumerState<SideChatView> {
         child: PlainChatNote(
           roomId: roomId,
           composer: MessageComposer(
+            // Not the one of another room, whose send may be under way.
+            key: ValueKey(roomId),
             roomId: roomId,
             roomName: name,
             jumpAnswers: _jumpAnswers,
