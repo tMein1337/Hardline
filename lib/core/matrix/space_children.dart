@@ -3,6 +3,8 @@
 
 import 'package:matrix/matrix.dart';
 
+import 'hardline_client.dart';
+
 /// The room ids a space lists as its children, in the space's own order.
 ///
 /// Two SDK sharp edges are handled here so callers never meet them:
@@ -30,7 +32,7 @@ List<String> childRoomIdsOf(Room room) {
 ///
 /// Used to compute the Home bucket: rooms belonging to no space at all.
 Set<String> allSpaceChildIds(Client client) => {
-  for (final room in client.rooms)
+  for (final room in roomsToShow(client))
     if (room.isSpace) ...childRoomIdsOf(room),
 };
 
@@ -47,7 +49,7 @@ Set<String> allSpaceChildIds(Client client) => {
 /// substitute `kHomeSpaceId`; naming it here would make this core file depend
 /// on the space feature that defines it.
 String? spaceIdOfRoom(Client client, String roomId) {
-  for (final room in client.rooms) {
+  for (final room in roomsToShow(client)) {
     if (!room.isSpace) continue;
     if (childRoomIdsOf(room).contains(roomId)) return room.id;
   }

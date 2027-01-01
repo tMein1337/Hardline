@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 // rediscover the clash.
 import 'package:matrix/matrix.dart' as mx;
 
+import '../../../core/matrix/hardline_client.dart';
 import '../../../theme/app_layout.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
@@ -223,7 +224,7 @@ class _CreateRoomDialogState extends ConsumerState<CreateRoomDialog> {
       final parentId = widget.parentSpaceId;
       Future<void> addToSpace(String roomId, mx.Client client) async {
         if (parentId != null && !_isSpace) {
-          final space = client.getRoomById(parentId);
+          final space = roomToShow(client, parentId);
           if (space != null && space.isSpace) await space.setSpaceChild(roomId);
         }
         _inSpace.add(roomId);

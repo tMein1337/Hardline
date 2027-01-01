@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/matrix/hardline_client.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../l10n/l10n.dart';
 import '../../../theme/theme_context.dart';
@@ -156,7 +157,7 @@ class _InvitePeopleDialogState extends ConsumerState<InvitePeopleDialog>
     ]) {
       try {
         // A room that is gone must not read as "invited".
-        if (client.getRoomById(widget.roomId) == null) {
+        if (roomToShow(client, widget.roomId) == null) {
           throw StateError(l10n.roomNoLongerHere);
         }
         if (byEmail(person)) {

@@ -9,22 +9,54 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/matrix/hardline_client.dart';
 import 'package:hardline/core/matrix/plain_sends.dart';
+import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/core/providers/matrix_tick_provider.dart';
+import 'package:hardline/core/storage/hardline_store.dart';
 import 'package:hardline/features/chat/message_item.dart';
 import 'package:hardline/features/chat/timeline_controller.dart';
+import 'package:hardline/features/chat/timeline_provider.dart';
+import 'package:hardline/features/rooms/room_list_provider.dart';
 import 'package:hardline/features/voice/matrix_rtc_membership.dart';
+import 'package:hardline/features/notifications/desktop_notifications.dart';
+import 'package:hardline/features/notifications/message_notifications.dart';
+import 'package:hardline/features/notifications/notification_content.dart';
+import 'package:hardline/features/chat/export/chat_export.dart';
+import 'package:hardline/features/chat/forwarding.dart';
+import 'package:hardline/features/rooms/room_admin.dart';
+import 'package:hardline/l10n/l10n.dart';
+import 'package:http/testing.dart';
+import 'package:http/http.dart' as http;
 import 'package:matrix/encryption/utils/pickle_key.dart';
 import 'package:matrix/encryption/utils/ssss_cache.dart';
 import 'package:matrix/matrix.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:vodozemac/vodozemac.dart' as vod;
 
 const _roomId = '!1234:fakeServer.notExisting';
 const _otherRoomId = '!5678:fakeServer.notExisting';
+const _firstSync = '/client/v3/sync?filter=1234&timeout=0';
+const _ignored =
+    '/client/v3/user/%40test%3AfakeServer.notExisting/account_data/m.ignored_user_list';
 const _alice = '@alice:example.com';
+
+class _Notifications implements NotificationSink {
+  final shown = <String>[];
+  final cancelled = <String>[];
+
+  @override
+  Future<void> show(NotificationContent content) async =>
+      shown.add(content.roomId);
+
+  @override
+  Future<void> cancelRoom(String roomId) async => cancelled.add(roomId);
+}
 
 void main() {
   final libraryPath = Platform.environment['HARDLINE_VODOZEMAC_LIB'];
@@ -39,13 +71,14 @@ void main() {
     client = HardlineClient(
       'hardline-test',
       httpClient: FakeMatrixApi(),
-      database: await MatrixSdkDatabase.init(
-        'hardline_client_test',
-        database: await databaseFactoryFfi.openDatabase(
+      database: await HardlineStore.init(
+        name: 'hardline_client_test',
+        connection: await databaseFactoryFfi.openDatabase(
           inMemoryDatabasePath,
           options: OpenDatabaseOptions(singleInstance: false),
         ),
-        sqfliteFactory: databaseFactoryFfi,
+        factory: databaseFactoryFfi,
+        maxFileSize: 1024 * 1024,
       ),
     );
     FakeMatrixApi.client = client;
@@ -60,6 +93,11 @@ void main() {
       newDeviceName: 'Hardline test',
       newDeviceID: 'GHTYAJCE',
     );
+    // Nobody is ignored yet.
+    FakeMatrixApi.currentApi!.api['GET']![_ignored] = (_) => {
+      'errcode': 'M_NOT_FOUND',
+      'error': 'Account data not found.',
+    };
     await client.abortSync();
     FakeMatrixApi.calledEndpoints.clear();
   });
@@ -84,56 +122,83 @@ void main() {
     return room;
   }
 
-  /// Ignores somebody, which empties the list of rooms. The next sync is held
-  /// back: it runs once the returned function is called, and tells of the room.
-  Future<Future<void> Function()> ignore({required bool encrypted}) async {
-    room(encrypted: encrypted);
-    await client.ignoreUser(_alice, leaveRooms: false);
-    await client.abortSync();
-    expect(client.rooms, isEmpty);
-    expect(client.prevBatch, isNull);
-    return () async {
-      final api = FakeMatrixApi.currentApi!.api['GET']!;
-      const path = '/client/v3/sync?filter=1234&timeout=0';
-      final before = api[path]!;
-      api[path] = (_) => {
-        'next_batch': 'again',
-        'rooms': {
-          'join': {
-            _roomId: {
-              'state': {
-                'events': [
-                  if (encrypted)
-                    {
-                      'type': EventTypes.Encryption,
-                      'content': {'algorithm': AlgorithmTypes.megolmV1AesSha2},
-                      'sender': _alice,
-                      'state_key': '',
-                      'event_id': r'$encryption',
-                      'origin_server_ts': 1,
-                    },
-                ],
-              },
+  /// Runs the next sync, which tells of the room.
+  Future<void> sync({
+    required bool encrypted,
+    List<Object?> timeline = const [],
+  }) async {
+    final api = FakeMatrixApi.currentApi!.api['GET']!;
+    final before = api[_firstSync]!;
+    api[_firstSync] = (_) => {
+      'next_batch': 'again',
+      'rooms': {
+        'join': {
+          _roomId: {
+            'state': {
+              'events': [
+                if (encrypted)
+                  {
+                    'type': EventTypes.Encryption,
+                    'content': {'algorithm': AlgorithmTypes.megolmV1AesSha2},
+                    'sender': _alice,
+                    'state_key': '',
+                    'event_id': r'$encryption',
+                    'origin_server_ts': 1,
+                  },
+              ],
             },
+            'timeline': {'events': timeline},
           },
         },
-      };
-      try {
-        await client.oneShotSync(timeout: Duration.zero);
-        await client.abortSync();
-      } finally {
-        api[path] = before;
-      }
-      expect(client.prevBatch, isNotNull);
-      expect(client.getRoomById(_roomId)?.encrypted, encrypted);
+      },
     };
+    try {
+      await client.oneShotSync(timeout: Duration.zero);
+      await client.abortSync();
+    } finally {
+      api[_firstSync] = before;
+    }
+    expect(client.prevBatch, isNotNull);
+    expect(client.getRoomById(_roomId)?.encrypted, encrypted);
   }
 
-  /// The room as a message on its way brings it back.
-  Future<Room> bareRoom() async {
+  /// Ignores somebody. The SDK loads everything anew then, with [sync].
+  Future<void> ignore() async {
+    await client.ignoreUser(_alice, leaveRooms: false);
+    await client.abortSync();
+    expect(client.prevBatch, isNull);
+  }
+
+  /// Starts the app again before a first sync was through.
+  Future<void> restart() async {
+    final database = client.database;
+    await client.dispose(closeDatabase: false);
+    await database.clearCache();
+    final api = FakeMatrixApi.currentApi!.api['GET']!;
+    final before = api[_firstSync]!;
+    api[_firstSync] = (_) => throw const SocketException('gone');
+    client = HardlineClient(
+      'hardline-test',
+      httpClient: FakeMatrixApi(),
+      database: database,
+    );
+    FakeMatrixApi.client = client;
+    FakeMatrixApi.currentApi!.api['GET']![_firstSync] = (_) =>
+        throw const SocketException('gone');
+    await client.init(waitForFirstSync: false);
+    await client.abortSync();
+    FakeMatrixApi.currentApi!.api['GET']![_firstSync] = before;
+    FakeMatrixApi.calledEndpoints.clear();
+    expect(client.prevBatch, isNull);
+    expect(client.rooms, isEmpty);
+  }
+
+  /// The room as a message on its way brings it in, with nothing known of it.
+  /// Or as the first sync does, with [place].
+  Future<Room> bareRoom({String place = ''}) async {
     await client.handleSync(
       SyncUpdate(
-        nextBatch: '',
+        nextBatch: place,
         rooms: RoomsUpdate(join: {_roomId: JoinedRoomUpdate()}),
       ),
     );
@@ -244,48 +309,626 @@ void main() {
     expect(client.encryptionEnabled, isFalse);
   });
 
-  test('waits with a message until the rooms are there again', () async {
-    final sync = await ignore(encrypted: false);
-    final sending = (await bareRoom()).sendTextEvent('hi', txid: 'open');
-    await Future<void>.delayed(const Duration(milliseconds: 1200));
-    expect(sent(), isEmpty);
-    await sync();
-    expect(await sending, isNotNull);
-    expect(sent().single, contains('/send/m.room.message/open'));
-  });
-
-  test('refuses it if the room turns out to be encrypted', () async {
-    final sync = await ignore(encrypted: true);
-    final sending = expectLater(
-      (await bareRoom()).sendTextEvent('secret'),
-      throwsA(isA<PlainSendRefused>()),
-    );
-    await sync();
-    await sending;
-    expect(sent(), isEmpty);
-  });
-
-  test('uploads no file while the rooms are missing', () async {
-    await ignore(encrypted: true);
-    final bare = await bareRoom();
-    final file = MatrixFile(bytes: utf8.encode('secret'), name: 'secret.txt');
+  test('brings a room back encrypted after ignoring somebody', () async {
+    room(encrypted: true);
+    await ignore();
+    expect(client.rooms, isEmpty);
+    // Nothing on its way, but the room is needed.
     await expectLater(
-      sendingFiles(bare, () => bare.sendFileEvent(file)),
-      throwsA(isA<PlainSendRefused>()),
+      client.sendMessage(_roomId, EventTypes.Message, 'txn', {}),
+      throwsA(isA<RoomNotKnownYet>()),
+    );
+    expect(client.getRoomById(_roomId)?.encrypted, isTrue);
+    // The same again, before the sync.
+    await ignore();
+    expect((await bareRoom()).encrypted, isTrue);
+    expect(sent(), isEmpty);
+    // Stored as well, for the next start.
+    final stored = await client.database.getSingleRoom(client, _roomId);
+    expect(stored?.encrypted, isTrue);
+  });
+
+  test('does not bring back a room that was left', () async {
+    final secret = room(encrypted: true);
+    await client.handleSync(
+      SyncUpdate(
+        nextBatch: 'left',
+        rooms: RoomsUpdate(leave: {_roomId: LeftRoomUpdate()}),
+      ),
+    );
+    expect(client.rooms, isNot(contains(secret)));
+    // Two messages were on their way.
+    for (final id in ['first', 'second']) {
+      await expectLater(
+        secret.sendTextEvent('secret', txid: id),
+        throwsA(isA<PlainSendRefused>()),
+      );
+      expect(client.rooms.where((room) => room.id == _roomId), isEmpty);
+    }
+    expect(sent(), isEmpty);
+  });
+
+  test('shows a message written while the room is missing', () async {
+    room(encrypted: false);
+    final chat = TimelineController(client: client, roomId: _roomId);
+    addTearDown(chat.dispose);
+    await ignore();
+    final sending = chat.send('hi');
+    await chat.send('/op $_alice 50');
+    await pumpEventQueue();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(client.getRoomById(_roomId)?.lastEvent?.body, 'hi');
+    expect(sent(), isEmpty);
+    expect(
+      FakeMatrixApi.calledEndpoints.keys.where((e) => e.contains('/state/')),
+      isEmpty,
+    );
+    await sync(encrypted: false);
+    await sending;
+    expect(sent(), hasLength(1));
+  });
+
+  test('still shows a message that was not sent after the sync', () async {
+    room(encrypted: false);
+    final chat = TimelineController(client: client, roomId: _roomId);
+    addTearDown(chat.dispose);
+    await chat.start();
+    // As if it could not be sent.
+    await client.handleSync(
+      SyncUpdate(
+        nextBatch: '',
+        rooms: RoomsUpdate(join: {_roomId: _failed(client)}),
+      ),
+    );
+    await pumpEventQueue();
+    expect(_bodies(chat), ['unsent']);
+    for (final (id, limited) in [('new', true), ('newer', false)]) {
+      await client.handleSync(
+        SyncUpdate(
+          nextBatch: id,
+          rooms: RoomsUpdate(
+            join: {
+              _roomId: JoinedRoomUpdate(
+                timeline: TimelineUpdate(
+                  limited: limited,
+                  events: [
+                    MatrixEvent(
+                      type: EventTypes.Message,
+                      content: {'msgtype': 'm.text', 'body': id},
+                      senderId: _alice,
+                      eventId: id,
+                      originServerTs: DateTime.now(),
+                    ),
+                  ],
+                ),
+              ),
+            },
+          ),
+        ),
+      );
+      await pumpEventQueue();
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(_bodies(chat), unorderedEquals(['unsent', 'new', 'newer']));
+  });
+
+  test('sends in the order things were written', () async {
+    final before = room(encrypted: false);
+    // On its way when somebody is ignored.
+    final first = Completer<void>();
+    before.sendingQueue.add(first);
+    await ignore();
+    await sync(encrypted: false);
+    final second = client
+        .getRoomById(_roomId)!
+        .sendTextEvent('two', txid: 'two');
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(sent(), isEmpty);
+    first.complete();
+    await second;
+    expect(sent(), hasLength(1));
+    expect(client.getRoomById(_roomId)!.sendingQueue, isEmpty);
+  });
+
+  test('changes no list while the rooms are missing', () async {
+    room(encrypted: true);
+    final container = ProviderContainer(
+      overrides: [clientProvider.overrideWithValue(client)],
+    );
+    addTearDown(container.dispose);
+    final names = <String?>[];
+    container.listen(
+      roomHeaderProvider(_otherRoomId).select((header) => header?.id),
+      (_, id) => names.add(id),
+    );
+    client.rooms.add(Room(id: _otherRoomId, client: client));
+    container.read(matrixTickProvider.notifier).bump();
+    await container.pump();
+    expect(names, [_otherRoomId]);
+    final before = [...client.rooms];
+    await ignore();
+    // Only this one is there again.
+    expect(await client.bringBack(_roomId), isTrue);
+    expect(client.rooms, hasLength(1));
+    expect(roomsToShow(client), before);
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    expect(names, [_otherRoomId]);
+    // Now the other one turns out to be left.
+    await sync(encrypted: true);
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    expect(names, [_otherRoomId, null]);
+  });
+
+  test('leaves notifications while the rooms are missing', () async {
+    room(encrypted: true);
+    SharedPreferences.setMockInitialValues({});
+    final sink = _Notifications();
+    final container = ProviderContainer(
+      overrides: [
+        clientProvider.overrideWithValue(client),
+        prefsProvider.overrideWithValue(await SharedPreferences.getInstance()),
+        notificationSinkProvider.overrideWithValue(sink),
+        appFocusedProvider.overrideWithValue(() => false),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.read(messageNotificationsProvider);
+    final other = Room(id: _otherRoomId, client: client, notificationCount: 1);
+    client.rooms.add(other);
+    client.onNotification.add(
+      Event(
+        content: {'msgtype': MessageTypes.Text, 'body': 'hi'},
+        type: EventTypes.Message,
+        eventId: r'$hi',
+        senderId: _alice,
+        originServerTs: DateTime(2026),
+        room: other,
+      ),
+    );
+    await pumpEventQueue();
+    expect(sink.shown, [_otherRoomId]);
+    await ignore();
+    expect(await client.bringBack(_roomId), isTrue);
+    await pumpEventQueue();
+    expect(sink.cancelled, isEmpty);
+  });
+
+  test('opens a chat again once the rooms are there', () async {
+    room(encrypted: true);
+    SharedPreferences.setMockInitialValues({});
+    final container = ProviderContainer(
+      overrides: [
+        clientProvider.overrideWithValue(client),
+        prefsProvider.overrideWithValue(await SharedPreferences.getInstance()),
+      ],
+    );
+    addTearDown(container.dispose);
+    final chats = <TimelineController>[];
+    container.listen(
+      timelineControllerProvider(_roomId),
+      (_, chat) => chats.add(chat),
+      fireImmediately: true,
+    );
+    await pumpEventQueue();
+    // As if it could not be sent.
+    await client.handleSync(
+      SyncUpdate(
+        nextBatch: '',
+        rooms: RoomsUpdate(join: {_roomId: _failed(client)}),
+      ),
+    );
+    final file = Uri.parse('cache://file/failed');
+    await client.database.storeFile(file, Uint8List.fromList([1, 2]), 0);
+    await ignore();
+    expect(await client.database.getFile(file), [1, 2]);
+    // And another time before the rooms are back.
+    await ignore();
+    expect(await client.bringBack(_roomId), isTrue);
+    expect(chats, hasLength(1));
+    // Another one can be opened meanwhile.
+    final opened = TimelineController(client: client, roomId: _roomId);
+    addTearDown(opened.dispose);
+    await opened.start();
+    expect(opened.status, TimelineStatus.ready);
+    await sync(encrypted: true);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    // The first one goes on with a room that is not the client's any more.
+    expect(chats, hasLength(2));
+    expect(_bodies(chats.last), ['unsent']);
+  });
+
+  test('shows an invite to a room that was brought back', () async {
+    room(encrypted: true);
+    await ignore();
+    expect(await client.bringBack(_roomId), isTrue);
+    await client.handleSync(
+      SyncUpdate(
+        nextBatch: 'first',
+        rooms: RoomsUpdate(invite: {_roomId: InvitedRoomUpdate()}),
+      ),
+    );
+    await pumpEventQueue();
+    expect(client.getRoomById(_roomId)?.membership, Membership.invite);
+    Future<Room?> stored() => client.database.getSingleRoom(client, _roomId);
+    final limit = DateTime.now().add(const Duration(seconds: 5));
+    while ((await stored())?.membership != Membership.invite &&
+        DateTime.now().isBefore(limit)) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    expect((await stored())?.membership, Membership.invite);
+  });
+
+  test('knows that a message failed while the rooms were dropped', () async {
+    final before = room(encrypted: false);
+    SyncUpdate own(EventStatus status) => SyncUpdate(
+      nextBatch: '',
+      rooms: RoomsUpdate(join: {_roomId: _own(client, status)}),
+    );
+    before.sendingQueueEventsByTxId.add('failed');
+    await client.handleSync(own(EventStatus.sending));
+    // It fails after it was read, while the store is emptied.
+    final ignoring = ignore();
+    while (client.rooms.isNotEmpty) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    await client.handleSync(own(EventStatus.error));
+    await ignoring;
+    await pumpEventQueue();
+    final stored = await client.database.getEventList(before);
+    expect(stored.single.status, EventStatus.error);
+  });
+
+  test('reads no history past what was stored', () async {
+    final before = room(encrypted: false)..prev_batch = 'before';
+    final chat = TimelineController(client: client, roomId: _roomId);
+    addTearDown(chat.dispose);
+    await chat.start();
+    expect(chat.canLoadMore, isTrue);
+    await ignore();
+    FakeMatrixApi.calledEndpoints.clear();
+    await chat.loadMore(resume: true);
+    await expectLater(
+      collectForExport(before, ExportRange.last100),
+      throwsA(isA<Exception>()),
     );
     expect(
-      FakeMatrixApi.calledEndpoints.keys.where((e) => e.contains('/upload')),
+      FakeMatrixApi.calledEndpoints.keys.where((e) => e.contains('/messages')),
       isEmpty,
     );
   });
 
+  test('takes no page of history from before the rooms were dropped', () async {
+    room(encrypted: false);
+    final gate = Completer<http.Response>();
+    final before = client.httpClient;
+    client.httpClient = MockClient((_) => gate.future);
+    final page = expectLater(
+      client.getRoomEvents(_roomId, Direction.b, from: 'before'),
+      throwsA(isA<RoomNotKnownYet>()),
+    );
+    client.httpClient = before;
+    await ignore();
+    gate.complete(http.Response('{"start": "before", "chunk": []}', 200));
+    await page;
+  });
+
+  test('leaves the rows until another chat takes over', () async {
+    room(encrypted: false);
+    final chat = TimelineController(client: client, roomId: _roomId);
+    addTearDown(chat.dispose);
+    await chat.start();
+    await client.handleSync(
+      SyncUpdate(
+        nextBatch: '',
+        rooms: RoomsUpdate(
+          join: {
+            _roomId: JoinedRoomUpdate(
+              timeline: TimelineUpdate(
+                events: [
+                  MatrixEvent(
+                    type: EventTypes.Message,
+                    content: {'msgtype': 'm.text', 'body': 'old'},
+                    senderId: _alice,
+                    eventId: r'$old',
+                    originServerTs: DateTime.now(),
+                  ),
+                ],
+              ),
+            ),
+          },
+        ),
+      ),
+    );
+    await client.handleSync(
+      SyncUpdate(
+        nextBatch: '',
+        rooms: RoomsUpdate(join: {_roomId: _failed(client)}),
+      ),
+    );
+    await pumpEventQueue();
+    expect(_bodies(chat), ['unsent', 'old']);
+    await ignore();
+    final taken = client.onLoadedAnew.first.then((_) => _bodies(chat));
+    await client.handleSync(
+      SyncUpdate(
+        nextBatch: 'first',
+        rooms: RoomsUpdate(
+          join: {
+            _roomId: JoinedRoomUpdate(timeline: TimelineUpdate(limited: true)),
+          },
+        ),
+      ),
+    );
+    expect(await taken, ['unsent', 'old']);
+    expect(client.isReplacingRooms, isFalse);
+  });
+
+  test('keeps what is sent just while the store is emptied', () async {
+    final before = room(encrypted: false);
+    final file = Uri.parse('cache://file/failed');
+    final ignoring = ignore();
+    // After everything was read.
+    while (client.rooms.isNotEmpty) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    await client.database.storeFile(file, Uint8List.fromList([1, 2]), 0);
+    await client.handleSync(
+      SyncUpdate(
+        nextBatch: '',
+        rooms: RoomsUpdate(join: {_roomId: _own(client, EventStatus.sending)}),
+      ),
+    );
+    await ignoring;
+    await pumpEventQueue();
+    final stored = await client.database.getEventList(before);
+    expect(stored.single.status, EventStatus.sending);
+    expect(await client.database.getFile(file), [1, 2]);
+  });
+
+  test('puts what was sent meanwhile after what was there before', () async {
+    room(encrypted: false);
+    await ignore();
+    MatrixEvent message(String id, {int? status}) => MatrixEvent(
+      type: EventTypes.Message,
+      content: {'msgtype': 'm.text', 'body': id},
+      senderId: client.userID!,
+      eventId: id,
+      originServerTs: DateTime.now(),
+      unsigned: {messageSendingStatusKey: ?status},
+    );
+    final sentNow = message(r'$new', status: EventStatus.sent.intValue);
+    await client.handleSync(
+      SyncUpdate(
+        nextBatch: '',
+        rooms: RoomsUpdate(
+          join: {
+            _roomId: JoinedRoomUpdate(
+              timeline: TimelineUpdate(events: [sentNow]),
+            ),
+          },
+        ),
+      ),
+    );
+    await sync(
+      encrypted: false,
+      timeline: [message(r'$old').toJson(), message(r'$new').toJson()],
+    );
+    final stored = await client.database.getEventList(
+      client.getRoomById(_roomId)!,
+    );
+    expect([for (final event in stored) event.eventId], [r'$new', r'$old']);
+  });
+
+  test('forwards into a room that is loaded anew', () async {
+    final target = room(encrypted: false);
+    final message = Event(
+      content: {'msgtype': 'm.text', 'body': 'forwarded'},
+      type: EventTypes.Message,
+      eventId: r'$forwarded',
+      senderId: _alice,
+      originServerTs: DateTime(2026),
+      room: target,
+    );
+    await ignore();
+    final forwarding = forwardMessage(target, message);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(sent(), isEmpty);
+    await sync(encrypted: false);
+    await forwarding;
+    expect(sent(), hasLength(1));
+  });
+
+  test('goes on when the store cannot be emptied', () async {
+    room(encrypted: false);
+    final store = client.database as HardlineStore;
+    // Only a new file: the SDK also takes out old ones after each sync.
+    await store.storeFile(
+      Uri.parse('mxc://example.org/file'),
+      Uint8List(1),
+      DateTime.now().millisecondsSinceEpoch,
+    );
+    await store.connection.execute(
+      'CREATE TRIGGER keep BEFORE DELETE ON hardline_files '
+      "BEGIN SELECT RAISE(ABORT, 'full'); END",
+    );
+    final loaded = client.onLoadedAnew.first;
+    await client.ignoreUser(_alice, leaveRooms: false);
+    await loaded.timeout(const Duration(seconds: 15));
+    await client.abortSync();
+    expect(client.isLoadingAnew, isFalse);
+  });
+
+  test('waits for a file uploaded since the rooms were dropped', () async {
+    final before = room(encrypted: false);
+    await ignore();
+    expect(await client.bringBack(_roomId), isTrue);
+    final file = Completer<void>();
+    before.sendingQueue.add(file);
+    final text = client.getRoomById(_roomId)!.sendTextEvent('hi', txid: 'text');
+    final queue = client.getRoomById(_roomId)!.sendingQueue;
+    while (queue.length < 2) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    expect(queue.first, same(file));
+    await sync(encrypted: false);
+    await pumpEventQueue();
+    expect(sent(), isEmpty);
+    before.sendingQueue.remove(file);
+    file.complete();
+    await text;
+    expect(sent(), hasLength(1));
+  });
+
+  test('knows what is on its way after ignoring two people', () async {
+    final first = room(encrypted: false);
+    await ignore();
+    expect(await client.bringBack(_roomId), isTrue);
+    final second = client.getRoomById(_roomId)!;
+    expect(second, isNot(same(first)));
+    second.sendingQueueEventsByTxId.add('waiting');
+    await ignore();
+    expect(await client.bringBack(_roomId), isTrue);
+    expect(client.getRoomById(_roomId)!.sendingQueueEventsByTxId, ['waiting']);
+  });
+
+  test('takes no room apart that it does not know', () async {
+    room(encrypted: true);
+    await ignore();
+    expect(await client.bringBack(_roomId), isTrue);
+    await expectLater(RoomAdmin(client).dismantle(_roomId), throwsStateError);
+    await expectLater(
+      RoomAdmin(client).leave(_otherRoomId),
+      throwsA(
+        isA<StateError>().having((e) => e.message, 'why', l10n.syncNotReady),
+      ),
+    );
+    expect(client.getRoomById(_roomId)?.membership, Membership.join);
+  });
+
+  test('keeps ignoring the first one when ignoring another', () async {
+    // Already on the server, but no sync has told of it.
+    FakeMatrixApi.currentApi!.api['GET']![_ignored] = (_) => {
+      'ignored_users': {'@bob:example.com': <String, Object?>{}},
+    };
+    await ignore();
+    expect(client.ignoredUsers, {_alice, '@bob:example.com'});
+  });
+
+  test('writes no roles before it knows them', () async {
+    room(encrypted: true);
+    await ignore();
+    await expectLater(
+      client.setRoomStateWithKey(_roomId, EventTypes.RoomPowerLevels, '', {
+        'users': {client.userID!: 0},
+      }),
+      throwsA(isA<RoomNotKnownYet>()),
+    );
+    expect(
+      FakeMatrixApi.calledEndpoints.keys.where((e) => e.contains('/state/')),
+      isEmpty,
+    );
+  });
+
+  test('does not bring back an invite as a joined room', () async {
+    room(encrypted: true).membership = Membership.invite;
+    await ignore();
+    expect(await client.bringBack(_roomId), isFalse);
+    expect(client.rooms, isEmpty);
+  });
+
+  test('does not bring back a room that turned out to be left', () async {
+    room(encrypted: true);
+    await ignore();
+    // The first sync is read, but the SDK has not taken note of it yet.
+    await client.handleSync(SyncUpdate(nextBatch: 'first'));
+    await pumpEventQueue();
+    expect(client.prevBatch, isNull);
+    expect(await client.bringBack(_roomId), isFalse);
+    expect(client.rooms, isEmpty);
+  });
+
+  for (final restarted in [false, true]) {
+    test('takes out a room that was left while it was missing'
+        '${restarted ? ', after a restart' : ''}', () async {
+      if (restarted) {
+        // Stored, but nothing says any more that it was brought back.
+        await restart();
+        await bareRoom(place: 'first');
+      } else {
+        room(encrypted: true);
+        await ignore();
+        await bareRoom();
+      }
+      await client.oneShotSync();
+      await client.abortSync();
+      expect(client.prevBatch, isNotNull);
+      expect(client.getRoomById(_roomId), isNull);
+      Future<Room?> stored() => client.database.getSingleRoom(client, _roomId);
+      final limit = DateTime.now().add(const Duration(seconds: 5));
+      while (await stored() != null && DateTime.now().isBefore(limit)) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(await stored(), isNull);
+    });
+  }
+
+  test('waits after ignoring somebody if it was not encrypted', () async {
+    // It may be by now.
+    room(encrypted: false);
+    await ignore();
+    final sending = (await bareRoom()).sendTextEvent('hi', txid: 'open');
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(sent(), isEmpty);
+    await sync(encrypted: false);
+    expect(await sending, isNotNull);
+    expect(sent().single, contains('/send/m.room.message/open'));
+  });
+
+  test('waits with a message until the first sync', () async {
+    await restart();
+    final sending = (await bareRoom(
+      place: 'first',
+    )).sendTextEvent('hi', txid: 'open');
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(sent(), isEmpty);
+    await sync(encrypted: false);
+    expect(await sending, isNotNull);
+    expect(sent().single, contains('/send/m.room.message/open'));
+  });
+
+  test('uploads no file before it is known whether to encrypt it', () async {
+    await restart();
+    final bare = await bareRoom(place: 'first');
+    final file = MatrixFile(bytes: utf8.encode('secret'), name: 'file.mp3');
+    final sending = expectLater(
+      sendingFiles(bare, () => bare.sendFileEvent(file)),
+      throwsA(isA<PlainSendRefused>()),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    await sync(encrypted: true);
+    await sending;
+    expect(
+      FakeMatrixApi.calledEndpoints.keys.where((e) => e.contains('/upload')),
+      isEmpty,
+    );
+    expect(sent(), isEmpty);
+  });
+
   test('does not wait for the rooms of another account', () async {
-    await ignore(encrypted: true);
-    Future<void> send() =>
-        client.sendMessage(_roomId, EventTypes.Message, 'txn', {});
-    await expectLater(send(), throwsA(isA<RoomNotKnownYet>()));
+    final before = room(encrypted: true);
     await client.clear();
-    await expectLater(send(), throwsA(isA<PlainSendRefused>()));
+    await expectLater(
+      client.sendMessage(_roomId, EventTypes.Message, 'txn', {}),
+      throwsA(isA<PlainSendRefused>()),
+    );
+    // Nor is what was on its way left for the next account to find.
+    await client.handleSync(
+      SyncUpdate(
+        nextBatch: '',
+        rooms: RoomsUpdate(join: {before.id: JoinedRoomUpdate()}),
+      ),
+    );
+    expect(client.rooms, isEmpty);
     expect(sent(), isEmpty);
   });
 
@@ -511,36 +1154,94 @@ void main() {
   );
 
   test(
-    'encrypts what was sent while the rooms were missing',
+    'encrypts what is sent before the rooms are known',
     skip: libraryPath == null,
     () async {
       // Loaded by an earlier test.
       expect(client.encryptionEnabled, isTrue);
       final before = room(encrypted: true);
-      final sync = await ignore(encrypted: true);
-      // The SDK leaves this one in the clear: it no longer finds the room.
+      await client.updateUserDeviceKeys(additionalUsers: {_alice});
+      // As the SDK does while it stores a sync, with another one running that
+      // cannot store what it found meanwhile.
+      await client.database.transaction(() async {
+        final other = Zone.root.run(
+          () => client.updateUserDeviceKeys(additionalUsers: {_alice}),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        await client
+            .updateUserDeviceKeys(additionalUsers: {_alice})
+            .timeout(const Duration(seconds: 5));
+        unawaited(other);
+      });
+      // The first lookup of the devices fails.
+      final posts = FakeMatrixApi.currentApi!.api['POST']!;
+      final query = posts['/client/v3/keys/query']!;
+      posts['/client/v3/keys/query'] = (_) =>
+          throw const SocketException('gone');
+      // The SDK still tries the sync that was started, after a while.
+      final gets = FakeMatrixApi.currentApi!.api['GET']!;
+      const later = '/client/v3/sync?filter=1234';
+      gets[later] = (_) => throw const SocketException('gone');
+      await ignore();
+      // The SDK leaves this in the clear at first: the room is missing.
       final old = before.sendEvent(
         {'msgtype': 'm.text', 'body': 'secret'},
         txid: 'old',
         displayPendingEvent: false,
       );
-      await pumpEventQueue();
-      expect(client.rooms, isEmpty);
-      final bare = await bareRoom();
-      expect(bare.encrypted, isFalse);
-      final sending = bare.sendTextEvent('secret', txid: 'bare');
-      await Future<void>.delayed(const Duration(milliseconds: 1200));
+      await Future<void>.delayed(const Duration(seconds: 2));
       expect(sent(), isEmpty);
-      await sync();
+      // Not waited for without an end: the message can fail, as offline.
+      await expectLater(
+        client.firstSyncReceived,
+        throwsA(isA<RoomNotKnownYet>()),
+      );
+      posts['/client/v3/keys/query'] = query;
       expect(await old, isNotNull);
+      // For the devices everybody has now.
+      expect(client.userDeviceKeys[_alice]?.outdated, isFalse);
+      // Nor is anybody forgotten who is in another room.
+      expect(client.userDeviceKeys[_alice]?.deviceKeys, isNotEmpty);
+      await client.updateUserDeviceKeys();
+      expect(client.userDeviceKeys[_alice]?.deviceKeys, isNotEmpty);
+      // No sync was needed.
+      expect(client.prevBatch, isNull);
+      expect(sent().single, contains('/send/m.room.encrypted/old'));
+      gets.remove(later);
+
+      await restart();
+      final sending = (await bareRoom(
+        place: 'first',
+      )).sendTextEvent('secret', txid: 'bare');
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(sent(), isEmpty);
+      await sync(encrypted: true);
       expect(await sending, isNotNull);
-      expect(sent(), hasLength(2));
-      for (final endpoint in sent()) {
-        expect(endpoint, contains('/send/m.room.encrypted/'));
-      }
+      expect(sent().single, contains('/send/m.room.encrypted/bare'));
     },
   );
 }
+
+/// A message that could not be sent.
+JoinedRoomUpdate _failed(Client client) => _own(client, EventStatus.error);
+
+JoinedRoomUpdate _own(Client client, EventStatus status) => JoinedRoomUpdate(
+  timeline: TimelineUpdate(
+    events: [
+      MatrixEvent(
+        type: EventTypes.Message,
+        content: {'msgtype': 'm.text', 'body': 'unsent'},
+        senderId: client.userID!,
+        eventId: 'failed',
+        originServerTs: DateTime.now(),
+        unsigned: {
+          messageSendingStatusKey: status.intValue,
+          'transaction_id': 'failed',
+        },
+      ),
+    ],
+  ),
+);
 
 List<String> _bodies(TimelineController chat) => [
   for (final item in chat.items.whereType<MessageItem>()) item.event.body,

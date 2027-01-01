@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../core/matrix/plain_sends.dart';
+import '../../core/matrix/hardline_client.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/providers/matrix_tick_provider.dart';
 import '../../core/util/time_format.dart';
@@ -110,7 +112,7 @@ String formatMuteEnd(DateTime until, DateTime now) {
 /// ended on another device shows up here too.
 final timedMuteProvider = Provider.family<TimedMute?, String>((ref, roomId) {
   ref.watch(matrixTickProvider);
-  final room = ref.watch(clientProvider).getRoomById(roomId);
+  final room = roomToShow(ref.watch(clientProvider), roomId);
   return room == null ? null : TimedMute.of(room);
 });
 
@@ -129,9 +131,10 @@ class TimedMutes {
       muteUntil(roomId, duration.endFrom(_now()));
 
   Future<void> muteUntil(String roomId, DateTime until) async {
-    final room = _client.getRoomById(roomId);
+    final room = roomToShow(_client, roomId);
     final userId = _client.userID;
     if (room == null || userId == null) throw StateError(l10n.roomNoLongerHere);
+    if (!knowsRooms(_client)) throw StateError(l10n.syncNotReady);
     final restore =
         TimedMute.of(room)?.restore ?? RoomNotifyLevel.of(room.pushRuleState);
     // The record first: should the rule change fail, an "Off" that was never
@@ -152,9 +155,10 @@ class TimedMutes {
   /// The old level comes back only if the room is still off: a level chosen
   /// in the meantime, here or in another client, is the newer wish.
   Future<void> unmute(String roomId) async {
-    final room = _client.getRoomById(roomId);
+    final room = roomToShow(_client, roomId);
     final userId = _client.userID;
     if (room == null || userId == null) return;
+    if (!knowsRooms(_client)) throw StateError(l10n.syncNotReady);
     final mute = TimedMute.of(room);
     if (mute == null) return;
     if (RoomNotifyLevel.of(room.pushRuleState) == RoomNotifyLevel.off) {
@@ -168,7 +172,7 @@ class TimedMutes {
   /// Drops the record without touching the level: somebody picked a level
   /// by hand, which ends the mute on its own terms.
   Future<void> forget(String roomId) async {
-    final room = _client.getRoomById(roomId);
+    final room = roomToShow(_client, roomId);
     final userId = _client.userID;
     if (room == null || userId == null) return;
     if (room.roomAccountData[kTimedMuteType]?.content.isEmpty ?? true) return;

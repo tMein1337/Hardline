@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 
 import '../../core/matrix/group_chats.dart';
+import '../../core/matrix/plain_sends.dart';
 import '../../core/matrix/room_buckets.dart';
 import '../../core/util/display_name.dart';
 import '../rooms/room_list_item.dart';
@@ -379,7 +380,7 @@ Future<List<MessageResult>> searchServer(
   if (words.isEmpty) return const [];
   final rooms = [
     for (final id in roomIds)
-      if (client.getRoomById(id) case final room? when !room.encrypted) id,
+      if (client.getRoomById(id) case final room? when !room.mayBeEncrypted) id,
   ];
   if (rooms.isEmpty) return const [];
   final response = await client.search(

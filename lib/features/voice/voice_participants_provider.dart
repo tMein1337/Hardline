@@ -3,6 +3,7 @@
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/matrix/hardline_client.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/providers/matrix_tick_provider.dart';
 import '../../core/util/snapshot_list.dart';
@@ -23,7 +24,7 @@ final voiceParticipantsProvider =
       ref.watch(voiceExpiryTickProvider);
 
       final client = ref.watch(clientProvider);
-      final room = client.getRoomById(roomId);
+      final room = roomToShow(client, roomId);
       if (room == null) return const ListSnapshot.empty();
 
       // One row per person: someone connected from phone and desktop is still

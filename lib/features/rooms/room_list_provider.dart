@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
 import '../../core/matrix/group_chats.dart';
+import '../../core/matrix/hardline_client.dart';
 import '../../core/matrix/hero_loader.dart';
 import '../../core/matrix/room_buckets.dart';
 import '../../core/providers/injected_providers.dart';
@@ -55,7 +56,7 @@ const kDirectRoomsId = '@direct';
 /// so the chat header does not rebuild when some other room's unread changes.
 final roomHeaderProvider = Provider.family<RoomHeader?, String>((ref, roomId) {
   ref.watch(matrixTickProvider);
-  final room = ref.watch(clientProvider).getRoomById(roomId);
+  final room = roomToShow(ref.watch(clientProvider), roomId);
   return room == null ? null : RoomHeader.from(room);
 });
 

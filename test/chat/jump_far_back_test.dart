@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hardline/core/providers/injected_providers.dart';
+import 'package:hardline/core/providers/matrix_tick_provider.dart';
 import 'package:hardline/features/activity/activity_navigation.dart';
 import 'package:hardline/features/chat/chat_prefs.dart';
 import 'package:hardline/features/chat/composer_target.dart';
@@ -67,6 +68,9 @@ class _Server {
   /// What `/relations` answers with for any poll.
   final List<Map<String, Object?>> votes = [];
 
+  /// The message `/context` no longer gives out, or -1 for all.
+  int? gone;
+
   /// Holds back the answer to `/context` until it completes.
   Completer<void>? contextGate;
 
@@ -102,7 +106,7 @@ class _Server {
       requests.add('context');
       await contextGate?.future;
       final n = int.tryParse(path.split(r'/context/$').last);
-      if (n == null || n >= count) {
+      if (n == null || n >= count || gone == -1 || gone == n) {
         return http.Response(
           jsonEncode({'errcode': 'M_NOT_FOUND', 'error': 'no'}),
           404,
@@ -1297,6 +1301,103 @@ void main() {
     await jump(tester, 2000);
     expect(controller.window, same(window));
     expectOnScreen(tester, 700);
+  });
+
+  for (final n in [4900, 700]) {
+    testWidgets('goes on at message $n once the rooms were loaded anew', (
+      tester,
+    ) async {
+      final before = await pump(tester);
+      await jump(tester, n);
+      await tester.pump(const Duration(seconds: 3));
+      client.rooms.single.notificationCount = 5;
+      client.calls.clear();
+
+      container.read(roomsLoadedAnewProvider.notifier).state++;
+      await settle(tester);
+      await tester.pump(const Duration(seconds: 1));
+
+      final controller = container.read(timelineControllerProvider(_roomId));
+      expect(controller, isNot(same(before)));
+      expectOnScreen(tester, n);
+      expect(find.byKey(const Key('jump_to_latest')), findsOneWidget);
+      expect(client.calls.where((c) => c.startsWith('read')), isEmpty);
+    });
+  }
+
+  testWidgets('goes on at the lower end of a stretch of history', (
+    tester,
+  ) async {
+    final before = await pump(tester);
+    await jump(tester, 700);
+    server.offline = true;
+    final position = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    for (var i = 0; i < 5; i++) {
+      position.jumpTo(position.minScrollExtent);
+      await settle(tester, 5);
+    }
+    expect(before.reachesNewest, isFalse);
+    server.offline = false;
+    container.read(roomsLoadedAnewProvider.notifier).state++;
+    await settle(tester);
+
+    final after = container.read(timelineControllerProvider(_roomId));
+    expect(after.reachesNewest, isFalse);
+  });
+
+  testWidgets('does not go on at a message of somebody ignored', (
+    tester,
+  ) async {
+    server.special[700] = {'sender': '@eve:example.org'};
+    await pump(tester);
+    await jump(tester, 700);
+    server.gone = 700;
+    client.accountData['m.ignored_user_list'] = BasicEvent(
+      type: 'm.ignored_user_list',
+      content: {
+        'ignored_users': {'@eve:example.org': <String, Object?>{}},
+      },
+    );
+    container.read(roomsLoadedAnewProvider.notifier).state++;
+    await settle(tester);
+
+    final near = find.byKey(const ValueKey(r'$701')).evaluate().isNotEmpty;
+    expect(near || message(699).evaluate().isNotEmpty, isTrue);
+  });
+
+  testWidgets('reads nothing when the place to go on at is gone', (
+    tester,
+  ) async {
+    await pump(tester);
+    await jump(tester, 700);
+    client.rooms.single.notificationCount = 5;
+    client.calls.clear();
+    // All of it was written by the one ignored.
+    server.gone = -1;
+    client.accountData['m.ignored_user_list'] = BasicEvent(
+      type: 'm.ignored_user_list',
+      content: {
+        'ignored_users': {'@bob:example.org': <String, Object?>{}},
+      },
+    );
+    container.read(roomsLoadedAnewProvider.notifier).state++;
+    await settle(tester);
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(client.calls.where((c) => c.startsWith('read')), isEmpty);
+
+    // Nor when another one is ignored after that.
+    container.read(roomsLoadedAnewProvider.notifier).state++;
+    await settle(tester);
+    await tester.pump(const Duration(seconds: 1));
+    expect(client.calls.where((c) => c.startsWith('read')), isEmpty);
+
+    // Whoever clicks there looks at them.
+    await tester.tapAt(const Offset(5, 300));
+    await tester.pump(const Duration(seconds: 1));
+    expect(client.calls.where((c) => c.startsWith('read')), hasLength(1));
   });
 
   testWidgets('passing the newest messages does not mark them read', (

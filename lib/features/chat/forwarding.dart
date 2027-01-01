@@ -7,6 +7,7 @@
 // without a homeserver — the same split as `message_content.dart`.
 
 import 'package:matrix/matrix.dart';
+import '../../core/matrix/hardline_client.dart';
 import '../../l10n/l10n.dart';
 
 /// Event types a message can be forwarded as.
@@ -114,7 +115,7 @@ Map<String, Object?> _deepCopy(Map map) => {
 /// far up the history is brought back to the bottom, and leaving it out would
 /// make a room that is missing from the list look like a bug.
 List<Room> forwardTargets(Client client, Event shown) => [
-  for (final room in client.rooms)
+  for (final room in roomsToShow(client))
     if (!room.isSpace &&
         room.membership == Membership.join &&
         room.canSendEvent(shown.type))
@@ -131,7 +132,12 @@ Future<void> forwardMessage(Room target, Event shown) async {
   if (content == null) {
     throw ArgumentError(l10n.messageCannotForwarded);
   }
-  final eventId = await target.sendEvent(content, type: shown.type);
+  // Another one if the rooms were loaded anew since.
+  final client = target.client;
+  if (client is HardlineClient) await client.bringBack(target.id);
+  final room = client.getRoomById(target.id);
+  if (room == null) throw StateError(l10n.syncNotReady);
+  final eventId = await room.sendEvent(content, type: shown.type);
   if (eventId == null) {
     throw StateError(l10n.serverDidNotAccept);
   }

@@ -127,7 +127,7 @@ void main() {
   });
 
   test('sends no voice message to a room not known yet', () async {
-    // As right after ignoring somebody.
+    // As before the first sync.
     final client = FakeMatrixClient()..prevBatch = null;
     final bare = _Room(id: roomId, client: client, onSend: () {});
     client.rooms.add(bare);

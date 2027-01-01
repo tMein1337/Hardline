@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../core/matrix/hardline_client.dart';
 import '../../core/matrix/group_chats.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/providers/matrix_tick_provider.dart';
@@ -111,7 +112,7 @@ class StartingGroupsNotifier extends Notifier<StartingGroups> {
     final group = (
       isGroup: isGroup,
       account: client.userID,
-      before: {for (final room in client.rooms) room.id},
+      before: {for (final room in roomsToShow(client)) room.id},
       request: [
         for (var i = 0; i < 8; i++)
           _random.nextInt(0x10000).toRadixString(16).padLeft(4, '0'),

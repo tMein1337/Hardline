@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../core/matrix/plain_sends.dart';
+import '../../core/matrix/hardline_client.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/providers/matrix_tick_provider.dart';
 import '../../l10n/l10n.dart';
@@ -111,7 +113,7 @@ final roomNotifyLevelProvider = Provider.family<RoomNotifyLevel, String>((
   ref.watch(matrixTickProvider);
   final pending = ref.watch(_pendingLevelsProvider)[roomId];
   if (pending != null) return pending;
-  final room = ref.watch(clientProvider).getRoomById(roomId);
+  final room = roomToShow(ref.watch(clientProvider), roomId);
   if (room == null) return RoomNotifyLevel.all;
   return RoomNotifyLevel.of(room.pushRuleState);
 });
@@ -169,8 +171,10 @@ class NotificationRules {
     RoomNotifyLevel level, {
     bool keepTimedMute = false,
   }) async {
-    final room = _client.getRoomById(roomId);
+    final room = roomToShow(_client, roomId);
     if (room == null) throw StateError(l10n.roomNoLongerHere);
+    // The rules it is compared with are from before.
+    if (!knowsRooms(_client)) throw StateError(l10n.syncNotReady);
     if (!keepTimedMute) await _ref.read(timedMutesProvider).forget(roomId);
     if (RoomNotifyLevel.of(room.pushRuleState) == level) return;
     final pending = _ref.read(_pendingLevelsProvider.notifier);

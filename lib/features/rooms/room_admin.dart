@@ -7,6 +7,7 @@ import 'package:matrix/matrix.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/matrix/group_chats.dart';
+import '../../core/matrix/plain_sends.dart';
 import '../../core/matrix/room_capabilities.dart' as capabilities;
 import '../../core/matrix/room_permissions.dart';
 import '../../core/matrix/space_children.dart';
@@ -122,7 +123,11 @@ class RoomAdmin {
 
   Room _require(String roomId) {
     final room = _client.getRoomById(roomId);
-    if (room == null) throw StateError(l10n.spaceNoLongerHere);
+    if (room == null) {
+      throw StateError(
+        knowsRooms(_client) ? l10n.spaceNoLongerHere : l10n.syncNotReady,
+      );
+    }
     return room;
   }
 
@@ -363,6 +368,8 @@ class RoomAdmin {
     String roomId, {
     void Function(DismantleStep step)? onStep,
   }) async {
+    // Members, address and spaces would be missing.
+    if (!knowsRooms(_client)) throw StateError(l10n.syncNotReady);
     final room = _require(roomId);
     final problems = <String>[];
 
@@ -496,11 +503,13 @@ final roomAdminProvider = Provider<RoomAdmin>(
 ///
 /// Not tried again on a failure: what there is gets shown then, and waiting
 /// for further attempts would leave the dialog empty meanwhile.
-final roomStateLoadProvider = FutureProvider.autoDispose.family<void, String>(
-  (ref, roomId) async =>
-      ref.watch(clientProvider).getRoomById(roomId)?.postLoad(),
-  retry: (_, _) => null,
-);
+final roomStateLoadProvider = FutureProvider.autoDispose.family<void, String>((
+  ref,
+  roomId,
+) async {
+  ref.watch(roomsLoadedAnewProvider);
+  await ref.watch(clientProvider).getRoomById(roomId)?.postLoad();
+}, retry: (_, _) => null);
 
 /// Whether a room is in the homeserver's public directory.
 ///

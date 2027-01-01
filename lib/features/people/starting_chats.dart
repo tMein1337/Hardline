@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../core/matrix/hardline_client.dart';
 import '../../core/matrix/group_chats.dart';
 import '../../core/providers/injected_providers.dart';
 import '../../core/util/display_name.dart';
@@ -1119,7 +1120,9 @@ class StartingChats extends Notifier<List<StartingChat>> {
       } else {
         _sealed.remove(userId);
       }
-      _roomsBefore[userId] ??= {for (final room in client.rooms) room.id};
+      _roomsBefore[userId] ??= {
+        for (final room in roomsToShow(client)) room.id,
+      };
       // From before the account was switched to, one is not known any more.
       final unmade = first
           ? _unmade[userId] = {}

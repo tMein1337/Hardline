@@ -8,6 +8,7 @@ import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
 
 import '../../features/voice/matrix_rtc_membership.dart';
+import '../storage/nested_transactions.dart';
 import 'plain_sends.dart';
 
 /// The SDK's client, for when the encryption library did not load.
@@ -245,7 +246,9 @@ class HardlineClient extends Client {
         _unread.add(event);
       }
     }),
+    onCancelSendEvent.stream.listen((id) => _sentMeanwhile?.add(id)),
     onSync.stream.listen((update) {
+      _checkBroughtBack(update);
       if (_starting != null) _changed.addAll(update.deviceLists?.changed ?? []);
     }),
   ];
@@ -436,6 +439,10 @@ class HardlineClient extends Client {
       onMigration: onMigration,
       onInitStateChanged: onInitStateChanged,
     );
+    // The app ended before a first sync was through, as [clearCache] asks for.
+    if (newToken != null || !isLogged() || knowsRooms(this)) return;
+    _drops++;
+    unawaited(_lookUpAnew());
   }
 
   /// Whether [init] has found a [_halfPublishedAccount]. Published after the
@@ -472,8 +479,81 @@ class HardlineClient extends Client {
   Future<void> updateUserDeviceKeys({Set<String>? additionalUsers}) async {
     if (encryption == null) return;
     if (_publishLater) await _finishPublishing();
-    await super.updateUserDeviceKeys(additionalUsers: additionalUsers);
+    // One after the other: the SDK empties the lists while it reads them, and
+    // would forget which devices were blocked.
+    final members = await _membersAnew();
+    final before = _lookup;
+    final done = Completer<void>();
+    _lookup = Future.wait([before, done.future]);
+    // Not while a sync is stored, when the SDK looks up as well: the one
+    // before may be waiting for that to end.
+    final store = database;
+    if (store is! JoinsNestedTransactions || !store.isInTransaction) {
+      await before;
+    }
+    try {
+      await _updateUserDeviceKeys(additionalUsers, members);
+    } finally {
+      done.complete();
+    }
   }
+
+  /// Done once every lookup so far is.
+  Future<void> _lookup = Future.value();
+
+  /// Everybody in the encrypted rooms, if they were loaded anew. The SDK
+  /// gathered them while there were no rooms, and does so only once. Loaded
+  /// first, as it may take long.
+  Future<Set<String>?> _membersAnew() async {
+    if (!knowsRooms(this) || _lookedUpAfter == _drops) return null;
+    final members = <String>{};
+    for (final room in _encryptedRooms) {
+      try {
+        final found = await room.requestParticipants([
+          Membership.join,
+          Membership.invite,
+        ], true);
+        members.addAll(found.map((member) => member.id));
+      } catch (error) {
+        debugPrint('Could not load the members of ${room.id}: $error');
+      }
+    }
+    return members;
+  }
+
+  Future<void> _updateUserDeviceKeys(
+    Set<String>? additionalUsers,
+    Set<String>? members,
+  ) async {
+    if (encryption == null || !isLogged()) return;
+    final (known, drops) = (knowsRooms(this), _drops);
+    final anew = known && _lookedUpAfter != drops;
+    // May have been looked up before the sync, which names no changes. Or
+    // before the app was started again.
+    if (anew || !known) userDeviceKeys[userID]?.outdated = true;
+    await runZoned(
+      () => super.updateUserDeviceKeys(
+        // The SDK forgets whoever is in none of the rooms, or in one whose
+        // members did not load, with which devices were verified or blocked.
+        additionalUsers: known && !anew
+            ? additionalUsers
+            : {...?additionalUsers, ...?members, ...userDeviceKeys.keys},
+      ),
+      zoneValues: {_readingRooms: true},
+    );
+    // The SDK does not say whether that worked. Our own list tells.
+    if (anew && members != null && userDeviceKeys[userID]?.outdated == false) {
+      _lookedUpAfter = drops;
+    }
+  }
+
+  static final _readingRooms = Object();
+
+  /// A copy where the SDK goes through them with a request for each. A sync
+  /// may add some meanwhile.
+  @override
+  List<Room> get rooms =>
+      Zone.current[_readingRooms] == true ? [...super.rooms] : super.rooms;
 
   /// Files go up before the message that names them.
   @override
@@ -482,12 +562,37 @@ class HardlineClient extends Client {
     String? filename,
     String? contentType,
   }) async {
-    if (uploadsInTheClear()) throw PlainSendRefused();
+    if (uploadsInTheClear()) {
+      throw _mayTryAgain ? const RoomNotKnownYet() : PlainSendRefused();
+    }
     return super.uploadContent(
       file,
       filename: filename,
       contentType: contentType,
     );
+  }
+
+  /// Written whole, from what is known of the room.
+  static const _writtenWhole = {
+    EventTypes.RoomPowerLevels,
+    EventTypes.RoomPinnedEvents,
+    // A room's emoji and stickers.
+    'im.ponies.room_emotes',
+  };
+
+  /// Not what would replace something not known yet: nobody would have a role
+  /// any more.
+  @override
+  Future<String> setRoomStateWithKey(
+    String roomId,
+    String eventType,
+    String stateKey,
+    Map<String, Object?> body,
+  ) async {
+    if (!knowsRooms(this) && _writtenWhole.contains(eventType)) {
+      throw const RoomNotKnownYet();
+    }
+    return super.setRoomStateWithKey(roomId, eventType, stateKey, body);
   }
 
   /// Every message goes through here, whoever sends it.
@@ -501,9 +606,8 @@ class HardlineClient extends Client {
     if (!_wouldBePlain(roomId, eventType, body)) {
       return super.sendMessage(roomId, eventType, txnId, body);
     }
-    if (_emptied && isLogged() && !knowsRooms(this)) {
-      throw const RoomNotKnownYet();
-    }
+    // The SDK leaves it in the clear if it no longer finds the room.
+    if (await bringBack(roomId) || _mayTryAgain) throw const RoomNotKnownYet();
     if (!mayGoInTheClear(roomId)) throw PlainSendRefused();
     return super.sendMessage(roomId, eventType, txnId, withoutQuote(body));
   }
@@ -525,24 +629,584 @@ class HardlineClient extends Client {
     return !(encryptionEnabled && onlyRelation);
   }
 
-  /// Whether [clearCache] ran in this session. A send from before may wait for
-  /// the rooms then. It may not wait for those of another account.
-  bool _emptied = false;
+  /// Whether a send that is refused may go through once the rooms are known.
+  /// Not after another session, which it may be from.
+  bool get _mayTryAgain => !knowsRooms(this) && isLogged() && !_signedOut;
 
-  /// Ignoring somebody does this as well.
+  bool _signedOut = false;
+
+  /// Whether [clear] is running.
+  bool _clearing = false;
+
+  /// How often [clearCache] ran, and how often it had when everybody's devices
+  /// were last looked up with the rooms there.
+  int _drops = 0;
+  int _lookedUpAfter = 0;
+
+  /// The rooms [clearCache] dropped, and how each was encrypted, if it was.
+  final _dropped = <String, Map<String, Object?>?>{};
+
+  /// The same rooms, for what is shown until they are back.
+  final _asTheyWere = <String, Room>{};
+
+  /// What is not sent yet, or could not be. It is nowhere but in the store,
+  /// which [clearCache] empties.
+  Future<List<Event>> _unsent() async {
+    final unsent = <Event>[];
+    _unsentFiles.clear();
+    _sentMeanwhile = {};
+    _failedMeanwhile.clear();
+    _startedMeanwhile.clear();
+    try {
+      for (final room in _asTheyWere.values.toList()) {
+        unsent.addAll(await database.getEventList(room, onlySending: true));
+      }
+      for (final event in unsent) {
+        await _readFiles(event.transactionId ?? event.eventId);
+      }
+    } catch (error) {
+      debugPrint('Could not read what is not sent: $error');
+    }
+    return unsent;
+  }
+
+  final _unsentFiles = <Uri, Uint8List>{};
+
+  /// The transaction ids of what was sent or taken back since [_unsent] looked.
+  Set<String>? _sentMeanwhile;
+
+  /// The same for what could not be sent.
+  final _failedMeanwhile = <String>{};
+
+  /// What was first sent since then, with its room.
+  final _startedMeanwhile = <String, (String, MatrixEvent)>{};
+
+  /// Done once the files of those are in [_unsentFiles].
+  Future<void> _readingFiles = Future.value();
+
+  /// Where the SDK keeps a file, to send it again.
+  static List<Uri> _filesOf(String txnId) => [
+    for (final kind in ['file', 'thumbnail'])
+      Uri(scheme: 'cache', host: kind, path: txnId),
+  ];
+
+  Future<void> _readFiles(String txnId) async {
+    for (final file in _filesOf(txnId)) {
+      try {
+        if (await database.getFile(file) case final bytes?) {
+          _unsentFiles[file] = bytes;
+        }
+      } catch (error) {
+        debugPrint('Could not read a file that is not sent: $error');
+      }
+    }
+  }
+
+  void _noteSent(SyncUpdate sync) {
+    final sent = _sentMeanwhile;
+    if (sent == null) return;
+    for (final MapEntry(key: roomId, value: room) in {
+      ...?sync.rooms?.join,
+    }.entries) {
+      for (final event in room.timeline?.events ?? const <MatrixEvent>[]) {
+        final status = event.unsigned?[messageSendingStatusKey];
+        final id = event.unsigned?['transaction_id'] ?? event.eventId;
+        if (status is! int || id is! String) continue;
+        final now = eventStatusFromInt(status);
+        if (now.isSent) sent.add(id);
+        now.isError ? _failedMeanwhile.add(id) : _failedMeanwhile.remove(id);
+        if (now.isSending && !_startedMeanwhile.containsKey(id)) {
+          final before = _readingFiles;
+          final files = _readFiles(id);
+          _readingFiles = before.then((_) => files);
+        }
+        if (now.isSending) {
+          // A copy: the SDK goes on with the same one.
+          final copy = MatrixEvent.fromJson(event.toJson())
+            ..unsigned = {...?event.unsigned};
+          _startedMeanwhile[id] = (roomId, copy);
+        }
+      }
+    }
+  }
+
+  Future<void> _storeUnsent(List<Event> unsent) async {
+    try {
+      // Before the first sync, which opens the chats again. The files may take
+      // longer.
+      await database.transaction(() async {
+        final events = {
+          // The newest comes first, and is to be stored last.
+          for (final event in unsent.reversed)
+            event.eventId: (
+              event.room.id,
+              MatrixEvent(
+                type: event.type,
+                content: event.content,
+                senderId: event.senderId,
+                eventId: event.eventId,
+                roomId: event.room.id,
+                originServerTs: event.originServerTs,
+                stateKey: event.stateKey,
+                unsigned: {
+                  ...?event.unsigned,
+                  messageSendingStatusKey: event.status.intValue,
+                },
+              ),
+            ),
+          ..._startedMeanwhile,
+        };
+        for (final MapEntry(key: id, value: (roomId, event))
+            in events.entries) {
+          if (_sentMeanwhile?.contains(id) ?? false) continue;
+          if (_failedMeanwhile.contains(id)) {
+            event.unsigned = {
+              ...?event.unsigned,
+              messageSendingStatusKey: EventStatus.error.intValue,
+            };
+          }
+          await database.storeEventUpdate(
+            roomId,
+            event,
+            EventUpdateType.timeline,
+            this,
+          );
+        }
+      });
+      await _readingFiles;
+      final now = DateTime.now().millisecondsSinceEpoch;
+      for (final MapEntry(key: file, value: bytes) in _unsentFiles.entries) {
+        if (_sentMeanwhile?.contains(file.pathSegments.last) ?? false) continue;
+        await database.storeFile(file, bytes, now);
+      }
+    } catch (error) {
+      debugPrint('Could not store what is not sent: $error');
+    } finally {
+      _unsentFiles.clear();
+      _failedMeanwhile.clear();
+      _startedMeanwhile.clear();
+      _sentMeanwhile = null;
+    }
+  }
+
+  /// Whether [clearCache] dropped the rooms and they are not back yet.
+  bool get isLoadingAnew => _dropped.isNotEmpty && !knowsRooms(this);
+
+  /// The same, until [onLoadedAnew]: what the first sync brought may not be
+  /// stored yet.
+  bool get isReplacingRooms => isLoadingAnew || _storingRooms;
+
+  bool _storingRooms = false;
+
+  /// Has the first sync replace what is stored of a room that was brought back,
+  /// which is no more than what was sent since. The SDK would put everything
+  /// else before it.
   @override
-  Future<void> clearCache() {
-    _emptied = true;
-    return super.clearCache();
+  Future<SyncUpdate> sync({
+    String? filter,
+    String? since,
+    bool? fullState,
+    PresenceType? setPresence,
+    int? timeout,
+    bool? useStateAfter,
+  }) async {
+    final update = await super.sync(
+      filter: filter,
+      since: since,
+      fullState: fullState,
+      setPresence: setPresence,
+      timeout: timeout,
+      useStateAfter: useStateAfter,
+    );
+    if (since != null) return update;
+    for (final MapEntry(key: id, value: room) in {
+      ...?update.rooms?.join,
+    }.entries) {
+      if (!_isMissing(id)) room.timeline?.limited = true;
+    }
+    return update;
+  }
+
+  /// Not a page asked for before the rooms were dropped. It would be stored
+  /// next to what the first sync brings, with a gap that nobody sees.
+  @override
+  Future<GetRoomEventsResponse> getRoomEvents(
+    String roomId,
+    Direction dir, {
+    String? from,
+    String? to,
+    int? limit,
+    String? filter,
+  }) async {
+    final drops = _drops;
+    final page = await super.getRoomEvents(
+      roomId,
+      dir,
+      from: from,
+      to: to,
+      limit: limit,
+      filter: filter,
+    );
+    if (drops != _drops) throw const RoomNotKnownYet();
+    return page;
+  }
+
+  /// What was on its way in them.
+  final _waiting = <String, List<Completer<dynamic>>>{};
+
+  /// What is on its way in [from] also is in [to]. Otherwise the SDK takes what
+  /// is older than a minute for failed.
+  static List<String> _keepQueued(Room from, Room to) {
+    final ids = [...from.sendingQueueEventsByTxId];
+    to.sendingQueueEventsByTxId.addAll(
+      ids.where((id) => !to.sendingQueueEventsByTxId.contains(id)),
+    );
+    return ids;
+  }
+
+  /// Has a new message wait for those before it. The SDK keeps them with the
+  /// room it dropped.
+  void _keepOrder() {
+    for (final room in rooms) {
+      final before = _asTheyWere[room.id];
+      if (before == null || identical(before, room)) continue;
+      final ids = _keepQueued(before, room);
+      for (final sending in {
+        ...?_waiting.remove(room.id),
+        // A file joins them only when it is uploaded.
+        ...before.sendingQueue,
+      }) {
+        if (sending.isCompleted || room.sendingQueue.contains(sending)) {
+          continue;
+        }
+        room.sendingQueue.add(sending);
+        unawaited(
+          sending.future.whenComplete(() {
+            room.sendingQueue.remove(sending);
+            room.sendingQueueEventsByTxId.removeWhere(
+              (id) =>
+                  ids.contains(id) &&
+                  !before.sendingQueueEventsByTxId.contains(id),
+            );
+          }),
+        );
+      }
+    }
+  }
+
+  /// Counts the sessions that ended.
+  int _ended = 0;
+
+  /// Written whole, from what the last sync told: whoever was ignored since
+  /// would not be any more.
+  Future<void> _readIgnored() async {
+    const type = 'm.ignored_user_list';
+    try {
+      final content = await getAccountData(userID!, type);
+      accountData[type] = BasicEvent(type: type, content: content);
+    } on MatrixException catch (error) {
+      if (error.error != MatrixError.M_NOT_FOUND) rethrow;
+    }
   }
 
   @override
+  Future<void> ignoreUser(String userId, {bool leaveRooms = true}) async {
+    await _readIgnored();
+    await super.ignoreUser(userId, leaveRooms: leaveRooms);
+  }
+
+  @override
+  Future<void> unignoreUser(String userId) async {
+    await _readIgnored();
+    await super.unignoreUser(userId);
+  }
+
+  /// Drops all rooms and loads everything anew, as ignoring somebody does.
+  @override
+  Future<void> clearCache() async {
+    final before = _dropping;
+    final done = Completer<void>();
+    _dropping = done.future;
+    // What the one before puts back would be lost.
+    await before;
+    try {
+      await _clearCache();
+    } finally {
+      done.complete();
+    }
+  }
+
+  /// Done once the newest [clearCache] is.
+  Future<void> _dropping = Future.value();
+
+  Future<void> _clearCache() async {
+    if (_clearing || !isLogged()) return;
+    final ended = _ended;
+    // A sync that is still being read may tell of an encryption.
+    await abortSync();
+    if (ended != _ended) return;
+    // The next sync does not name whose devices changed until then.
+    for (final list in userDeviceKeys.values) {
+      list.outdated = true;
+    }
+    try {
+      // Stored first: the app may end before that sync.
+      await database.transaction(() async {
+        for (final id in userDeviceKeys.keys.toList()) {
+          await database.storeUserDeviceKeysInfo(id, true);
+        }
+      });
+    } catch (error) {
+      // Going on is what starts the sync again.
+      debugPrint('Could not store whose devices to look up: $error');
+    }
+    if (ended != _ended) return;
+    // Some of an earlier time may have been left since.
+    if (knowsRooms(this)) {
+      _dropped.clear();
+      _asTheyWere.clear();
+    }
+    for (final room in rooms) {
+      final first = _asTheyWere.putIfAbsent(room.id, () => room);
+      if (!identical(first, room)) _keepQueued(room, first);
+      // An invite would come back as a room that was joined.
+      if (room.membership != Membership.join) continue;
+      final encryption = room.getState(EventTypes.Encryption)?.content;
+      _dropped[room.id] = room.encrypted ? encryption : _dropped[room.id];
+    }
+    _drops++;
+    // What is on its way now is of this session.
+    _signedOut = false;
+    final unsent = await _unsent();
+    if (ended != _ended) return;
+    for (final room in rooms) {
+      _waiting[room.id] = [...room.sendingQueue];
+    }
+    // Nothing is encrypted for the devices known from before, also until the
+    // lookup starts.
+    final lookup = Completer<void>();
+    firstSyncReceived = lookup.future..ignore();
+    try {
+      try {
+        await super.clearCache();
+      } catch (error) {
+        // The rooms are gone all the same, and only a sync brings them back.
+        debugPrint('Could not empty the store: $error');
+        if (ended != _ended) return;
+        encryption?.keyManager.clearOutboundGroupSessions();
+        onCacheCleared.add(true);
+        backgroundSync = true;
+      }
+      if (ended == _ended) await _storeUnsent(unsent);
+      if (ended == _ended) unawaited(_lookUpAnew());
+    } finally {
+      final started = firstSyncReceived;
+      if (encryption == null) {
+        lookup.complete();
+      } else if (identical(started, lookup.future)) {
+        lookup.completeError(const RoomNotKnownYet());
+      } else {
+        lookup.complete(started);
+      }
+    }
+  }
+
+  /// Looks up everybody's devices until that worked: nothing is encrypted for
+  /// those known from before.
+  Future<void> _lookUpAnew() async {
+    final (ended, drops) = (_ended, _drops);
+    bool isOver() => _closed || ended != _ended || drops != _drops;
+    while (!isOver() && encryption != null) {
+      final lookup = _lookUpOnce();
+      // Waited for before a new session to encrypt with is made: a message may
+      // go out before the first sync. It tries again if this fails.
+      firstSyncReceived = lookup;
+      try {
+        return await lookup;
+      } catch (error) {
+        debugPrint('Could not look up devices: $error');
+      }
+      await Future<void>.delayed(const Duration(seconds: 5));
+    }
+  }
+
+  Future<void> _lookUpOnce() async {
+    await userDeviceKeysLoading;
+    await updateUserDeviceKeys();
+    // The SDK does not say whether that worked. Our own list tells.
+    if (userDeviceKeys[userID]?.outdated != false) {
+      throw const RoomNotKnownYet();
+    }
+  }
+
+  bool _isMissing(String roomId) => !rooms.any((room) => room.id == roomId);
+
+  /// Adds the room if [clearCache] dropped it, encrypted if it was.
+  Future<bool> bringBack(String roomId) async {
+    if (knowsRooms(this) ||
+        !_isMissing(roomId) ||
+        !_dropped.containsKey(roomId)) {
+      return false;
+    }
+    await database.transaction(
+      () => handleSync(
+        SyncUpdate(
+          nextBatch: '',
+          rooms: RoomsUpdate(join: {roomId: JoinedRoomUpdate()}),
+        ),
+      ),
+    );
+    return true;
+  }
+
+  /// What the SDK adds itself, such as a message on its way. It would add a
+  /// room that is missing with nothing known of it.
+  @override
+  Future<void> handleSync(SyncUpdate sync, {Direction? direction}) async {
+    _noteSent(sync);
+    // A new message is shown before it waits for others.
+    if (isLoadingAnew) _keepOrder();
+    final join = sync.rooms?.join;
+    if (sync.nextBatch.isNotEmpty ||
+        join == null ||
+        !join.keys.any(_isMissing)) {
+      return super.handleSync(sync, direction: direction);
+    }
+    // A copy: the SDK uses the same one again.
+    await super.handleSync(
+      SyncUpdate(
+        nextBatch: '',
+        accountData: sync.accountData,
+        toDevice: sync.toDevice,
+        rooms: RoomsUpdate(
+          join: {
+            for (final MapEntry(key: id, value: update) in join.entries)
+              if (!_isMissing(id))
+                id: update
+              // Otherwise it was left, or is one of another account.
+              else if (!knowsRooms(this) && _dropped.containsKey(id))
+                id: _bringingBack(id, update),
+          },
+          invite: sync.rooms?.invite,
+          leave: sync.rooms?.leave,
+        ),
+      ),
+      direction: direction,
+    );
+    _keepOrder();
+  }
+
+  JoinedRoomUpdate _bringingBack(String roomId, JoinedRoomUpdate update) {
+    final encryption = _dropped[roomId];
+    if (encryption == null) return update;
+    return JoinedRoomUpdate(
+      summary: update.summary,
+      state: [
+        ...?update.state,
+        MatrixEvent(
+          type: EventTypes.Encryption,
+          content: encryption,
+          senderId: userID!,
+          stateKey: '',
+          eventId: generateUniqueTransactionId(),
+          originServerTs: DateTime(1970),
+        ),
+      ],
+      timeline: update.timeline,
+      ephemeral: update.ephemeral,
+      accountData: update.accountData,
+      unreadNotifications: update.unreadNotifications,
+    );
+  }
+
+  /// Takes out what was brought back, maybe before the app was started again,
+  /// but was left meanwhile. The first sync does not name such a room.
+  void _checkBroughtBack(SyncUpdate sync) {
+    if (sync.nextBatch.isEmpty || knowsRooms(this)) return;
+    final loadedAnew = isLoadingAnew;
+    // What is not there now was left. Some of it is stored again.
+    final left = {
+      ...{for (final room in rooms) room.id},
+      ..._asTheyWere.keys,
+    }.difference({...?sync.rooms?.join?.keys, ...?sync.rooms?.invite?.keys});
+    _dropped.clear();
+    _keepOrder();
+    _asTheyWere.clear();
+    _waiting.clear();
+    for (final id in left) {
+      rooms.removeWhere((room) => room.id == id);
+      unawaited(
+        // As a whole, and before the next sync, which may bring it again.
+        database
+            .transaction(() => database.forgetRoom(id))
+            .catchError(
+              (Object error) => debugPrint('Could not forget $id: $error'),
+            ),
+      );
+    }
+    // The SDK leaves a room it has as it is.
+    for (final MapEntry(key: id, value: invite) in {
+      ...?sync.rooms?.invite,
+    }.entries) {
+      final room = getRoomById(id);
+      if (room == null || room.membership != Membership.join) continue;
+      room.membership = Membership.invite;
+      unawaited(
+        database
+            .transaction(() async {
+              await database.forgetRoom(id);
+              await database.storeRoomUpdate(id, invite, null, this);
+              for (final state in invite.inviteState ?? const []) {
+                await database.storeEventUpdate(
+                  id,
+                  state,
+                  EventUpdateType.inviteState,
+                  this,
+                );
+              }
+            })
+            .catchError(
+              (Object error) => debugPrint('Could not store $id: $error'),
+            ),
+      );
+    }
+    if (loadedAnew) {
+      _storingRooms = true;
+      unawaited(_sayLoadedAnew());
+    }
+  }
+
+  /// Once the sync is stored. What reads the store before would remember what
+  /// is not in it yet as missing.
+  Future<void> _sayLoadedAnew() async {
+    try {
+      await database.transaction(() async {});
+    } catch (_) {
+      // Closed, and nobody is there to tell.
+    }
+    _storingRooms = false;
+    if (!_loadedAnew.isClosed) _loadedAnew.add(null);
+  }
+
+  final _loadedAnew = StreamController<void>.broadcast();
+
+  /// Fires when the rooms [clearCache] dropped are there again, as new objects.
+  Stream<void> get onLoadedAnew => _loadedAnew.stream;
+
+  @override
   Future<void> clear() async {
-    _emptied = false;
+    _signedOut = _clearing = true;
+    _ended++;
+    _dropped.clear();
+    _asTheyWere.clear();
+    _waiting.clear();
+    _unsentFiles.clear();
+    _sentMeanwhile = null;
     try {
       // Ends the encryption as well.
       await super.clear();
     } finally {
+      _clearing = false;
       _late = null;
       _publishLater = false;
       _devicesReloaded = false;
@@ -570,3 +1234,16 @@ class HardlineClient extends Client {
     }
   }
 }
+
+/// The rooms, as they were while they are loaded anew. Not to send in.
+Iterable<Room> roomsToShow(Client client) =>
+    client is HardlineClient && client.isLoadingAnew
+    ? client._asTheyWere.values
+    : client.rooms;
+
+/// One of [roomsToShow].
+Room? roomToShow(Client client, String roomId) =>
+    (client is HardlineClient && client.isLoadingAnew
+        ? client._asTheyWere[roomId]
+        : null) ??
+    client.getRoomById(roomId);

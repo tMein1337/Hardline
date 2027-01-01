@@ -6,6 +6,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/providers/matrix_tick_provider.dart';
+import '../../core/matrix/hardline_client.dart';
 import '../people/starting_chat_view.dart';
 import '../people/starting_chats.dart';
 import '../people/new_chat.dart';
@@ -296,7 +298,8 @@ class PhoneSpaceOverview extends ConsumerWidget {
 /// a space only when the new room could be added to it.
 bool _canCreateIn(WidgetRef ref, String spaceId) {
   if (spaceId.startsWith('@')) return true;
-  final space = ref.watch(clientProvider).getRoomById(spaceId);
+  ref.watch(roomsLoadedAnewProvider);
+  final space = roomToShow(ref.watch(clientProvider), spaceId);
   return space != null && canAddToSpace(space);
 }
 
@@ -313,7 +316,7 @@ class _SpaceButton extends ConsumerWidget {
     // A subspace, opened from its parent's overview, has no dock entry.
     final space =
         entries.where((e) => e.id == spaceId).firstOrNull ??
-        switch (ref.watch(clientProvider).getRoomById(spaceId)) {
+        switch (roomToShow(ref.watch(clientProvider), spaceId)) {
           final room? => SpaceSummary.from(room),
           null => null,
         };

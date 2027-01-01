@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/providers/matrix_tick_provider.dart';
 import '../../core/providers/injected_providers.dart';
 import '../people/starting_chats.dart';
 import 'chat_prefs.dart';
@@ -39,6 +40,9 @@ final timelineControllerProvider = Provider.family<TimelineController, String>(
       chatPrefsProvider.select((prefs) => prefs.display),
       (_, next) => controller.display = next,
     );
+
+    // The room it has is not the client's any more then.
+    ref.watch(roomsLoadedAnewProvider);
 
     ref.onDispose(controller.dispose);
     unawaited(controller.start());

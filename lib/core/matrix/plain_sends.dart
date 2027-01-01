@@ -29,12 +29,12 @@ class RoomNotKnownYet implements Exception {
   const RoomNotKnownYet();
 
   @override
-  String toString() => 'Not known yet whether the room is encrypted';
+  String toString() => 'The room is not loaded yet';
 }
 
 /// Whether the rooms [client] has are what the homeserver told. Not until the
 /// first sync is through, also after ignoring somebody, which empties the
-/// list: a message on its way brings its room back with nothing known of it.
+/// list: a room can be there before it is known to be encrypted.
 bool knowsRooms(Client client) => client.prevBatch != null;
 
 extension MayBeEncrypted on Room {
@@ -120,7 +120,9 @@ const _uploadRoom = #uploadRoom;
 /// file, so one that was sent before that was possible stays as it is.
 bool uploadsInTheClear() => switch (Zone.current[_uploadRoom]) {
   (final Room room, final bool encrypts) =>
-    room.mayBeEncrypted && !(encrypts && _encryptsFiles(room)),
+    // Looked up: the room may have been replaced since.
+    (room.client.getRoomById(room.id)?.mayBeEncrypted ?? true) &&
+        !(encrypts && _encryptsFiles(room)),
   _ => false,
 };
 

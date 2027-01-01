@@ -1,14 +1,17 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:matrix/matrix.dart' show Client, SyncStatus;
 import 'package:mime/mime.dart';
 
 import '../../../core/platform/file_dialog.dart';
+import '../../../core/matrix/plain_sends.dart';
 import '../../../core/providers/injected_providers.dart';
 import '../../../theme/theme_context.dart';
 import '../../common/hoverable.dart';
@@ -35,6 +38,15 @@ Future<void> showPackEditor(
   builder: (_) => _PackEditor(pack: pack, title: title),
 );
 
+/// Fires whenever a sync is through.
+final _syncedProvider = StreamProvider.autoDispose(
+  (ref) => ref
+      .watch(clientProvider)
+      .onSyncStatus
+      .stream
+      .where((update) => update.status == SyncStatus.finished),
+);
+
 class _PackEditor extends ConsumerStatefulWidget {
   const _PackEditor({required this.pack, required this.title});
 
@@ -50,6 +62,32 @@ class _PackEditorState extends ConsumerState<_PackEditor> {
     ref.read(clientProvider),
     widget.pack,
   );
+
+  /// Whether [_pack] is what the server has. It is saved whole.
+  late bool _known = _isRead(ref.read(clientProvider));
+
+  bool _isRead(Client client) =>
+      knowsRooms(client) &&
+      (widget.pack.isUser ||
+          client.getRoomById(widget.pack.roomId!)?.partial == false);
+
+  Future<void> _load(Client client) async {
+    try {
+      // The SDK leaves packs out until a room is opened.
+      if (widget.pack.roomId case final id?) {
+        await client.getRoomById(id)?.postLoad();
+      }
+    } catch (error) {
+      debugPrint('Could not load the pack: $error');
+      return;
+    }
+    if (!mounted || _known || !_isRead(client)) return;
+    setState(() {
+      _known = true;
+      _pack = readPack(client, widget.pack);
+    });
+  }
+
   bool _busy = false;
   String? _error;
 
@@ -138,7 +176,11 @@ class _PackEditorState extends ConsumerState<_PackEditor> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final client = ref.watch(clientProvider);
-    final editable = canEditPack(client, widget.pack);
+    if (!_known) {
+      ref.watch(_syncedProvider);
+      if (knowsRooms(client)) unawaited(_load(client));
+    }
+    final editable = _known && canEditPack(client, widget.pack);
     final images = packImages(_pack);
     final packInfo = _pack['pack'];
     final name = packInfo is Map ? packInfo['display_name'] as String? : null;

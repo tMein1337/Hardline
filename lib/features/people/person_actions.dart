@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../core/matrix/hardline_client.dart';
 import '../shell/chat_windows.dart';
 import '../shell/selection_providers.dart';
 import '../shell/split_view.dart';
@@ -42,6 +43,7 @@ Future<String?> messagePerson(
   final providers = ProviderScope.containerOf(context, listen: false);
   final client = providers.read(clientProvider);
   final notices = Notices.maybeOf(context);
+  if (_isLoadingAnew(client, notices)) return null;
   // Sync may not have said yet that it is a direct chat.
   void open(String roomId) =>
       openRoomIn(providers, roomId, spaceId: kHomeSpaceId);
@@ -69,10 +71,19 @@ Future<String?> messagePerson(
   return roomId;
 }
 
+/// Says so if the rooms are loaded anew, as after ignoring somebody. A chat
+/// that is only missing would be made a second time.
+bool _isLoadingAnew(Client client, Notices? notices) {
+  if (client is! HardlineClient || !client.isLoadingAnew) return false;
+  notices?.failed(l10n.syncNotReady);
+  return true;
+}
+
 /// Tries [chat], which failed, once more.
 Future<void> startAgain(BuildContext context, StartingChat chat) async {
   final providers = ProviderScope.containerOf(context, listen: false);
   final notices = Notices.maybeOf(context);
+  if (_isLoadingAnew(providers.read(clientProvider), notices)) return;
   final starting = providers.read(startingChatsProvider.notifier);
   if (await starting.start(chat.userId) != null) return;
   _sayIfUnseen(providers, notices, chat.id);

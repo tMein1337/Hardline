@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../rooms/room_list_provider.dart';
 import '../../../core/providers/injected_providers.dart';
+import '../../../core/providers/matrix_tick_provider.dart';
 import '../../common/app_error_view.dart';
 import '../../common/app_splash.dart';
 import '../../home/for_you.dart';
@@ -77,10 +78,54 @@ class MessageList extends ConsumerStatefulWidget {
   final EdgeInsets padding;
 
   @override
-  ConsumerState<MessageList> createState() => _MessageListState();
+  ConsumerState<MessageList> createState() => _MessageListOpenState();
 }
 
-class _MessageListState extends ConsumerState<MessageList> {
+class _MessageListOpenState extends ConsumerState<MessageList> {
+  final _place = _ReadingPlace();
+
+  @override
+  Widget build(BuildContext context) => _MessageList(
+    // Another one opens once the rooms were loaded anew.
+    key: ObjectKey(ref.watch(timelineControllerProvider(widget.roomId))),
+    roomId: widget.roomId,
+    roomName: widget.roomName,
+    padding: widget.padding,
+    jumpAnswers: widget.jumpAnswers,
+    place: _place,
+  );
+}
+
+/// Where in history a list was read when another one took its place.
+class _ReadingPlace {
+  String? eventId;
+
+  /// Whether that list had lost its place as well.
+  bool lost = false;
+}
+
+class _MessageList extends ConsumerStatefulWidget {
+  const _MessageList({
+    super.key,
+    required this.roomId,
+    required this.roomName,
+    required this.padding,
+    required this.jumpAnswers,
+    required this.place,
+  });
+
+  final _ReadingPlace place;
+
+  final JumpAnswerLink? jumpAnswers;
+  final String roomId;
+  final String roomName;
+  final EdgeInsets padding;
+
+  @override
+  ConsumerState<_MessageList> createState() => _MessageListState();
+}
+
+class _MessageListState extends ConsumerState<_MessageList> {
   /// Replaced when the list starts over: see [_followWindow].
   var _scroll = ScrollController();
 
@@ -165,7 +210,7 @@ class _MessageListState extends ConsumerState<MessageList> {
     _controller.addListener(_onTimelineChanged);
     _window = _controller.window;
     _awayFromNewest.value = _window != null;
-    _markReadIfLooking();
+    _newestShown = _controller.reachesNewest;
     _scheduleFill();
     // Every change counts, not only coming back: losing focus or hiding
     // means this room is no longer being looked at.
@@ -179,7 +224,18 @@ class _MessageListState extends ConsumerState<MessageList> {
     final pending = ref.read(highlightedEventProvider);
     if (pending != null && pending.roomId == widget.roomId) {
       unawaited(_reveal(pending));
+    } else if (widget.place.eventId case final eventId?) {
+      unawaited(
+        _reveal(
+          HighlightRequest(roomId: widget.roomId, eventId: eventId, seq: 0),
+          goingOn: true,
+        ),
+      );
     }
+    _lost = widget.place.lost;
+    widget.place.lost = false;
+    // Not before a jump has begun: the timeline can be there already.
+    _markReadIfLooking();
   }
 
   @override
@@ -201,10 +257,61 @@ class _MessageListState extends ConsumerState<MessageList> {
   /// back: more than a screen and a half up.
   final _awayFromNewest = ValueNotifier(false);
 
+  /// Tells the list that takes this one's place where to go on.
+  void _keepPlace() {
+    // Not there yet itself.
+    if (_revealing && widget.place.eventId != null) return;
+    widget.place
+      ..eventId = _placeRead()
+      ..lost = _lost;
+  }
+
+  /// The message in the middle of the list, or null at the newest end.
+  String? _placeRead() {
+    if (!_scroll.hasClients ||
+        (_newestShown && isAtNewestEnd(_scroll.position))) {
+      return null;
+    }
+    final list = context.findRenderObject();
+    if (list is! RenderBox || !list.hasSize) return null;
+    // The server does not give those out any more.
+    final ignored = ref.read(clientProvider).ignoredUsers.toSet();
+    final events = {
+      for (final item in _controller.items)
+        item.key: switch (item) {
+          MessageItem() => item.original,
+          SystemItem() => item.event,
+          _ => null,
+        },
+    };
+    final middle = list.size.height / 2;
+    String? nearest;
+    var distance = double.infinity;
+    var gone = true;
+    void visit(Element element) {
+      final key = element.widget.key;
+      final event = key is ValueKey<String> ? events[key.value] : null;
+      if (event == null) return element.visitChildren(visit);
+      final row = element.renderObject;
+      if (row is! RenderBox || !row.hasSize) return;
+      final top = row.localToGlobal(Offset.zero, ancestor: list).dy;
+      final away = math.max(top - middle, middle - top - row.size.height);
+      final isGone = ignored.contains(event.senderId);
+      if (isGone == gone ? away < distance : gone) {
+        (nearest, distance, gone) = (event.eventId, away, isGone);
+      }
+    }
+
+    context.visitChildElements(visit);
+    return nearest;
+  }
+
   void _toNewest() {
     // A jump still loading must not take the list away again later.
     _reveals++;
     _revealing = false;
+    widget.place.eventId = null;
+    _lost = false;
     _fadeHighlight();
     if (ref.read(highlightedEventProvider)?.roomId == widget.roomId) {
       ref.read(highlightedEventProvider.notifier).clear();
@@ -223,6 +330,7 @@ class _MessageListState extends ConsumerState<MessageList> {
   }
 
   void _onScroll() {
+    _lost = false;
     if (_scroll.hasClients) {
       final position = _scroll.position;
       _awayFromNewest.value =
@@ -237,10 +345,18 @@ class _MessageListState extends ConsumerState<MessageList> {
     _markReadIfLooking();
   }
 
+  /// [TimelineController.reachesNewest] at the last change. The controller is
+  /// closed, and its window with it, by the time [_keepPlace] asks.
+  bool _newestShown = true;
+
   void _onTimelineChanged() {
     if (!mounted) return;
+    _newestShown = _controller.reachesNewest;
     _followWindow();
     _followNewest();
+    // What comes in is seen to come.
+    _newestWhenLost ??= _controller.newestSyncedEventId;
+    if (_controller.newestSyncedEventId != _newestWhenLost) _lost = false;
     _markReadIfLooking();
     _scheduleFill();
   }
@@ -406,6 +522,7 @@ class _MessageListState extends ConsumerState<MessageList> {
     final atBottom =
         _controller.reachesNewest &&
         !_revealing &&
+        !_lost &&
         (!_scroll.hasClients || isAtNewestEnd(_scroll.position));
     _receipts.onNewest(_controller.newestSyncedEventId, atBottom: atBottom);
     // A reaction moves no read receipt, so Home's "For you" is told directly
@@ -433,18 +550,21 @@ class _MessageListState extends ConsumerState<MessageList> {
     }
   }
 
-  /// Scrolls to [eventId] and marks it.
-  Future<void> _reveal(HighlightRequest request) async {
+  /// Scrolls to the message asked for and marks it. Not when [goingOn], which
+  /// is where the list before this one was read.
+  Future<void> _reveal(HighlightRequest request, {bool goingOn = false}) async {
     final eventId = request.eventId;
     final reveal = ++_reveals;
     final returns = _controller.returns;
     _revealing = true;
+    _goingOn = goingOn;
     _controller.cancelOpening(except: eventId);
     try {
       await _revealAs(reveal, returns, request);
     } finally {
       if (mounted && reveal == _reveals) {
         _revealing = false;
+        widget.place.eventId = null;
         _fadeHighlight();
         // Ended by going back: it must not start over later.
         if (returns != _controller.returns &&
@@ -461,12 +581,21 @@ class _MessageListState extends ConsumerState<MessageList> {
   /// Whether a jump is under way, whose scrolling is not the user's.
   bool _revealing = false;
 
+  /// Whether the place to go on at was not found. The newest messages are only
+  /// shown for want of it, and not read.
+  bool _lost = false;
+  String? _newestWhenLost;
+
+  /// Whether the newest jump only goes on where the last list was read.
+  bool _goingOn = false;
+
   Future<void> _revealAs(
     int reveal,
     int returns,
     HighlightRequest request,
   ) async {
     final eventId = request.eventId;
+    final goingOn = _goingOn;
     final controller = _controller;
     bool gone() =>
         !mounted || reveal != _reveals || returns != controller.returns;
@@ -493,7 +622,7 @@ class _MessageListState extends ConsumerState<MessageList> {
     if (gone()) return;
     // Whether this one is answered or not, the message jumped to before no
     // longer is, even if this jump is broken off.
-    if (plain || !elsewhere) endSuggestions(ref, widget.roomId);
+    if (!goingOn && (plain || !elsewhere)) endSuggestions(ref, widget.roomId);
     final composer = widget.jumpAnswers;
     final typing = TypingSnapshot.now();
     final touches = live.touches;
@@ -516,11 +645,22 @@ class _MessageListState extends ConsumerState<MessageList> {
     // would find no event, see `canLoadMore` false because there is no timeline
     // to page, and give up before the room had opened.
     await _awaitTimeline(controller);
-    if (gone() || controller.status != TimelineStatus.ready) return;
+    // The store has much to do right after the rooms were loaded anew.
+    for (var more = 0; goingOn && more < 7; more++) {
+      if (gone() || controller.status != TimelineStatus.loading) break;
+      await _awaitTimeline(controller);
+    }
+    if (gone()) return;
+    if (controller.status != TimelineStatus.ready) {
+      _lost = goingOn;
+      return;
+    }
 
     // A message in a thread has no row here: it is shown in its thread.
     Future<bool> openedThread(String? rootId) async {
-      if (rootId == null || request.target != JumpTarget.message) return false;
+      if (rootId == null || goingOn || request.target != JumpTarget.message) {
+        return false;
+      }
       ref.read(highlightedEventProvider.notifier).clear();
       // The jump ends here: what follows can be a dialog, and lasts until
       // that is closed.
@@ -628,7 +768,9 @@ class _MessageListState extends ConsumerState<MessageList> {
     // make a failed jump indistinguishable from a jump to the wrong place.
     final index = controller.indexNearEvent(eventId, newerFirst: newer);
     _setHighlight(index < 0 ? eventId : controller.items[index].key);
-    ref.read(highlightedEventProvider.notifier).clear();
+    if (!goingOn) ref.read(highlightedEventProvider.notifier).clear();
+    _lost = goingOn && index < 0;
+    _newestWhenLost = controller.newestSyncedEventId;
     if (index >= 0) await _scrollToHighlight(index, gone);
     if (gone()) return;
     if (widget.jumpAnswers == null || !answers(widget.roomId)) {
@@ -827,6 +969,8 @@ class _MessageListState extends ConsumerState<MessageList> {
     ref.listen(chatWindowsProvider, (_, _) => _markReadIfLooking());
     ref.listen(mainWindowStateProvider, (_, _) => _markReadIfLooking());
 
+    ref.listen(roomsLoadedAnewProvider, (_, _) => _keepPlace());
+
     // Requests filed while this room is already open. The one filed before the
     // list existed is picked up in initState instead.
     ref.listen(highlightedEventProvider, (_, request) {
@@ -869,7 +1013,7 @@ class _MessageListState extends ConsumerState<MessageList> {
               reactions: item.reactions,
               thread: item.thread,
               showHeader: item.showHeader,
-              highlighted: highlighted,
+              highlighted: highlighted && !_goingOn,
               // The scroll target, and only on the one row that is it.
               anchorKey: highlighted ? _highlightKey : null,
               readMarks: showReadMarks ? readMarks[item.key] ?? const [] : null,
@@ -927,7 +1071,14 @@ class _MessageListState extends ConsumerState<MessageList> {
         );
         return Stack(
           children: [
-            list,
+            Listener(
+              onPointerDown: (_) {
+                if (!_lost) return;
+                _lost = false;
+                _markReadIfLooking();
+              },
+              child: list,
+            ),
             Positioned(
               left: 0,
               right: 0,

@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart';
 
 import '../../../core/matrix/key_backup.dart';
+import '../../../core/matrix/plain_sends.dart';
 import '../../../core/util/display_name.dart';
 import '../message_grouping.dart';
 import '../../../l10n/l10n.dart';
@@ -79,6 +80,14 @@ class ExportedEvent {
   final Map<String, Object?> json;
 }
 
+/// The store does not have the newest messages, as after ignoring somebody.
+class _HistoryNotThere implements Exception {
+  const _HistoryNotThere();
+
+  @override
+  String toString() => l10n.syncNotReady;
+}
+
 /// Reads the room's history, newest edits applied, oldest first.
 ///
 /// Through a timeline of its own, so the export does not page the one on
@@ -88,13 +97,26 @@ Future<List<ExportedEvent>> collectForExport(
   ExportRange range, {
   void Function(int count)? onProgress,
 }) async {
-  final timeline = await room.getTimeline(limit: 100);
+  final client = room.client;
+  // Another one if the rooms were loaded anew since.
+  final current = client.getRoomById(room.id) ?? room;
+  void check() {
+    final now = client.getRoomById(room.id) ?? current;
+    if (!knowsRooms(client) || !identical(now, current)) {
+      throw const _HistoryNotThere();
+    }
+  }
+
+  check();
+  final timeline = await current.getTimeline(limit: 100);
   try {
+    check();
     final limit = range.limit;
     while (timeline.canRequestHistory &&
         (limit == null || _messages(timeline) < limit)) {
       final before = timeline.events.length;
       await timeline.requestHistory(historyCount: 250);
+      check();
       onProgress?.call(timeline.events.length);
       if (timeline.events.length == before) break;
     }

@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart';
 
+import '../../../core/matrix/hardline_client.dart';
 import '../../shell/chat_windows.dart';
 import '../../shell/split_view.dart';
 import '../../shell/window_return.dart';
@@ -200,7 +201,7 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     _live.all.add(this);
     windowViewId;
 
-    final room = ref.read(clientProvider).getRoomById(widget.roomId);
+    final room = roomToShow(ref.read(clientProvider), widget.roomId);
     if (room != null) {
       _typing = TypingNotifier(
         room,
@@ -621,6 +622,14 @@ class _MessageComposerState extends ConsumerState<MessageComposer>
     final poll = ref.read(roomPollDraftProvider(_scope));
     if (text.trim().isEmpty && attachments.isEmpty && poll == null) return;
     if (!inTheClear && !_silent(target) && _heldBack()) return;
+    if (attachments.isEmpty &&
+        isSilentCommand(text) &&
+        !knowsRooms(
+          ref.read(timelineControllerProvider(widget.roomId)).client,
+        )) {
+      Notices.maybeOf(context)?.failed(l10n.syncNotReady);
+      return;
+    }
     // Enter must not silently discard the file the server would refuse.
     if (attachments.any((attachment) => !attachment.isValid)) return;
     // Nor send half a poll.

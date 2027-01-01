@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Mein1337
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import '../../core/matrix/hardline_client.dart';
 import '../chat/report_content.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -93,7 +94,7 @@ class _PersonMenu extends ConsumerWidget {
     final openRoom = roomIdHere(context, ref);
     final directRoom = person.directRoomId == null
         ? null
-        : client.getRoomById(person.directRoomId!);
+        : roomToShow(client, person.directRoomId!);
 
     return ContextMenuCard(
       header: Padding(
@@ -296,7 +297,7 @@ class _ProfileCard extends ConsumerWidget {
     ref.watch(matrixTickProvider);
     final Room? room = openRoomId == null
         ? null
-        : client.getRoomById(openRoomId);
+        : roomToShow(client, openRoomId);
     final level = room?.getPowerLevelByUserId(person.userId).level ?? 0;
 
     final chips = [

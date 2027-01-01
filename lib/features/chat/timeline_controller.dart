@@ -96,9 +96,8 @@ class TimelineController extends ChangeNotifier {
   /// out between two messages of one send. False if that or the account was
   /// left.
   Future<bool> untilWritable() async {
-    // Ignoring somebody empties the list of rooms until the next sync, which
-    // brings new ones: the room is to be looked up again after this. One still
-    // missing then was left.
+    // The room may be missing or bare until the first sync, and is to be
+    // looked up again after this. One still missing then was left.
     var left = false;
     final syncs = client.onSync.stream.listen((sync) {
       if (sync.nextBatch.isEmpty) return;
@@ -118,6 +117,23 @@ class TimelineController extends ChangeNotifier {
     }
     debugPrint('Did not send the rest to $roomId: it or the account was left');
     return false;
+  }
+
+  /// The room to send in. One missing for now, as after ignoring somebody, is
+  /// brought back, so that the message is shown. Null for a [command]: it may go
+  /// by what is known of the room, such as who may do what.
+  Future<Room?> _roomToSendIn({bool command = false}) async {
+    if (!knowsRooms(client) && !isOver()) {
+      if (command) return null;
+      if (client case final HardlineClient client) {
+        try {
+          await client.bringBack(roomId);
+        } catch (error) {
+          debugPrint('Could not bring back $roomId: $error');
+        }
+      }
+    }
+    return client.getRoomById(roomId);
   }
 
   static bool _never() => false;
@@ -296,6 +312,13 @@ class TimelineController extends ChangeNotifier {
 
   Future<void> start() async {
     try {
+      if (client case HardlineClient(isReplacingRooms: true)) {
+        final room = await _roomToSendIn();
+        // Not while a sync is stored: the store would remember what is not in
+        // it yet as missing.
+        if (room != null) await client.database.transaction(room.postLoad);
+        if (_disposed) return;
+      }
       final room = client.getRoomById(roomId);
       if (room == null) {
         throw StateError('Room $roomId is not in the local store');
@@ -328,6 +351,7 @@ class TimelineController extends ChangeNotifier {
 
       _live = timeline;
       _status = TimelineStatus.ready;
+      _noteUnsent();
       _receiptSub = client.onSync.stream.listen(_onSync);
       _keySub = room.onSessionKeyReceived.stream.listen((sessionId) {
         _keysArrived.add(sessionId);
@@ -375,7 +399,9 @@ class TimelineController extends ChangeNotifier {
   void _onTimelineChanged() {
     // Callbacks can still fire between cancelSubscriptions() and the stream
     // actually detaching, and notifyListeners() asserts after dispose.
-    if (_disposed || _folding) return;
+    if (_disposed) return;
+    _noteUnsent();
+    if (_folding) return;
     // Rows from history stay as they are; what is newest still changed.
     if (_window == null) _rebuildItems();
     notifyListeners();
@@ -393,6 +419,14 @@ class TimelineController extends ChangeNotifier {
   }
 
   void _rebuildItems() {
+    // The first sync cut the timeline short. Another one takes its place, and
+    // goes on where this one was read.
+    if (client case HardlineClient(
+      isReplacingRooms: true,
+      isLoadingAnew: false,
+    )) {
+      return;
+    }
     if (_window case final window?) {
       _deleteIn(window);
       _shareThreadRoots(window);
@@ -432,6 +466,32 @@ class TimelineController extends ChangeNotifier {
     );
   }
 
+  /// What is not sent yet, or could not be, of the newest messages.
+  List<Event> _unsent = const [];
+
+  void _noteUnsent() => _unsent = [
+    for (final event in _live?.events ?? const <Event>[])
+      if (!event.status.isSent) event,
+  ];
+
+  /// Puts back [_unsent]. The SDK drops it as well when a sync leaves a gap, as
+  /// the first one after ignoring somebody does.
+  void _keepUnsent() {
+    final live = _live;
+    if (live == null) return;
+    final shown = {
+      for (final event in live.events) ...[event.eventId, event.transactionId],
+    };
+    final missing = [
+      for (final event in _unsent)
+        if (!shown.contains(event.transactionId ?? event.eventId)) event,
+    ];
+    if (missing.isEmpty) return;
+    live.events.insertAll(0, missing);
+    if (_window == null) _rebuildItems();
+    notifyListeners();
+  }
+
   /// Redraws when a sync carried receipts for this room.
   ///
   /// `onSync` fires after the SDK has folded them into `Room.receiptState`, so
@@ -444,6 +504,7 @@ class TimelineController extends ChangeNotifier {
     // The SDK drops what it has loaded when a sync leaves a gap. The window
     // keeps its messages up to the gap, which [loadNewer] then fills.
     final arrived = sync.rooms?.join?[roomId]?.timeline;
+    if (arrived?.limited ?? false) _keepUnsent();
     if (_window case final window?
         when reachesNewest && (arrived?.limited ?? false)) {
       // What came in pages has no gap before it, and [loadNewer] goes on
@@ -773,6 +834,11 @@ class TimelineController extends ChangeNotifier {
         timeline.isRequestingHistory ||
         !canLoadMore) {
       return;
+    }
+    // The store is empty, and the server would be asked for what came before
+    // everything that was in it.
+    if (!identical(timeline, _window)) {
+      if (client case HardlineClient(isReplacingRooms: true)) return;
     }
     if (resume) {
       _lastLoadFailed = false;
@@ -1614,7 +1680,7 @@ class TimelineController extends ChangeNotifier {
     final body = text.trim();
     if (body.isEmpty) return;
 
-    final room = client.getRoomById(roomId);
+    final room = await _roomToSendIn(command: isSilentCommand(body));
     if (room == null) return;
     inReplyTo = await _readable(inReplyTo);
     _showSent(threadRootId);
@@ -1677,7 +1743,7 @@ class TimelineController extends ChangeNotifier {
     final caption = hasEditableCaption(original);
     if (body.isEmpty && !caption) return true;
 
-    final room = client.getRoomById(roomId);
+    final room = await _roomToSendIn();
     if (room == null) return false;
 
     final timeline = timelineOf(original.eventId);
@@ -1785,7 +1851,7 @@ class TimelineController extends ChangeNotifier {
 
   /// Reacts to [original] with [key], unless we already have.
   Future<void> react(Event original, String key) async {
-    final room = client.getRoomById(roomId);
+    final room = await _roomToSendIn();
     final timeline = timelineOf(original.eventId);
     if (room == null || !original.status.isSent || isHeldBack()) return;
     final pending = (original.eventId, key);
@@ -1823,7 +1889,7 @@ class TimelineController extends ChangeNotifier {
     if (mine == null) return react(original, reaction.key);
     if (!reaction.mySent) return;
 
-    final room = client.getRoomById(roomId);
+    final room = await _roomToSendIn();
     if (room == null) return;
     try {
       await room.redactEvent(mine);
@@ -1978,7 +2044,7 @@ class TimelineController extends ChangeNotifier {
     Event? inReplyTo,
     String? threadRootId,
   }) async {
-    final room = client.getRoomById(roomId);
+    final room = await _roomToSendIn();
     if (room == null) return;
     inReplyTo = await _readable(inReplyTo);
     _showSent(threadRootId);
@@ -2003,7 +2069,7 @@ class TimelineController extends ChangeNotifier {
     Event? inReplyTo,
     String? threadRootId,
   }) async {
-    final room = client.getRoomById(roomId);
+    final room = await _roomToSendIn();
     if (room == null) return;
     inReplyTo = await _readable(inReplyTo);
     _showSent(threadRootId);
@@ -2026,7 +2092,7 @@ class TimelineController extends ChangeNotifier {
     Event? inReplyTo,
     String? threadRootId,
   }) async {
-    final room = client.getRoomById(roomId);
+    final room = await _roomToSendIn();
     if (room == null || question.isEmpty || answers.length < 2) return;
     inReplyTo = await _readable(inReplyTo);
     _showSent(threadRootId);
